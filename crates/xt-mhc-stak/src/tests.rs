@@ -908,6 +908,8 @@ fn real_stacks_open_when_given() {
     let mut count = 0;
     let mut older = 0;
     let mut pictures = 0;
+    let mut failures: Vec<String> = Vec::new();
+    let mut total_scripts = 0;
     for path in walk(std::path::Path::new(&dir)) {
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
@@ -954,9 +956,53 @@ fn real_stacks_open_when_given() {
             path.display()
         );
         eprintln!("{}: {cards} cards; notes {:?}", path.display(), tree.notes);
+        // The scripts that don't compile, by their first error (MHC-27).
+        fn scripts(node: &PartNode, failed: &mut Vec<String>, total: &mut usize) {
+            if !node.script.trim().is_empty() {
+                *total += 1;
+                if let Err(e) = xt_core::parse_script(&node.script) {
+                    if std::env::var("XT_SHOW_LINES").is_ok() {
+                        let line = e
+                            .line
+                            .and_then(|l| node.script.lines().nth(l))
+                            .unwrap_or("");
+                        eprintln!("      {}: {:?}", e.message, line.trim());
+                    }
+                    failed.push(e.message);
+                }
+            }
+            for child in &node.children {
+                scripts(child, failed, total);
+            }
+        }
+        let mut stack_total = 0;
+        let before = failures.len();
+        scripts(&tree, &mut failures, &mut stack_total);
+        total_scripts += stack_total;
+        if failures.len() > before {
+            eprintln!(
+                "   {} of {stack_total} scripts don't compile",
+                failures.len() - before
+            );
+        }
         count += 1;
     }
     eprintln!("{count} stacks opened, {older} of them HyperCard 1.x; {pictures} pictures");
+    // The commonest first errors, with the words in quotes kept, so the
+    // forms to build next stand out.
+    let mut tally = std::collections::BTreeMap::new();
+    for message in &failures {
+        *tally.entry(message.clone()).or_insert(0) += 1;
+    }
+    let mut tally: Vec<_> = tally.into_iter().collect();
+    tally.sort_by_key(|t| std::cmp::Reverse(t.1));
+    eprintln!(
+        "{} of {total_scripts} scripts don't compile; the commonest first errors:",
+        failures.len()
+    );
+    for (message, n) in tally.iter().take(40) {
+        eprintln!("   {n:4}  {message}");
+    }
     assert!(count > 0, "no HyperCard stacks in {dir}");
 }
 

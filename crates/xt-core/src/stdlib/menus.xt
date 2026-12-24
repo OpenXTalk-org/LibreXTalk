@@ -184,3 +184,13 @@ on xtTearOffMenu
   put the long id of the target into tStack
   go tStack as palette
 end xtTearOffMenu
+
+-- MNU-40: `show menubar` and `hide menubar`, from HyperCard 1.0. In
+-- OpenXTalk they hide the menu bar on macOS only, and do nothing
+-- elsewhere; here they do nothing yet anywhere, so stacks that call them
+-- (often in openStack and closeStack) run. A stack can handle them.
+on xtShowMenubar
+end xtShowMenubar
+
+on xtHideMenubar
+end xtHideMenubar

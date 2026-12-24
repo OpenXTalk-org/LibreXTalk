@@ -4,7 +4,7 @@ type: command
 layer: object model, engine
 status: built
 synonyms:
-rules: TMR-1, TMR-2, TMR-5, SYN-2
+rules: TMR-1, TMR-2, TMR-5, SYN-2, HND-30
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -18,9 +18,12 @@ Sends a message to an object now, or later.
 ```syntax
 send <message> to <object>
 send <message> to <object> in <amount> [seconds | ticks | milliseconds | microseconds]
+send <message> to HyperCard
 ```
 
 ## Description
+
+`send "show menuBar" to HyperCard` is HyperCard's way past a stack's own handler of a command to the built-in one. Built-in commands aren't on libreXTalk's message path, so it runs the message as `do` would (HND-30).
 
 The message may carry parameters after its name, separated by commas. With `in`, the message is queued and its id goes in `the result`; `run` reports the engine idle until it is due.
 

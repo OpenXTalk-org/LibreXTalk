@@ -3115,6 +3115,16 @@ impl Parser {
                     );
                 }
                 self.pos += 1;
+                // HND-30: `send "show menuBar" to HyperCard`, HyperCard's way
+                // past the stack's own handler of a command to the built-in
+                // one. Built-in commands aren't on libreXTalk's message path,
+                // so it is `do`.
+                if self.is_word("hypercard")
+                    && (self.is_line_end_at(1) || self.is_word_at(1, "else"))
+                {
+                    self.pos += 1;
+                    return Ok(StmtKind::DoScript(message));
+                }
                 let target = self.parse_object_operand()?;
                 // `send ... to ... in 2 seconds` (TMR-1)
                 let delay = if self.is_word("in") {
@@ -3612,6 +3622,26 @@ impl Parser {
                             args,
                         });
                     }
+                }
+                // MNU-40: `show menubar`, `hide menubar`, HyperCard's and
+                // OpenXTalk's (where only macOS hides it): the standard
+                // library's stand-ins, which do nothing yet.
+                if (self.is_word("menubar") || self.is_word("the") && self.is_word_at(1, "menubar"))
+                    && {
+                        let at = usize::from(self.is_word("the")) + 1;
+                        self.is_line_end_at(at) || self.is_word_at(at, "else")
+                    }
+                {
+                    self.pos += usize::from(self.is_word("the")) + 1;
+                    let name = if word == "show" {
+                        "xtShowMenubar"
+                    } else {
+                        "xtHideMenubar"
+                    };
+                    return Ok(StmtKind::Call {
+                        name: name.to_string(),
+                        args: Vec::new(),
+                    });
                 }
                 if let Some(window) = self.hypercard_window() {
                     return Ok(StmtKind::Warn(format!(

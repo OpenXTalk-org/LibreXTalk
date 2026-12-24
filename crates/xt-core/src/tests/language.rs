@@ -3768,3 +3768,18 @@ fn mhc_24_addcolor_is_a_quiet_stand_in() {
     let out = run("set the script of this stack to \"on addColor p\" & return & \"put p\" & return & \"end addColor\"\naddColor \"mine\"");
     assert_eq!(out, ["mine"]);
 }
+
+#[test]
+fn mnu_40_show_and_hide_menubar_are_quiet_stand_ins() {
+    assert_eq!(run("hide menubar\nshow the menubar\nput \"ok\""), ["ok"]);
+    let out = run("set the script of this stack to \"on xtHideMenubar\" & return & \"put 1\" & return & \"end xtHideMenubar\"\nhide menuBar");
+    assert_eq!(out, ["1"]);
+}
+
+#[test]
+fn hnd_30_send_to_hypercard_runs_the_message_as_a_command() {
+    assert_eq!(
+        run("send \"put 5\" to HyperCard\nsend \"hide menubar\" to hypercard\nput 6"),
+        ["5", "6"]
+    );
+}

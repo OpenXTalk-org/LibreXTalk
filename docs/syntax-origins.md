@@ -80,6 +80,8 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `the lockErrors`, `the colorSet` | HC IIGS (Apple's HyperTalk Help for HyperCard IIGS) | Error dialogs; IIGS color sets | to check (colorSet with IIGS colors) | |
 | `push card`, `pop card` (`into`, `before`, `after` a container) | HC 1.0; LC, OXT | Keep cards on a list and go back to them in reverse order; with nothing pushed, OXT goes to the Home card, libreXTalk (no Home) gives OXT's error | built | PSH-1 to PSH-3 |
 | `recent card` | HC 1.0; LC, OXT | The card shown before this one (`go recent card`, `push recent cd`) | partial: the last card only; no `go back`, `go forth`, or Recent window yet | PSH-4 |
+| `show menubar`, `hide menubar` | HC 1.0; LC, OXT (macOS only) | Show or hide the menu bar | stand-ins that do nothing yet | MNU-40 |
+| `send <message> to HyperCard` | HC | A command, skipping the stack's own handler of it | built, as `do` | HND-30 |
 | `the effective <property>` (any property; textFont, textSize, textStyle, textHeight, the colors, visible; chunks of fields) | MetaCard / LiveCode (the colors and text properties); OXT for every property | The value an object actually uses, inherited from its groups, card, background, and stack | built | EFF-1 to EFF-6, THM-1 |
 | `showPict`, `show card picture`, `hide background picture`, `show picture of` | HyperCard (named by the maintainer, 2026-12-05; first version to check in the books) | Shows or hides a card's or background's picture | built | MHC-15 |
 
