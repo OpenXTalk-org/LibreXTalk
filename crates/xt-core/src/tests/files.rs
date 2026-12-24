@@ -728,18 +728,29 @@ fn a_broken_stack_is_not_opened_at_all() {
         .expect_err("should fail");
     assert!(err.message.contains("background id 99"));
 
-    // A script with an error also stops the whole stack from opening.
-    tree.children[0].background = None;
-    tree.children[0].script = "on mouseUp\nput (\nend mouseUp".to_string();
-    host.files.insert("bad".to_string(), tree);
-    let err = interp
-        .run_source("open stack \"bad\"", &mut host)
-        .expect_err("should fail");
-    assert!(err.message.contains("In the script of card"));
     interp
         .run_source("put the number of stacks", &mut host)
         .expect("should run");
     assert_eq!(host.out.last().map(String::as_str), Some("1"));
+
+    // OXT-18: a script with an error doesn't stop it opening; its text is
+    // kept, and the result says why it doesn't run.
+    tree.children[0].background = None;
+    tree.children[0].script = "on mouseUp\nput (\nend mouseUp".to_string();
+    host.files.insert("bad".to_string(), tree);
+    interp
+        .run_source(
+            "open stack \"bad\"\nput the result\nput the script of card 1 of stack \"bad\"",
+            &mut host,
+        )
+        .expect("opens");
+    let n = host.out.len();
+    assert!(
+        host.out[n - 2].contains("doesn't run in libreXTalk yet"),
+        "{}",
+        host.out[n - 2]
+    );
+    assert!(host.out[n - 1].contains("put ("));
 }
 
 #[test]

@@ -8521,7 +8521,11 @@ impl Interpreter {
         let (stack, scripts) = imported?;
         for (id, text) in scripts {
             if let Err(e) = self.set_script(id, &text) {
-                if tree.imported {
+                // OXT-6, OXT-18: a script that doesn't compile never stops a
+                // stack opening, whether it was imported or saved by
+                // libreXTalk (a saved copy of an imported stack keeps its
+                // scripts as they were), as OpenXTalk opens any stack.
+                {
                     // OpenXTalk ignores lines outside the handlers, so a
                     // script that has some still runs (OXT-15).
                     let ran = self.set_script(id, &handlers_only(&text)).is_ok();
@@ -8541,14 +8545,7 @@ impl Interpreter {
                         "The script of {which} doesn't run in libreXTalk yet; its text was kept ({})",
                         e.message.trim_start_matches("The script has an error ")
                     ));
-                    continue;
                 }
-                let which = self.world.ref_string(id).unwrap_or_default();
-                self.world.delete(stack);
-                return Err(XtError::new(format!(
-                    "In the script of {which}: {}",
-                    e.message
-                )));
             }
         }
         if !notes.is_empty() {

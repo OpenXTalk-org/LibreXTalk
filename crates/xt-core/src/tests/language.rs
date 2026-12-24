@@ -2347,10 +2347,10 @@ fn an_imported_stack_keeps_scripts_it_cant_compile_and_notes_them() {
         .run_source(&format!("put the script of {reference}"), &mut host)
         .unwrap();
     assert!(host.out[0].contains("frobnicate"));
-    // Not imported: a stack with a broken script doesn't open.
+    // Not imported (a saved copy of one, say): it opens too (OXT-18).
     tree.imported = false;
     tree.id = 78;
-    assert!(interp.import_stack(&tree).is_err());
+    assert!(interp.import_stack(&tree).is_ok());
 }
 
 #[test]
