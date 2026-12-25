@@ -50,9 +50,7 @@ export class PageUi {
    */
   beep(times = 1) {
     try {
-      const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
-      if (!Context) return;
-      this.audio ??= new Context();
+      if (!this.#audioContext()) return;
       const now = this.audio.currentTime;
       for (let i = 0; i < Math.min(times, 10); i++) {
         const start = now + i * 0.2;
@@ -71,30 +69,75 @@ export class PageUi {
   }
 
   /**
-   * `play` (SND-2): the sound file's bytes in an `<audio>` element, which
-   * plays WAV, MP3, AAC, and Ogg (AIFF in Safari). Like the beep, it is
-   * silent until the person has used the page. `done` is called when it
-   * ends, is stopped, or can't play.
+   * `play` (SND-2): a WAV with Web Audio, any other file (MP3, AAC, Ogg;
+   * AIFF in Safari) in an `<audio>` element. SND-12: an element takes about
+   * a tenth of a second to start, so of notes played one after another most
+   * were stopped by the next before they were heard; Web Audio starts at
+   * once. Like the beep, a sound is silent until the person has used the
+   * page. `done` is called when it ends, is stopped, or can't play.
    */
   play({ data, type, looping }, done) {
     this.stopSound();
     data = playableWav(data);
+    const loop = looping === true || looping === "true";
+    let finished = false;
+    const sound = { stop: null };
+    sound.finish = () => {
+      if (finished) return;
+      finished = true;
+      if (this.sound === sound) this.sound = null;
+      done();
+    };
+    this.sound = sound;
+    const samples = wavSamples(data);
+    const context = samples && this.#audioContext();
+    if (!context) return this.#playElement(sound, data, type, loop);
+    const start = () => {
+      try {
+        playSamples(context, samples, loop, sound);
+      } catch {
+        // Samples Web Audio won't take: the element says if it can.
+        this.#playElement(sound, data, type, loop);
+      }
+    };
+    if (context.state === "running") return start();
+    // Just made, or put to sleep by the system: it wakes in a moment. If it
+    // may not (nobody has clicked yet), the element is tried, which says so.
+    const late = new Promise((r) => setTimeout(r, 300));
+    Promise.race([context.resume().catch(() => {}), late]).then(() => {
+      if (finished) return;
+      if (context.state === "running") start();
+      else this.#playElement(sound, data, type, loop);
+    });
+  }
+
+  /** The page's one AudioContext, for beeps and sounds; null without one. */
+  #audioContext() {
+    const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+    try {
+      if (Context) this.audio ??= new Context();
+    } catch {
+      // No sound device, or too many contexts.
+    }
+    return this.audio ?? null;
+  }
+
+  #playElement(sound, data, type, loop) {
     const mime = { wav: "audio/wav", aiff: "audio/aiff", mp3: "audio/mpeg", ogg: "audio/ogg", m4a: "audio/mp4", mid: "audio/midi" }[type] ?? "";
     const url = URL.createObjectURL(new Blob([data], mime ? { type: mime } : {}));
     const audio = new Audio(url);
-    audio.loop = Boolean(looping === true || looping === "true");
-    let finished = false;
-    const finish = () => {
-      if (finished) return;
-      finished = true;
+    audio.loop = loop;
+    const end = () => {
       URL.revokeObjectURL(url);
-      if (this.sound?.audio === audio) this.sound = null;
-      done();
+      sound.finish();
     };
-    audio.addEventListener("ended", finish);
-    audio.addEventListener("error", finish);
-    this.sound = { audio, finish };
-    audio.play().catch(finish);
+    audio.addEventListener("ended", end);
+    audio.addEventListener("error", end);
+    sound.stop = () => {
+      audio.pause();
+      end();
+    };
+    audio.play().catch(end);
   }
 
   /** `play stop` (SND-2). */
@@ -102,7 +145,7 @@ export class PageUi {
     const playing = this.sound;
     if (!playing) return;
     this.sound = null;
-    playing.audio.pause();
+    playing.stop?.();
     playing.finish();
   }
 
@@ -331,23 +374,47 @@ export function acceptFor(types) {
   return [...new Set(out)].join(",");
 }
 
+/**
+ * A 16-bit WAV's samples for Web Audio (SND-12), `{ rate, channels }`, each
+ * channel numbers from -1 to 1; null for any other file, or for one so long
+ * (over 20 MB) that it is better played as it is read.
+ */
+export function wavSamples(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (b.length > 20e6) return null;
+  const wav = readWav(b);
+  if (!wav || wav.format.bits !== 16 || !wav.format.rate) return null;
+  const { channels: count, rate } = wav.format;
+  const frames = Math.floor(wav.samples.length / (2 * count));
+  if (!frames) return null;
+  const view = new DataView(wav.samples.buffer, wav.samples.byteOffset, wav.samples.byteLength);
+  const channels = Array.from({ length: count }, (_, c) => {
+    const out = new Float32Array(frames);
+    for (let n = 0; n < frames; n++) out[n] = view.getInt16((n * count + c) * 2, true) / 32768;
+    return out;
+  });
+  return { rate, channels };
+}
+
+function playSamples(context, { rate, channels }, loop, sound) {
+  const buffer = context.createBuffer(channels.length, channels[0].length, rate);
+  channels.forEach((samples, c) => buffer.copyToChannel(samples, c));
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.loop = loop;
+  source.connect(context.destination);
+  source.addEventListener("ended", sound.finish);
+  sound.stop = () => source.stop();
+  source.start();
+}
+
 /** The sample rates every browser plays right (SND-8). */
 const COMMON_RATES = new Set([8000, 11025, 16000, 22050, 32000, 44100, 48000]);
 
-/**
- * SND-8: a WAV file Safari plays at the right speed. Safari played the old
- * Mac rates (22,254.5 and 11,127 samples a second, kept as 22,255 and
- * 11,127) and 8-bit samples too fast (the maintainer's Monty Python stacks,
- * 2026-12-24); Chrome played them right. So a plain WAV whose samples
- * aren't 16-bit, or whose rate isn't a common one, is turned into 16-bit
- * samples at 44,100 a second, by straight-line steps between samples,
- * before it plays. Anything else, and a WAV this can't read, is given back
- * as it is. The stack keeps its own samples; only what plays changes.
- */
-export function playableWav(bytes) {
-  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+/** A plain-sample WAV's format and samples; null for any other file. */
+function readWav(b) {
   const text = (at) => String.fromCharCode(...b.subarray(at, at + 4));
-  if (b.length < 12 || text(0) !== "RIFF" || text(8) !== "WAVE") return bytes;
+  if (b.length < 12 || text(0) !== "RIFF" || text(8) !== "WAVE") return null;
   const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
   let format = null;
   let samples = null;
@@ -362,7 +429,25 @@ export function playableWav(bytes) {
     // Chunks are padded to an even length.
     at = body + size + (size & 1);
   }
-  if (!format || !samples || format.tag !== 1 || format.channels < 1) return bytes;
+  if (!format || !samples || format.tag !== 1 || format.channels < 1) return null;
+  return { format, samples };
+}
+
+/**
+ * SND-8: a WAV file Safari plays at the right speed. Safari played the old
+ * Mac rates (22,254.5 and 11,127 samples a second, kept as 22,255 and
+ * 11,127) and 8-bit samples too fast (the maintainer's Monty Python stacks,
+ * 2026-12-24); Chrome played them right. So a plain WAV whose samples
+ * aren't 16-bit, or whose rate isn't a common one, is turned into 16-bit
+ * samples at 44,100 a second, by straight-line steps between samples,
+ * before it plays. Anything else, and a WAV this can't read, is given back
+ * as it is. The stack keeps its own samples; only what plays changes.
+ */
+export function playableWav(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const read = readWav(b);
+  if (!read) return bytes;
+  const { format, samples } = read;
   const { channels, rate, bits } = format;
   if (bits === 16 && COMMON_RATES.has(rate)) return bytes;
   if ((bits !== 8 && bits !== 16) || rate <= 0) return bytes;
