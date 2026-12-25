@@ -45,6 +45,7 @@ pub const MODULES: &[(&str, &str)] = &[
     ("msgbox", include_str!("stdlib/msgbox.xt")),
     ("icons", include_str!("stdlib/icons.xt")),
     ("images", include_str!("stdlib/images.xt")),
+    ("media", include_str!("stdlib/media.xt")),
     ("outlines", include_str!("stdlib/outlines.xt")),
     ("packages", include_str!("stdlib/packages.xt")),
     ("externals", include_str!("stdlib/externals.xt")),

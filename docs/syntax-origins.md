@@ -270,6 +270,7 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `angle` of an image | MC, LC, OXT | Shows an image turned, its pixels unchanged | built | IMG-19 |
 | `paintCompression` of an image, `dontDither` | MC 1.x, LC, OXT | The format of its picture; whether to dither on 256-color screens | built (dontDither does nothing) | IMG-17 |
 | `import paint from file` | MC 1.0, LC, OXT | A new image from a picture file | built (no mask file; PICT files too, kept as PNG) | IMG-6, IMG-22 |
+| `import audioClip from file`, `import videoClip from file` | MC 1.0, LC, OXT | A sound or movie file kept in a new audioClip or videoClip | built (AIFF and AU become WAV; not saved in OXT's format yet) | MED-1, MED-2 |
 | `prepare image [file]` | LC 6.0, OXT | Decodes a picture early | built (checks only; the page decodes) | IMG-7 |
 | `resolve image [id] ... relative to` | LC 6.5, OXT | The image an icon id means | built | IMG-8 |
 | `crop <image> to <rect>` | MC 2.0, LC, OXT | Cuts an image, or adds clear pixels around it | built | IMG-9 |

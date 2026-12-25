@@ -4726,8 +4726,21 @@ impl Parser {
                         self.err_here("An image is imported with: import paint from file <path>")
                     );
                 }
-                if !self.is_word("paint") {
-                    return Err(self.err_here("Only import paint is built so far"));
+                // MED-1, MED-2: a sound or movie kept in the stack.
+                let clip = if self.is_word("audioclip") {
+                    Some("xtImportAudioClip")
+                } else if self.is_word("videoclip") {
+                    Some("xtImportVideoClip")
+                } else {
+                    None
+                };
+                if clip.is_none() && !self.is_word("paint") {
+                    return Err(
+                        self.err_here("Expected paint, audioClip, or videoClip after import")
+                    );
+                }
+                if !self.is_word_at(1, "from") {
+                    return Err(self.err_here("Expected from file and its path here"));
                 }
                 self.pos += 2;
                 if !self.is_word("file") {
@@ -4735,6 +4748,9 @@ impl Parser {
                 }
                 self.pos += 1;
                 let path = self.parse_expr()?;
+                if let Some(clip) = clip {
+                    return call(clip, vec![path]);
+                }
                 self.no_mask_or_metadata()?;
                 call("xtImportPaint", vec![path])
             }
