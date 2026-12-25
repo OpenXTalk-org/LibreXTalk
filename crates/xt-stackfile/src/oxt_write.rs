@@ -176,6 +176,15 @@ fn write_one_stack(
             if with_behavior == 1 { "" } else { "s" }
         ));
     }
+    // OXT-27: an audioClip keeps plain samples only (OXT-24), so a sound's
+    // base note and loops (MED-3, a WAV file's `smpl` chunk) are left out.
+    let tuned = count_tuned_sounds(stack);
+    if tuned > 0 {
+        notes.push(format!(
+            "OpenXTalk's format has no place for a sound's base note and loops: {tuned} audioClip{} lost theirs",
+            if tuned == 1 { "" } else { "s" }
+        ));
+    }
     // The stack's own record.
     let props = &mut Props::of(stack);
     // Only libreXTalk's: what the reader made of the file it came from.
@@ -1618,6 +1627,39 @@ fn wav_samples(file: &[u8]) -> Result<(&[u8], u16, u16, u32), String> {
 }
 
 /// How many objects in this stack (its substacks aside) have a behavior.
+/// OXT-27: how many audioClips in this stack (not its substacks, which
+/// count their own) are WAV files with a `smpl` chunk.
+fn count_tuned_sounds(node: &PartNode) -> usize {
+    let own = node.kind.eq_ignore_ascii_case("audioClip")
+        && node
+            .props
+            .iter()
+            .find(|(k, _)| k == "text")
+            .is_some_and(|(_, v)| has_smpl(&v.bytes()));
+    let children = node
+        .children
+        .iter()
+        .filter(|c| !c.kind.eq_ignore_ascii_case("stack"));
+    usize::from(own) + children.map(count_tuned_sounds).sum::<usize>()
+}
+
+/// Whether a WAV file has a `smpl` chunk, walking its chunks.
+fn has_smpl(file: &[u8]) -> bool {
+    if file.get(..4) != Some(b"RIFF") {
+        return false;
+    }
+    let mut at = 12;
+    while let (Some(id), Some(size)) = (file.get(at..at + 4), file.get(at + 4..at + 8)) {
+        if id == b"smpl" {
+            return true;
+        }
+        let size = u32::from_le_bytes([size[0], size[1], size[2], size[3]]) as usize;
+        // Chunks are padded to an even length.
+        at += 8 + size + (size & 1);
+    }
+    false
+}
+
 fn count_behaviors(node: &PartNode) -> usize {
     let own = node
         .props

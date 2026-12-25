@@ -70,6 +70,51 @@ fn extended(b: &[u8]) -> Option<u32> {
     (rate >= 1.0 && rate < f64::from(u32::MAX)).then_some(rate.round() as u32)
 }
 
+/// A loop in a sound (MED-3): its first frame, its last frame, and whether
+/// it plays back and forth rather than over from the start.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Loop {
+    pub start: u32,
+    pub end: u32,
+    pub back_and_forth: bool,
+}
+
+/// MED-3: a WAV file with a `smpl` chunk after its data, saying the MIDI
+/// note its samples sound at when played at their rate and its loops, as
+/// the RIFF sampler chunk is laid out (Microsoft and IBM, *Multimedia
+/// Programming Interface and Data Specifications 1.0*, 1991, and its later
+/// sampler addition; docs only): manufacturer and product (0), the sample
+/// period in nanoseconds, the MIDI unity note, its fraction (0), the SMPTE
+/// format and offset (0), the number of loops, sampler data (0), then each
+/// loop: id, type (0 forward, 1 back and forth), first frame, last frame,
+/// fraction, and play count (0, for ever). The same as an AIFF file's INST
+/// and MARK chunks, or a Mac `snd` header's base note and loop. A WAV that
+/// isn't one, or a note outside MIDI's 0 to 127, is given back as it is.
+pub fn with_tuning(mut wav: Vec<u8>, note: u8, loops: &[Loop]) -> Vec<u8> {
+    if note > 127 || wav.get(..4) != Some(b"RIFF") || wav.len() < 44 {
+        return wav;
+    }
+    let rate = u32::from_le_bytes([wav[24], wav[25], wav[26], wav[27]]).max(1);
+    // RIFF chunks are padded to an even length.
+    if wav.len() % 2 == 1 {
+        wav.push(0);
+    }
+    let mut chunk: Vec<u32> = vec![0, 0, 1_000_000_000 / rate, u32::from(note), 0, 0, 0];
+    chunk.extend([loops.len() as u32, 0]);
+    for (id, l) in loops.iter().enumerate() {
+        chunk.extend([id as u32, u32::from(l.back_and_forth), l.start, l.end, 0, 0]);
+    }
+    wav.extend(b"smpl");
+    wav.extend((chunk.len() as u32 * 4).to_le_bytes());
+    for n in chunk {
+        wav.extend(n.to_le_bytes());
+    }
+    // The RIFF chunk's size counts everything after its first 8 bytes.
+    let riff = (wav.len() - 8) as u32;
+    wav[4..8].copy_from_slice(&riff.to_le_bytes());
+    wav
+}
+
 /// AIFF and AIFF-C: the COMM chunk's channels, sample size, and rate, and
 /// the SSND chunk's big-endian samples, which WAV keeps little-endian (and
 /// 8-bit ones unsigned).
@@ -80,6 +125,8 @@ fn aiff(bytes: &[u8]) -> Result<Vec<u8>, String> {
         .len()
         .min(8 + be32(bytes, 4).ok_or_else(wrong)? as usize);
     let (mut format, mut data) = (None, None);
+    // MED-3: the instrument's base note and loops, by marker.
+    let (mut inst, mut markers): (Option<&[u8]>, Vec<(u16, u32)>) = (None, Vec::new());
     let mut at = 12;
     while at + 8 <= end {
         let id = &bytes[at..at + 4];
@@ -88,6 +135,8 @@ fn aiff(bytes: &[u8]) -> Result<Vec<u8>, String> {
             .get(at + 8..(at + 8 + size).min(end))
             .ok_or_else(wrong)?;
         match id {
+            b"INST" => inst = Some(body),
+            b"MARK" => markers = aiff_markers(body),
             b"COMM" => {
                 let channels = be16(body, 0).ok_or_else(wrong)?;
                 let bits = be16(body, 6).ok_or_else(wrong)?;
@@ -118,7 +167,62 @@ fn aiff(bytes: &[u8]) -> Result<Vec<u8>, String> {
     }
     let (channels, bits, rate, order) = format.ok_or_else(wrong)?;
     let data = data.unwrap_or(&[]);
-    pcm_to_wav(data, channels, bits, rate, order, true)
+    let wav = pcm_to_wav(data, channels, bits, rate, order, true)?;
+    Ok(match inst {
+        Some(inst) => {
+            let (note, loops) = aiff_tuning(inst, &markers);
+            with_tuning(wav, note, &loops)
+        }
+        None => wav,
+    })
+}
+
+/// An AIFF MARK chunk's markers (Apple, *Audio Interchange File Format
+/// 1.3*, 1989): a count, then each marker's id, its position in frames, and
+/// its name (a length byte and text, padded to an even length).
+fn aiff_markers(body: &[u8]) -> Vec<(u16, u32)> {
+    let mut out = Vec::new();
+    let count = be16(body, 0).unwrap_or(0);
+    let mut at = 2;
+    for _ in 0..count {
+        let (Some(id), Some(position), Some(&length)) =
+            (be16(body, at), be32(body, at + 2), body.get(at + 6))
+        else {
+            break;
+        };
+        out.push((id, position));
+        // The name's length byte and text are padded to an even count.
+        let name = 1 + usize::from(length);
+        at += 6 + name + (name & 1);
+    }
+    out
+}
+
+/// An AIFF INST chunk's base note, and its sustain and release loops
+/// (each a play mode, 0 none, 1 forward, 2 back and forth, and the ids of
+/// the markers where it begins and ends), as WAV loops: the end marker is
+/// the frame after the loop, so its last frame is one before.
+fn aiff_tuning(inst: &[u8], markers: &[(u16, u32)]) -> (u8, Vec<Loop>) {
+    let note = inst.first().copied().unwrap_or(60);
+    let at = |id: u16| markers.iter().find(|(m, _)| *m == id).map(|(_, p)| *p);
+    let mut loops = Vec::new();
+    for from in [8, 14] {
+        let (Some(mode), Some(begin), Some(end)) =
+            (be16(inst, from), be16(inst, from + 2), be16(inst, from + 4))
+        else {
+            continue;
+        };
+        if let (1 | 2, Some(start), Some(stop)) = (mode, at(begin), at(end)) {
+            if stop > start + 1 {
+                loops.push(Loop {
+                    start,
+                    end: stop - 1,
+                    back_and_forth: mode == 2,
+                });
+            }
+        }
+    }
+    (note, loops)
 }
 
 /// The order of a sample's bytes.
@@ -256,6 +360,40 @@ mod tests {
         out[..2].copy_from_slice(&exponent.to_be_bytes());
         out[2..].copy_from_slice(&mantissa.to_be_bytes());
         out
+    }
+
+    /// MED-3: an AIFF file's base note (INST) and sustain loop, by its
+    /// MARK markers, come into the WAV file as a `smpl` chunk; the loop's
+    /// end marker is the frame after it.
+    #[test]
+    fn med_3_an_aiff_files_base_note_and_loop_are_kept() {
+        let mut aiff = aiff_of(1, 8, 22050, &[0, 1, 2, 3, 4, 5, 6, 7]);
+        // MARK: two markers, id 1 at frame 2 and id 2 at frame 6, named "a"
+        // and "bc" (a length byte and text, padded to an even count).
+        let mut mark = vec![0, 2];
+        mark.extend([0, 1, 0, 0, 0, 2, 1, b'a']);
+        mark.extend([0, 2, 0, 0, 0, 6, 2, b'b', b'c', 0]);
+        // INST: base note 69, detune, notes, velocities, gain, then the
+        // sustain loop (forward, markers 1 to 2) and no release loop.
+        let mut inst = vec![69, 0, 0, 127, 1, 127, 0, 0];
+        inst.extend([0, 1, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0]);
+        for (id, body) in [(b"MARK", mark), (b"INST", inst)] {
+            aiff.extend(id);
+            aiff.extend((body.len() as u32).to_be_bytes());
+            aiff.extend(body);
+        }
+        let size = (aiff.len() - 8) as u32;
+        aiff[4..8].copy_from_slice(&size.to_be_bytes());
+        let w = to_wav(&aiff).unwrap();
+        let le = |at: usize| u32::from_le_bytes([w[at], w[at + 1], w[at + 2], w[at + 3]]);
+        let at = 44 + 8;
+        assert_eq!(&w[at..at + 4], b"smpl");
+        assert_eq!(le(at + 8 + 12), 69, "the unity note");
+        assert_eq!(le(at + 8 + 28), 1, "one loop");
+        assert_eq!((le(at + 8 + 36 + 8), le(at + 8 + 36 + 12)), (2, 5));
+        assert_eq!(le(4) as usize, w.len() - 8);
+        // Without INST, no chunk.
+        assert_eq!(to_wav(&aiff_of(1, 8, 22050, &[0, 1])).unwrap().len(), 46);
     }
 
     fn aiff_of(channels: u16, bits: u16, rate: u32, samples: &[u8]) -> Vec<u8> {
