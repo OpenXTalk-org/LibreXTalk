@@ -23,7 +23,7 @@ move <object> [from <point>] relative <dx,dy> [in <time>] [without waiting] [wit
 
 ## Description
 
-The object's `loc` goes from where it is (or from the `from` point) to the point given, or along several points, one per line, as `the points of graphic "path"` gives them. `relative` moves it by an amount instead. The time is in ticks unless `seconds` or `milliseconds` follows. With no time, it moves at 200 pixels a second (Provisional; LiveCode has `the moveSpeed`).
+The object's `loc` goes from where it is (or from the `from` point) to the point given, or along several points, one per line, as `the points of graphic "path"` gives them. `relative` moves it by an amount instead. The time is in ticks unless `seconds` or `milliseconds` follows. With no time, it moves at [`the moveSpeed`](moveSpeed.property.md), 200 pixels a second unless set; at 0 it is there at once (MOV-3).
 
 The loc is set about thirty times a second, so the screen shows the object moving. The script waits until the move is done; meanwhile clicks, keys, and messages sent `in` some time are handled, unless `without messages` is given (MOV-2).
 

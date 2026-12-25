@@ -1187,29 +1187,83 @@ fn gradient_array(bytes: &[u8]) -> Option<(Array, usize)> {
     Some((a, 15 + count * 6))
 }
 
-/// The object section of an extended block: its graphic effects (FX-5);
-/// a behavior is noted: where its reference is in the bytes isn't known
-/// yet (BHV-5).
+/// The object section of an extended block: the object's behavior
+/// (OXT-25) and its graphic effects (FX-5).
 fn read_object_section(r: &mut Reader, cx: &mut Cx) -> Result<Vec<(String, Value)>, XtError> {
     if r.peek().is_none() || r.pos + 4 > r.bytes.len() {
         return Ok(Vec::new());
     }
     let (flags, length) = read_tag(r)?;
+    let section = r.bytes.get(r.pos..r.pos + length).unwrap_or(&[]);
+    let mut found = Vec::new();
     if flags & (1 << 1) != 0 {
-        cx.notes
-            .push("Behaviors aren't read from this kind of stack file yet: set them again with the behavior property".to_string());
+        match read_behavior(section) {
+            Some(behavior) => found.push(("behavior".to_string(), Value::from(behavior))),
+            None => cx.notes.push(
+                "A behavior couldn't be read: set it again with the behavior property".to_string(),
+            ),
+        }
     }
     if flags & (1 << 2) == 0 {
-        return Ok(Vec::new());
+        return Ok(found);
     }
-    let section = r.bytes.get(r.pos..r.pos + length).unwrap_or(&[]);
     match read_effects(section) {
-        Some(found) => Ok(found),
+        Some(effects) => found.extend(effects),
         None => {
             cx.notes
                 .push("Some graphic effects (shadows, glows) couldn't be read".to_string());
-            Ok(Vec::new())
         }
+    }
+    Ok(found)
+}
+
+/// OXT-25: an object's behavior, at the start of its object section, as a
+/// reference the engine looks up when a message comes (BHV-2). Observed in
+/// a stack OXT-Beyond saved (the maintainer's sprite stack, 2026-12-24,
+/// eight buttons sharing one behavior button): two bytes (1, then 0x80),
+/// the behavior's id in four bytes, the name of the stack it is in and
+/// then the name of its file, each after a four-byte length (the file's
+/// empty, as it is the same stack file). Which kind of object the id
+/// names isn't stored where it was seen; a behavior is a button (or a
+/// stack, which has no id OXT shows here), so it is read as a button.
+fn read_behavior(section: &[u8]) -> Option<String> {
+    let u32_at = |at: usize| {
+        section
+            .get(at..at + 4)
+            .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    };
+    let id = u32_at(2).filter(|&id| id > 0)?;
+    let length = u32_at(6)?;
+    let stack = std::str::from_utf8(section.get(10..10 + length)?).ok()?;
+    // The file's name must be there; a behavior in another stack file is
+    // found by its stack's name, once that file is open.
+    let file_length = u32_at(10 + length)?;
+    section.get(14 + length..14 + length + file_length)?;
+    if stack.is_empty() {
+        return Some(format!("button id {id}"));
+    }
+    Some(format!(
+        "button id {id} of stack \"{}\"",
+        stack.replace('"', "")
+    ))
+}
+
+#[cfg(test)]
+mod behavior_tests {
+    use super::read_behavior;
+
+    /// OXT-25: the bytes as the sprite stack has them, then a section too
+    /// short to hold its names.
+    #[test]
+    fn oxt_25_a_behavior_is_read_from_its_object_section() {
+        let mut section = vec![1, 0x80, 0, 0, 0x0D, 0xE4, 0, 0, 0, 6];
+        section.extend(b"Sprite");
+        section.extend([0, 0, 0, 0, 1]);
+        assert_eq!(
+            read_behavior(&section).as_deref(),
+            Some("button id 3556 of stack \"Sprite\"")
+        );
+        assert_eq!(read_behavior(&section[..12]), None);
     }
 }
 

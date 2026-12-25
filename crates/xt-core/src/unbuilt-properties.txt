@@ -252,7 +252,6 @@ minstackfileversion
 mirrored
 mnemonic
 modifiedmark
-movespeed
 moviecontrollerid
 multieffect
 multiple
@@ -348,8 +347,6 @@ referringstack
 relativepoints
 relayergroupedcontrols
 remapcolor
-repeatdelay
-repeatrate
 retainimage
 retainpostscript
 returnkeytype
@@ -440,7 +437,6 @@ statusicon
 statusiconmenu
 statusicontooltip
 styledtext
-syncrate
 system
 systemappearance
 systemcolorselector
@@ -474,7 +470,6 @@ traceuntil
 trackcount
 tracks
 twelvehourtime
-typingrate
 umask
 unboundedhscroll
 unboundedvscroll

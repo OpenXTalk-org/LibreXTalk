@@ -167,6 +167,15 @@ fn write_one_stack(
             )),
         }
     }
+    // OXT-25: format 7.0 has no place for a behavior that has been seen,
+    // so leaving them out is said.
+    let with_behavior = count_behaviors(stack);
+    if with_behavior > 0 {
+        notes.push(format!(
+            "Behaviors aren't saved in OpenXTalk's format yet: {with_behavior} object{} will need theirs set again",
+            if with_behavior == 1 { "" } else { "s" }
+        ));
+    }
     // The stack's own record.
     let props = &mut Props::of(stack);
     // Only libreXTalk's: what the reader made of the file it came from.
@@ -1605,4 +1614,17 @@ fn wav_samples(file: &[u8]) -> Result<(&[u8], u16, u16, u32), String> {
         ));
     }
     Ok((data.ok_or_else(wrong)?, channels.max(1), bits / 8, rate))
+}
+
+/// How many objects in this stack (its substacks aside) have a behavior.
+fn count_behaviors(node: &PartNode) -> usize {
+    let own = node
+        .props
+        .iter()
+        .any(|(k, v)| k.eq_ignore_ascii_case("behavior") && !v.text().trim().is_empty());
+    let children = node
+        .children
+        .iter()
+        .filter(|c| !c.kind.eq_ignore_ascii_case("stack"));
+    usize::from(own) + children.map(count_behaviors).sum::<usize>()
 }

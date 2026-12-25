@@ -1303,7 +1303,26 @@ fn graphic_effects_come_in_with_every_setting() {
     assert!(effect(&parts[1], "dropShadow").contains("color=1,2,3 "));
     assert!(effect(&parts[2], "outerGlow").contains("color=4,5,6 "));
     assert!(effect(&parts[3], "innerShadow").contains("color=7,8,9 "));
-    assert!(stack.notes.iter().any(|n| n.contains("Behaviors")));
+    // OXT-25: button "B" has button "Beh" as its behavior.
+    let behavior = parts[1].props.iter().find(|(k, _)| k == "behavior");
+    let behavior = behavior.map(|(_, v)| v.text().to_string());
+    assert_eq!(
+        behavior.as_deref(),
+        Some("button id 1003 of stack \"fxprobe_beh\"")
+    );
+    assert!(
+        !stack.notes.iter().any(|n| n.contains("behavior")),
+        "{:?}",
+        stack.notes
+    );
+    // Saved again in format 7.0, the behavior is left out, and said so.
+    let (_, notes) = crate::oxt_write::write_stack(&stack, 7000).unwrap();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("Behaviors aren't saved") && n.contains("1 object ")),
+        "{notes:?}"
+    );
     assert!(!stack.notes.iter().any(|n| n.contains("effects")));
 }
 

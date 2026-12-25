@@ -4,8 +4,8 @@
 -- the parser, which calls xtMove here with the object's long id, where it
 -- starts (empty: where it is now), where it goes (one point, or several,
 -- one per line, as `the points of graphic "path"` gives), whether those
--- are relative to the start, the time in ticks (empty: at 200 pixels a
--- second), whether to wait, and whether other messages run meanwhile.
+-- are relative to the start, the time in ticks (empty: at the moveSpeed,
+-- 200 pixels a second unless set; MOV-3), whether to wait, and whether other messages run meanwhile.
 -- The object's loc is set about thirty times a second along the way, so a
 -- backend shows it moving.
 
@@ -20,7 +20,13 @@ on xtMove pObj, pFrom, pTo, pRelative, pTicks, pWait, pMessages
     put return & tPoint after tPath
   end repeat
   put xtMovePathLength(tPath) into tLength
-  if pTicks is empty then put tLength / 200 * 60 into pTicks
+  -- MOV-3: with no time, at the moveSpeed's pixels a second; at 0, there
+  -- at once, as setting its loc would put it.
+  if pTicks is empty then
+    put the moveSpeed into tSpeed
+    if tSpeed <= 0 then put 0 into pTicks
+    else put tLength / tSpeed * 60 into pTicks
+  end if
   -- A new move of an object replaces one it is making.
   xtStopMoving pObj
   if not pWait then
