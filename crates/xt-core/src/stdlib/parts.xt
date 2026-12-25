@@ -36,6 +36,11 @@ part stack plural stacks, windows synonyms window, wd
   -- The person can't change it with the mouse (EDM-2).
   property cantModify default false type boolean
   property cantDelete default false type boolean
+  -- WIN-45: closing every stack of its file removes the file's stacks
+  -- from memory (destroyStack); destroyWindow is kept for OXT's stacks,
+  -- as a closed window keeps nothing libreXTalk would free.
+  property destroyStack default false type boolean
+  property destroyWindow default false type boolean
   -- The name of the group of menu buttons that is this stack's menubar.
   property menubar default ""
   -- What the window frame shows (WIN-7): default (by mode), empty for no

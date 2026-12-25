@@ -191,6 +191,7 @@ fn write_one_stack(
     on(&mut f, 17, !menubar.is_empty());
     on(&mut f, 24, resizable);
     on(&mut f, 22, props.is("hcaddressing", false));
+    on(&mut f, 29, props.is("destroystack", false));
     let mut head = Bytes::default();
     w.common(&mut head, &k, stack, props, f);
     head.u16(0); // Two legacy strings, empty.

@@ -136,7 +136,8 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `vScrollbar`, `hScrollbar`, `vScroll`, `hScroll` on groups | MC, LC, OXT | A scrolling group | built | SCL-3 |
 | `tabGroupBehavior`, `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll` | LC, OXT | Groups | planned | |
 | `lineInc`, `pageInc`, `thumbSize`, `showValue` | MC, LC, OXT | Scrollbar controls | planned | |
-| `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `destroyStack`, `destroyWindow`, `stackFiles`, `cantAbort` | MC, LC, OXT | Stacks | planned | |
+| `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `stackFiles`, `cantAbort` | MC, LC, OXT | Stacks | planned | |
+| `destroyStack`, `destroyWindow` | MC 1.0; LC, OXT | Take a closed stack's file out of memory; free its window | destroyStack built, destroyWindow kept with no effect | WIN-45 |
 | `gradientRampEditor` (`com.livecode.widget.gradientrampeditor`), `gradientStops`, `selectedStop`, `gradientStopsChanged`, `selectedStopChanged` | LC, OXT | The Gradient Ramp Editor widget, as a scripted stand-in drawn by the page (GRE-1 to GRE-4) | built | |
 | `piano` (`org.openxtalk.widget.pianowidget`), `lowOctave`, `highOctave`, `octaveCount`, `hilitedNotes`, `addHilitedNotes`, `unhiliteNotes`, `hilitedNotesRefresh`, `colorNotes`, `chordFormula`, `chordPreset`, `chordPresets`, `lockToScale`, `lockToTonicWithScale`, `naturalsColor`, `whiteKeysColor`, `accidentalsColor`, `blackKeysColor`, `clickedHiliteColor`, `noteOn`, `noteOff` | OXT (the maintainer's Piano Widget 1.3.7, an OpenXTalk extension) | A keyboard of MIDI notes that sends noteOn and noteOff, ported as a standard kind drawn by the page (PNO-1 to PNO-11) | built | |
 | `fillGradient`, `strokeGradient` | LC, OXT | A graphic's gradients: arrays of settings, drawn by the page (GRD-1 to GRD-5) | built | |

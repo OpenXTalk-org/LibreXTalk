@@ -1518,6 +1518,9 @@ pub struct Interpreter {
     /// (WIN-9): closed once the queued handlers finish, if the message was
     /// passed all the way along or nobody took it.
     pending_close: Option<ObjId>,
+    /// WIN-45: closed stacks whose destroyStack is true, removed from
+    /// memory with their stack file once no handler is running.
+    to_purge: Vec<ObjId>,
     /// The last message a `pass` sent past the end of the message path.
     passed_out: Option<String>,
     /// The last event a backend sent (EVT-1): its name, and whether a
@@ -1711,6 +1714,7 @@ impl Interpreter {
             rng: 0,
             waits: Vec::new(),
             pending_close: None,
+            to_purge: Vec::new(),
             passed_out: None,
             last_event: None,
             mouse_loc: (0, 0),
@@ -1926,6 +1930,11 @@ impl Interpreter {
                             self.close_window(stack);
                             continue;
                         }
+                    }
+                    // WIN-45: with every handler done, closed stacks whose
+                    // destroyStack is true leave memory.
+                    if !self.to_purge.is_empty() {
+                        self.purge_closed_stacks();
                     }
                     // Whoever subscribes to what this script changed is told
                     // now (PUB-2), before anything else runs or is drawn.
@@ -11030,6 +11039,14 @@ impl Interpreter {
     fn close_window(&mut self, stack: ObjId) {
         let card = self.world.shown_card(stack).unwrap_or(stack);
         self.world.close(stack);
+        // WIN-45: a stack of this file whose destroyStack is true says the
+        // file leaves memory once all its stacks are closed.
+        let main = self.world.mainstack(stack);
+        let mut file = vec![main];
+        file.extend(self.world.substacks(main));
+        if file.iter().any(|s| self.is_true_prop(*s, "destroystack")) {
+            self.to_purge.push(stack);
+        }
         let world = &self.world;
         self.topics.forget(|who| world.stack_of(who) == Some(stack));
         // Shown as a menu only until it closes (MNU-28).
@@ -11047,6 +11064,47 @@ impl Interpreter {
             let _ = self.send_message_args(card, "closeBackground", id, true);
         }
         let _ = self.send_message(card, "closeCard", true);
+    }
+
+    /// Whether a property of an object is true; false when it can't be read.
+    fn is_true_prop(&self, id: ObjId, name: &str) -> bool {
+        self.world
+            .get_prop(id, name)
+            .is_ok_and(|v| v.trim().eq_ignore_ascii_case("true"))
+    }
+
+    /// WIN-45, as OXT's Dictionary gives the destroyStack: when a stack
+    /// closes and a stack of its file has destroyStack true, the file is
+    /// removed from memory, the mainstack and its substacks,
+    /// once none of them is open and no handler is running. A stack opened
+    /// again meanwhile stays, and so does a file whose stacks are the only
+    /// ones in memory. Its file, if it has one, isn't touched.
+    fn purge_closed_stacks(&mut self) {
+        if !self.frames.is_empty() {
+            return;
+        }
+        let mut mains: Vec<ObjId> = Vec::new();
+        for stack in std::mem::take(&mut self.to_purge) {
+            if self.world.get(stack).is_none() {
+                continue;
+            }
+            let main = self.world.mainstack(stack);
+            if !mains.contains(&main) {
+                mains.push(main);
+            }
+        }
+        for main in mains {
+            let mut file = vec![main];
+            file.extend(self.world.substacks(main));
+            if file.iter().any(|s| self.world.open.contains(s)) {
+                continue;
+            }
+            if self.world.stacks.iter().all(|s| file.contains(s)) {
+                continue;
+            }
+            // Deleting a stack in memory leaves the current stack right.
+            let _ = self.delete_object(main);
+        }
     }
 
     /// Set a property from outside a script, as a field does when the

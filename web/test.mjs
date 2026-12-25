@@ -850,6 +850,24 @@ put r`);
   );
 });
 
+test("File > Close Stack closes the front stack; Close and Remove from Memory takes its file out (WIN-46)", async () => {
+  const { h, ui, library } = await host();
+  library.addPicked("menubar.xtstack.html", await readFile(fileURLToPath(new URL("./menubar.xtstack.html", import.meta.url)), "utf8"));
+  await h.run('open stack "menubar.xtstack.html"');
+  const menu = async (name, item) => {
+    await h.run(`put "button id" && the short id of button "${name}" of stack "Menubar" && "of stack id" && the short id of stack "Menubar"`);
+    await h.chooseMenuItem(ui.out.pop(), item);
+  };
+  await h.run('create stack "Shut"\ncreate stack "Main"\ncreate stack "Sub"\nset the mainStack of stack "Sub" to "Main"\ngo stack "Main"\ngo stack "Sub"\ngo stack "Shut"');
+  await menu("File", "Close Stack");
+  await h.run('put (there is a stack "Shut") && ("Shut" is among the lines of the openStacks)');
+  assert.equal(ui.out.at(-1), "true false");
+  await h.run('go stack "Sub"');
+  await menu("File", "Close and Remove from Memory");
+  await h.run('put (there is a stack "Main") && (there is a stack "Sub") && (there is a stack "Shut")');
+  assert.equal(ui.out.at(-1), "false false true");
+});
+
 test("the Edit menu's Undo and Redo go through what was changed", async () => {
   // EDM-10: a button moved with the mouse, then back and forth.
   const { h, ui, library } = await host({});

@@ -123,6 +123,20 @@ put the uScore of this card
 5
 ```
 
+## Closing and memory
+
+Closing a stack hides its window, but it stays in memory, so it opens again as it was. File > Close and Remove from Memory also takes the front stack's file (its mainstack and substacks) out of memory; File > Close Stack only closes it. A stack whose [`destroyStack`](../dictionary/destroyStack.property.md) is true leaves memory by itself when it and the other stacks of its file are closed:
+
+```xtalk
+create stack "Scratch"
+set the destroyStack of stack "Scratch" to true
+put the destroyStack of stack "Scratch"
+```
+
+```output
+true
+```
+
 ## Saving for OpenXTalk
 
 [`save`](../dictionary/save.command.md) picks the format from the file name: `.xtstack.html` is libreXTalk's own, and `.livecode`, `.oxtstack`, or `.rev` is OpenXTalk's, which OpenXTalk and LiveCode open. In the IDE, File > Save Stack As... asks which.
