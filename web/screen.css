@@ -359,6 +359,7 @@ dialog .actions.stacked.default-last { flex-direction: column-reverse; }
 }
 /* FLP-1: scrollbars this thick, drawn by the page in the theme's colors
    (a browser's own can't be sized). */
+.xt-no-bars::-webkit-scrollbar { display: none; }
 .xt-sbw::-webkit-scrollbar { width: var(--xt-sbw); height: var(--xt-sbw); }
 .xt-sbw::-webkit-scrollbar-track { background: color-mix(in srgb, currentColor 8%, transparent); }
 .xt-sbw::-webkit-scrollbar-thumb { background: color-mix(in srgb, currentColor 35%, transparent); border-radius: calc(var(--xt-sbw) / 2); border: 3px solid transparent; background-clip: padding-box; }

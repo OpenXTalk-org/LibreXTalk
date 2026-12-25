@@ -268,7 +268,7 @@ end lookDark
     <xt-button id="4" name="Next" label="Next ▶" cantselect="true" rect="384,258,484,284"></xt-button>
   </xt-background>
   <xt-card id="2" xt-background="1" name="Welcome">
-    <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15">
+    <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15" vscrollbar="true">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the View menu, or a link:</p>
       <p>New: <a href="Fields">Fields</a> and their kinds, <a href="Buttons">Buttons</a> as HyperCard drew them, <a href="Image tools">Image tools</a>, <a href="Effects">Effects</a>, <a href="Gradients">Gradients</a>, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors and <a href="Brushes">tonal brushes</a>, and <a href="Tables">Tables</a></p>
@@ -297,7 +297,7 @@ end lookDark
       <xt-button id="16" name="plus" label="+" rect="112,124,144,152"></xt-button>
     </xt-group>
     <xt-button id="17" name="JSON" label="Properties as JSON" rect="16,168,180,196"></xt-button>
-    <xt-field id="18" name="Output" locktext="true" rect="200,84,484,240"></xt-field>
+    <xt-field id="18" name="Output" locktext="true" rect="200,84,484,240" vscrollbar="true"></xt-field>
   </xt-card>
   <xt-card id="19" xt-background="1" name="Colors">
     <xt-field id="20" name="About colors" locktext="true" rect="16,16,484,56">
@@ -332,7 +332,7 @@ end lookDark
     <xt-button id="56" name="HTML" rect="16,146,106,172"></xt-button>
     <xt-button id="57" name="Markdown" rect="112,146,202,172"></xt-button>
     <xt-button id="58" name="RTF" rect="208,146,298,172"></xt-button>
-    <xt-field id="59" name="Source" locktext="true" rect="16,178,484,250">
+    <xt-field id="59" name="Source" locktext="true" rect="16,178,484,250" vscrollbar="true">
       <p></p>
     </xt-field>
   </xt-card>
@@ -353,7 +353,7 @@ end lookDark
     </xt-field>
   </xt-card>
   <xt-card id="84" xt-background="1" name="Motion">
-    <xt-field id="85" name="About motion" locktext="true" rect="16,12,484,38">
+    <xt-field id="85" name="About motion" locktext="true" rect="16,12,484,38" vscrollbar="true">
       <p>move follows a path without waiting, and moveStopped says when it arrives. Graphics are shapes, and select marks objects.</p>
     </xt-field>
     <xt-graphic id="86" name="Path" points="40,200&#10;110,80&#10;190,190&#10;270,80&#10;330,180" forecolor="#2f6fde" rect="40,80,330,200" xt-style="curve"></xt-graphic>
@@ -958,7 +958,7 @@ end closeCard
     <xt-button id="33" name="Beep" rect="336,112,484,140"></xt-button>
   </xt-card>
   <xt-card id="34" xt-background="1" name="Web">
-    <xt-field id="35" name="About web" locktext="true" rect="16,16,484,56">
+    <xt-field id="35" name="About web" locktext="true" rect="16,16,484,56" vscrollbar="true">
       <p>A browser part shows a page of its own, sandboxed; a player plays sound and video, with its own controller, and a webVideo a video site's page. Click the page's button, then read it from the stack.</p>
     </xt-field>
     <xt-part id="36" xt-part="browser" name="Page" htmltext="&lt;body style='font:14px system-ui;margin:10px'>&lt;b>A page inside the stack&lt;/b>&lt;p>Clicks: &lt;button onclick='n++;this.textContent=n'>0&lt;/button>&lt;/p>&lt;script>var n=0&lt;/script>&lt;/body>" rect="16,64,296,200"></xt-part>

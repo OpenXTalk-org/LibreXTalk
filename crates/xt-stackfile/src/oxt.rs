@@ -1752,6 +1752,7 @@ fn own_scrollbars(cards: &[(PartNode, Vec<u32>)], controls: &mut Vec<(PartNode, 
         .flat_map(|(_, on)| on.iter().map(|id| i64::from(*id)))
         .collect();
     let mut kept: Vec<(PartNode, bool)> = Vec::new();
+    let mut by_shape = std::collections::HashSet::new();
     for (node, background) in controls.drain(..) {
         let field = kept.last_mut().filter(|(f, _)| f.kind == "field");
         if let Some((field, _)) =
@@ -1763,9 +1764,16 @@ fn own_scrollbars(cards: &[(PartNode, Vec<u32>)], controls: &mut Vec<(PartNode, 
                 .find(|(k, _)| k == "rect")
                 .map(|(_, v)| v.text().split(',').filter_map(|n| n.parse().ok()).collect())
                 .unwrap_or_default();
-            let across = matches!(sides[..], [l, t, r, b] if r - l > b - t);
-            let name = if across { "hscrollbar" } else { "vscrollbar" };
-            set(field, name, "true");
+            // The field's own flags said which it has. Only when they said
+            // nothing is it told by its shape: in a field less tall than
+            // its scrollbar is wide, a vertical one looks horizontal.
+            let told = (field.props.iter()).any(|(k, _)| k == "vscrollbar" || k == "hscrollbar");
+            if !told || by_shape.contains(&field.id) {
+                by_shape.insert(field.id);
+                let across = matches!(sides[..], [l, t, r, b] if r - l > b - t);
+                let name = if across { "hscrollbar" } else { "vscrollbar" };
+                set(field, name, "true");
+            }
         } else {
             kept.push((node, background));
         }
@@ -2018,6 +2026,12 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                     .collect::<Result<_, XtError>>()?;
                 set(&mut node, "tabstops", tabs.join(","));
             }
+            // SCL-1: the field says which scrollbars it has.
+            for (b, prop) in [(23, "vscrollbar"), (22, "hscrollbar")] {
+                if bit(f, b) {
+                    set(&mut node, prop, "true");
+                }
+            }
             for (b, prop) in FIELD_FLAGS {
                 if bit(f, b) {
                     set(&mut node, prop, "true");
@@ -2076,9 +2090,8 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                 }
             }
             // A field's own scrollbars follow it, but so can an ordinary
-            // scrollbar control (observed), and the field's flag bits that
-            // tell them apart aren't known yet: a scrollbar here is read as
-            // a control of its own, so nothing is lost.
+            // scrollbar control (observed): a scrollbar here is read as a
+            // control of its own, and `own_scrollbars` tells them apart.
             Ok((node, false))
         }
         5 => {
@@ -2195,7 +2208,17 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                             set(&mut node, "markerpoints", marker);
                         }
                     }
-                    r.u16()?; // arrowSize
+                    // OXT-29: arrowheads (found in the libDate stack, whose
+                    // four lines are arrows, one of them both ways).
+                    for (b, prop) in [(21, "startarrow"), (22, "endarrow")] {
+                        if bit(f, b) {
+                            set(&mut node, prop, "true");
+                        }
+                    }
+                    let arrow = r.u16()?;
+                    if arrow != 3 {
+                        set(&mut node, "arrowsize", arrow.to_string());
+                    }
                     let points = read_points(r)?;
                     let name = match kind {
                         2 => "polygon",

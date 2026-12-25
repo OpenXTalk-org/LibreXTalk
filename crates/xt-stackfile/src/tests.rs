@@ -1565,6 +1565,12 @@ copy button 1 and button 2 and field 1 and field 2 and graphic 1 and graphic 2 a
             "group"
         ]
     );
+    // OXT-29: an arrow at the end it was given, and not at the other.
+    assert_eq!(prop(&o[4], "endarrow"), "true");
+    assert_eq!(prop(&o[4], "startarrow"), "");
+    // SCL-1: the scrollbar the field has.
+    assert_eq!(prop(&o[2], "vscrollbar"), "true");
+    assert_eq!(prop(&o[2], "hscrollbar"), "");
     assert_eq!(prop(&o[0], "name"), "Press é");
     assert_eq!(prop(&o[0], "rect"), "20,30,140,60");
     assert_eq!(o[0].script.trim_end(), "on mouseUp\nbeep\nend mouseUp");
@@ -2152,6 +2158,50 @@ fn oxt_23_a_controls_border_width_is_read_and_written() {
         assert_eq!(ours[..n], theirs[..n], "{want:?}");
         assert_eq!(width(&decode(&written).unwrap()).as_deref(), want);
     }
+}
+
+/// OXT-29: arrowheads and their size are read from OpenXTalk's stacks; and
+/// a field too short for its scrollbar's shape to tell (15 pixels) keeps a
+/// vertical one vertical (SCL-1), while a field with none gets none.
+#[test]
+fn oxt_29_arrowheads_and_a_short_fields_scrollbar_are_kept() {
+    let mut engine = xt_core::Interpreter::new();
+    let mut host = Other(Vec::new(), Vec::new());
+    engine
+        .run_source(
+            r#"create stack "Arrows"
+create graphic "Both"
+set the style of graphic "Both" to "line"
+set the points of graphic "Both" to "20,20" & return & "80,20"
+set the startArrow of graphic "Both" to true
+set the endArrow of graphic "Both" to true
+set the arrowSize of graphic "Both" to 5
+create field "Short"
+set the rect of field "Short" to 20,40,180,55
+set the vScrollbar of field "Short" to true
+create field "Plain"
+set the rect of field "Plain" to 20,60,180,81"#,
+            &mut host,
+        )
+        .unwrap();
+    let tree = engine.export_stack_apart("stack \"Arrows\"").unwrap();
+    let (bytes, _) = crate::oxt_write::write_stack(&tree, 7000).unwrap();
+    let read = decode(&bytes).unwrap();
+    let find = |name: &str| {
+        let card = read.children.iter().find(|c| c.kind == "card").unwrap();
+        let found = card.children.iter().find(|c| prop(c, "name") == name);
+        found.unwrap().clone()
+    };
+    let line = find("Both");
+    assert_eq!(prop(&line, "startarrow"), "true");
+    assert_eq!(prop(&line, "endarrow"), "true");
+    assert_eq!(prop(&line, "arrowsize"), "5");
+    let bars = |name: &str| {
+        let field = find(name);
+        (prop(&field, "vscrollbar"), prop(&field, "hscrollbar"))
+    };
+    assert_eq!(bars("Short"), ("true".to_string(), String::new()));
+    assert_eq!(bars("Plain"), (String::new(), String::new()));
 }
 
 /// OXT-28: a 16-bit audioClip of format 0 is high byte first (found in the

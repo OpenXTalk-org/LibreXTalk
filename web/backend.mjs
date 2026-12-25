@@ -149,16 +149,17 @@ function turnImage(d, turn, r, originLeft, originTop) {
 }
 
 /**
- * A field's scrollbars (SCL-1). One that is neither true nor false shows when
- * the text needs it. Without one, the wheel still scrolls the text.
+ * A field's scrollbars (SCL-1): only those it has. A field that never set any
+ * has none, as in OpenXTalk (maintainer, 2026-12-25: small one-line fields of
+ * imported stacks showed one, their text a pixel too tall). The wheel and the
+ * arrow keys still scroll the text.
  */
 export function scrollbarCss(props) {
   const bar = (value) => (value === undefined ? null : isTrue(value));
   let v = bar(props.vscrollbar);
   const h = bar(props.hscrollbar);
   if (v === null && String(props.style ?? "").toLowerCase() === "scrolling") v = true;
-  if (v === null && h === null) return {};
-  if (!v && !h) return v === false ? { overflow: "auto", scrollbarWidth: "none" } : {};
+  if (!v && !h) return { overflow: "auto", scrollbarWidth: "none" };
   return { overflowY: v ? "scroll" : v === false ? "hidden" : "auto", overflowX: h ? "scroll" : h === false ? "hidden" : "auto" };
 }
 
@@ -346,6 +347,7 @@ function describePart(part, originLeft, originTop) {
       if (props.textalign) d.style.textAlign = props.textalign;
       if (isTrue(props.dontwrap)) d.style.whiteSpace = "pre";
       Object.assign(d.style, scrollbarCss(props));
+      d.noBars = d.style.scrollbarWidth === "none";
       d.scroll = part.scroll;
       // The field's own textStyle; its runs add to it (STY-3).
       if (props.textstyle) Object.assign(d.style, runCss({ textstyle: props.textstyle }));
@@ -7151,7 +7153,9 @@ function fieldExtras(doc, el, d) {
     el.style.setProperty("--xt-line-h", `${d.lineHeight}px`);
   }
   if (d.textDirection !== "auto" || el.tagName === "TEXTAREA") el.dir = d.textDirection;
-  if (d.scrollbarWidth > 0) {
+  // Safari before 18.2 doesn't know the style `scrollbar-width`.
+  if (d.noBars) el.classList.add("xt-no-bars");
+  else if (d.scrollbarWidth > 0) {
     el.classList.add("xt-sbw");
     el.style.setProperty("--xt-sbw", `${d.scrollbarWidth}px`);
   }
