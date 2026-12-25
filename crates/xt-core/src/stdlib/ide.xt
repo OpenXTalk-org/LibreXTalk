@@ -285,6 +285,8 @@ on xtEditMenu pItem
     end if
     exit xtEditMenu
   end if
+  -- A script can select a card (SEL-15); these would take all of it away.
+  if pItem is among the items of "Cut,Clear" and word 1 of the selectedObject is "card" then exit xtEditMenu
   -- What is made goes on the card the person works on, never in a palette
   -- (WIN-40). With only palettes open, the topStack is one of them.
   if pItem is "Duplicate" or (pItem is "Paste" and the clipboard is "objects") then

@@ -71,6 +71,40 @@ fn a_press_selects_what_is_under_it() {
 }
 
 #[test]
+fn a_selected_card_is_not_joined_by_controls() {
+    // SEL-15: a card is selected alone, so Shift doesn't add to it, and a
+    // Shift-click where nothing is deselects it.
+    let (said, _) = edit("select this card\n", &[(press(20.0, 20.0), true)]);
+    assert_eq!(said.last().map(String::as_str), Some("A"));
+    let (said, hits) = edit("select this card\n", &[(press(300.0, 200.0), true)]);
+    assert_eq!(said.last().map(String::as_str), Some(""));
+    assert_eq!(hits, vec![false]);
+}
+
+#[test]
+fn the_edit_menu_never_takes_a_selected_card_away() {
+    // SEL-15: a script's `select me` leaves a card selected; Cut and Clear
+    // then do nothing, from either Edit menu.
+    let out = run(r#"
+create stack "Two"
+create button "Kept"
+create card
+create button "Kept"
+choose pointer tool
+select this card
+xtEditMenu "Clear"
+xtEditMenu "Cut"
+doMenu "Clear"
+doMenu "Cut"
+put the number of cards of stack "Two" && the number of buttons
+select button "Kept"
+xtEditMenu "Clear"
+put the number of buttons
+"#);
+    assert_eq!(out, ["2 1", "0"]);
+}
+
+#[test]
 fn a_group_is_selected_as_one_unless_told_otherwise() {
     // EDM-4
     let inside = [(press(20.0, 110.0), false)];

@@ -397,6 +397,14 @@ impl Interpreter {
         card.is_some_and(|c| self.is_on(c, "cantSelect"))
     }
 
+    /// Whether an object is a control: a selected card (SEL-15) isn't
+    /// moved or nudged.
+    pub(super) fn is_control_id(&self, id: ObjId) -> bool {
+        self.world
+            .get(id)
+            .is_some_and(|o| crate::objects::is_control(o.kind))
+    }
+
     /// Is this message from the person held back, because they are editing
     /// its target and not using it (EDM-3)?
     pub(super) fn edit_holds_back(&self, target: ObjId, message: &str) -> bool {
@@ -405,7 +413,12 @@ impl Interpreter {
         // these keys act on it, as with the pointer tool (TL-9).
         if let Some(stack) = self.world.stack_of(target).filter(|s| self.is_creating(*s)) {
             let chosen = || {
-                let mut all = self.world.selected.iter();
+                // A selected card (SEL-15) isn't something these keys act on.
+                let mut all = self
+                    .world
+                    .selected
+                    .iter()
+                    .filter(|id| self.is_control_id(**id));
                 all.any(|id| self.world.stack_of(*id) == Some(stack))
             };
             return match message.as_str() {
@@ -468,6 +481,7 @@ impl Interpreter {
                 let (dx, dy) = (snap(left + dx) - left, snap(top + dy) - top);
                 let selected = self.world.selected.iter().copied();
                 selected
+                    .filter(|id| self.is_control_id(*id))
                     .filter(|id| self.world.stack_of(*id) == stack)
                     .filter(|id| !self.is_on(*id, "lockLocation"))
                     .filter_map(|id| {
@@ -1198,6 +1212,7 @@ impl Interpreter {
         let stack = self.world.stack_of(card);
         let selected = self.world.selected.iter().copied();
         let places = selected
+            .filter(|id| self.is_control_id(*id))
             .filter(|id| self.world.stack_of(*id) == stack)
             .filter_map(|id| {
                 let [l, t, r, b] = self.rect_of(id)?;
@@ -1287,6 +1302,8 @@ impl Interpreter {
         }
         let before = self.world.selected.clone();
         let mut chosen = if extend { before.clone() } else { Vec::new() };
+        // SEL-15: a card is selected alone, so a control isn't added to it.
+        chosen.retain(|id| self.is_control_id(*id));
         let any = matches!(event, EditEvent::Press { any: true, .. });
         let controls = self.selectable(stack, card, any);
         let found = match event {

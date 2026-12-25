@@ -1005,8 +1005,12 @@ put (the selectedObject is empty) && the number of buttons
 select button "A"
 select empty
 put the selectedObject is empty
+-- SEL-15: one card can be selected, as in OXT; not with controls.
+select button "A"
+select this card
+put the selectedObjects && the selected of button "A"
 try
-  select this card
+  select button "A" and this card
 catch e
   put e
 end try
@@ -1025,7 +1029,8 @@ end try
             "button \"B\"",
             "true 1",
             "true",
-            "Only controls can be selected, not card id 2",
+            "card id 2 of stack id 1 false",
+            "Only controls, or one card, can be selected, not card id 2",
         ]
     );
 }
