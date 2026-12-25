@@ -4136,6 +4136,56 @@ end repeat
 }
 
 #[test]
+fn evw_7_the_environment_viewer_lists_and_describes_a_stacks_clips() {
+    // EVW-7: a stack's audioClips and videoClips under "media", after its
+    // cards; a WAV clip's samples, rate, length, and base note; another
+    // file's kind and size; a clip can be deleted from there.
+    let out = run(r#"
+function le pN, pCount
+  local t
+  repeat pCount times
+    put numToByte(pN mod 256) after t
+    put pN div 256 into pN
+  end repeat
+  return t
+end le
+create stack "Env M"
+create audioClip "Tone"
+-- A mono 8-bit WAV of 11,025 samples at 22,050 a second, base note 72.
+put "RIFF" & le(4 + 24 + 8 + 11025 + 1 + 44, 4) & "WAVEfmt " & le(16, 4) & le(1, 2) & le(1, 2) & le(22050, 4) & le(22050, 4) & le(1, 2) & le(8, 2) into tWav
+put "data" & le(11025, 4) after tWav
+repeat 11025 times
+  put numToByte(128) after tWav
+end repeat
+put numToByte(0) after tWav
+put "smpl" & le(36, 4) & le(0, 4) & le(0, 4) & le(45351, 4) & le(72, 4) & le(0, 4) & le(0, 4) & le(0, 4) & le(0, 4) & le(0, 4) after tWav
+set the text of audioClip "Tone" to tWav
+create videoClip "Intro"
+set the text of videoClip "Intro" to numToByte(0) & numToByte(0) & numToByte(0) & numToByte(32) & "ftypisom"
+put xtEnvironmentTree(false) into tTree
+put the keys of tTree["stack" && quote & "Env M" & quote]["media"] into tKeys
+sort lines of tKeys
+replace return with "|" in tKeys
+put tKeys
+put xtEnvClipInfo(the long id of audioClip "Tone")
+put xtEnvClipInfo(the long id of videoClip "Intro")
+set the itemDelimiter to tab
+repeat for each line tLine in xtEnvironmentIds(false)
+  if item 1 of tLine ends with "media,1 audioClip" && quote & "Tone" & quote then put item 2 of tLine into tObj
+end repeat
+delete tObj
+put the number of audioClips of stack "Env M"
+"#);
+    assert_eq!(out[0], "1 audioClip \"Tone\"|2 videoClip \"Intro\"");
+    assert_eq!(
+        out[1],
+        "WAV, 11114 bytes\n8-bit, mono, 22050 samples a second, 0.5 seconds\nbase note 72"
+    );
+    assert_eq!(out[2], "MP4, 12 bytes");
+    assert_eq!(out[3], "0");
+}
+
+#[test]
 fn the_environment_viewer_shows_the_engine_side_and_a_message_path() {
     // EVW-3: libraries, front and back scripts, the part kinds loaded, and
     // the message path of an object, from the object to the engine.
