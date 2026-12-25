@@ -226,6 +226,7 @@ IDL-2: `the idleRate` is 200 at first and at least 1; `the idleTicks` is the sam
 CHK-19: `of of` reads as one `of`.
 CHK-20 (2026-12-23, observed in OXT-Beyond): a chunk's `of` may be left out before a string or a plain name that is no keyword, `char x theBits` (the maintainer's generalmusic library writes it).
 SND-7 (2026-12-23): `ac` and `vc` are short for `audioClip` and `videoClip` in `play` and `stop playing`, and `stop playing videoClip <name>` takes any expression for the name.
+SND-8 (2026-12-24, found by the maintainer in Safari with their Monty Python Sounds 2 stack: 8-bit sounds at 22,255 samples a second played too fast; Chrome played the same files at their length): on the page, a WAV whose samples aren't 16-bit or whose rate isn't 8,000, 11,025, 16,000, 22,050, 32,000, 44,100, or 48,000 is turned into 16-bit samples at 44,100 a second just before it plays; the clip keeps its own samples.
 CTL-22: in an `else` block, a second `else` alone on its line is skipped, and the block goes on.
 HND-23: `send <message>, <value>, ... to <object>`: the values after commas are more parameters.
 `subtract <value> from <container>`: `from` ends the value (CHK-10).

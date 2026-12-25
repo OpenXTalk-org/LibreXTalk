@@ -4,7 +4,7 @@ type: command
 layer: engine, host
 status: built
 synonyms:
-rules: SND-2, SND-3, SND-4, SND-5, SND-6, SND-7
+rules: SND-2, SND-3, SND-4, SND-5, SND-6, SND-7, SND-8
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -42,6 +42,8 @@ A sound that can't be found or played puts the reason in `the result` (`can't fi
 `xt` plays sounds with the system's own player: `afplay` on macOS; `paplay`, `aplay`, or `ffplay` on Linux; PowerShell on Windows (WAV only). A web page plays them with an `<audio>` element, which browsers allow only after the person has clicked or typed in the page. A host with no sound plays nothing.
 
 A handler named `play` still works when it's called with nothing after it.
+
+On a web page, sounds from old Mac stacks (8-bit, at 22,255 or 11,127 samples a second) are turned into 16-bit sound at 44,100 just before they play, so Safari plays them at their speed (SND-8); the audioClip keeps its own samples.
 
 ## Examples
 
