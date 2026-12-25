@@ -2966,6 +2966,33 @@ put the number of audioClips && the number of videoClips
 }
 
 #[test]
+fn med_4_an_m4a_is_a_sound_and_not_a_movie() {
+    // MED-4: an audioClip takes an M4A as it is, by import and by the
+    // Environment Viewer's Replace (EVW-8); a videoClip doesn't.
+    let mut disk = disk6();
+    disk.files
+        .insert("song.m4a".into(), b"\0\0\0\x0cftypM4A tune".to_vec());
+    run_disk(
+        &mut disk,
+        r#"
+import audioClip from file "song.m4a"
+put the text of audioClip "song.m4a" is url "binfile:song.m4a"
+create audioClip "Other"
+xtReplaceClip the long id of audioClip "Other", "song.m4a"
+put the text of audioClip "Other" is url "binfile:song.m4a"
+try
+  import videoClip from file "song.m4a"
+catch tError
+  put tError
+end try
+"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out[..2], ["true", "true"]);
+    assert!(disk.out[2].contains("isn't a movie file"), "{:?}", disk.out);
+}
+
+#[test]
 fn evw_8_replacing_a_clip_keeps_all_but_its_sound_or_movie() {
     // EVW-8: only the clip's `text` changes, converted as import does it
     // (MED-1); the old sound's base note goes with it, being in its WAV.

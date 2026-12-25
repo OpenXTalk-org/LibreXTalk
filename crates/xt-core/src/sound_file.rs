@@ -10,8 +10,9 @@
 //! Microsoft's RIFF WAVE format.
 
 /// The kind of a sound or movie file, from its first bytes: "wav", "aiff",
-/// "au", "mp3", "ogg", "flac", "mp4" (also `.m4a` and `.mov`), "webm"
-/// (also Matroska), "avi", "mpeg", "midi"; `None` for any other.
+/// "au", "mp3", "ogg", "flac", "m4a" (an MP4 or MOV file with sound and no
+/// picture), "mp4" (also `.mov`), "webm" (also Matroska), "avi", "mpeg",
+/// "midi"; `None` for any other.
 pub fn kind(bytes: &[u8]) -> Option<&'static str> {
     let at = |i: usize, s: &[u8]| bytes.get(i..i + s.len()) == Some(s);
     Some(match bytes {
@@ -23,6 +24,11 @@ pub fn kind(bytes: &[u8]) -> Option<&'static str> {
         [0xFF, b, ..] if b & 0xE0 == 0xE0 && b & 0x06 != 0 => "mp3",
         _ if at(0, b"OggS") => "ogg",
         _ if at(0, b"fLaC") => "flac",
+        _ if (at(4, b"ftyp") || at(4, b"moov") || at(4, b"mdat") || at(4, b"wide"))
+            && mp4_is_sound(bytes) =>
+        {
+            "m4a"
+        }
         _ if at(4, b"ftyp") => "mp4",
         _ if at(4, b"moov") || at(4, b"mdat") || at(4, b"wide") => "mp4",
         [0x1A, 0x45, 0xDF, 0xA3, ..] => "webm",
@@ -30,6 +36,65 @@ pub fn kind(bytes: &[u8]) -> Option<&'static str> {
         _ if at(0, b"MThd") => "midi",
         _ => return None,
     })
+}
+
+/// Does an MP4 or MOV file hold only sound (MED-4)? Sounds and movies
+/// share the format: a file whose main brand is Apple's for sounds (`M4A `,
+/// `M4B `) is one, whatever cover picture it carries; any other is one when
+/// it has a sound track and no picture track.
+fn mp4_is_sound(bytes: &[u8]) -> bool {
+    if bytes.get(4..8) == Some(b"ftyp") && matches!(bytes.get(8..12), Some(b"M4A " | b"M4B ")) {
+        return true;
+    }
+    let (mut sound, mut picture) = (false, false);
+    for track in boxes(bytes, b"moov")
+        .into_iter()
+        .flat_map(|moov| boxes(moov, b"trak"))
+    {
+        for handler in boxes(track, b"mdia")
+            .into_iter()
+            .flat_map(|media| boxes(media, b"hdlr"))
+        {
+            // Its version and flags, four bytes more, then what the track is.
+            match handler.get(8..12) {
+                Some(b"soun") => sound = true,
+                Some(b"vide") => picture = true,
+                _ => {}
+            }
+        }
+    }
+    sound && !picture
+}
+
+/// The contents of each box of this type directly in `bytes`, which is a
+/// row of them: a 32-bit length (counting its own header), a type of four
+/// letters, the contents. A length of 1 means a 64-bit one follows the
+/// type; 0, that the box goes on to the end. A damaged length ends the row.
+fn boxes<'a>(bytes: &'a [u8], wanted: &[u8; 4]) -> Vec<&'a [u8]> {
+    let mut found = Vec::new();
+    let mut rest = bytes;
+    while let Some((head, _)) = rest.split_first_chunk::<8>() {
+        let [a, b, c, d, kind @ ..] = *head;
+        let (header, len) = match u32::from_be_bytes([a, b, c, d]) {
+            0 => (8, rest.len()),
+            1 => match rest[8..].first_chunk::<8>() {
+                Some(long) => (
+                    16,
+                    usize::try_from(u64::from_be_bytes(*long)).unwrap_or(usize::MAX),
+                ),
+                None => break,
+            },
+            n => (8, n as usize),
+        };
+        if len < header || len > rest.len() {
+            break;
+        }
+        if kind == *wanted {
+            found.push(&rest[header..len]);
+        }
+        rest = &rest[len..];
+    }
+    found
 }
 
 /// Is this kind a movie (a videoClip's), rather than a sound?
@@ -350,6 +415,48 @@ fn a_law(byte: u8) -> i16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A box of an MP4 file.
+    fn mp4_box(kind: &[u8; 4], contents: &[u8]) -> Vec<u8> {
+        let mut out = (contents.len() as u32 + 8).to_be_bytes().to_vec();
+        out.extend_from_slice(kind);
+        out.extend_from_slice(contents);
+        out
+    }
+
+    /// An MP4 file of this brand with a track for each handler.
+    fn mp4_file(brand: &[u8; 4], tracks: &[&[u8; 4]]) -> Vec<u8> {
+        let mut out = mp4_box(b"ftyp", brand);
+        // The samples often come first; a 64-bit length, as large files have.
+        out.extend_from_slice(b"\0\0\0\x01mdat\0\0\0\0\0\0\0\x12xx");
+        let tracks: Vec<u8> = tracks
+            .iter()
+            .flat_map(|t| {
+                let handler = [&[0; 8], &t[..], &[0; 12]].concat();
+                mp4_box(b"trak", &mp4_box(b"mdia", &mp4_box(b"hdlr", &handler)))
+            })
+            .collect();
+        out.extend(mp4_box(b"moov", &tracks));
+        out
+    }
+
+    #[test]
+    fn med_4_an_mp4_with_only_sound_is_a_sound() {
+        // Apple's own brand, even with a cover picture as a track.
+        assert_eq!(kind(&mp4_file(b"M4A ", &[b"soun", b"vide"])), Some("m4a"));
+        assert_eq!(kind(b"\0\0\0\x20ftypM4A "), Some("m4a"));
+        // Any other brand, by its tracks; also a MOV with no `ftyp`.
+        assert_eq!(kind(&mp4_file(b"isom", &[b"soun"])), Some("m4a"));
+        assert_eq!(kind(&mp4_file(b"isom", &[b"soun"])[12..]), Some("m4a"));
+        assert_eq!(kind(&mp4_file(b"isom", &[b"vide", b"soun"])), Some("mp4"));
+        assert_eq!(kind(&mp4_file(b"qt  ", &[b"vide"])), Some("mp4"));
+        // Cut short anywhere, it is still one or the other, and no panic.
+        let whole = mp4_file(b"isom", &[b"soun"]);
+        for n in 8..whole.len() {
+            assert_eq!(kind(&whole[..n]), Some("mp4"), "{n} bytes");
+        }
+        assert!(!is_movie("m4a") && is_movie("mp4"));
+    }
 
     /// An 80-bit extended number for a whole rate.
     fn extended_of(rate: u32) -> [u8; 10] {
