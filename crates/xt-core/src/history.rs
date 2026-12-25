@@ -1,11 +1,14 @@
 //! The cards visited (HIS-1): what `go back`, `go forth`, `recent card`,
-//! and `the recentCards` go by. It works as a web browser's history does: a
-//! list, and a place in it that `go back` and `go forth` move.
+//! and `the recentCards` go by. As in OpenXTalk (observed in OXT-Beyond
+//! 9.7.1, 2026-12-25), it is a ring and a place in it, not a web browser's
+//! list: past either end it goes on at the other, and a card gone to after
+//! `go back` goes in just after the place, with the cards ahead kept.
 
 use crate::objects::ObjId;
 
-/// The most cards kept (HIS-5), of all stacks together; the oldest is
-/// dropped first. As in OXT-Beyond 9.7.1 (observed 2026-12-25).
+/// The most cards kept (HIS-5), of all stacks together. When it is full, a
+/// new card takes the place of the one ahead of it, which is the oldest
+/// unless the person went back.
 const MOST: usize = 32;
 
 /// Which way `go` moves in the history (HIS-2, HIS-3).
@@ -25,29 +28,29 @@ pub struct History {
     cards: Vec<ObjId>,
     /// Where in `cards` the person is.
     at: usize,
-    /// `recent card` (PSH-4): the card shown before this one.
-    recent: Option<ObjId>,
     /// The card shown now, when `lock recent` kept it out of the list.
     unlisted: Option<ObjId>,
 }
 
 impl History {
-    /// The card at the place in the list, if there is one.
-    fn here(&self) -> Option<ObjId> {
-        self.cards.get(self.at).copied()
-    }
-
     fn add(&mut self, card: ObjId) {
-        if self.here() == Some(card) {
+        if self.cards.get(self.at) == Some(&card) {
             return;
         }
-        // Going somewhere new after `go back` drops what was ahead.
-        self.cards.truncate(self.at + 1);
-        self.cards.push(card);
-        if self.cards.len() > MOST {
-            self.cards.remove(0);
+        if self.cards.is_empty() {
+            self.cards.push(card);
+            self.at = 0;
+            return;
         }
-        self.at = self.cards.len() - 1;
+        self.at += 1;
+        self.cards.insert(self.at, card);
+        if self.cards.len() > MOST {
+            let ahead = (self.at + 1) % self.cards.len();
+            self.cards.remove(ahead);
+            if ahead < self.at {
+                self.at -= 1;
+            }
+        }
     }
 
     /// The card being left goes in the list if it isn't there: the first
@@ -60,25 +63,20 @@ impl History {
     }
 
     /// The card changes from `old` to `new`. `locked`: `the lockRecent`,
-    /// which keeps `new` out of the list (LCK-6).
+    /// which keeps `new` out of the list and the place as it was (LCK-6).
     pub fn visit(&mut self, old: Option<ObjId>, new: ObjId, locked: bool) {
         self.leave(old);
-        // From a card kept out of the list, the recent card is the last one
-        // in it.
-        if let Some(before) = self.here().filter(|c| *c != new) {
-            self.recent = Some(before);
-        }
         self.unlisted = None;
         if !locked {
             self.add(new);
-        } else if self.here() != Some(new) {
+        } else if self.cards.get(self.at) != Some(&new) {
             self.unlisted = Some(new);
         }
     }
 
-    /// Move in the list, and give the card there: past either end, it is the
-    /// card at that end. None when nothing was visited yet. `exists` says
-    /// whether a card is still there; deleted ones are taken out first.
+    /// Move in the list, and give the card there. None when nothing was
+    /// visited yet. `exists` says whether a card is still there; deleted
+    /// ones are taken out first.
     pub fn step(
         &mut self,
         old: Option<ObjId>,
@@ -87,35 +85,28 @@ impl History {
         exists: impl Fn(ObjId) -> bool,
     ) -> Option<ObjId> {
         self.leave(old);
+        self.unlisted = None;
         let kept_before = self.cards.iter().take(self.at + 1);
         let kept_before = kept_before.filter(|c| exists(**c)).count();
         self.cards.retain(|c| exists(*c));
         self.at = kept_before.saturating_sub(1);
         let last = self.cards.len().checked_sub(1)?;
-        // From a card kept out of the list, one step back is the last card
-        // in it.
-        let from = self.at as i64 + i64::from(self.unlisted.is_some());
-        let place = match step {
-            Step::Back => from.saturating_sub(count),
-            Step::Forth => (self.at as i64).saturating_add(count),
+        let size = self.cards.len() as i64;
+        // Whole turns of the ring come back to the same place.
+        let count = count.rem_euclid(size);
+        self.at = match step {
+            Step::Back => (self.at as i64 - count).rem_euclid(size) as usize,
+            Step::Forth => (self.at as i64 + count).rem_euclid(size) as usize,
             Step::Start => 0,
-            Step::Finish => last as i64,
+            Step::Finish => last,
         };
-        let before = self.here();
-        self.at = place.clamp(0, last as i64) as usize;
-        self.unlisted = None;
-        if before != self.here() {
-            self.recent = before;
-        }
-        self.here()
+        Some(self.cards[self.at])
     }
 
-    pub fn recent(&self) -> Option<ObjId> {
-        self.recent
-    }
-
-    /// The cards visited up to the place in the list, newest first (HIS-4).
+    /// The cards from the place in the list backward, all the way round
+    /// (HIS-4). The second is `recent card` (PSH-4).
     pub fn cards(&self) -> impl Iterator<Item = ObjId> + '_ {
-        self.cards.iter().take(self.at + 1).rev().copied()
+        let (to_here, ahead) = self.cards.split_at(self.cards.len().min(self.at + 1));
+        to_here.iter().rev().chain(ahead.iter().rev()).copied()
     }
 }

@@ -201,9 +201,12 @@
   An error that nothing handles, or one in the errorDialog handler, still goes to the host, and one in a loose statement does unless they are locked.
   The parameter is `0,line,0,message`, as the engine has no error codes, or the text a script threw; the `0` code, and the thrown text alone, are ours, not observed.
   `lock colorMap` (LCK-9) is only remembered: no screen today has a color table, and OXT's Dictionary says it has no effect there.
-- **The cards visited (built 2026-12-25, HIS-1 to HIS-5; `history.rs`):** one list for all stacks, and a place in it.
-  `go back [n [cards]]` and `go forth|forward` move the place without adding to the list, stop at either end, and send the messages of `go` (HIS-2); going elsewhere after `go back` drops the cards ahead, as a web browser does (ours: OXT's Dictionary doesn't say).
-  `go start`, `go finish`, and `go recent` (HIS-3).
+- **The cards visited (built 2026-12-25, HIS-1 to HIS-5; `history.rs`):** one list for all stacks and a place in it, a ring as in OXT-Beyond 9.7.1 (observed 2026-12-25).
+  `go back [n [cards]]` and `go forth|forward` move the place without adding to the list, go on at the other end past either one, and send the messages of `go` (HIS-2).
+  A card gone to after `go back` goes in just after the place, and the cards ahead stay.
+  `go start` and `go finish`; `go recent [card]` is one step back (HIS-3), and `recent card` is the one before the place (PSH-4).
+  A card shown while recent is locked leaves the place as it was, so `go back` from it goes to the card before the last one listed.
+  OXT takes no `cards` after the number; libreXTalk lets it be there.
   `the recentCards` and `the recentNames` (synonym `backlist`), of a stack or of all, this card first (HIS-4).
   It keeps 32 cards, all stacks together, and deleted cards leave it, both as observed in OXT-Beyond 9.7.1 (2026-12-25; HIS-5).
   `show all cards`, `show <n> cards`, and `show marked cards` (SHC-1, 2026-12-24) go to each card in turn for a tick, `all` ending where it began and `n` moving n times, with each card's close and open messages, as OXT-Beyond 9.7.1 does them (checked 2026-12-24; its Dictionary differs: docs/oxt-quirks.md).

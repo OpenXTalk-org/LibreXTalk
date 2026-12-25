@@ -8515,8 +8515,9 @@ impl Interpreter {
                 }
                 return self
                     .history
-                    .recent()
+                    .cards()
                     .filter(|c| self.world.get(*c).is_some())
+                    .nth(1)
                     .ok_or_else(|| XtError::new("There is no recent card"));
             }
             ObjShape::Next | ObjShape::Prev => {

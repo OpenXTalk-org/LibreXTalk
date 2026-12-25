@@ -62,6 +62,22 @@ put the number of this card
 1
 ```
 
+To go back through the cards you visited, use `go back`, and `go forth` to come forward again:
+
+```xtalk
+set the name of this card to "Cover"
+create card "Story"
+create card "End"
+go card "Cover"
+go card "Story"
+go back
+put the short name of this card
+```
+
+```output
+Cover
+```
+
 ## Backgrounds
 
 To put the same button on many cards, put it in a **group** and make the group a background with [`backgroundBehavior`](../dictionary/backgroundBehavior.property.md). Each card you make after that gets the group too:

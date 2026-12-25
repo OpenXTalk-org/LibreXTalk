@@ -87,7 +87,7 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `unlock screen with <variable>`, `with wipe <variable>` | HC (any word that holds a value); OXT compiles the first | An effect worked out when the script runs, without `visual effect` | built; the second only with HCAddressing | VFX-13 |
 | `the lockErrors`, `the colorSet` | HC IIGS (Apple's HyperTalk Help for HyperCard IIGS) | Error dialogs; IIGS color sets | to check (colorSet with IIGS colors) | |
 | `push card`, `pop card` (`into`, `before`, `after` a container) | HC 1.0; LC, OXT | Keep cards on a list and go back to them in reverse order; with nothing pushed, OXT goes to the Home card, libreXTalk (no Home) gives OXT's error | built | PSH-1 to PSH-3 |
-| `recent card` | HC 1.0; LC, OXT | The card shown before this one (`go recent card`, `push recent cd`) | partial: the last card only; no `go back`, `go forth`, or Recent window yet | PSH-4 |
+| `recent card` | HC 1.0; LC, OXT | The card shown before this one (`go recent card`, `push recent cd`) | built | PSH-4, HIS-3 |
 | `show menubar`, `hide menubar` | HC 1.0; LC, OXT (macOS only) | Show or hide the menu bar | stand-ins that do nothing yet | MNU-40 |
 | `send <message> to HyperCard` | HC | A command, skipping the stack's own handler of it | built, as `do` | HND-30 |
 | `send <message>` (no `to`) | HC 1.0; OXT | The message to the object whose handler sends it | built | HND-31 |
@@ -338,3 +338,28 @@ HyperCard's own externals (XCMDs and XFCNs), which stacks call by name; libreXTa
 | `hilite`, `unhilite` (commands) | OXT | Hilite a button | built | BTN-17 |
 | `localNames`, `variableNames`, `globalNames`; `constantNames` | LC 1.0 (`variableNames`); LC 2.0 (`constantNames`) | Lists of names | built | LST-1, LST-2 |
 | `zero` to `ten`, `infinity`, `scrollbarFactor`, `endOfFile` | OXT | Constants | built | CST-2 |
+| `go back [n [cards]]`, `go forth`, `go forward`, `go backward` | HC; LC, OXT | Move among the cards visited | built | HIS-2 |
+| `go start [card]`, `go finish [card]` | LC, OXT | The oldest and newest cards visited that are kept | built | HIS-3 |
+| `the recentCards`, `the recentNames` (`backlist`), `of <stack>` | LC, OXT | The cards visited, newest first; 32 at most | built | HIS-4, HIS-5 |
+| `lock moves`, `the lockMoves` | LC, OXT | `move` waits, so several start together | built | LCK-5 |
+| `lock recent`, `the lockRecent` | HC; LC, OXT | Cards shown stay out of the cards visited | built | LCK-6 |
+| `lock menus`, `the lockMenus` | LC, OXT | The menu bar isn't redrawn while menus change | built | LCK-7 |
+| `lock error dialogs`, `the lockErrorDialogs`, `errorDialog` | HC 2.x; LC, OXT | Uncaught errors go to a script | built | LCK-8 |
+| `lock colorMap`, `the lockColorMap` | LC, OXT | Kept a 256-color screen's table; no effect today | built (remembered) | LCK-9 |
+| `rename [file \| folder \| directory] <path> to <new path>` | MetaCard / LiveCode 1.0 | Gives a file or folder a new name or place | built | SYS-2 |
+| `the tempName`, `tempName()` | LiveCode 1.0 | A path for a temporary file | built | SYS-4 |
+| `the diskSpace`, `diskSpace()` | LiveCode 1.0 | Bytes free on the defaultFolder's disk | built | SYS-5 |
+| `the volumes`, `the drives` | LiveCode 1.0 | The disks' names | built | SYS-6 |
+| `the machine` | LiveCode 1.0 | The computer's model | built | SYS-7 |
+| `the hostName` | LiveCode 1.0 | The computer's name | built | SYS-7 |
+| `the processID`, `the openProcessIDs` | LiveCode 1.0 | Process numbers | built | SYS-8 |
+| `the commandName`, `the commandArguments` | LiveCode 7.1 | How the program was started | built | SYS-9 |
+| `relayer` | LC 6.0 | Move a control beside another, or to the front or back of a card or group | built | LYR-1 |
+| `filter keys of`, `filter elements of` | LC 8.1 | Keep an array's elements by key or value | built | FLT-2 |
+| `filter ... where` | LC 9.5 | Keep what passes a test on `each` | built | FLT-3 |
+| `codeunit` | LC 7.0 | A UTF-16 unit of text | partial | CHK-28 |
+| `arrayEncode`, `arrayDecode` | LC 3.5 | An array as bytes, and back | built | ARR-22, ARR-23 |
+| `selectedButton` | HC 2.x | The hilited button of a family | built | SEL-18 |
+| `selectedImage` | MC 2.0 | The image the select tool chose in | built | SEL-19 |
+| `selectedLines`, `hilitedText`, `topWindow` | OXT (not in its Dictionary) | Other names of `selectedLine`, `selectedText`, `topStack` | built | SEL-17, WIN-47 |
+| `selectedLoc`, `foundLoc`, `mouseColor` | MC 1.0 | Where the selection and the found text are; the color under the pointer | planned: the page must measure text or read a pixel | |

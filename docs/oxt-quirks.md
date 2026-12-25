@@ -62,6 +62,16 @@ Observed in OXT-Beyond 9.7.1, 2026-12-25.
 - **`codepointOffset` with a skip counts from the start of the text** (TXT-5), while `offset` and `byteOffset` count from the skipped characters on.
 - **`uuid("md5", ...)` and `uuid("sha1", ...)` aren't the standard's** (RND-2): bytes 7 and 8 are swapped, so other programs make a different identifier from the same namespace and name.
 
+## Files, filters, and the cards visited
+
+Observed in OXT-Beyond 9.7.1, 2026-12-25.
+
+- **`rename` writes over a file without asking** (SYS-2, on macOS): a file already at the new path is gone, and the result is empty. The word `file` or `folder` is ignored: `rename file` renames a folder too. On Windows the rename fails, as the Dictionary says.
+- **`the volumes` lists macOS's hidden volumes** (SYS-6), such as `VM` and `Preboot`.
+- **`filter` tests the empty piece after a delimiter at the very end** (FLT-1), though a chunk count leaves it out: `filter items of "1,2," with "*"` leaves `1,2,`.
+- **The cards visited are a ring** (HIS-1, HIS-2): `go back` past the oldest goes to the newest. A card gone to after `go back` goes in just after the place, and the cards ahead stay, where a web browser would drop them.
+- **`the lockMenus` starts false** (LCK-7), though the Dictionary says true.
+
 ## Forms MetaCard's IDE relies on (observed in OXT-Beyond 2026-12-17)
 
 - **`of of` reads as one `of`** (CHK-19): `line 2 of of x` is `line 2 of x`.
@@ -112,3 +122,8 @@ Observed 2026-12-18.
 - **`show <n> cards` moves n times (SHC-1, observed in OXT-Beyond 9.7.1 on 2026-12-24).** Its Dictionary says the n cards shown start with the current card, but from card 2 of 4, `show 2 cards` goes to cards 3 and 4 and ends on 4. libreXTalk does as the engine does. Each card gets its closeCard and openCard, as `go` sends them.
 - **The cursors' names stand for themselves** (CST-2, 2026-12-25): `put watch` is `watch`, not OXT's 14, and `end` isn't a constant.
 - **`the localNames` is in alphabetical order** (LST-2, 2026-12-25), not the order the variables were made.
+- **`the commandName` in the IDE** (SYS-9, 2026-12-25): OXT gives empty; the native IDE here gives the app's command.
+- **`the hostName`** (SYS-7) never uses the network; OXT's Dictionary says it looks the name up.
+- **Half a character** (CHK-28, 2026-12-25): `codeunit 2` of an "a" and an emoji is U+FFFD, not half of the emoji, so joining the two halves doesn't give it back. Counts and places are OXT's.
+- **`go back 2 cards`** (HIS-2) works; OXT takes only `go back 2`.
+- **`the lockColormap`** can be read; in OXT reading it is an error.

@@ -21,9 +21,9 @@ the recentCards [of <stack>]
 
 ## Description
 
-The first line is the card shown now, the second the one before it, and so on; a card visited twice is there twice (HIS-4). `the recentCards of stack "x"` gives only that stack's cards. After `go back`, the list begins at the card gone back to.
+The first line is the card shown now, the second the one before it, and so on; a card visited twice is there twice (HIS-4). `the recentCards of stack "x"` gives only that stack's cards. After `go back`, the list begins at the card gone back to, and the cards that are now ahead come at the end.
 
-It keeps the last 32 cards, of all stacks together, as OXT-Beyond 9.7.1 does (HIS-5). Deleted cards aren't in it, nor are cards shown while [`the lockRecent`](lockRecent.property.md) is true. It can't be set.
+It keeps 32 cards, of all stacks together, as OXT-Beyond 9.7.1 does (HIS-5). Deleted cards aren't in it, nor are cards shown while [`the lockRecent`](lockRecent.property.md) is true. It can't be set.
 
 ## Examples
 

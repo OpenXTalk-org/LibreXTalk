@@ -35,29 +35,37 @@ put the short name of this card
 put 3 into tSteps
 go back tSteps
 put the short name of this card
-go forth 99
+go backward
 put the short name of this card
-go backward 99
+go forth
+put the short name of this card
+go forth 9
 put the short name of this card
 "#;
-    assert_eq!(on_cards(script), vec!["C", "A", "B", "D", "A", "D", "A"]);
+    // Past either end it goes on at the other.
+    assert_eq!(
+        on_cards(script),
+        vec!["C", "A", "B", "D", "A", "D", "A", "B"]
+    );
 }
 
 #[test]
-fn his_2_going_somewhere_new_drops_the_cards_ahead() {
+fn his_2_a_new_card_goes_in_after_the_one_gone_back_to() {
+    // Observed in OXT-Beyond 9.7.1, 2026-12-25: the cards ahead stay.
     let script = r#"
 go card "B"
 go card "C"
-go back
 go card "D"
+go back 2
+put the short name of recent card
+go card "A"
+put replaceText(the recentNames, return, " ")
 go forth
 put the short name of this card
 go back
 put the short name of this card
-go back
-put the short name of this card
 "#;
-    assert_eq!(on_cards(script), vec!["D", "B", "A"]);
+    assert_eq!(on_cards(script), vec!["A", "A B A D C", "C", "A"]);
 }
 
 #[test]
@@ -99,8 +107,11 @@ put the short name of this card
 go card "D"
 go recent
 put the short name of this card
+go recent card
+put the short name of this card
 "#;
-    assert_eq!(on_cards(script), vec!["A", "C", "C"]);
+    // `go recent` is `go back`: twice goes two cards back.
+    assert_eq!(on_cards(script), vec!["A", "C", "C", "B"]);
 }
 
 #[test]
@@ -123,7 +134,7 @@ put the recentNames of stack "Other"
 "#;
     assert_eq!(
         on_cards(script),
-        vec!["A", "B\nC\nB\nA", "true", "true", "B\nA", "O\nO"]
+        vec!["A", "B\nC\nB\nA", "true", "true", "B\nA\nB\nC", "O\nO"]
     );
 }
 
@@ -138,7 +149,7 @@ put the number of lines of the recentCards
 go back 500
 put the short name of this card
 "#;
-    assert_eq!(on_cards(script), vec!["32", "B"]);
+    assert_eq!(on_cards(script), vec!["32", "C"]);
 }
 
 #[test]
@@ -174,7 +185,7 @@ go card "D"
 put the short name of recent card
 put the recentNames
 "#;
-    assert_eq!(on_cards(script), vec!["B", "B\nA", "B", "B", "D\nB\nA"]);
+    assert_eq!(on_cards(script), vec!["A", "B\nA", "A", "A", "D\nA\nB"]);
 }
 
 #[test]

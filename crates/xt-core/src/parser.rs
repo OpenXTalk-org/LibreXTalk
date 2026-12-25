@@ -1015,14 +1015,16 @@ impl Parser {
         .then_some((word, 1))
     }
 
-    /// After `go`: a way through the cards visited (HIS-2, HIS-3). `start`
-    /// and `finish` only alone or with `card`, as a script may have a
+    /// After `go`: a way through the cards visited (HIS-2, HIS-3). `start`,
+    /// `finish`, and `recent` only alone or with `card`, as a script may have a
     /// variable with such a name.
     fn history_step(&self) -> Option<Step> {
         let card = matches!(self.object_kind_at(1), Some((ObjKind::Card, _)));
         let alone = self.is_line_end_at(1) || self.is_word_at(1, "with") || card;
         match self.word_at(0)?.to_lowercase().as_str() {
             "back" | "backward" => Some(Step::Back),
+            // One step back, not a visit to that card (HIS-3).
+            "recent" if alone => Some(Step::Back),
             "forth" | "forward" => Some(Step::Forth),
             "start" if alone => Some(Step::Start),
             "finish" if alone => Some(Step::Finish),
@@ -3250,8 +3252,9 @@ impl Parser {
                 // `go back`, `go forth 2 cards`, `go start card` (HIS-2,
                 // HIS-3): in the cards visited.
                 if let Some(step) = self.history_step() {
+                    let one_way =
+                        self.is_word("recent") || matches!(step, Step::Start | Step::Finish);
                     self.pos += 1;
-                    let one_way = matches!(step, Step::Start | Step::Finish);
                     let plain = one_way
                         || self.is_line_end()
                         || self.is_word("with")
@@ -3265,18 +3268,6 @@ impl Parser {
                     }
                     let effect = self.with_visual_effect()?;
                     return Ok(StmtKind::GoHistory(step, count, effect));
-                }
-                // `go recent`: the recent card, without the word (HIS-3).
-                if self.is_word("recent") && self.is_line_end_at(1) {
-                    self.pos += 1;
-                    let spec = ObjSpec::Find {
-                        kind: ObjKind::Card,
-                        sel: ObjSel::Recent,
-                        of: None,
-                        part: None,
-                        layer: None,
-                    };
-                    return Ok(StmtKind::Go(spec, None));
                 }
                 // `go next`, `go first`: a card, picked by position
                 let bare = if self.object_kind_at(1).is_none()

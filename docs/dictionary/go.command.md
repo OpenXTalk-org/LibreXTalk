@@ -34,7 +34,7 @@ The card you leave gets `closeCard` (and `closeBackground`) while it is still `t
 
 Each stack has its own window, so `go stack` leaves the stack you were in open. HyperCard's `in a new window` asks for that, and means the same here (GO-4).
 
-`go back` and `go forth` (or `forward`) move among the cards visited, in any stack, by one card or by the number given (HIS-2). They don't change the list, as a web browser's Back and Forward don't; going somewhere else after `go back` drops the cards that were ahead. Past either end, they stop at the card there. `go start` goes to the oldest card visited that is kept, and `go finish` to the newest (HIS-3). [`the recentCards`](recentCards.property.md) lists them, and [`lock recent`](lockRecent.property.md) keeps cards out.
+`go back` and `go forth` (or `forward`) move among the cards visited, in any stack, by one card or by the number given (HIS-2). They don't change the list. It is a ring: past the oldest card they go on at the newest, and past the newest at the oldest. Going somewhere else after `go back` puts that card in just after the one you were at, and the cards that were ahead are still ahead. `go recent` is one step back, the same as `go back`. `go start` goes to the oldest card visited that is kept, and `go finish` to the newest (HIS-3). [`the recentCards`](recentCards.property.md) lists them, and [`lock recent`](lockRecent.property.md) keeps cards out.
 
 `go invisible` (or `inv`, as MetaCard's IDE writes it) and `go visible` are accepted, and for now go as a plain `go` does: the window shows (GO-2).
 
