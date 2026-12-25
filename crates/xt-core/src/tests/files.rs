@@ -126,6 +126,10 @@ struct Disk {
     /// Sounds played (SND-2); the last plays until `play stop`.
     sounds: Vec<crate::Sound>,
     playing: bool,
+    /// SND-11: the sound playing ends after this many sleeps, and the
+    /// sleeps the engine asked for are counted.
+    sound_ends_after: Option<u32>,
+    slept: u32,
 }
 
 impl Disk {
@@ -151,6 +155,12 @@ impl Host for Disk {
     }
     fn stop_sound(&mut self) {
         self.playing = false;
+    }
+    fn sleep(&mut self, _: std::time::Duration) {
+        self.slept += 1;
+        if self.sound_ends_after.is_some_and(|n| self.slept >= n) {
+            self.playing = false;
+        }
     }
     fn sound(&mut self) -> String {
         match self.sounds.last() {
@@ -1642,6 +1652,30 @@ put the result
     run_disk(&mut disk, r#"play "flute" "c4z e""#).unwrap();
     let err = run_disk(&mut disk, r#"play "flute" tempo 0 "c""#).unwrap_err();
     assert!(err.message.contains("tempo"), "{}", err.message);
+}
+
+#[test]
+fn snd_11_a_loop_waiting_for_the_sound_sees_it_end() {
+    // SND-11: Monty Python Sounds 1's keyboard waits for each note with
+    // `repeat while the sound is not "done"`. Asking while a sound plays
+    // gives the host a moment each time, so the page can hear it end;
+    // here it ends after three, and the loop stops.
+    let mut disk = disk6();
+    disk.sound_ends_after = Some(3);
+    run_disk(
+        &mut disk,
+        r#"
+play "harpsichord" tempo 30 "c4"
+put 0 into n
+repeat while the sound is not "done"
+  add 1 to n
+end repeat
+put n && the sound
+"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, ["3 done"]);
+    assert_eq!(disk.slept, 3);
 }
 
 #[test]

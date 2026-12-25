@@ -48,6 +48,10 @@ pub use paint::PreviewFrame;
 /// not a crash.
 const MAX_DEPTH: usize = 1000;
 
+/// SND-11: how long a script that asks for `the sound` while one plays
+/// gives the host, so a sound can start and its end be heard.
+const SOUND_POLL: Duration = Duration::from_millis(10);
+
 /// A warning for `Host::warn` (WRN-1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Warning {
@@ -2340,7 +2344,17 @@ impl Interpreter {
                 // SND-2: the sound playing, or `done`.
                 "sound" => {
                     let s = host.sound();
+                    let playing = s != "done";
                     self.push(s);
+                    // SND-11: a script that asks while a sound plays gives
+                    // the host a moment, so a loop waiting for it to end
+                    // (`repeat while the sound is not "done"`, as the
+                    // maintainer's Monty Python Sounds 1 does) sees it end:
+                    // the page starts sounds, and hears they've ended,
+                    // only between the engine's runs.
+                    if playing {
+                        return Ok(Flow::Sleep(SOUND_POLL));
+                    }
                 }
                 // PLY-12: `the movie` (`the movies`, MetaCard and LiveCode
                 // 1.0): the videoClip playing, or `done`.
@@ -2350,7 +2364,12 @@ impl Interpreter {
                         Some(m) if s != "done" && s.eq_ignore_ascii_case(m) => m.clone(),
                         _ => "done".to_string(),
                     };
+                    let playing = v != "done";
                     self.push(v);
+                    // SND-11, as for `the sound`.
+                    if playing {
+                        return Ok(Flow::Sleep(SOUND_POLL));
+                    }
                 }
                 // The default folder and what it holds (FLD-1, FLD-2).
                 // `the folder` and `the directory`: OXT's synonyms (its
