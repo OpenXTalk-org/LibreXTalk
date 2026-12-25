@@ -1,47 +1,60 @@
 # Syntax gaps
 
-What libreXTalk doesn't do yet, from its own records: the dictionary's `status:` lines, `docs/syntax-origins.md`, the spec's "not yet" and "Provisional" notes, and gaps found while building. A first pass, 2026-12-14; the audit against other dialects' references (OpenXTalk Community, HyperTalk 2.4.1 by way of OpenXION, MetaCard, MediaTalk, SenseTalk, Lingo, and ToolBook's OpenScript) comes next and adds to it. Gain Momentum's GEL is also of the family, but too little of its documentation survives to audit it (2026-12-15).
+What libreXTalk doesn't do yet, from its own records: the dictionary's `status:` lines, `docs/syntax-origins.md`, the spec's "not yet" and "Provisional" notes, and gaps found while building or by running real stacks.
+First pass 2026-12-14; refreshed 2026-12-24, with each word below checked against the dictionary and, where it had no entry, against the engine.
 
-Dictionary today: 496 entries built, 25 partial, 1 planned.
+Dictionary today: 714 entries, 664 built, 49 partial, 1 planned (`print`).
+On 2026-12-14 it had 522: 496 built, 25 partial, 1 planned.
 
-## Known stubs and half-built words
+## Done since the first pass
 
-- `trueWord`: read as `word` (CHK-13, provisional); LiveCode's leaves out punctuation.
-- Partial in the dictionary (each entry says what is missing): `backdrop`, `borderWidth`, `browser` parts, `brush`, `choose`, `clipboardData`, `colors`, `dataSheet`, `drag`, `dragData`, `interpreter` parts, `lookAndFeel`, `measureText`, `msg`, `part`, `player`, `print`, `quit`, `screenGamma`, `selectionChanged`, `start using`, `svgIcon`, `tabStops`, `threeD`, `url`, `userLevel`.
-- `show`/`hide scroll window`: compile and warn until there is a navigator palette. Not a separate HyperCard-style scroll palette: scrolling a card larger than its window is to go into a navigator based on MetaCard's Card Navigator, with moving between stack windows and screens (maintainer, 2026-12-05 and 2026-12-14).
-- Paint tools: text not built.
-- Mouse buttons: the page passes only the main button to scripts.
+These were listed as missing on 2026-12-14 and are built now: `the behavior`; animated GIFs (`currentFrame`, `frameCount`, `repeatCount`); `rawKeyDown`, `rawKeyUp`, `escapeKey`, `functionKey`, `enterKey`, `enterInField`; `idle`, `idleRate`, `idleTicks`; the chunks `sentence`, `paragraph`, `segment`, `codepoint`; `rawClipboardData`, `fullClipboardData`; `kill`; Shift and the other modifiers in menu shortcuts (MNU-41); `mouseWithin`, `controlAtLoc`, `controlAtScreenLoc`; `radioBehavior`, `hilitedButton`, `autoTab`; link colors; `ink`, `blendLevel`, the graphic effects, `capStyle`, `joinStyle`, `miterLimit`, `hotSpot`, `altId`; `trueWord`; `destroyStack`.
+
+## Partial in the dictionary
+
+Each entry says what is missing.
+
+- Objects and parts: `arrayEditor`, `browser`, `dataSheet`, `gradientRampEditor`, `interpreter`, `part` (the control), `player`, `svgIcon`, `webVideo`.
+- Commands and functions: `choose`, `drag`, `export`, `flushEvents` (returns empty, drops no events), `import`, `load extension`, `measureText`, `prepare image`, `prepare videoClip`, `quit`, `resolve image`, `start using`.
+- Properties: `backdrop`, `borderWidth`, `brush`, `clipboardData`, `colors`, `destroyWindow` (kept, no effect), `dragSpeed`, `editBackground`, `lookAndFeel`, `markerPoints`, `pattern` and the eight object patterns (`borderPattern`, `bottomPattern`, `focusPattern`, `shadowPattern`, `topPattern`), `repeatDelay`, `repeatRate`, `screenGamma`, `syncRate`, `tabStops`, `threeD`, `typingRate`, `userLevel`.
+- Other words: `msg`, `recent`, `url`, `selectionChanged`.
+- Planned: `print`.
 
 ## Missing, noted during work
 
-- Properties: the 630 standard OpenXTalk properties libreXTalk hasn't built are listed in `crates/xt-core/src/unbuilt-properties.txt` (from OXT-Beyond's `the propertyNames`, 2026-12-16); setting one warns (WRN-2).
-
-- `the behavior` (parent scripts), widely used in OXT stacks: `docs/design/behaviors.md`.
-
-- Animated GIFs: `currentFrame`, `frameCount`, playing an image's frames (FN-4).
-- Keyboard messages (FN-4): `rawKeyDown`, `rawKeyUp`, `escapeKey`, `functionKey`, `enterKey`, `enterInField`, `commandKeyDown`, `controlKeyDown`, `optionKeyDown`.
-- The `idle` message is never sent; `the idleRate` and `the idleTicks` are missing (FN-3).
-
-- LiveCode 7 chunks: `sentence`, `paragraph`, `segment`, `codepoint`, `codeunit`.
-- Clipboard: reading the system's clipboard; objects on the system's clipboard (between windows and programs); `the rawClipboardData`, `the fullClipboardData`. In the macOS app, Edit > Cut, Copy, Paste and Clear are the system's items, so objects selected with the Pointer tool aren't copied.
-- Native app: `open process` (and so STR-8 callbacks) runs only in `xt`.
-- Menus: no way to write Shift in a shortcut (Redo, Shift-Command-Z).
-- Processes: `kill`, `the openProcessIDs`, a list joining names and PIDs, and the callback standard (see `docs/claude/08-decisions-and-roadmap.md`, item 33).
+- Chunks: `codeunit` (the parser doesn't know it).
+- Processes: `the openProcessIDs`; `open process` with a callback (STR-8) runs only in `xt`, not in the native app.
+- Keys: `commandKeyDown`, `controlKeyDown`, `optionKeyDown` (with the menu shortcuts).
+- Clipboard: in `xt` the clipboard is the engine's own; on a web page and in the Windows and Linux apps it is the browser's, which holds text, HTML, and PNG pictures only.
+- Saving in OpenXTalk's format: behaviors and graphic effects aren't written (format 7.0 has no object sections), with a note.
+- `show`/`hide scroll window`: compile and warn until there is a navigator palette, based on MetaCard's Card Navigator (maintainer, 2026-12-05 and 2026-12-14).
+- Paint tools: the text tool.
+- OXT's standard properties: names that would only be custom properties on an object are listed in `crates/xt-core/src/unbuilt-properties.txt` (508 today, from OXT-Beyond's `the propertyNames`, 2026-12-16), and setting one warns (WRN-2).
+  Many of them are global properties libreXTalk has built, such as `lockScreen`; they are listed because, set on an object, they are custom properties there. So the list's length overstates what is missing.
 
 ## Planned in `docs/syntax-origins.md`
 
-- `mouseWithin`, `controlAtScreenLoc`.
-- Buttons: `labelWidth`, `titleWidth`, `menuMouseButton`, `showHilite`, `hiliteBorder`, `hiliteFill`; `radioBehavior`, `hilitedButton`, `tabGroupBehavior`.
-- Fields: `firstIndent`, `cursorMovement`, `threeDHilite`, `autoTab` in a scrolling field.
-- Groups: `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll`.
+- Buttons: `labelWidth`, `titleWidth`, `menuMouseButton`, `showHilite`, `hiliteBorder`, `hiliteFill`, `tabGroupBehavior`.
+- Fields: `firstIndent`, `cursorMovement`, `threeDHilite`.
+- Groups: `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll`; `scrollbarWidth` and `dontSearch` for groups (built for fields).
 - Scrollbars: `lineInc`, `pageInc`, `thumbSize`, `showValue`.
-- Players: `startTime`, `endTime`, `playSelection`, `showSelection`, `showBadge`.
-- Stacks and windows: link colors, `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `destroyStack`, `destroyWindow`, `stackFiles`, `cantAbort`.
-- Graphics: the eight patterns, `ink`, `blendLevel`, the graphic effects (`dropShadow`, `innerShadow`, `outerGlow`, `innerGlow`, `colorOverlay`), `capStyle`, `joinStyle`, `miterLimit`, image animation, `hotSpot`.
-- Not planned yet: `altId`, `layerMode`, `alwaysBuffer`, `constantMask`, `metal`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace`.
+- Players: `play pause`, `play resume`, `play step forward`, `play step back`; `startTime`, `endTime`, `playSelection`, `showSelection`, `showBadge` (the player entry says which are kept).
+- Stacks and windows: `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `stackFiles`, `cantAbort`, `cascade stack`.
+- Drag and drop: `rawDragData`, `fullDragData`.
+- Not planned yet: `layerMode`, `alwaysBuffer`, `constantMask`, `metal`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace`.
 - Planned with the FFI (`docs/design/foreign-code.md`): `externals`, `the externalCommands`, `the externalFunctions`.
 - Not planned: `clickControl`, `clickObject`, `cardImage` (other words do their work).
 
+## Left for later on purpose
+
+Printing, sound recording, strict and lenient modes (paused until the maintainer has talked to the community), LiveCode Builder widgets (drawn as gray boxes), server sessions (`sessionId` and the rest), and EPS objects (never).
+
 ## Provisional behavior to check against OpenXTalk
 
-Many rules are marked Provisional in `docs/claude/`; `grep -rn Provisional docs/claude` lists them. Among them: dialog forms (DLG-1 to DLG-3), `try ... finally` with `exit` (`finally` skipped), the order of array keys (ARR-14), `play` note strings, `move` speed, and `for value` results.
+20 notes in `docs/claude/` are marked Provisional; `grep -rn Provisional docs/claude` lists them.
+Among them: dialog forms (DLG-1 to DLG-3), `try ... finally` with `exit` (`finally` skipped), the order of array keys (ARR-14), `play` note strings, and `for value` results.
+
+## Found by running real stacks
+
+Gaps no list had, found by running the maintainer's stacks headless (2026-12-24): behaviors in OXT files (OXT-25), `flushEvents` (EVT-24), MetaCard's timing settings (SET-7), and selecting a card (SEL-15).
+This is the quickest way to find what remains: each stack that fails names the next gap.
