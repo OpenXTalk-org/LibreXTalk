@@ -2838,6 +2838,7 @@ fn snd_9_notes_play_on_an_audioclips_own_samples() {
 import audioClip from file "tone.wav"
 play "tone.wav" "c5q"
 play "tone.wav" "c6q"
+play "tone.wav"
 import audioClip from file "song.mp3"
 play "song.mp3" "c d e"
 put the result
@@ -2849,6 +2850,12 @@ put the result
         ["notes can't be played on audioClip \"song.mp3\": it isn't a WAV sound"]
     );
     let sample = |wav: &[u8], n: usize| i16::from_le_bytes([wav[44 + 2 * n], wav[45 + 2 * n]]);
+    // SND-10: with no notes, the sound plays whole as middle C: its note
+    // is 72, so at half its rate; its samples are as they were.
+    let whole = &disk.sounds[2].data;
+    let rate = u32::from_le_bytes([whole[24], whole[25], whole[26], whole[27]]);
+    assert_eq!(rate, 11_025);
+    assert_eq!(&whole[44..44 + 22_050], &ramp[..]);
     // A quarter note at tempo 120: half a second at 22,050 a second.
     let (same, octave) = (&disk.sounds[0].data, &disk.sounds[1].data);
     assert_eq!(same.len(), 44 + 11_025 * 2);

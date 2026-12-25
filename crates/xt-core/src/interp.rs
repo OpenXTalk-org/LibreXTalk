@@ -12866,6 +12866,10 @@ impl Interpreter {
                         }
                     }
                 }
+                // SND-10: with no notes, as middle C.
+                None if clip_kind == ObjKind::AudioClip => {
+                    crate::music::at_middle_c(&data).unwrap_or(data)
+                }
                 _ => data,
             };
             let sound = Sound {

@@ -207,6 +207,41 @@ pub fn render_on_sound(file: &[u8], notes: &[Note]) -> Option<Vec<u8>> {
     read_wav(file).map(|pcm| wav(&render_sampled(&pcm, notes)))
 }
 
+/// SND-10: a sound played with no notes plays as middle C, as HyperCard
+/// played a sampled sound as a note (*Inside Macintosh: Sound*: a note
+/// is played from the sound's base frequency), so a sound whose base note
+/// isn't middle C plays faster or slower than its rate, all of it. The
+/// maintainer's Monty Python stacks mark their speech as note 72 and sound
+/// an octave too high played at their rate (heard 2026-12-24 in Safari and
+/// Firefox); their "Spam", marked 60, and the rest sound right this way
+/// (the maintainer, by ear, 2026-12-24). Returns the
+/// WAV file with its rate changed, the samples untouched, or `None` when
+/// it has no `smpl` chunk, its note is middle C, or it isn't a WAV file.
+pub fn at_middle_c(file: &[u8]) -> Option<Vec<u8>> {
+    let pcm = read_wav(file)?;
+    if pcm.base_note == SAMPLE_NOTE {
+        return None;
+    }
+    let factor = 2f64.powf((SAMPLE_NOTE - pcm.base_note) / 12.0);
+    let mut out = file.to_vec();
+    let le32 = |b: &[u8], i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+    let mut at = 12;
+    while at + 8 <= out.len() {
+        let len = le32(&out, at + 4) as usize;
+        let body = at + 8;
+        if &out[at..at + 4] == b"fmt " && body + 16 <= out.len() {
+            let rate = (f64::from(le32(&out, body + 4)) * factor).round().max(1.0) as u32;
+            let block = u32::from(u16::from_le_bytes([out[body + 12], out[body + 13]]));
+            out[body + 4..body + 8].copy_from_slice(&rate.to_le_bytes());
+            out[body + 8..body + 12].copy_from_slice(&(rate * block).to_le_bytes());
+            return Some(out);
+        }
+        // Chunks are padded to an even length.
+        at = body + len + (len & 1);
+    }
+    None
+}
+
 /// The notes as a mono 16-bit WAV file at 22,050 samples a second.
 pub fn render_wav(instrument: &str, notes: &[Note]) -> Vec<u8> {
     let voice = voice(instrument);
