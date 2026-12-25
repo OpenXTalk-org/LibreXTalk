@@ -9,7 +9,7 @@
 <body>
 <xt-stack id="7731" name="Environment Viewer" label="Environment Viewer" rect="60,60,420,446" resizable="false">
 <script type="text/x-xtalk">
--- The Environment Viewer (EVW-1 to EVW-7): every open stack as a tree, and
+-- The Environment Viewer (EVW-1 to EVW-8): every open stack as a tree, and
 -- the engine's own side (libraries, front and back scripts, part kinds,
 -- a message path). libreXTalk's answer to MetaCard's Application Overview
 -- and the Project Browser of LiveCode and OpenXTalk, written from their
@@ -212,7 +212,7 @@ on menuPick pItem
 end menuPick
 
 on mouseUp
-   local tObj, tProblem
+   local tObj, tProblem, tFile
    put envCurrent() into tObj
    switch the short name of the target
       case "IDE stacks"
@@ -235,6 +235,25 @@ on mouseUp
             put the result into tProblem
             if tProblem is not empty then set the text of field "Details" of stack "Environment Viewer" to tObj & return & tProblem
          end if
+         break
+      case "Replace"
+         -- EVW-8: a clip's sound or movie, from a file. No types are given
+         -- to the dialog: old Mac sound files often have no extension.
+         if tObj is empty or word 1 of tObj is not among the items of "audioClip,videoClip" then
+            beep
+            break
+         end if
+         answer file "Replace what" && word 1 of tObj && quote & the short name of tObj & quote && "holds with:"
+         put it into tFile
+         if tFile is empty then break
+         try
+            xtReplaceClip tObj, tFile
+            -- The old sound stops, so the next Play is the new one.
+            if the sound is tObj or the movie is tObj then play stop
+         catch tProblem
+            answer "Nothing was replaced." & return & tProblem
+         end try
+         envShowDetails
          break
       case "Show/Hide"
          if tObj is empty or word 1 of tObj is among the items of "stack,card,audioClip,videoClip" then
@@ -283,6 +302,7 @@ end mouseUp
       <xt-button id="1011" name="Inspect" rect="274,324,352,348" tooltip="Open the Inspector on it"></xt-button>
       <xt-button id="1012" name="Delete" rect="8,354,88,378" tooltip="Delete the chosen object (asks first)"></xt-button>
       <xt-button id="1014" name="Play" rect="94,354,178,378" tooltip="Play the chosen sound or movie; click again to stop it"></xt-button>
+      <xt-button id="1015" name="Replace" rect="184,354,268,378" tooltip="Replace the chosen sound or movie from a file; its name and script stay"></xt-button>
     </xt-group>
     <xt-button id="1013" name="Refresh" rect="272,354,352,378" tooltip="Read every open stack again"></xt-button>
   </xt-card>

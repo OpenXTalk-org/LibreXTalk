@@ -1,4 +1,4 @@
-# The Environment Viewer (EVW-1 to EVW-7)
+# The Environment Viewer (EVW-1 to EVW-8)
 
 The maintainer, 2026-12-22: "very important", libreXTalk's answer to MetaCard's Application Overview and LiveCode's and OpenXTalk's Project Browser and Application Browser.
 Written from what those tools are publicly described as doing (names only; no IDE stack or script of LiveCode or OpenXTalk was opened).
@@ -20,10 +20,10 @@ Below the tree, the chosen object's long id, kind, rect, visible, and script len
 - No timer: it subscribes to `objects`, `stacks`, and `selection` (PUB-1); what it changes itself it makes again itself.
 - A click chooses (goes to the card, selects the control); the arrow keys only move the hilite, since in edit mode the arrow keys nudge the selected object.
 - It doesn't delete stacks: closing one is the File menu's job.
+- A stack's audioClips and videoClips are listed, described, played, and deleted (EVW-7, 2026-12-24), and one's sound or movie replaced from a file with everything else about it kept (EVW-8, 2026-12-24).
 
 ## Later
 
 - Command-Shift-E, once menu shortcuts take Shift.
 - Dragging rows to reorder layers or move a control to another card (needs `relayer`).
 - Behaviors, and a filter box for large stacks.
-- Replacing a clip's sound or movie from a file (the media plan); clips are listed, described, played, and deleted since 2026-12-24 (EVW-7).

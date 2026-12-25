@@ -5539,6 +5539,71 @@ put "viewer up"
   assert.deepEqual(errors, []);
 });
 
+test("the Environment Viewer replaces a clip's sound from a file", { skip }, async () => {
+  // EVW-8: Replace asks for a file; Cancel and a file of the wrong kind
+  // change nothing; a sound takes the old one's place under the same name.
+  const page = await pageWith(`
+create audioClip "Tone"
+set the text of audioClip "Tone" to "ID3 the old sound"
+xtShowEnvironment
+put "viewer up"
+`);
+  await waitForMessage(page, "viewer up");
+  const rows = `[...document.querySelectorAll('[data-name="Tree"] .xt-list-row')]`;
+  const details = `(document.querySelector('[data-name="Details"]')?.value ?? "")`;
+  const choose = async (text) => {
+    await page.waitFor(`${rows}.some((r) => r.textContent.includes(${JSON.stringify(text)}))`, { what: `the row ${text}` });
+    const line = await page.eval(`${rows}.find((r) => r.textContent.includes(${JSON.stringify(text)})).dataset.line`);
+    await page.click(`[data-name="Tree"] .xt-list-row[data-line="${line}"]`);
+    // Two clicks close together would be a double-click.
+    await new Promise((r) => setTimeout(r, 900));
+  };
+  const asking = `document.querySelector('dialog[open] input[type="file"]')`;
+  // The system's file picker can't be used here, so the file is put in the
+  // dialog's own file input, as the picker would.
+  const pick = async (name, bytes) => {
+    await page.click('[data-name="Replace"]');
+    await page.waitFor(`!!${asking}`, { what: "the file dialog" });
+    await page.eval(`{ const files = new DataTransfer(); files.items.add(new File([new Uint8Array(${JSON.stringify([...bytes])})], ${JSON.stringify(name)}));
+      const input = ${asking}; input.files = files.files; input.dispatchEvent(new Event("change")); 1 }`);
+  };
+  // With no clip chosen, no file is asked for.
+  await page.click('[data-name="Replace"]');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await page.eval(`!!${asking}`), false);
+  await choose("media");
+  await choose('audioClip "Tone"');
+  await page.waitFor(`${details}.includes("MP3, 17 bytes")`, { what: "the old sound's details" });
+  await page.click('[data-name="Replace"]');
+  await page.waitFor(`!!${asking}`, { what: "the file dialog" });
+  await page.click({ selector: "dialog[open] button", text: "Cancel" });
+  await page.waitFor(`!${asking}`, { what: "the dialog closed" });
+  await pick("intro.mp4", Buffer.from("\0\0\0\x20ftypisom-movie", "latin1"));
+  await page.waitFor(`document.querySelector("dialog[open]")?.textContent.includes("is a movie, and an audioClip holds a sound")`, { what: "why it was refused" });
+  await page.click({ selector: "dialog[open] button", text: "OK" });
+  await page.waitFor(`!document.querySelector("dialog[open]")`, { what: "the message closed" });
+  assert.ok(await page.eval(`${details}.includes("MP3, 17 bytes")`));
+  // An AU file of 80,000 16-bit samples: kept as WAV, as import does.
+  const au = Buffer.alloc(24 + 160000);
+  au.write(".snd", 0, "latin1");
+  [24, 160000, 3, 8000, 1].forEach((n, i) => au.writeUInt32BE(n, 4 + 4 * i));
+  await pick("beep.au", au);
+  await page.waitFor(`${details}.includes("WAV, 160044 bytes") && ${details}.includes("8000 samples a second, 10 seconds")`, { what: "the new sound's details" });
+  // Replaced while it plays, the old sound stops.
+  await page.eval(`window.__played = []; const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { window.__played.push(this); return play.call(this); }; 1`);
+  await page.click('[data-name="Play"]');
+  await page.waitFor(`window.__played.length === 1 && window.__played[0].currentTime > 0`, { what: "the sound playing" });
+  await pick("song.mp3", Buffer.from("ID3 another"));
+  await page.waitFor(`${details}.includes("MP3, 11 bytes")`, { what: "the second new sound's details" });
+  await page.waitFor(`window.__played[0].paused && !window.__played[0].ended`, { what: "the old sound stopped" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-environment-replace.png`, Buffer.from(data, "base64"));
+  }
+  const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
 test("a palette button's hover border redraws only that button, and one click aligns", { skip }, async () => {
   // WIN-43: a part that changed alone is drawn alone, so the other windows
   // keep their elements; WIN-42: the palette's click isn't lost to the
