@@ -104,6 +104,25 @@ export class XtEngine {
   }
 
   /**
+   * Have `view()` give pictures of at least `from` bytes apart (IMG-23), as
+   * `picture:7`; its `pictures` lists each of these with the picture's type.
+   * For a page that keeps pictures itself: otherwise each is in the view as
+   * a `data:` address, made again every time.
+   */
+  picturesApart(from) {
+    this.x.xt_pictures_apart(from);
+  }
+
+  /**
+   * A copy of the bytes of a picture in the last view (IMG-23), read
+   * straight from the module's memory. Ask before the next call.
+   */
+  pictureApart(address) {
+    const number = Number(address.slice("picture:".length));
+    return new Uint8Array(this.x.memory.buffer, this.x.xt_picture_ptr(number), this.x.xt_picture_len(number)).slice();
+  }
+
+  /**
    * Tell the engine about the system, for the standard library's
    * `hostInfo`: for example `{ appearance: "dark" }`, which `the
    * systemAppearance` then reports.

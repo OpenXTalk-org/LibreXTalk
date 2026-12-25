@@ -14,6 +14,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { crc32, deflateSync } from "node:zlib";
 import { Browser, findChrome } from "../tools/cdp.mjs";
 import { buildPage, readEntries } from "../tools/dictionary.mjs";
 
@@ -6249,7 +6250,7 @@ test("the Tour's Painting card opens Brush Settings, and hardness 0 paints a sof
     await new Promise((res) => setTimeout(res, 120));
   }
   await page.mouse("mouseReleased", x + 40, y);
-  await page.waitFor(`document.querySelector('[data-name="Canvas"]').src?.startsWith("data:")`, { what: "the stroke" });
+  await page.waitFor(`document.querySelector('[data-name="Canvas"]').src?.match(/^(data|blob):/)`, { what: "the stroke" });
   if (process.env.XT_SHOT) {
     await new Promise((r) => setTimeout(r, 500));
     const { data } = await page.send("Page.captureScreenshot", { format: "png" });
@@ -6721,4 +6722,91 @@ end repeat
 put tSeen`);
   await waitForMessage(page, "2,2,3,3");
   await waitForMessage(page, "RBBBBRRR");
+});
+
+/** A PNG of this size as base64, every pixel but its first gray noise, which
+ *  doesn't compress; the first is `color`. */
+function noisePng(width, height, color) {
+  const raw = Buffer.alloc((width * 3 + 1) * height);
+  let seed = 7;
+  for (let i = 0; i < raw.length; i++) {
+    seed = (Math.imul(seed, 1103515245) + 12345) | 0;
+    raw[i] = i % (width * 3 + 1) ? (seed >>> 16) & 255 : 0;
+  }
+  raw.set(color, 1);
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 2, 0, 0, 0]);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  return Buffer.concat([signature, chunk("IHDR", head), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]).toString("base64");
+}
+
+test("a large picture keeps one Blob URL, never blinks as it changes, and is let go (IMG-23)", { skip }, async () => {
+  const [red, blue] = [noisePng(300, 200, [255, 0, 0]), noisePng(300, 200, [0, 0, 255])];
+  const page = await pageWith(`global gRed, gBlue
+set the topLeft of this stack to 560,160
+put base64Decode("${red}") into gRed
+put base64Decode("${blue}") into gBlue
+create image "Big"
+set the rect of image "Big" to 10,10,310,210
+set the text of image "Big" to gRed
+create button "Move"
+set the rect of button "Move" to 10,220,90,244
+set the script of button "Move" to "on mouseUp; set the left of me to the left of me + 5; put moved; end mouseUp"
+create button "Flip"
+set the rect of button "Flip" to 200,220,280,244
+set the script of button "Flip" to "on mouseUp" & return & "global gRed, gBlue" & return & "repeat 20 times" & return & "set the text of image 1 to gBlue" & return & "wait 25 milliseconds" & return & "set the text of image 1 to gRed" & return & "wait 25 milliseconds" & return & "end repeat" & return & "put flipped" & return & "end mouseUp"
+create button "Shot"
+set the rect of button "Shot" to 300,220,380,244
+set the script of button "Shot" to "on mouseUp" & return & "export snapshot from image 1 to tData as PNG" & return & "create image" & return & "set the text of it to tData" & return & "put byteToNum(byte 2 of the imageData of it) & comma & byteToNum(byte 3 of the imageData of it) & comma & byteToNum(byte 4 of the imageData of it)" & return & "delete it" & return & "save this stack as" && quote & "big.xtstack.html" & quote & return & "put" && quote & "blo" & quote && "&" && quote & "b:" & quote && "is in url" && quote & "file:big.xtstack.html" & quote & return & "end mouseUp"
+create button "Delete"
+set the rect of button "Delete" to 100,220,190,244
+set the script of button "Delete" to "on mouseUp; delete image 1; put deleted; end mouseUp"
+`);
+  const big = `document.querySelector('[data-name="Big"]')`;
+  await page.waitFor(`${big}?.naturalWidth === 300`, { what: "the picture" });
+  const url = await page.eval(`${big}.src`);
+  assert.match(url, /^blob:/);
+  // A canvas can read it (IMG-4 needs that).
+  assert.equal(
+    await page.eval(`(() => { const c = document.createElement("canvas").getContext("2d"); c.drawImage(${big}, 0, 0); return [...c.getImageData(0, 0, 1, 1).data].join(); })()`),
+    "255,0,0,255",
+  );
+  await page.click('[data-name="Move"]');
+  await waitForMessage(page, "moved");
+  assert.equal(await page.eval(`${big}.src`), url, "a redraw keeps the URL");
+  // Changed 40 times: no frame is drawn while the picture isn't loaded.
+  await page.eval(`(() => {
+    window.frames = { all: 0, empty: 0, urls: new Set() };
+    const look = () => {
+      const img = ${big};
+      if (img) { frames.all++; frames.urls.add(img.src); if (!(img.complete && img.naturalWidth)) frames.empty++; }
+      window.looking = requestAnimationFrame(look);
+    };
+    look();
+  })()`);
+  await page.click('[data-name="Flip"]');
+  await waitForMessage(page, "flipped", 15000);
+  const seen = JSON.parse(await page.eval(`cancelAnimationFrame(looking), JSON.stringify({ all: frames.all, empty: frames.empty, urls: frames.urls.size })`));
+  assert.ok(seen.urls > 10, JSON.stringify(seen));
+  assert.equal(seen.empty, 0, JSON.stringify(seen));
+  // Snapshots and saved files hold the picture, not an address.
+  await page.click('[data-name="Shot"]');
+  await waitForMessage(page, "255,0,0");
+  await waitForMessage(page, "false");
+  // The first URL has gone by now or soon; the last goes with the image.
+  const gone = (address) => `fetch(${JSON.stringify(address)}).then(() => false, () => true)`;
+  await page.waitFor(gone(url), { what: "the first URL to be revoked" });
+  const last = await page.eval(`${big}.src`);
+  assert.equal(await page.eval(gone(last)), false);
+  await page.click('[data-name="Delete"]');
+  await page.waitFor(gone(last), { what: "the last URL to be revoked" });
 });

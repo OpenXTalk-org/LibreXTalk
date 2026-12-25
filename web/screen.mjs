@@ -10,6 +10,7 @@
 
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
+import { PictureUrls } from "./picture-urls.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { VFS_MOUNT } from "./native.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts, applyTextZoom } from "./fonts.mjs";
@@ -281,7 +282,10 @@ export class Screen {
     if (this.pictures) engine.addPictures(this.pictures);
     forgetScrolls();
     this.shownWindows = new Set();
+    // The last engine's pictures go once the page no longer shows them.
+    this.host?.pictureUrls?.close();
     this.host = new BrowserHost(engine, this.ui, this.library);
+    this.host.pictureUrls = new PictureUrls(engine, () => this.#documents());
     this.host.browserParts = runInBrowserPart;
     this.host.measure = (part) => measurePart(this.#measuringBox(), part);
     this.host.snapshot = (what) => snapshotPart(this.#measuringBox(), what);
@@ -390,6 +394,7 @@ export class Screen {
       let { cursor, defaultCursor, toolCursor, ...full } = this.host.view();
       for (const doc of this.#documents()) showCursor(doc, { cursor, defaultCursor, toolCursor }, this.developing);
       if (waiting && (full.lockScreen === true || full.lockScreen === "true")) return;
+      if (this.#waitsForPictures(waiting)) return;
       this.menuView = full;
       this.#showSystemMenus();
       // The page's own screen isn't needed while every stack has a system
@@ -424,6 +429,37 @@ export class Screen {
     } catch (e) {
       this.onError(e);
     }
+  }
+
+  /**
+   * IMG-23: a browser loads a Blob URL it hasn't seen in a millisecond or
+   * so, but often after the next frame, so a new picture blinked as it
+   * replaced the one before (a card flipped to, a stroke just painted, an
+   * icon). So the last drawing stays until the new pictures have loaded.
+   * Not for long: after 100 ms the screen is drawn with what there is, so
+   * pictures that change faster than they load can't stop it. True if the
+   * drawing waits; it is made then, from the view of that moment.
+   */
+  #waitsForPictures(waiting) {
+    const wait = (this.pictureWait ??= { since: null, asked: false, waiting });
+    wait.waiting = waiting;
+    const loading = this.host.pictureUrls?.loading();
+    const now = performance.now();
+    if (!loading || (wait.since !== null && now - wait.since >= 100)) {
+      wait.since = null;
+      return false;
+    }
+    wait.since ??= now;
+    if (!wait.asked) {
+      wait.asked = true;
+      const late = new Promise((done) => setTimeout(done, 110));
+      Promise.race([loading, late]).then(() => {
+        wait.asked = false;
+        // Drawn already, by another call that found them loaded.
+        if (wait.since !== null) this.show({ waiting: wait.waiting });
+      });
+    }
+    return true;
   }
 
   /**

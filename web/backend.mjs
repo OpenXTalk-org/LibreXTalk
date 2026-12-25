@@ -241,7 +241,7 @@ function describePart(part, originLeft, originTop) {
         d.pressed = isTrue(props.hilite);
         // Its icon (ICN-1): the disabled or hilite one when it has one for
         // that state, else the plain one; the armed one shows while it is
-        // pressed. The engine gives each as a data: address.
+        // pressed. Each is a data: address (BIN-9) or a Blob URL (IMG-23).
         const icons = part.icons ?? {};
         d.icon =
           (!d.enabled && icons.disabledicon) || (d.pressed && icons.hiliteicon) || icons.icon || "";
@@ -362,7 +362,7 @@ function describePart(part, originLeft, originTop) {
       break;
     case "image": {
       // The picture kept in the stack (a data: address from the engine,
-      // BIN-9), else the file it names.
+      // BIN-9, or a Blob URL, IMG-23), else the file it names.
       let src = part.src || props.filename;
       // A QuickDraw picture's file no browser draws: fetched, and shown as
       // the PNG the engine makes of it (IMG-22).

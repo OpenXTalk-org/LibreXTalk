@@ -1356,6 +1356,12 @@ impl Engine {
         }
     }
 
+    /// Give the page pictures of at least `from` bytes apart from the view
+    /// (IMG-23).
+    pub fn pictures_apart(&mut self, from: u32) {
+        self.interp.set_pictures_apart(from as usize);
+    }
+
     fn answer(&mut self, status: &str, extra: Option<(&str, Json)>) -> String {
         let messages = std::mem::take(&mut self.host.messages);
         let mut fields = vec![
@@ -1535,6 +1541,32 @@ pub extern "C" fn xt_bytes_ptr() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn xt_bytes_len() -> u32 {
     MODULE.with(|m| m.borrow().engine.bytes.len() as u32)
+}
+
+/// Give the page pictures of at least `from` bytes apart from the view, for
+/// it to read with the two calls below (IMG-23).
+#[no_mangle]
+pub extern "C" fn xt_pictures_apart(from: u32) {
+    MODULE.with(|m| m.borrow_mut().engine.pictures_apart(from));
+}
+
+/// Where a picture of the last view starts (IMG-23): the engine's own copy,
+/// so none is made for the page, and it stays only until the next view. Null for a number that isn't in the view.
+#[no_mangle]
+pub extern "C" fn xt_picture_ptr(number: u32) -> *const u8 {
+    MODULE.with(|m| {
+        let picture = m.borrow().engine.interp.picture_apart(number.into());
+        picture.map_or(std::ptr::null(), |p| p.as_bytes().as_ptr())
+    })
+}
+
+/// How many bytes a picture of the last view has (IMG-23).
+#[no_mangle]
+pub extern "C" fn xt_picture_len(number: u32) -> u32 {
+    MODULE.with(|m| {
+        let picture = m.borrow().engine.interp.picture_apart(number.into());
+        picture.map_or(0, |p| p.as_bytes().len() as u32)
+    })
 }
 
 /// Where the last JSON answer starts.

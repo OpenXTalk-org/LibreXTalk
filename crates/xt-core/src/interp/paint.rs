@@ -1115,14 +1115,11 @@ impl Interpreter {
         Ok(())
     }
 
-    /// The `data:` address of an image's moving picture as a script has it
-    /// play (IMG-15): the frame it stands still at, or the file written
-    /// again so that the page plays it so. `None` when the file does already.
     /// A picture no browser draws (a QuickDraw picture, BMP, or the
     /// portable formats) as a PNG to show (IMG-22): the image keeps its own
     /// bytes, as IMG-1 says. Made once per picture: the view is asked for
     /// often.
-    pub(super) fn shown_as_png(&self, image: ObjId, bytes: &[u8]) -> Option<String> {
+    pub(super) fn shown_as_png(&self, image: ObjId, bytes: &[u8]) -> Option<Rc<Bytes>> {
         use std::hash::{Hash, Hasher};
         let codec = self.codec.as_ref()?;
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -1136,14 +1133,17 @@ impl Interpreter {
         let src = codec
             .decode(bytes)
             .ok()
-            .and_then(|p| data_url(&codec.encode_png(&p)));
+            .map(|p| Rc::new(Bytes::new(codec.encode_png(&p))));
         self.shown_png
             .borrow_mut()
             .insert(image, (key, src.clone()));
         src
     }
 
-    pub(super) fn replayed_src(&self, image: ObjId, bytes: &[u8]) -> Option<String> {
+    /// An image's moving picture as a script has it play (IMG-15): the frame
+    /// it stands still at, or the file written again so that the page plays
+    /// it so. `None` when the file does already.
+    pub(super) fn replayed_picture(&self, image: ObjId, bytes: &[u8]) -> Option<Rc<Bytes>> {
         use std::hash::{Hash, Hasher};
         // Most pictures don't move: no reading for them.
         if !bytes.starts_with(b"GIF8") {
@@ -1170,7 +1170,7 @@ impl Interpreter {
             let repeats = (playing.repeat > 0).then(|| playing.repeat.min(0xFFFF) as u16);
             codec.replay(bytes, &playing.order(), repeats, &playing.delays)
         };
-        let src = file.and_then(|f| data_url(&f));
+        let src = file.map(|f| Rc::new(Bytes::new(f)));
         self.replayed.borrow_mut().insert(image, (key, src.clone()));
         src
     }

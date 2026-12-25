@@ -8,6 +8,7 @@
 //! `run` returns `Status::Sleeping` when the script waits, and the host
 //! calls `run` again when the time is up.
 
+mod apart;
 mod edit;
 mod paint;
 mod picture;
@@ -39,7 +40,7 @@ use crate::parser::{default_plural, parse_script_hc, parse_script_with};
 use crate::shell;
 use crate::theme::Look;
 use crate::topics;
-use crate::value::{Array, Kind, Mark, Value};
+use crate::value::{Array, Bytes, Kind, Mark, Value};
 pub use edit::EditEvent;
 pub use paint::PreviewFrame;
 
@@ -1367,6 +1368,10 @@ impl Frame {
 /// A native function in the standard library (LIB-6).
 pub type NativeFn = Rc<dyn Fn(&[Value]) -> Result<Value, XtError>>;
 
+/// Pictures the engine made to show in place of images' own, by image, each
+/// with a hash of what it was made from; `None` when none could be made.
+type MadePictures = HashMap<ObjId, (u64, Option<Rc<Bytes>>)>;
+
 pub struct Interpreter {
     /// Handlers by lowercase name.
     handlers: HashMap<String, Rc<Handler>>,
@@ -1386,10 +1391,12 @@ pub struct Interpreter {
     /// Moving pictures written again as a script has them play (IMG-15), by
     /// image, with a hash of what each was made from: the view is asked for
     /// often.
-    replayed: std::cell::RefCell<HashMap<ObjId, (u64, Option<String>)>>,
+    replayed: std::cell::RefCell<MadePictures>,
     /// Pictures no browser draws, as the PNGs shown for them (IMG-22), by
     /// image, with a hash of the picture each was made from.
-    shown_png: std::cell::RefCell<HashMap<ObjId, (u64, Option<String>)>>,
+    shown_png: std::cell::RefCell<MadePictures>,
+    /// Pictures the backend reads by themselves (IMG-23).
+    apart: std::cell::RefCell<apart::Apart>,
     /// The stroke the page is showing while the mouse is down (PNT-15).
     paint_preview: Option<paint::PaintPreview>,
     /// What the select tool chose (PNT-21).
@@ -1664,6 +1671,7 @@ impl Interpreter {
             playing_since: HashMap::new(),
             replayed: Default::default(),
             shown_png: Default::default(),
+            apart: Default::default(),
             paint_preview: None,
             selected_paint: None,
             timers: Vec::new(),
@@ -11166,13 +11174,14 @@ impl Interpreter {
     }
 
     pub fn view(&self) -> Result<Value, XtError> {
-        self.view_in(&Look::builtin(false))
+        self.with_pictures_apart(|| self.view_in(&Look::builtin(false)))
     }
 
     /// The view, with the system's light or dark appearance from the host,
     /// so `system` stacks get the right theme colors (THM-5).
     pub fn view_with(&self, host: &mut dyn Host) -> Result<Value, XtError> {
-        let mut view = self.view_in(&look_of(host))?;
+        let look = look_of(host);
+        let mut view = self.with_pictures_apart(|| self.view_in(&look))?;
         // What the person may do, for the backend (ULV-4).
         if let Value::Array(a) = &mut view {
             Rc::make_mut(a).set(
@@ -11212,6 +11221,10 @@ impl Interpreter {
         let fonts = self.pseudo_fonts_view(false);
         if !fonts.is_empty() {
             view.set("pseudoFonts", Value::from(fonts));
+        }
+        // IMG-23: which pictures the page is to read by themselves.
+        if let Some(pictures) = self.pictures_given() {
+            view.set("pictures", Value::from(pictures));
         }
         // CUR-1
         for (hint, key) in [("cursor", "cursor"), ("defaultcursor", "defaultCursor")] {
@@ -11550,10 +11563,17 @@ impl Interpreter {
 
     /// An image's picture as a `data:` address (BIN-9), if it holds one.
     fn image_src(&self, image: ObjId) -> Option<String> {
+        data_url(self.image_picture(image)?.as_bytes())
+    }
+
+    /// The picture a page shows for an image, if it holds one, in a format
+    /// browsers draw.
+    fn image_picture(&self, image: ObjId) -> Option<Rc<Bytes>> {
         let props = &self.world.get(image)?.props;
         // SVG is shown as it is, so it is sharp on any screen (DRW-3).
         if let Some(svg) = props.get("svgxml") {
-            return data_url(&crate::svg::compile(svg).ok()?.bytes());
+            let bytes = crate::svg::compile(svg).ok()?.bytes().into_owned();
+            return Some(Rc::new(Bytes::new(bytes)));
         }
         let Some(Value::Data(data)) = props.get("text") else {
             return None;
@@ -11563,12 +11583,15 @@ impl Interpreter {
         if crate::drawing::is_drawing(data.as_bytes()) {
             let color = self.drawing_color(image);
             let drawn = crate::drawing::to_svg(data.as_bytes(), &color).ok()?;
-            return data_url(drawn.svg.as_bytes());
+            return Some(Rc::new(Bytes::new(drawn.svg.into_bytes())));
         }
-        if let Some(played) = self.replayed_src(image, data.as_bytes()) {
+        if let Some(played) = self.replayed_picture(image, data.as_bytes()) {
             return Some(played);
         }
-        data_url(data.as_bytes()).or_else(|| self.shown_as_png(image, data.as_bytes()))
+        if crate::base64::image_type(data.as_bytes()).is_some() {
+            return Some(data.clone());
+        }
+        self.shown_as_png(image, data.as_bytes())
     }
 
     /// What a cursor (CUR-2) is drawn as: its name in small letters, for the
@@ -11810,9 +11833,10 @@ impl Interpreter {
             item.set("hcLook", Value::from("true"));
         }
         // An image's picture goes to the backend as a `data:` address, not
-        // as bytes in the view (BIN-9).
+        // as bytes in the view (BIN-9), or apart from it (IMG-23).
         if obj.kind == ObjKind::Image {
-            if let Some(src) = self.image_src(id) {
+            let picture = self.image_picture(id);
+            if let Some(src) = picture.and_then(|p| self.picture_address(&p)) {
                 item.set("src", Value::from(src));
             }
             if self.world.needs_pixels(id) {
@@ -11866,7 +11890,7 @@ impl Interpreter {
                 let n = n.trim().parse::<i64>().ok().filter(|n| *n > 0);
                 // An image in a stack first, then a picture pack's (ICN-2).
                 let src = n.and_then(|n| match self.image_by_id(id, n) {
-                    Some(image) => self.image_src(image),
+                    Some(image) => self.picture_address(&self.image_picture(image)?),
                     None => data_url(&self.pictures.get(PictureKind::Icon, n)?.bytes),
                 });
                 if let Some(src) = src {
