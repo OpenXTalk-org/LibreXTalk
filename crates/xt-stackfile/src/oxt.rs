@@ -1197,7 +1197,7 @@ fn read_object_section(r: &mut Reader, cx: &mut Cx) -> Result<Vec<(String, Value
     let section = r.bytes.get(r.pos..r.pos + length).unwrap_or(&[]);
     let mut found = Vec::new();
     if flags & (1 << 1) != 0 {
-        match read_behavior(section) {
+        match read_behavior(section, cx.version) {
             Some(behavior) => found.push(("behavior".to_string(), Value::from(behavior))),
             None => cx.notes.push(
                 "A behavior couldn't be read: set it again with the behavior property".to_string(),
@@ -1208,7 +1208,15 @@ fn read_object_section(r: &mut Reader, cx: &mut Cx) -> Result<Vec<(String, Value
         return Ok(found);
     }
     match read_effects(section) {
-        Some(effects) => found.extend(effects),
+        Some((effects, more)) => {
+            found.extend(effects);
+            if more {
+                cx.notes.push(
+                    "Some objects' settings after their graphic effects couldn't be read"
+                        .to_string(),
+                );
+            }
+        }
         None => {
             cx.notes
                 .push("Some graphic effects (shadows, glows) couldn't be read".to_string());
@@ -1219,33 +1227,45 @@ fn read_object_section(r: &mut Reader, cx: &mut Cx) -> Result<Vec<(String, Value
 
 /// OXT-25: an object's behavior, at the start of its object section, as a
 /// reference the engine looks up when a message comes (BHV-2). Observed in
-/// a stack OXT-Beyond saved (the maintainer's sprite stack, 2026-12-24,
-/// eight buttons sharing one behavior button): two bytes (1, then 0x80),
-/// the behavior's id in four bytes, the name of the stack it is in and
-/// then the name of its file, each after a four-byte length (the file's
-/// empty, as it is the same stack file). Which kind of object the id
-/// names isn't stored where it was seen; a behavior is a button (or a
-/// stack, which has no id OXT shows here), so it is read as a button.
-fn read_behavior(section: &[u8]) -> Option<String> {
+/// stacks OXT-Beyond and older engines saved (the maintainer's sprite
+/// stack, 2026-12-24, eight buttons sharing one behavior button; and the
+/// maintainer's other stacks the same day): two bytes (1, then 0x80), the
+/// behavior's id in four bytes, then the name of the stack it is in and the
+/// name of its file (empty when it is the same file). From format 7.0 on
+/// each name follows a four-byte length; before it, each ends with a zero
+/// byte. An id of 0 means the behavior is that stack itself; otherwise the
+/// id is a button's (the kind isn't stored), and it is read as one.
+fn read_behavior(section: &[u8], version: u32) -> Option<String> {
     let u32_at = |at: usize| {
         section
             .get(at..at + 4)
             .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
     };
-    let id = u32_at(2).filter(|&id| id > 0)?;
-    let length = u32_at(6)?;
-    let stack = std::str::from_utf8(section.get(10..10 + length)?).ok()?;
-    // The file's name must be there; a behavior in another stack file is
-    // found by its stack's name, once that file is open.
-    let file_length = u32_at(10 + length)?;
-    section.get(14 + length..14 + length + file_length)?;
-    if stack.is_empty() {
-        return Some(format!("button id {id}"));
+    let id = u32_at(2)?;
+    // The two names, and that the file's is there too: a behavior in
+    // another stack file is found by its stack's name, once that file is
+    // open.
+    let stack = if version >= 7000 {
+        let length = u32_at(6)?;
+        let stack = section.get(10..10 + length)?;
+        let file_length = u32_at(10 + length)?;
+        section.get(14 + length..14 + length + file_length)?;
+        String::from_utf8_lossy(stack).into_owned()
+    } else {
+        let rest = section.get(6..)?;
+        let end = rest.iter().position(|&b| b == 0)?;
+        rest.get(end + 1..)?.iter().position(|&b| b == 0)?;
+        // Older files are in the Mac's own encoding; names are plain ASCII
+        // in every one seen.
+        String::from_utf8_lossy(&rest[..end]).into_owned()
+    };
+    let stack = stack.replace('"', "");
+    match (id, stack.is_empty()) {
+        (0, true) => None,
+        (0, false) => Some(format!("stack \"{stack}\"")),
+        (_, true) => Some(format!("button id {id}")),
+        (_, false) => Some(format!("button id {id} of stack \"{stack}\"")),
     }
-    Some(format!(
-        "button id {id} of stack \"{}\"",
-        stack.replace('"', "")
-    ))
 }
 
 #[cfg(test)]
@@ -1260,10 +1280,53 @@ mod behavior_tests {
         section.extend(b"Sprite");
         section.extend([0, 0, 0, 0, 1]);
         assert_eq!(
-            read_behavior(&section).as_deref(),
+            read_behavior(&section, 7000).as_deref(),
             Some("button id 3556 of stack \"Sprite\"")
         );
-        assert_eq!(read_behavior(&section[..12]), None);
+        assert_eq!(read_behavior(&section[..12], 7000), None);
+        // A stack as the behavior: id 0 (as Master Chess Album has it).
+        let mut stack = vec![1, 0x80, 0, 0, 0, 0, 0, 0, 0, 5];
+        stack.extend(b"Menus");
+        stack.extend([0, 0, 0, 0]);
+        assert_eq!(
+            read_behavior(&stack, 7000).as_deref(),
+            Some("stack \"Menus\"")
+        );
+        // Before format 7.0, each name ends with a zero byte (as
+        // Air-Traffic-Control.rev has it).
+        let mut old = vec![1, 0x80, 0, 0, 0x36, 0x61];
+        old.extend(b"AirTrafficControl");
+        old.extend([0, 0]);
+        assert_eq!(
+            read_behavior(&old, 2700).as_deref(),
+            Some("button id 13921 of stack \"AirTrafficControl\"")
+        );
+    }
+}
+
+#[cfg(test)]
+mod effects_tests {
+    use super::*;
+
+    #[test]
+    fn effects_are_read_with_a_few_bytes_after_them() {
+        // FX-6: a color overlay (mask 16, 9 bytes): opacity, red, green,
+        // blue, then its blend mode.
+        let overlay = [0, 9, 0, 16, 200, 1, 2, 3, 0];
+        let (effects, more) = read_effects(&overlay).expect("reads");
+        assert_eq!(effects.len(), 1);
+        assert_eq!(effects[0].0, "colorOverlay");
+        assert!(!more);
+        for extra in 1..=3 {
+            let mut section = overlay.to_vec();
+            section.extend(vec![0; extra]);
+            let (after, more) = read_effects(&section).expect("reads");
+            assert_eq!(after[0].1.text(), effects[0].1.text());
+            assert!(more, "the bytes after them are told");
+        }
+        let mut section = overlay.to_vec();
+        section.extend([0; 4]);
+        assert!(read_effects(&section).is_none());
     }
 }
 
@@ -1276,7 +1339,7 @@ mod behavior_tests {
 /// and blue bytes, then its other settings packed in bits, high bit first.
 /// What comes before the effects (a behavior) has no fixed size, so the
 /// effects are found as the end of the section whose length and mask agree.
-fn read_effects(section: &[u8]) -> Option<Vec<(String, Value)>> {
+fn read_effects(section: &[u8]) -> Option<(Vec<(String, Value)>, bool)> {
     const ORDER: [(u16, &str); 5] = [
         (1, "dropShadow"),
         (4, "outerGlow"),
@@ -1295,10 +1358,18 @@ fn read_effects(section: &[u8]) -> Option<Vec<(String, Value)>> {
             })
             .sum::<usize>()
     };
-    let start = (0..section.len().saturating_sub(3)).find(|&at| {
+    // FX-6: in some files (the maintainer's, 2026-12-24, formats 7.0 to
+    // 8.1) one to three bytes of another setting follow the effects; one
+    // that ends the section exactly is taken first.
+    let fits = |at: usize, extra: usize| {
         let length = usize::from(u16::from_be_bytes([section[at], section[at + 1]]));
         let mask = u16::from_be_bytes([section[at + 2], section[at + 3]]);
-        mask != 0 && mask < 32 && at + length == section.len() && size(mask) == length
+        mask != 0 && mask < 32 && at + length + extra == section.len() && size(mask) == length
+    };
+    let (start, extra) = (0..=3).find_map(|extra| {
+        (0..section.len().saturating_sub(3))
+            .find(|&at| fits(at, extra))
+            .map(|at| (at, extra))
     })?;
     let mask = u16::from_be_bytes([section[start + 2], section[start + 3]]);
     let mut at = start + 4;
@@ -1311,7 +1382,7 @@ fn read_effects(section: &[u8]) -> Option<Vec<(String, Value)>> {
         at += record.len();
         found.push((name.to_string(), Value::from(effect_array(bit, record))));
     }
-    Some(found)
+    Some((found, extra > 0))
 }
 
 /// One effect's settings from its saved record (FX-5).
