@@ -187,11 +187,19 @@ impl Interpreter {
                         return;
                     }
                     if let Ok(commands) = crate::path::parse(&d) {
-                        let unit = number("arrowsize", 3.0) * line / 5.0;
+                        // GRC-17: how far the point and the back corners are
+                        // from the line's end, as the page draws them.
+                        let size = number("arrowsize", 3.0);
+                        let tip = (size + 2.0 + line * (1.0 + size / 8.0)).floor();
                         for (on, start) in [("startarrow", true), ("endarrow", false)] {
-                            if self.is_on(id, on) {
-                                heads +=
-                                    &arrow_head(&commands, start, unit, &paint("fill", &stroke));
+                            if self.is_on(id, on) && line > 0.0 {
+                                let fill = paint("fill", &stroke);
+                                if let Some((head, around)) =
+                                    arrow_head(&commands, start, tip, &fill)
+                                {
+                                    heads += &head;
+                                    picture.cover(around);
+                                }
                             }
                         }
                     }
@@ -333,9 +341,15 @@ impl Interpreter {
     }
 }
 
-/// An arrow's head at an end of a line, a shape of its own: ten units long,
-/// its point two past the line's end.
-fn arrow_head(commands: &[crate::path::Command], start: bool, unit: f64, fill: &str) -> String {
+/// An arrow's head at an end of a line, a shape of its own: its point `tip`
+/// pixels past the line's end (GRC-17). With it, a rect it fits in, whichever
+/// way it points, so that the picture isn't cut off at the line's end.
+fn arrow_head(
+    commands: &[crate::path::Command],
+    start: bool,
+    tip: f64,
+    fill: &str,
+) -> Option<(String, [f64; 4])> {
     // Every place on the line, in order; a curve's control points tell its
     // direction at the end.
     let mut points: Vec<(f64, f64)> = commands
@@ -345,22 +359,21 @@ fn arrow_head(commands: &[crate::path::Command], start: bool, unit: f64, fill: &
     if start {
         points.reverse();
     }
-    let Some(&end) = points.last() else {
-        return String::new();
-    };
-    let Some(before) = points.iter().rev().find(|p| **p != end) else {
-        return String::new();
-    };
+    let end = *points.last()?;
+    let before = points.iter().rev().find(|p| **p != end)?;
     let angle = (end.1 - before.1).atan2(end.0 - before.0);
     let (sin, cos) = angle.sin_cos();
     let corner = |x: f64, y: f64| {
-        let (x, y) = (x * unit, y * unit);
         format!(
             "{} {}",
             num(end.0 + x * cos - y * sin),
             num(end.1 + x * sin + y * cos)
         )
     };
-    let corners = [corner(-8.0, -5.0), corner(2.0, 0.0), corner(-8.0, 5.0)];
-    format!("<path d=\"M{} Z\"{fill}/>\n", corners.join(" L"))
+    let back = (tip * std::f64::consts::FRAC_1_SQRT_2).floor();
+    let corners = [corner(-back, -back), corner(tip, 0.0), corner(-back, back)];
+    Some((
+        format!("<path d=\"M{} Z\"{fill}/>\n", corners.join(" L")),
+        [end.0 - tip, end.1 - tip, end.0 + tip, end.1 + tip],
+    ))
 }

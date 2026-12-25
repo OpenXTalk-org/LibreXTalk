@@ -930,6 +930,14 @@ test("a field's scrollbars show as its properties say (SCL-1)", async () => {
   assert.deepEqual(scrollbarCss({ vscrollbar: "true", hscrollbar: "false" }), { overflowY: "scroll", overflowX: "hidden" });
 });
 
+test("an arrowhead is the size OpenXTalk draws, not the line's width times over (GRC-17)", async () => {
+  const { arrowhead } = await import("./backend.mjs");
+  // Line size, arrow size: measured in OXT-Beyond 9.7.1.
+  for (const [line, size, tip, back] of [[1, 3, 6, 4], [1, 5, 8, 5], [2, 3, 7, 4], [4, 3, 10, 7], [5, 3, 11, 7], [5, 6, 16, 11], [1, 10, 14, 9], [40, 100, 642, 453], [1, 0, 3, 2]]) {
+    assert.deepEqual(arrowhead(line, size), { tip, back }, `line ${line}, arrow ${size}`);
+  }
+});
+
 test("a window's edges and corners resize it, never below the smallest", async () => {
   // WIN-17: the side across stays where it is.
   const c = { left: 100, top: 50, width: 200, height: 150 };

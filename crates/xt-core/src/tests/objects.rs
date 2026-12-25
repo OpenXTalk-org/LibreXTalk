@@ -3778,7 +3778,7 @@ copy group 1",
         "{svg}"
     );
     assert!(
-        svg.contains("<path d=\"M25.2 -3 L31.2 0 L25.2 3 Z\" fill="),
+        svg.contains("<path d=\"M26 -4 L36 0 L26 4 Z\" fill="),
         "{svg}"
     );
     assert_eq!(copied_svg("create button \"B\"\ncopy button \"B\""), "");

@@ -459,7 +459,7 @@ function describePart(part, originLeft, originTop) {
           angle: Number(props.angle) || 0,
           startArrow: isTrue(props.startarrow),
           endArrow: isTrue(props.endarrow),
-          arrowSize: Number(props.arrowsize ?? 3) || 3,
+          arrowSize: Math.max(0, Number(props.arrowsize ?? 3) || 0),
           box: { width: r.width, height: r.height },
         };
       }
@@ -3598,20 +3598,22 @@ function buildShape(doc, el, shape) {
   // arc with a fill is a wedge, closed through the middle.
   const closed = ["polygon", "regular", "arc", "box", "oval"].includes(shape.style);
   path.setAttribute("fill", closed && shape.fill ? shape.fill : "none");
-  if (shape.startArrow || shape.endArrow) {
+  if ((shape.startArrow || shape.endArrow) && shape.width > 0) {
     const defs = doc.createElementNS(NS, "defs");
     const marker = doc.createElementNS(NS, "marker");
     const id = `xt-arrow-${Math.random().toString(36).slice(2)}`;
-    const size = shape.arrowSize * 2;
+    const { tip, back } = arrowhead(shape.width, shape.arrowSize);
     marker.setAttribute("id", id);
-    marker.setAttribute("viewBox", "0 0 10 10");
-    marker.setAttribute("refX", "8");
-    marker.setAttribute("refY", "5");
-    marker.setAttribute("markerWidth", String(size));
-    marker.setAttribute("markerHeight", String(size));
+    // In pixels: by default a marker grows with the line's width as well.
+    marker.setAttribute("markerUnits", "userSpaceOnUse");
+    marker.setAttribute("viewBox", `${-tip} ${-tip} ${2 * tip} ${2 * tip}`);
+    marker.setAttribute("refX", "0");
+    marker.setAttribute("refY", "0");
+    marker.setAttribute("markerWidth", String(2 * tip));
+    marker.setAttribute("markerHeight", String(2 * tip));
     marker.setAttribute("orient", "auto-start-reverse");
     const head = doc.createElementNS(NS, "path");
-    head.setAttribute("d", "M0,0L10,5L0,10Z");
+    head.setAttribute("d", `M${-back},${-back}L${tip},0L${-back},${back}Z`);
     head.setAttribute("fill", shape.stroke);
     marker.append(head);
     defs.append(marker);
@@ -3631,6 +3633,16 @@ function buildShape(doc, el, shape) {
     svg.append(marker);
   }
   el.append(svg);
+}
+
+/**
+ * An arrowhead's size in pixels, as OpenXTalk draws one (GRC-17, measured in
+ * OXT-Beyond 9.7.1): how far its tip is past the line's last point, and how
+ * far its two back corners are behind the point and to each side of it.
+ */
+export function arrowhead(lineSize, arrowSize) {
+  const tip = Math.floor(arrowSize + 2 + lineSize * (1 + arrowSize / 8));
+  return { tip, back: Math.floor(tip * Math.SQRT1_2) };
 }
 
 /** At most two decimals. */
