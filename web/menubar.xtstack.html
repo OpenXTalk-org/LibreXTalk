@@ -31,6 +31,9 @@ on menuPick pItem
       if pItem is "New Stack" then newStack
       if pItem is "Open Stack..." then openStackFile
       if pItem is "Save Stack As..." then saveStackAs
+      -- WIN-46: as in MetaCard's File menu.
+      if pItem is "Close Stack" then closeFrontStack false
+      if pItem is "Close and Remove from Memory" then closeFrontStack true
       if pItem is "Download Stack" then downloadStack false
       if pItem is "Download as Standalone" then downloadStack true
       -- On by default; the check mark shows it (IDE-4).
@@ -179,6 +182,39 @@ end openStackFile
 -- OXT-20: save the front stack in libreXTalk's format or OpenXTalk's,
 -- which the file name's extension picks. What OpenXTalk's can't hold comes
 -- as warnings (File > Show Warnings).
+-- WIN-46: close the front stack (not a palette); with pRemove, also take
+-- its stack file out of memory: the mainstack and its substacks, their
+-- windows closed. A file it came from is left as it is. Changes not yet
+-- saved are lost, so the person is asked first when the IDE warns about
+-- unsaved stacks.
+on closeFrontStack pRemove
+  if the topStack is empty or the mode of the topStack is 4 then exit closeFrontStack
+  put the short name of the topStack into tName
+  if not pRemove then
+    close stack tName
+    exit closeFrontStack
+  end if
+  put the mainStack of stack tName into tMain
+  put tMain & return & the substacks of stack tMain into tFile
+  -- The page's list; where there is no page (tests), nothing is unsaved.
+  try
+    put xtUnsavedStacks() into tUnsaved
+  catch tError
+    put empty into tUnsaved
+  end try
+  repeat for each line tStack in tFile
+    if tStack is among the lines of tUnsaved then
+      answer "Remove" && quote & tMain & quote && "from memory without saving its changes?" with "Cancel" or "Remove"
+      if it is not "Remove" then exit closeFrontStack
+      exit repeat
+    end if
+  end repeat
+  repeat for each line tStack in tFile
+    if tStack is not empty and tStack is among the lines of the openStacks then close stack tStack
+  end repeat
+  delete stack tMain
+end closeFrontStack
+
 on saveStackAs
   if the topStack is empty or the mode of the topStack is 4 then exit saveStackAs
   put the short name of the topStack into tName
@@ -215,7 +251,7 @@ on downloadStack pStandalone
   if the result is not empty then answer the result
 end downloadStack
 </script>
-      <xt-button id="4" name="File" xt-style="menu" text="New Stack&#10;Open Stack...&#10;Save Stack As...&#10;-&#10;Download Stack&#10;Download as Standalone&#10;-&#10;Show Warnings&#10;Warn About Unsaved Stacks&#10;Allow Shell Commands"></xt-button>
+      <xt-button id="4" name="File" xt-style="menu" text="New Stack&#10;Open Stack...&#10;Close Stack&#10;Close and Remove from Memory&#10;-&#10;Save Stack As...&#10;-&#10;Download Stack&#10;Download as Standalone&#10;-&#10;Show Warnings&#10;Warn About Unsaved Stacks&#10;Allow Shell Commands"></xt-button>
       <xt-button id="5" name="Edit" xt-style="menu" text="Undo/Z&#10;Redo/^@Z&#10;-&#10;Cut/X&#10;Copy/C&#10;Paste/V&#10;Clear&#10;Duplicate/D&#10;-&#10;Select All/A&#10;Deselect All"></xt-button>
       <xt-button id="9" name="View" xt-style="menu" text="First Card&#10;Previous Card&#10;Next Card&#10;Last Card&#10;-&#10;Light Appearance&#10;Dark Appearance&#10;System Appearance"></xt-button>
       <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette/T&#10;Color Swatches&#10;Align &amp;&amp; Distribute&#10;Text Palette&#10;Brush Settings...&#10;Window Manager&#10;Environment Viewer&#10;Message Box/M&#10;Inspector&#10;Script Editor&#10;Console&#10;-&#10;Browse&#10;Edit"></xt-button>

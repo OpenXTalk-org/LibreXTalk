@@ -3691,3 +3691,98 @@ end try"#;
     assert_eq!(&out[..2], ["F1", "Help/H\nBack/^Left\nNext/PgDown"]);
     assert!(out[2].contains("a key's name"), "{out:?}");
 }
+
+/// WIN-45: a stack whose destroyStack is true leaves memory when it is
+/// closed, once the handler that closed it has finished; one whose
+/// destroyStack is false (the default) stays. destroyWindow is kept.
+#[test]
+fn win_45_destroy_stack_removes_a_closed_stack_from_memory() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let script = r#"
+create stack "Keep"
+create stack "Gone"
+put the destroyStack of stack "Gone" && the destroyWindow of stack "Gone"
+set the destroyStack of stack "Gone" to true
+set the destroyWindow of stack "Gone" to true
+put the destroyStack of stack "Gone" && the destroyWindow of stack "Gone"
+close stack "Keep"
+close stack "Gone"
+-- Still there while this handler runs.
+put there is a stack "Gone"
+"#;
+    interp.run_source(script, &mut host).unwrap();
+    interp
+        .run_source(
+            "put there is a stack \"Gone\" && there is a stack \"Keep\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out,
+        vec!["false false", "true true", "true", "false true"]
+    );
+}
+
+/// WIN-45: a stack file goes only when none of its stacks is open: a
+/// substack closed with its mainstack open stays, and goes with the
+/// mainstack when that closes; a stack opened again before the handler
+/// ends stays.
+#[test]
+fn win_45_a_stack_file_goes_when_all_its_stacks_are_closed() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let script = r#"
+create stack "Main"
+create stack "Sub"
+set the mainStack of stack "Sub" to "Main"
+set the destroyStack of stack "Sub" to true
+go stack "Main"
+go stack "Sub"
+close stack "Sub"
+"#;
+    interp.run_source(script, &mut host).unwrap();
+    interp
+        .run_source("put there is a stack \"Sub\"", &mut host)
+        .unwrap();
+    interp
+        .run_source("close stack \"Main\"", &mut host)
+        .unwrap();
+    interp
+        .run_source(
+            "put there is a stack \"Sub\" && there is a stack \"Main\"",
+            &mut host,
+        )
+        .unwrap();
+    let again = r#"
+create stack "Back"
+set the destroyStack of stack "Back" to true
+close stack "Back"
+go stack "Back"
+"#;
+    interp.run_source(again, &mut host).unwrap();
+    interp
+        .run_source("put there is a stack \"Back\"", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["true", "false false", "true"]);
+}
+
+/// WIN-45: closing the window with its close button, as the person does,
+/// removes it too, after its closeStack handler.
+#[test]
+fn win_45_the_close_button_removes_a_destroy_stack() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let script = r#"
+create stack "Doc"
+set the destroyStack of stack "Doc" to true
+set the script of stack "Doc" to "on closeStack; put closing; end closeStack"
+"#;
+    interp.run_source(script, &mut host).unwrap();
+    interp.close_stack("stack \"Doc\"").unwrap();
+    interp.run(&mut host).unwrap();
+    interp
+        .run_source("put there is a stack \"Doc\"", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["closing", "false"]);
+}
