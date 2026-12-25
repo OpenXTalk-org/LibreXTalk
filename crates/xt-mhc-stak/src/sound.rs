@@ -37,7 +37,14 @@ pub fn to_wav(data: &[u8]) -> Result<Vec<u8>, String> {
         return Err("its sample rate is 0".to_string());
     }
     let encoding = *data.get(header + 20).ok_or_else(short)?;
-    match encoding {
+    // MHC-29: the note it sounds at unshifted, and its loop, kept in the
+    // WAV file's `smpl` chunk.
+    let tuning = Tuning {
+        base_note: *data.get(header + 21).ok_or_else(short)?,
+        loop_start: u32_at(header + 12)?,
+        loop_end: u32_at(header + 16)?,
+    };
+    let wav = match encoding {
         // Standard: the second word is the number of bytes.
         0x00 => {
             let n = u32_at(header + 4)? as usize;
@@ -120,6 +127,36 @@ pub fn to_wav(data: &[u8]) -> Result<Vec<u8>, String> {
         other => Err(format!(
             "its sound header's encoding, {other:#04x}, is unknown"
         )),
+    }?;
+    Ok(tuning.add_to(wav))
+}
+
+/// MHC-29: what a sound header says about playing its samples as notes
+/// (*Inside Macintosh: Sound*, "Sound Headers"): `baseFrequency`, the MIDI
+/// note the samples sound at when played at their rate, and the loop's
+/// start and end, in frames (the end is the frame after it). A loop of one
+/// frame or none, as most sounds have (start and end side by side), isn't
+/// a loop, so isn't kept.
+struct Tuning {
+    base_note: u8,
+    loop_start: u32,
+    loop_end: u32,
+}
+
+impl Tuning {
+    /// The WAV file with the note and loop in a `smpl` chunk (MED-3).
+    fn add_to(&self, wav: Vec<u8>) -> Vec<u8> {
+        let looped = self.loop_end > self.loop_start + 1;
+        let loops: Vec<xt_core::sound_file::Loop> = if looped {
+            vec![xt_core::sound_file::Loop {
+                start: self.loop_start,
+                end: self.loop_end - 1,
+                back_and_forth: false,
+            }]
+        } else {
+            Vec::new()
+        };
+        xt_core::sound_file::with_tuning(wav, self.base_note, &loops)
     }
 }
 
@@ -219,6 +256,10 @@ pub(crate) mod tests {
         h
     }
 
+    /// A WAV file's samples: its data chunk, which comes first.
+    fn data(w: &[u8]) -> &[u8] {
+        &w[44..44 + le32(w, 40) as usize]
+    }
     fn le32(b: &[u8], at: usize) -> u32 {
         u32::from_le_bytes(b[at..at + 4].try_into().unwrap())
     }
@@ -227,15 +268,46 @@ pub(crate) mod tests {
     }
 
     #[test]
+    /// MHC-29: the header's base note, and a loop longer than a frame,
+    /// are kept in a `smpl` chunk after the data; a loop of start and end
+    /// side by side isn't written.
+    #[test]
+    fn mhc_29_a_sounds_base_note_and_loop_are_kept() {
+        // The standard header with base note 72 and a loop from 1 to 3.
+        let mut h = standard(&[0x80, 0xFF, 0x00, 0x7F, 0x01]);
+        h[12..16].copy_from_slice(&1u32.to_be_bytes());
+        h[16..20].copy_from_slice(&3u32.to_be_bytes());
+        h[21] = 72;
+        let w = to_wav(&format1(&h)).unwrap();
+        assert_eq!(&w[44..49], [0x80, 0xFF, 0x00, 0x7F, 0x01]);
+        // Five bytes of samples, a pad byte, then the chunk.
+        let at = 44 + 5 + 1;
+        assert_eq!(&w[at..at + 4], b"smpl");
+        assert_eq!(le32(&w, at + 4), 60);
+        assert_eq!(le32(&w, at + 8 + 12), 72, "the unity note");
+        assert_eq!(le32(&w, at + 8 + 28), 1, "one loop");
+        assert_eq!(le32(&w, at + 8 + 36 + 8), 1, "loop start");
+        assert_eq!(le32(&w, at + 8 + 36 + 12), 2, "loop end, the last frame");
+        assert_eq!(le32(&w, 4) as usize, w.len() - 8);
+        // No loop (as the Monty Python stacks' sounds have): the note only.
+        let mut h = standard(&[1, 2]);
+        h[12..16].copy_from_slice(&1u32.to_be_bytes());
+        h[16..20].copy_from_slice(&2u32.to_be_bytes());
+        let w = to_wav(&format1(&h)).unwrap();
+        assert_eq!(le32(&w, 44 + 2 + 4), 36);
+        assert_eq!(le32(&w, 44 + 2 + 8 + 12), 60);
+        assert_eq!(le32(&w, 44 + 2 + 8 + 28), 0);
+    }
+
     fn mhc_18_a_standard_sound_becomes_8_bit_wav() {
         let w = to_wav(&format1(&standard(&[0x80, 0xFF, 0x00]))).unwrap();
         assert_eq!(&w[..4], b"RIFF");
         assert_eq!((le16(&w, 22), le32(&w, 24), le16(&w, 34)), (1, 22255, 8));
-        assert_eq!(&w[44..], [0x80, 0xFF, 0x00]);
+        assert_eq!(data(&w), [0x80, 0xFF, 0x00]);
         // Format 2: no data formats.
         let mut f2 = vec![0, 2, 0, 0, 0, 1, 0x80, 0x51, 0, 0, 0, 0, 0, 14];
         f2.extend(standard(&[1, 2]));
-        assert_eq!(&to_wav(&f2).unwrap()[44..], [1, 2]);
+        assert_eq!(data(&to_wav(&f2).unwrap()), [1, 2]);
     }
 
     #[test]
@@ -252,7 +324,7 @@ pub(crate) mod tests {
         h.extend([0x12, 0x34, 0xAB, 0xCD]);
         let w = to_wav(&format1(&h)).unwrap();
         assert_eq!((le16(&w, 22), le32(&w, 24), le16(&w, 34)), (2, 44100, 16));
-        assert_eq!(&w[44..], [0x34, 0x12, 0xCD, 0xAB]);
+        assert_eq!(data(&w), [0x34, 0x12, 0xCD, 0xAB]);
 
         // Compressed as mu-law: 0xFF is silence, 0x00 the loudest negative.
         let mut c = h[..20].to_vec();

@@ -2491,6 +2491,46 @@ fn oxt_24_other_sounds_are_noted_and_movies_kept() {
     assert!(!again.children.iter().any(|c| c.kind == "audioClip"));
 }
 
+/// OXT-27: a sound's base note and loops (a WAV `smpl` chunk, MED-3) have
+/// no place in OpenXTalk's format, so saving says they were left out; the
+/// samples are still saved.
+#[test]
+fn oxt_27_a_sounds_tuning_is_noted_when_saved() {
+    let mut stack = decode(include_bytes!("../tests/oxt2/audioclips-8-16.oxtstack")).unwrap();
+    let clip = stack
+        .children
+        .iter_mut()
+        .find(|c| c.kind == "audioClip")
+        .unwrap();
+    let wav = clip
+        .props
+        .iter()
+        .find(|(k, _)| k == "text")
+        .unwrap()
+        .1
+        .bytes()
+        .into_owned();
+    let tuned = xt_core::sound_file::with_tuning(wav, 72, &[]);
+    clip.props.retain(|(k, _)| k != "text");
+    clip.props.push(("text".to_string(), Value::from(tuned)));
+    let (written, notes) = crate::oxt_write::write_stack(&stack, 7000).unwrap();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("base note and loops: 1 audioClip lost")),
+        "{notes:?}"
+    );
+    let again = decode(&written).unwrap();
+    assert_eq!(
+        again
+            .children
+            .iter()
+            .filter(|c| c.kind == "audioClip")
+            .count(),
+        2
+    );
+}
+
 /// OXT-26: OXT-Beyond 9.7.1 saves a stack's destroyStack as bit 29 of its
 /// flags (observed 2026-12-24: the same stack saved with it false and
 /// true, one byte apart); it is read, and written back in the same place.

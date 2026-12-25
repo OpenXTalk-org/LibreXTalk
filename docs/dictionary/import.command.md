@@ -5,7 +5,7 @@ layer: core syntax, standard library
 status: partial
 synonyms:
 helpers: xtImportPaint, xtPictureInfo, xtPictureNotes, xtImportSnapshot, xtImportAudioClip, xtImportVideoClip, xtSoundKind, xtSoundAsWav
-rules: IMG-6, IMG-22, SNP-2, MED-1, MED-2
+rules: IMG-6, IMG-22, SNP-2, MED-1, MED-2, MED-3
 compat: MetaCard, LiveCode, OpenXTalk
 platforms: all
 ---
@@ -30,6 +30,8 @@ The picture is kept in the stack, in a new image on the current card: as large a
 `import snapshot` puts a picture of any object in a new image, in the middle of the current card; its long id is in `it`. The object is drawn as [`export snapshot`](export.command.md) draws it.
 
 `import audioClip` keeps a sound in the stack, in a new [audioClip](audioClip.object.md) named after the file (MED-1). WAV, MP3, Ogg, FLAC, MP4 (M4A), and MIDI files are kept as they are. AIFF and AU files become WAV files with the same samples, as browsers other than Safari play neither; a compressed AIFF-C is kept as it is, with a warning. `import videoClip` keeps a movie file as it is, in a new [videoClip](videoClip.object.md) (MED-2): MP4 (and MOV), WebM, AVI, and MPEG. Browsers play MP4 and WebM, not AVI or MPEG-1, so those are kept with a warning. `it` is the new clip's long id. A movie given to `import audioClip`, a sound to `import videoClip`, or a file that is neither, is an error.
+
+An AIFF file's base note and loops come in with its sound, kept in the WAV file's sampler chunk, as a HyperCard stack's sounds keep theirs (MED-3). OpenXTalk's format has no place for them, so saving a stack in it says which were lost.
 
 To show a file without keeping it in the stack, set an image's or a player's [`filename`](filename.property.md) instead. Not built yet: mask files, and snapshots of the screen.
 
