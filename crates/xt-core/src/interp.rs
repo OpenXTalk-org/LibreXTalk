@@ -14526,6 +14526,18 @@ const PAINT_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     // The drag command's pixels a second, 0 for as fast as it can (OXT's
     // Dictionary); `drag` doesn't use it yet.
     ("dragSpeed", "0", SettingCheck::Whole(0, 65535)),
+    // SET-7: the timing settings MetaCard and OXT stacks set when they
+    // open, with OXT's Dictionary's defaults. The moveSpeed is how fast
+    // `move` goes with no time (MOV-3); the others are kept for scripts
+    // that read them: libreXTalk's `type` puts its text in at once, its
+    // screen is drawn when the browser draws, and its scrollbars don't
+    // repeat on their own yet.
+    ("moveSpeed", "200", SettingCheck::Whole(0, 65535)),
+    ("typingRate", "100", SettingCheck::Whole(0, 65535)),
+    ("syncRate", "20", SettingCheck::Whole(1, 65535)),
+    // Negative: a held click on a scrollbar doesn't repeat.
+    ("repeatRate", "50", SettingCheck::Whole(-65535, 65535)),
+    ("repeatDelay", "5", SettingCheck::Whole(0, 65535)),
 ];
 
 /// Whether `the <name>` is one of the paint tools' settings (PNT-4) or the

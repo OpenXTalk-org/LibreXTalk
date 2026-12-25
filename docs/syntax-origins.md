@@ -80,6 +80,8 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `the long version`, `the version of <stack>` | HC 2.0 | HyperCard's version in 8 digits; a stack's five items: the versions that made, compacted, and changed it, and when | built; an imported stack keeps its versions, the date is empty | VER-5, VER-6 |
 | `show all cards`, `show <n> cards`, `show marked cards` | HC 1.0 (marked cards HC 2.0); LC, OXT | Flip through cards | built, as OXT-Beyond 9.7.1 does it (`show n cards` moves n times; open and close messages sent) | SHC-1 |
 | `the pattern`, `the powerKeys`, `the dragSpeed`, `the editBkgnd` (`editBackground`) | HC 1.0; LC, OXT (not `pattern`) | Paint pattern, paint shortcuts, drag speed, background editing | kept, no effect yet (powerKeys as in OXT) | SET-6 |
+| `the moveSpeed`, `the typingRate`, `the syncRate`, `the repeatRate`, `the repeatDelay` | MC; LC, OXT | Move speed, type speed, redraw rate, scrollbar repeats | moveSpeed built (MOV-3), the others kept, no effect yet | SET-7 |
+| `flushEvents()` | MC; LC, OXT | Drop clicks and keys not yet handled | partial: returns empty, drops nothing yet | EVT-24 |
 | `the userModify` | HC 2.0; LC, OXT (no effect, always true) | Temporary changes to a locked stack | built, as OXT: always true | SET-6 |
 | `answer program` | HC 2.0 | HyperCard: choose a program on the network to send Apple events to | built as a picker of programs on this computer: an `.app` on macOS, a program file elsewhere; its path in `it` | DLG-10 |
 | `unlock screen with <variable>`, `with wipe <variable>` | HC (any word that holds a value); OXT compiles the first | An effect worked out when the script runs, without `visual effect` | built; the second only with HCAddressing | VFX-13 |

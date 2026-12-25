@@ -34,3 +34,11 @@ on returnKey
   if tButton is empty then pass returnKey
   send "mouseUp" to tButton
 end returnKey
+
+-- EVT-24: flushEvents(type) clears events of that kind that have come but
+-- not yet been handled, and always returns empty (OXT's Dictionary). On
+-- the page, events wait their turn in order and aren't dropped yet, so it
+-- only returns empty; messages sent `in` a time aren't events, and stay.
+function flushEvents pType
+  return empty
+end flushEvents

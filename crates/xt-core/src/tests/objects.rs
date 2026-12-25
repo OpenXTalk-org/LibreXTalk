@@ -4461,6 +4461,58 @@ put the pattern && the powerKeys && the dragSpeed && the editBackground && the u
         .contains("userModify"));
 }
 
+/// SET-7: MetaCard's and OXT's timing settings, with OXT's defaults, so
+/// a stack's openCard that sets them runs (the maintainer's sprite stack,
+/// 2026-12-24); each is checked as OXT's Dictionary gives it.
+#[test]
+fn set_7_timing_settings_are_kept() {
+    let script = r#"
+put the moveSpeed && the typingRate && the syncRate && the repeatRate && the repeatDelay
+set the moveSpeed to 400
+set the typingRate to 30
+set the syncRate to 12
+set the repeatRate to -1
+set the repeatDelay to 10
+put the moveSpeed && the typingRate && the syncRate && the repeatRate && the repeatDelay
+"#;
+    assert_eq!(run(script), vec!["200 100 20 50 5", "400 30 12 -1 10"]);
+    assert!(run_err("set the syncRate to 0")
+        .message
+        .contains("syncRate"));
+    assert!(run_err("set the repeatDelay to -5")
+        .message
+        .contains("repeatDelay"));
+}
+
+/// MOV-3: with no time, `move` goes at the moveSpeed's pixels a second;
+/// at 0 it is there at once, in one step.
+#[test]
+fn mov_3_move_goes_at_the_move_speed() {
+    let script = r#"
+create button "B"
+set the loc of button "B" to 100,100
+set the moveSpeed to 0
+move button "B" to 300,100
+put the loc of button "B"
+set the moveSpeed to 600
+move button "B" to 300,400
+put the loc of button "B"
+"#;
+    assert_eq!(run(script), vec!["300,100", "300,400"]);
+}
+
+/// EVT-24: flushEvents always returns empty, and leaves the messages sent
+/// in a time alone.
+#[test]
+fn evt_24_flush_events_returns_empty() {
+    let script = r#"
+put "[" & flushEvents("all") & "]"
+get flushEvents("mouseUp")
+put "[" & it & "]"
+"#;
+    assert_eq!(run(script), vec!["[]", "[]"]);
+}
+
 #[test]
 fn psh_1_push_card_and_pop_card_go_back_in_reverse_order() {
     let script = r#"
