@@ -267,7 +267,6 @@ pub(crate) mod tests {
         u16::from_le_bytes(b[at..at + 2].try_into().unwrap())
     }
 
-    #[test]
     /// MHC-29: the header's base note, and a loop longer than a frame,
     /// are kept in a `smpl` chunk after the data; a loop of start and end
     /// side by side isn't written.
@@ -299,6 +298,7 @@ pub(crate) mod tests {
         assert_eq!(le32(&w, 44 + 2 + 8 + 28), 0);
     }
 
+    #[test]
     fn mhc_18_a_standard_sound_becomes_8_bit_wav() {
         let w = to_wav(&format1(&standard(&[0x80, 0xFF, 0x00]))).unwrap();
         assert_eq!(&w[..4], b"RIFF");
