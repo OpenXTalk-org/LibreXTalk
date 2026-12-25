@@ -1580,6 +1580,10 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
     if bit(c.flags, 22) {
         set(&mut stack, "hcaddressing", "true");
     }
+    // OXT-26: the destroyStack (observed: the only byte that differs).
+    if bit(c.flags, 29) {
+        set(&mut stack, "destroystack", "true");
+    }
     read_props(r, &mut stack, cx)?;
 
     // Cards (with the ids of what sits on them), then the stack's controls.

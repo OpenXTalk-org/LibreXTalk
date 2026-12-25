@@ -2490,3 +2490,36 @@ fn oxt_24_other_sounds_are_noted_and_movies_kept() {
     assert_eq!(text.as_deref(), Some("movie bytes"));
     assert!(!again.children.iter().any(|c| c.kind == "audioClip"));
 }
+
+/// OXT-26: OXT-Beyond 9.7.1 saves a stack's destroyStack as bit 29 of its
+/// flags (observed 2026-12-24: the same stack saved with it false and
+/// true, one byte apart); it is read, and written back in the same place.
+#[test]
+fn oxt_26_a_stacks_destroy_stack_is_read_and_written() {
+    let files: [(&[u8], bool); 2] = [
+        (
+            include_bytes!("../tests/oxt2/stack-destroyStack-false.oxtstack"),
+            false,
+        ),
+        (
+            include_bytes!("../tests/oxt2/stack-destroyStack-true.oxtstack"),
+            true,
+        ),
+    ];
+    for (bytes, on) in files {
+        let stack = decode(bytes).unwrap();
+        let value = stack
+            .props
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("destroystack"))
+            .map(|(_, v)| v.text().to_string());
+        assert_eq!(value.as_deref() == Some("true"), on);
+        let (written, _) = crate::oxt_write::write_stack(&stack, 7000).unwrap();
+        // The flag word after the stack's name, as OXT-Beyond wrote it.
+        let at = |b: &[u8]| {
+            let name = b"DSCheck";
+            b.windows(name.len()).position(|w| w == name).unwrap() + name.len()
+        };
+        assert_eq!(written[at(&written)], bytes[at(bytes)], "destroyStack {on}");
+    }
+}
