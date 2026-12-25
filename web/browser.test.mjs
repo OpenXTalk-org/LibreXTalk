@@ -1238,6 +1238,35 @@ put "ready"
   assert.equal(await page.eval(none), true);
 });
 
+test("a Label Field from the Tools palette can't be typed into until it is unlocked (TL-26)", { skip }, async () => {
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+open stack "tools.xtstack.html"
+palette stack "Tools"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const at = async (q) => JSON.parse(await page.eval(`(() => { const b = ${q}; b.scrollIntoView({ block: "nearest" }); const r = b.getBoundingClientRect(); return JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]); })()`));
+  const press = async ([x, y], clickCount = 1) => {
+    await page.mouse("mousePressed", x, y, { clickCount });
+    await page.mouse("mouseReleased", x, y, { clickCount });
+  };
+  const tool = (key) => `document.querySelector('.xt-button[data-name="${key}"]')`;
+  // A double-click on the tool puts one on the card in front.
+  const button = await at(tool("labelfield"));
+  await press(button);
+  await press(button, 2);
+  const field = `document.querySelector(".xt-top .xt-card .xt-field[data-ref]")`;
+  await page.waitFor(`!!${field}`, { what: "the label field" });
+  const text = `(${field}.value ?? ${field}.textContent)`;
+  await press(await at(tool("browse")));
+  await page.waitFor(`!document.querySelector(".xt-top .xt-editing, .xt-top .xt-creating")`, { what: "the Browse tool" });
+  await press(await at(field));
+  await page.send("Input.insertText", { text: "Z" });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await page.eval(text), "Label:");
+});
+
 test("Polygon and Curve picked in the Tools palette draw as such", { skip }, async () => {
   // TL-10, the way a person does it: one shape after another, each picked
   // with the mouse, with no script in between.

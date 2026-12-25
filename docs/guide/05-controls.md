@@ -100,7 +100,7 @@ put the textFont of field "Story"
 (Text)
 ```
 
-A field the user shouldn't type into has its [`lockText`](../dictionary/lockText.property.md) set to true. With [`listBehavior`](../dictionary/listBehavior.property.md) too, it becomes a list: clicking a line chooses it, and `the hilitedLine` says which line is chosen.
+A field the user shouldn't type into has its [`lockText`](../dictionary/lockText.property.md) set to true. The Tools palette's **Label Field** comes that way; clear `lockText` in the Inspector to unlock it. With [`listBehavior`](../dictionary/listBehavior.property.md) set to true, a field is locked and becomes a list: clicking a line chooses it, and `the hilitedLine` says which line is chosen.
 
 ```xtalk
 create field "Colors"

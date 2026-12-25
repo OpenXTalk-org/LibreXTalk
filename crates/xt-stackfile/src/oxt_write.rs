@@ -864,7 +864,7 @@ impl Writer {
             (15, props.is("dontsearch", false)),
             (16, props.is("dontwrap", false) || list || grid),
             (17, props.is("fixedlineheight", true)),
-            (18, props.is("locktext", false) || list),
+            (18, props.is("locktext", list)),
             (19, props.is("showlines", false)),
             (20, props.is("sharedtext", false)),
             (21, list),

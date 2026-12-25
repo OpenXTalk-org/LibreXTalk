@@ -27,7 +27,13 @@ const script = html.slice(start, html.indexOf("</script>", start));
 test("the page needs no other files", () => {
   assert.doesNotMatch(script, /^\s*import\s/m, "no imports left");
   assert.doesNotMatch(html, /<script[^>]+src=/, "no external scripts");
-  assert.match(script, /const XT_WASM_BASE64 = "[A-Za-z0-9+/=]{1000,}";/);
+  // The engine is millions of characters: a pattern that long, tried as one,
+  // runs out of stack, so its ends are found and the start is checked.
+  const opening = 'const XT_WASM_BASE64 = "';
+  const from = script.indexOf(opening) + opening.length;
+  const length = script.indexOf('"', from) - from;
+  assert.ok(from > opening.length && length > 1000, "the engine is inside");
+  assert.match(script.slice(from, from + 1000), /^[A-Za-z0-9+/]+$/);
 });
 
 test("the engine inside the page runs scripts", async () => {
