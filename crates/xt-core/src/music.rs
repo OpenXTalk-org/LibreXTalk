@@ -200,6 +200,13 @@ pub fn voice_names() -> &'static [&'static str] {
 
 const RATE: u32 = 22_050;
 
+/// SND-9: the notes played on a sound file's own samples, from its base
+/// note and with its loop (`smpl`, MED-3), as a mono 16-bit WAV file; or
+/// `None` when it isn't a WAV file of 8- or 16-bit samples.
+pub fn render_on_sound(file: &[u8], notes: &[Note]) -> Option<Vec<u8>> {
+    read_wav(file).map(|pcm| wav(&render_sampled(&pcm, notes)))
+}
+
 /// The notes as a mono 16-bit WAV file at 22,050 samples a second.
 pub fn render_wav(instrument: &str, notes: &[Note]) -> Vec<u8> {
     let voice = voice(instrument);
@@ -255,10 +262,14 @@ pub fn render_wav(instrument: &str, notes: &[Note]) -> Vec<u8> {
     wav(&samples)
 }
 
-/// A sound's samples, mono, from -1.0 to 1.0, and its rate.
+/// A sound's samples, mono, from -1.0 to 1.0, and its rate; the MIDI note
+/// it sounds at unshifted, and its loop's first and last frames (SND-9,
+/// from a `smpl` chunk, MED-3).
 struct Pcm {
     samples: Vec<f64>,
     rate: f64,
+    base_note: f64,
+    sustain: Option<(usize, usize)>,
 }
 
 /// Read a PCM WAV file: 8-bit (unsigned) or 16-bit, any number of
@@ -278,6 +289,9 @@ fn read_wav(bytes: &[u8]) -> Option<Pcm> {
             .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     };
     let (mut channels, mut rate, mut bits) = (0usize, 0u32, 0u16);
+    let mut data: Option<&[u8]> = None;
+    // SND-9: middle C and no loop unless a `smpl` chunk says otherwise.
+    let (mut base_note, mut sustain) = (SAMPLE_NOTE, None);
     let mut at = 12;
     while at + 8 <= bytes.len() {
         let id = &bytes[at..at + 4];
@@ -292,44 +306,62 @@ fn read_wav(bytes: &[u8]) -> Option<Pcm> {
             rate = u32_at(body + 4)?;
             bits = u16_at(body + 14)?;
         } else if id == b"data" {
-            if channels == 0 || rate == 0 {
-                return None;
+            data = Some(&bytes[body..end]);
+        } else if id == b"smpl" {
+            // The unity note at 12, the loop count at 28, the first loop's
+            // first and last frames at 44 and 48 (MED-3).
+            if let Some(note) = u32_at(body + 12).filter(|n| *n <= 127) {
+                base_note = f64::from(note);
             }
-            let data = &bytes[body..end];
-            let width = match bits {
-                8 => 1,
-                16 => 2,
-                _ => return None,
-            };
-            let frame = width * channels;
-            let samples = data
-                .chunks_exact(frame)
-                .map(|f| {
-                    let sum: f64 = f
-                        .chunks_exact(width)
-                        .map(|s| match width {
-                            1 => (s[0] as f64 - 128.0) / 128.0,
-                            _ => i16::from_le_bytes([s[0], s[1]]) as f64 / 32768.0,
-                        })
-                        .sum();
-                    sum / channels as f64
-                })
-                .collect();
-            return Some(Pcm {
-                samples,
-                rate: rate as f64,
-            });
+            if u32_at(body + 28).unwrap_or(0) > 0 {
+                if let (Some(a), Some(b)) = (u32_at(body + 44), u32_at(body + 48)) {
+                    if b > a {
+                        sustain = Some((a as usize, b as usize));
+                    }
+                }
+            }
         }
         // Chunks are padded to an even length.
         at = body + len + (len & 1);
     }
-    None
+    let data = data?;
+    if channels == 0 || rate == 0 {
+        return None;
+    }
+    let width = match bits {
+        8 => 1,
+        16 => 2,
+        _ => return None,
+    };
+    let frame = width * channels;
+    let samples = data
+        .chunks_exact(frame)
+        .map(|f| {
+            let sum: f64 = f
+                .chunks_exact(width)
+                .map(|s| match width {
+                    1 => (s[0] as f64 - 128.0) / 128.0,
+                    _ => i16::from_le_bytes([s[0], s[1]]) as f64 / 32768.0,
+                })
+                .sum();
+            sum / channels as f64
+        })
+        .collect();
+    Some(Pcm {
+        samples,
+        rate: rate as f64,
+        base_note,
+        sustain,
+    })
 }
 
 /// Play a sample at each note's pitch (SND-3): read faster for higher
-/// notes, slower for lower, with linear interpolation. A note longer than
-/// the sound is silent after it; a shorter one cuts it off, fading out
-/// so it doesn't click. A rest is silence.
+/// notes, slower for lower, with linear interpolation, from the sound's
+/// base note (SND-9). A note longer than the sound is silent after it,
+/// unless the sound has a loop: then the loop repeats until the note ends,
+/// as a sampled instrument's sustain loop does (*Inside Macintosh: Sound*).
+/// A shorter note cuts it off, fading out so it doesn't click. A rest is
+/// silence.
 fn render_sampled(pcm: &Pcm, notes: &[Note]) -> Vec<i16> {
     let mut out = Vec::new();
     for note in notes {
@@ -338,9 +370,16 @@ fn render_sampled(pcm: &Pcm, notes: &[Note]) -> Vec<i16> {
             out.extend(std::iter::repeat_n(0, count));
             continue;
         };
-        let step = 2f64.powf((midi as f64 - SAMPLE_NOTE) / 12.0) * pcm.rate / RATE as f64;
+        let step = 2f64.powf((midi as f64 - pcm.base_note) / 12.0) * pcm.rate / RATE as f64;
         for n in 0..count {
-            let pos = n as f64 * step;
+            let mut pos = n as f64 * step;
+            if let Some((first, last)) = pcm.sustain {
+                // Past the loop's last frame, go round it again.
+                let (first, len) = (first as f64, (last + 1 - first) as f64);
+                if pos > first + len {
+                    pos = first + (pos - first) % len;
+                }
+            }
             let i = pos as usize;
             let Some(&a) = pcm.samples.get(i) else {
                 out.push(0);
@@ -439,6 +478,42 @@ mod tests {
         ));
         assert_eq!(short.len(), (0.25 * 22_050.0) as usize);
         assert!(short[short.len() / 2..].iter().all(|&x| x == 0));
+    }
+
+    /// SND-9: a sound with a loop keeps sounding through a long note by
+    /// going round its loop; without one it is silent after its end.
+    #[test]
+    fn a_looped_sound_sustains_a_long_note() {
+        // Ten frames at 22,050, all loud; looped over frames 4 to 7.
+        let mut wav = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
+        wav.extend(16u32.to_le_bytes());
+        wav.extend([1, 0, 1, 0]);
+        wav.extend(22_050u32.to_le_bytes());
+        wav.extend(22_050u32.to_le_bytes());
+        wav.extend([1, 0, 8, 0]);
+        wav.extend(b"data");
+        wav.extend(10u32.to_le_bytes());
+        wav.extend([255; 10]);
+        let looped = crate::sound_file::with_tuning(
+            wav.clone(),
+            60,
+            &[crate::sound_file::Loop {
+                start: 4,
+                end: 7,
+                back_and_forth: false,
+            }],
+        );
+        let notes = parse_notes("c4w", 120.0).unwrap().0;
+        let loud = |file: &[u8]| {
+            let out = render_on_sound(file, &notes).unwrap();
+            // Halfway through the note, well past the sound's ten frames.
+            let n = (out.len() - 44) / 4;
+            i16::from_le_bytes([out[44 + 2 * n], out[45 + 2 * n]])
+        };
+        assert!(loud(&looped) > 20_000);
+        assert_eq!(loud(&wav), 0);
+        let pcm = read_wav(&looped).unwrap();
+        assert_eq!((pcm.base_note, pcm.sustain), (60.0, Some((4, 7))));
     }
 
     #[test]

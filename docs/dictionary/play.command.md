@@ -4,7 +4,7 @@ type: command
 layer: engine, host
 status: built
 synonyms:
-rules: SND-2, SND-3, SND-4, SND-5, SND-6, SND-7, SND-8
+rules: SND-2, SND-3, SND-4, SND-5, SND-6, SND-7, SND-8, SND-9
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -44,6 +44,8 @@ A sound that can't be found or played puts the reason in `the result` (`can't fi
 A handler named `play` still works when it's called with nothing after it.
 
 On a web page, sounds from old Mac stacks (8-bit, at 22,255 or 11,127 samples a second) are turned into 16-bit sound at 44,100 just before they play, so Safari plays them at their speed (SND-8); the audioClip keeps its own samples.
+
+Notes after an audioClip's name play on that sound's own samples, each shifted from the note the sound was recorded at, as HyperCard played notes on a stack's sounds: `play "Tricks" "c5 g4 c5h"` (SND-9). A sound with a loop keeps sounding through a long note by repeating its loop. Sounds from HyperCard stacks and AIFF files keep their recorded note; other sounds count as middle C.
 
 ## Examples
 

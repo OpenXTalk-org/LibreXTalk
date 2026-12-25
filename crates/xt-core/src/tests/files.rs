@@ -2804,6 +2804,59 @@ put (the text of audioClip "song.mp3" is url "binfile:song.mp3") && the number o
     );
 }
 
+/// A mono 8-bit WAV file at 22,050 samples a second.
+fn wav8(samples: &[u8]) -> Vec<u8> {
+    let mut w = b"RIFF".to_vec();
+    w.extend((36 + samples.len() as u32).to_le_bytes());
+    w.extend(b"WAVEfmt ");
+    w.extend(16u32.to_le_bytes());
+    w.extend([1, 0, 1, 0]);
+    w.extend(22_050u32.to_le_bytes());
+    w.extend(22_050u32.to_le_bytes());
+    w.extend([1, 0, 8, 0]);
+    w.extend(b"data");
+    w.extend((samples.len() as u32).to_le_bytes());
+    w.extend(samples);
+    w
+}
+
+#[test]
+fn snd_9_notes_play_on_an_audioclips_own_samples() {
+    // SND-9: notes after an audioClip's name play its samples, shifted from
+    // its base note (72 here, kept in its `smpl` chunk, MED-3): c5 is the
+    // sound as it is, c6 twice as fast. A clip that isn't a WAV file can't
+    // be shifted, and the result says so.
+    let ramp: Vec<u8> = (0..22_050u32).map(|n| (n % 256) as u8).collect();
+    let tuned = crate::sound_file::with_tuning(wav8(&ramp), 72, &[]);
+    let mut disk = disk6();
+    disk.files.insert("tone.wav".into(), tuned);
+    disk.files
+        .insert("song.mp3".into(), b"ID3\x03\0\0\0\0\0\0tune".to_vec());
+    run_disk(
+        &mut disk,
+        r#"
+import audioClip from file "tone.wav"
+play "tone.wav" "c5q"
+play "tone.wav" "c6q"
+import audioClip from file "song.mp3"
+play "song.mp3" "c d e"
+put the result
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        ["notes can't be played on audioClip \"song.mp3\": it isn't a WAV sound"]
+    );
+    let sample = |wav: &[u8], n: usize| i16::from_le_bytes([wav[44 + 2 * n], wav[45 + 2 * n]]);
+    // A quarter note at tempo 120: half a second at 22,050 a second.
+    let (same, octave) = (&disk.sounds[0].data, &disk.sounds[1].data);
+    assert_eq!(same.len(), 44 + 11_025 * 2);
+    let expect = |byte: u8| ((byte as f64 - 128.0) / 128.0 * 0.9 * i16::MAX as f64) as i16;
+    assert_eq!(sample(same, 300), expect(ramp[300]));
+    assert_eq!(sample(octave, 300), expect(ramp[600]));
+}
+
 #[test]
 fn med_2_import_videoclip_keeps_the_movie_as_it_is() {
     // MED-2: a movie is kept as its file's bytes; one no browser plays

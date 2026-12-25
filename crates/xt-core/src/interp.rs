@@ -12849,6 +12849,25 @@ impl Interpreter {
                 self.result = Value::from(format!("{k} \"{what}\" has no sound yet"));
                 return Ok(None);
             }
+            // SND-9: notes are played on an audioClip's own samples.
+            let data = match notes {
+                Some(text) if kind != ClipKind::Video && clip_kind == ObjKind::AudioClip => {
+                    let (notes, warnings) = crate::music::parse_notes(&text, tempo)?;
+                    for w in warnings {
+                        self.warn(w, host);
+                    }
+                    match crate::music::render_on_sound(&data, &notes) {
+                        Some(wav) => wav,
+                        None => {
+                            self.result = Value::from(format!(
+                                "notes can't be played on audioClip \"{what}\": it isn't a WAV sound"
+                            ));
+                            return Ok(None);
+                        }
+                    }
+                }
+                _ => data,
+            };
             let sound = Sound {
                 name: what,
                 data,
