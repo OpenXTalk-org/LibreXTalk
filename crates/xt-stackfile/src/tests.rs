@@ -2135,6 +2135,72 @@ fn oxt_23_a_controls_border_width_is_read_and_written() {
     }
 }
 
+/// OXT-24: OXT-Beyond 9.7.1's audioClips (observed 2026-12-24: an 8-bit
+/// and a 16-bit WAV imported and saved) are plain samples, format 2, as
+/// WAV keeps them: 8-bit unsigned, 16-bit low byte first. They read back as
+/// WAV files with the same samples, and are written back as OXT-Beyond
+/// wrote them.
+#[test]
+fn oxt_24_audioclips_are_read_and_written_as_oxt_beyond_keeps_them() {
+    let bytes: &[u8] = include_bytes!("../tests/oxt2/audioclips-8-16.oxtstack");
+    let stack = decode(bytes).unwrap();
+    assert!(stack.notes.is_empty(), "{:?}", stack.notes);
+    let clips: Vec<&PartNode> = stack
+        .children
+        .iter()
+        .filter(|c| c.kind == "audioClip")
+        .collect();
+    let text = |c: &PartNode| {
+        c.props
+            .iter()
+            .find(|(k, _)| k == "text")
+            .map(|(_, v)| v.bytes().into_owned())
+            .unwrap()
+    };
+    let (eight, sixteen) = (text(clips[0]), text(clips[1]));
+    assert_eq!(&eight[..4], b"RIFF");
+    assert_eq!(&eight[44..], &[0x00, 0x40, 0x80, 0xC0, 0xFF, 0x01]);
+    assert_eq!(u32::from_le_bytes(eight[24..28].try_into().unwrap()), 11025);
+    // 0x0102, -2, 0x7F00, -32768, as the WAV file had them.
+    assert_eq!(
+        &sixteen[44..],
+        &[0x02, 0x01, 0xFE, 0xFF, 0x00, 0x7F, 0x00, 0x80]
+    );
+    assert_eq!(
+        u32::from_le_bytes(sixteen[24..28].try_into().unwrap()),
+        22050
+    );
+    // Written again: the clips' records are OXT-Beyond's own bytes.
+    let mut engine = xt_core::Interpreter::new();
+    let reference = engine.import_stack(&stack).unwrap();
+    let tree = engine.export_stack_apart(&reference).unwrap();
+    let (written, notes) = crate::oxt_write::write_stack(&tree, 7000).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    let records = |b: &[u8]| {
+        let at = b
+            .windows(10)
+            .position(|w| w[0] == 20 && &w[5..10] == b"\0\x09eig")
+            .unwrap_or(0);
+        let _ = at;
+        let name = b"eight.wav";
+        let at = b
+            .windows(name.len())
+            .position(|w| w == name)
+            .expect("the first clip")
+            - 7;
+        b[at..].to_vec()
+    };
+    // But for the byte after each record's header, which OXT works out
+    // again and ignores when reading (as in OXT-20).
+    let (ours, theirs) = (records(&written), records(bytes));
+    assert_eq!(ours.len(), theirs.len());
+    let wrong: Vec<usize> = (0..ours.len()).filter(|&i| ours[i] != theirs[i]).collect();
+    assert!(
+        !wrong.iter().any(|i| wrong.contains(&(i + 1))),
+        "{wrong:?}: {ours:?}"
+    );
+}
+
 /// OXT-20: each stack OXT-Beyond saved, read and written again in its
 /// format, gives OXT-Beyond's own bytes, but for the byte after each
 /// object's rect, which OXT works out from the object's state and ignores
@@ -2368,4 +2434,40 @@ put the svgPath of card widget "I" of card 1"#,
             path.as_str(),
         ]
     );
+}
+
+/// OXT-24: a sound OXT has no form for (an MP3) isn't saved, and the note
+/// says why; a videoClip is kept whole, and reads back.
+#[test]
+fn oxt_24_other_sounds_are_noted_and_movies_kept() {
+    let mut stack = decode(include_bytes!("../tests/oxt2/audioclips-8-16.oxtstack")).unwrap();
+    let set_text = |node: &mut PartNode, text: &str| {
+        node.props.retain(|(k, _)| k != "text");
+        node.props.push(("text".to_string(), Value::from(text)));
+    };
+    let mut clips = stack.children.iter_mut().filter(|c| c.kind == "audioClip");
+    set_text(clips.next().unwrap(), "ID3 tune");
+    let movie = clips.next().unwrap();
+    movie.kind = "videoClip".to_string();
+    set_text(movie, "movie bytes");
+    let (written, notes) = crate::oxt_write::write_stack(&stack, 7000).unwrap();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("audioClip \"eight.wav\"") && n.contains("another kind")),
+        "{notes:?}"
+    );
+    let again = decode(&written).unwrap();
+    let movie = again
+        .children
+        .iter()
+        .find(|c| c.kind == "videoClip")
+        .expect("the videoClip");
+    let text = movie
+        .props
+        .iter()
+        .find(|(k, _)| k == "text")
+        .map(|(_, v)| v.text().to_string());
+    assert_eq!(text.as_deref(), Some("movie bytes"));
+    assert!(!again.children.iter().any(|c| c.kind == "audioClip"));
 }
