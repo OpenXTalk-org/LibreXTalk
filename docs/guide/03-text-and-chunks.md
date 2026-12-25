@@ -111,6 +111,29 @@ false
 4
 ```
 
+For a kind of text instead of exact text, such as any number, use a regular expression. [`matchText`](../dictionary/matchText.function.md) says whether it is there and puts the parts in parentheses into variables; [`replaceText`](../dictionary/replaceText.function.md) changes every match:
+
+```xtalk
+if matchText("Flight BA 142", "([A-Z]+) (\d+)", tLine, tNumber) then put tNumber
+put replaceText("a1b22c", "\d+", "-")
+```
+
+```output
+142
+a-b-c
+```
+
+[`merge`](../dictionary/merge.function.md) fills in a text with values:
+
+```xtalk
+put 3 into tCount
+put merge("You have [[tCount]] messages.")
+```
+
+```output
+You have 3 messages.
+```
+
 ## Words with punctuation, sentences, and quotes
 
 A plain `word` keeps whatever is stuck to it, such as a comma, and keeps text in quotes together as one word. For words as a reader sees them, without the punctuation, use [`trueWord`](../dictionary/trueWord.chunk.md); for sentences and paragraphs, [`sentence`](../dictionary/sentence.chunk.md) and [`paragraph`](../dictionary/paragraph.chunk.md).

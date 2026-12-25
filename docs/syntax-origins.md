@@ -319,3 +319,22 @@ HyperCard's own externals (XCMDs and XFCNs), which stacks call by name; libreXTa
 | `numToNativeChar`, `nativeCharToNum` | LiveCode 7.0 | A byte and its character in the platform's native set | built | UNI-8 |
 | `uniEncode`, `uniDecode` | MetaCard; LiveCode 1.0, deprecated in 7.0 | Single-byte text to UTF-16 bytes and back, with a language | built (English, Roman, UTF8, Unicode; not the Asian and other sets) | UNI-9 |
 | `macintosh`, `Mac`, `x-mac-roman` as encoding names | — | Errors in OXT-Beyond | not planned (OXT refuses them) | UNI-3 |
+
+## Compared with OXT-Beyond's lists, 2026-12-25
+
+| Word | First seen in | What it does | libreXTalk | Rule |
+|---|---|---|---|---|
+| `matchText`, `matchChunk`, `replaceText` | MC; LC 1.0 | Regular expressions: test, find, replace | built | REX-1 to REX-3 |
+| `filter ... regex pattern` | LC 6.1 | Keep the lines or items a regular expression matches | built | REX-4 |
+| `merge` | LC 1.1 | Fill in `[[expressions]]` and `<?scripts?>` in a text | built | MRG-1 |
+| `matrixMultiply`, `transpose`, `extents`, `vectorDotProduct` | LC 1.1 (the first two); OXT | Matrices kept in arrays | built | ARR-20 |
+| `union`, `intersect`; `difference`, `symmetric difference` | LC 1.1; LC 9.0 | Combine arrays by their keys | built | ARR-21 |
+| `md5Digest`, `sha1Digest`; `messageDigest` | OXT; LC 9.0 | Digests of data | built | DIG-1 |
+| `randomBytes` | OXT | Secure random bytes | built | RND-1 |
+| `uuid` | LC 6.1 | Unique identifiers | built | RND-2 |
+| `asin`, `acos`, `atan2`, `statRound` | OXT | Angles, and rounding halves to even | built | NUM-15 |
+| `byteOffset`, `codepointOffset`, `codeunitOffset` | OXT | Places in bytes and Unicode units | built | TXT-5 |
+| `within`, `intersect` (functions) | LC 1.0 | Is a point on an object; do two overlap | built (rects only) | GEO-7 |
+| `hilite`, `unhilite` (commands) | OXT | Hilite a button | built | BTN-17 |
+| `localNames`, `variableNames`, `globalNames`; `constantNames` | LC 1.0 (`variableNames`); LC 2.0 (`constantNames`) | Lists of names | built | LST-1, LST-2 |
+| `zero` to `ten`, `infinity`, `scrollbarFactor`, `endOfFile` | OXT | Constants | built | CST-2 |

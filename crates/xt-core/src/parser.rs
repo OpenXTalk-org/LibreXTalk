@@ -1073,8 +1073,6 @@ impl Parser {
         } else {
             return Ok(None);
         };
-        // `regex` is read, and an error when it runs, until regular
-        // expressions are built.
         let regex = self.is_word("regex");
         if regex || self.is_word("wildcard") {
             self.pos += 1;
@@ -1096,6 +1094,46 @@ impl Parser {
                 kind,
                 keep,
                 regex,
+            },
+            target: Some((Placement::Into, target)),
+        }))
+    }
+
+    /// `union tA with tB [recursively] [into tC]` and the like (ARR-21);
+    /// `None` when it hasn't that shape.
+    fn parse_array_sets(&mut self, word: &str) -> Result<Option<StmtKind>, XtError> {
+        use crate::functions::{DIFFERENCE, INTERSECT, SYMMETRIC, UNION};
+        self.pos += if word == "symmetric" { 2 } else { 1 };
+        let Ok(first) = self.parse_expr() else {
+            return Ok(None);
+        };
+        if !self.is_word("with") {
+            return Ok(None);
+        }
+        self.pos += 1;
+        let second = self.parse_expr()?;
+        // OpenXTalk takes `recursively` for these two only.
+        let deep = matches!(word, "union" | "intersect") && self.is_word("recursively");
+        if deep {
+            self.pos += 1;
+        }
+        let target = if self.is_word("into") {
+            self.pos += 1;
+            self.parse_container()?.0
+        } else {
+            let same = expr_to_target(first.clone());
+            same.ok_or_else(|| self.err_here("Expected into and a container here"))?
+        };
+        let name = match word {
+            "union" => UNION,
+            "intersect" => INTERSECT,
+            "difference" => DIFFERENCE,
+            _ => SYMMETRIC,
+        };
+        Ok(Some(StmtKind::Put {
+            value: Expr::Call {
+                name: name.to_string(),
+                args: vec![first, second, Expr::Literal(deep.to_string())],
             },
             target: Some((Placement::Into, target)),
         }))
@@ -2563,6 +2601,44 @@ impl Parser {
                     value,
                     target: Some((Placement::Into, target)),
                 })
+            }
+            // `union`, `intersect`, `difference`, and `symmetric difference`
+            // of arrays (ARR-21). Commands only when `with` follows the
+            // first array, so handlers with these names still work.
+            "union" | "intersect" | "difference" | "symmetric"
+                if !self.is_line_end_at(1)
+                    && (word != "symmetric" || self.is_word_at(1, "difference")) =>
+            {
+                let start = self.pos;
+                match self.parse_array_sets(&word)? {
+                    Some(stmt) => Ok(stmt),
+                    None => {
+                        self.pos = start;
+                        self.parse_call_or_eval()
+                    }
+                }
+            }
+            // `hilite button "OK"` and its opposites (BTN-17), only before an
+            // object, so handlers with these names still work.
+            "hilite" | "highlight" | "unhilite" | "unhighlight" | "dehilite" | "dehighlight"
+                if !self.is_line_end_at(1) =>
+            {
+                let start = self.pos;
+                self.pos += 1;
+                match self.try_parse_object()? {
+                    Some(target) if self.is_line_end() => {
+                        let on = !word.starts_with("un") && !word.starts_with("de");
+                        Ok(StmtKind::SetObjProp {
+                            prop: "hilite".to_string(),
+                            target,
+                            value: Expr::Var(on.to_string()),
+                        })
+                    }
+                    _ => {
+                        self.pos = start;
+                        self.parse_call_or_eval()
+                    }
+                }
             }
             "subtract" => {
                 self.pos += 1;
@@ -7416,6 +7492,10 @@ impl Parser {
                     | "commandnames"
                     | "functionnames"
                     | "propertynames"
+                    | "constantnames"
+                    | "globalnames"
+                    | "localnames"
+                    | "variablenames"
                     | "globals"
                     | "mainstacks"
                     | "windows"
@@ -7919,7 +7999,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "constant",
     "convert",
     "create",
+    "dehilite",
     "delete",
+    "difference",
     "disable",
     "dispatch",
     "divide",
@@ -7933,11 +8015,14 @@ pub const COMMAND_NAMES: &[&str] = &[
     "focus",
     "function",
     "get",
+    "getprop",
     "global",
     "go",
     "group",
     "hide",
+    "hilite",
     "if",
+    "intersect",
     "kill",
     "launch",
     "local",
@@ -7972,6 +8057,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "select",
     "send",
     "set",
+    "setprop",
     "show",
     "sort",
     "split",
@@ -7980,12 +8066,15 @@ pub const COMMAND_NAMES: &[&str] = &[
     "subscribe",
     "subtract",
     "switch",
+    "symmetric",
     "throw",
     "toplevel",
     "try",
     "type",
     "undo",
     "ungroup",
+    "unhilite",
+    "union",
     "unlock",
     "unmark",
     "unsubscribe",
@@ -8006,6 +8095,10 @@ pub(crate) const CALL_FORMS: &[&str] = &[
     "commandnames",
     "functionnames",
     "propertynames",
+    "constantnames",
+    "globalnames",
+    "localnames",
+    "variablenames",
     "globals",
     "mainstacks",
     "windows",

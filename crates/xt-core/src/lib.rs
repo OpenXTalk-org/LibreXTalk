@@ -16,9 +16,11 @@ pub mod clipboard;
 pub mod color;
 mod compile;
 pub mod datetime;
+mod digest;
 pub mod drawing;
 pub mod effects;
 mod error;
+mod functions;
 pub mod gradients;
 pub mod graphic_effects;
 pub mod inks;
@@ -36,6 +38,7 @@ mod parser;
 pub mod path;
 pub mod pictures;
 mod printf;
+mod regex;
 pub mod rtf;
 mod segment;
 mod shell;
@@ -87,11 +90,40 @@ pub mod names {
             "urlencode",
             "urldecode",
             "brushsvg",
+            "matchtext",
+            "matchchunk",
+            "replacetext",
+            "merge",
+            "matrixmultiply",
+            "transpose",
+            "extents",
+            "vectordotproduct",
+            "md5digest",
+            "sha1digest",
+            "messagedigest",
+            "uuid",
+            "randombytes",
         ]
     }
     /// The commands the engine understands (LST-1).
     pub fn commands() -> &'static [&'static str] {
         crate::parser::COMMAND_NAMES
+    }
+    /// The built-in constants, lowercase (LST-1).
+    pub fn constants() -> &'static [&'static str] {
+        crate::interp::CONSTANT_NAMES
+    }
+    /// The words the dictionary has as a `command`, `function`, or
+    /// `property` that works, as it writes them (LST-1): some are read by
+    /// the parser or the page, and are in no other list. A test keeps the
+    /// file in step (DIC-6).
+    pub fn documented(kind: &str) -> impl Iterator<Item = &'static str> {
+        include_str!("known-words.txt")
+            .lines()
+            .filter_map(|line| line.split_once(' '))
+            .find(|(k, _)| *k == kind)
+            .map_or("", |(_, words)| words)
+            .split_whitespace()
     }
     /// The built-in object properties, lowercase.
     pub fn properties() -> Vec<String> {

@@ -3,7 +3,7 @@
 What libreXTalk doesn't do yet, from its own records: the dictionary's `status:` lines, `docs/syntax-origins.md`, the spec's "not yet" and "Provisional" notes, and gaps found while building or by running real stacks.
 First pass 2026-12-14; refreshed 2026-12-24, with each word below checked against the dictionary and, where it had no entry, against the engine.
 
-Dictionary today: 714 entries, 664 built, 49 partial, 1 planned (`print`).
+Dictionary on 2026-12-25: 744 entries, 692 built, 51 partial, 1 planned (`print`).
 On 2026-12-14 it had 522: 496 built, 25 partial, 1 planned.
 
 ## Done since the first pass
@@ -15,13 +15,19 @@ These were listed as missing on 2026-12-14 and are built now: `the behavior`; an
 Each entry says what is missing.
 
 - Objects and parts: `arrayEditor`, `browser`, `dataSheet`, `gradientRampEditor`, `interpreter`, `part` (the control), `player`, `svgIcon`, `webVideo`.
-- Commands and functions: `choose`, `drag`, `export`, `flushEvents` (returns empty, drops no events), `import`, `load extension`, `measureText`, `prepare image`, `prepare videoClip`, `quit`, `resolve image`, `start using`.
+- Commands and functions: `within` and `intersect` (by the rects only), `choose`, `drag`, `export`, `flushEvents` (returns empty, drops no events), `import`, `load extension`, `measureText`, `prepare image`, `prepare videoClip`, `quit`, `resolve image`, `start using`.
 - Properties: `backdrop`, `borderWidth`, `brush`, `clipboardData`, `colors`, `destroyWindow` (kept, no effect), `dragSpeed`, `editBackground`, `lookAndFeel`, `markerPoints`, `pattern` and the eight object patterns (`borderPattern`, `bottomPattern`, `focusPattern`, `shadowPattern`, `topPattern`), `repeatDelay`, `repeatRate`, `screenGamma`, `syncRate`, `tabStops`, `threeD`, `typingRate`, `userLevel`.
 - Other words: `msg`, `recent`, `url`, `selectionChanged`.
 - Planned: `print`.
 
 ## Missing, noted during work
 
+- From OXT-Beyond's own lists (compared 2026-12-25), not built:
+  commands `assert`, `breakpoint`, `clear`, `compact`, `define`, `drawer`, `encrypt`, `decrypt`, `record`, `relayer`, `rename`, `reply`, `request`, `require`, `revert`, `secure`, `seek`, `sheet`;
+  functions `arrayEncode`, `arrayDecode`, `normalizeText`, `tempName`, `diskSpace`, `volumes`, `hostName`, `the machine`, `mouseColor`, `openProcessIDs`, `processID`, `selectedLoc`, `selectedLines`, `selectedButton`, `foundLoc`, `topWindow`, `urlStatus`, `cachedURLs`, and the `event...Key` functions.
+- `filter keys of` and `filter elements of` an array, and `filter ... where`.
+- `lock moves`, `lock recent`, `lock menus`, `lock error dialogs`, and `lock colorMap` are read and remembered, but change nothing yet (LCK-2).
+- `go back` and `go forth`.
 - Chunks: `codeunit` (the parser doesn't know it).
 - Processes: `the openProcessIDs`; `open process` with a callback (STR-8) runs only in `xt`, not in the native app.
 - Keys: `commandKeyDown`, `controlKeyDown`, `optionKeyDown` (with the menu shortcuts).

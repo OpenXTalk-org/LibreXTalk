@@ -4,7 +4,7 @@ type: command
 layer: engine
 status: built
 synonyms:
-rules: FLT-1
+rules: FLT-1, REX-4
 compat: LiveCode
 platforms: all
 ---
@@ -18,6 +18,7 @@ Keeps only the lines (or items) of a container that match a pattern, or only tho
 ```syntax
 filter [lines of | items of] <container> with|matching [wildcard [pattern]] <pattern> [into <container>]
 filter [lines of | items of] <container> without|not matching [wildcard [pattern]] <pattern> [into <container>]
+filter [lines of | items of] <container> with|without|matching|not matching regex [pattern] <pattern> [into <container>]
 ```
 
 ## Description
@@ -26,7 +27,9 @@ In a pattern, `*` matches any run of characters, `?` any one character, and `[ab
 
 With `into`, the result goes into that container and the original is left as it was. Items use `the itemDelimiter`.
 
-`regex pattern` is read, but regular expressions aren't built yet, so it is an error when it runs. `filter` is a command only when a container and `with`, `without`, `matching`, or `not matching` follow it, so a handler named `filter` still works.
+With `regex`, the pattern is a regular expression, written as for [`matchText`](matchText.function.md), and a line or item is kept when any part of it matches. Case is ignored here too unless the caseSensitive is true (REX-4).
+
+`filter` is a command only when a container and `with`, `without`, `matching`, or `not matching` follow it, so a handler named `filter` still works.
 
 ## Examples
 
@@ -37,12 +40,16 @@ put tFruit
 put "cat,cut,coat" into tWords
 filter items of tWords without "c?t" into tLong
 put tLong
+put "Ann,Bob,Al" into tNames
+filter items of tNames matching regex "^a"
+put tNames
 ```
 
 ```output
 apple
 avocado
 coat
+Ann,Al
 ```
 
 ## Related

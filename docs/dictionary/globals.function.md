@@ -3,7 +3,7 @@ name: globals
 type: function
 layer: engine
 status: built
-synonyms:
+synonyms: globalNames
 rules: LST-1
 compat: MetaCard, LiveCode, OpenXTalk
 platforms: all

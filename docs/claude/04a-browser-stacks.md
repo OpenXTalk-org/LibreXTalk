@@ -282,6 +282,7 @@ In the page, `files()` of a folder under `/preferences` or `/support` now lists 
 **Indentation and lookup (IDE-15, IDE-16, 2026-12-16):** Tab in the Script Editor indents the whole script (`xtIndentScript` in `ide.xt`, plain xTalk, so a stack can handle `xtEditorIndent` its own way); text in quotes and comments isn't taken for code, and `end <handler>` closes whatever was left open.
   Edit > Look Up in Dictionary opens the dictionary's page at a word (`#word=`).
 `completion.rs` finds them and runs nothing: snippets, the script's words (nearest first), the words of the field's `xtCompletionText`, then the language's from `completion-words.txt`, which a test keeps the same as the dictionary (DIC-5: `XT_UPDATE=1 cargo test -p xt-core --test dictionary completion` writes it).
+  DIC-6 (2026-12-25): `known-words.txt` is made from the dictionary in the same way, for `the commandNames` and its like (LST-1).
 Tab takes the one marked; Return only after an arrow key, so it never replaces a word by surprise; nothing is offered in comments, strings, or a snippet's stops.
 Snippets are plain text (`the xtSnippets`; the standard ones are `snippets.txt`, each tested to compile); a person's own are in `Snippets.txt` in the support folder and take the place of standard ones with the same name.
 The page keeps the list and the stops (`completionKeys`, `completionOffers` in `backend.mjs`); text goes in as if typed, so it can be undone.

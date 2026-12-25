@@ -506,3 +506,45 @@ fn the_words_for_completion_are_the_dictionarys() {
         "completion-words.txt is out of date: run\n  XT_UPDATE=1 cargo test -p xt-core --test dictionary completion"
     );
 }
+
+#[test]
+fn the_lists_of_known_words_are_the_dictionarys() {
+    // DIC-6: `the commandNames`, `the functionNames`, and `the
+    // propertyNames` (LST-1) add these to what the engine lists itself. Run
+    // with XT_UPDATE=1 to write the file again after the dictionary changed.
+    let mut text = String::new();
+    let mut entries = Vec::new();
+    for e in read_entries() {
+        if e.get("category") != "ide" && e.get("status") != "planned" {
+            entries.push(e);
+        }
+    }
+    for kind in ["command", "function", "property"] {
+        let mut words = std::collections::BTreeSet::new();
+        for e in entries.iter().filter(|e| e.get("type") == kind) {
+            let names = std::iter::once(e.get("name")).chain(e.get("synonyms").split(','));
+            // Of a command of several words, such as `lock messages`, the
+            // first is the command.
+            for name in names.map(str::trim) {
+                let word = match kind {
+                    "command" => name.split_whitespace().next().unwrap_or_default(),
+                    _ => name,
+                };
+                if !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric()) {
+                    words.insert(word.to_string());
+                }
+            }
+        }
+        let words: Vec<String> = words.into_iter().collect();
+        text.push_str(&format!("{kind} {}\n", words.join(" ")));
+    }
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/known-words.txt");
+    if std::env::var("XT_UPDATE").is_ok() {
+        fs::write(&path, &text).expect("the file can be written");
+    }
+    let now = fs::read_to_string(&path).unwrap_or_default();
+    assert!(
+        now.replace("\r\n", "\n") == text,
+        "known-words.txt is out of date: run\n  XT_UPDATE=1 cargo test -p xt-core --test dictionary known_words"
+    );
+}

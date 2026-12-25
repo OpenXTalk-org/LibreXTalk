@@ -14,6 +14,7 @@ mod colors;
 mod completion;
 mod edit;
 mod files;
+mod functions;
 mod language;
 mod objects;
 mod paint;

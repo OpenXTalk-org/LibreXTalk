@@ -37,6 +37,9 @@ const NAMES: &[&str] = &[
     "cos",
     "tan",
     "atan",
+    "asin",
+    "acos",
+    "atan2",
     "ln",
     "exp",
     "exp2",
@@ -58,6 +61,7 @@ const NAMES: &[&str] = &[
     "harmonicmean",
     "ceiling",
     "floor",
+    "statround",
     "annuity",
     "compound",
     "exp1",
@@ -72,6 +76,9 @@ const NAMES: &[&str] = &[
     "wordoffset",
     "itemoffset",
     "lineoffset",
+    "byteoffset",
+    "codepointoffset",
+    "codeunitoffset",
     "truewordoffset",
     "segmentoffset",
     "sentenceoffset",
@@ -133,6 +140,10 @@ const SYNONYMS: &[(&str, &str)] = &[
     ("popvariance", "populationvariance"),
     ("avgdev", "averagedeviation"),
     ("arithmeticmean", "average"),
+    ("mean", "average"),
+    // OXT-Beyond 9.7.1, 2026-12-25.
+    ("upper", "toupper"),
+    ("lower", "tolower"),
 ];
 
 /// The name the engine keeps for a built-in function, lowercase (SYN-1).
@@ -175,6 +186,10 @@ pub fn kind(name: &str) -> Option<crate::value::Kind> {
         | "cos"
         | "tan"
         | "atan"
+        | "asin"
+        | "acos"
+        | "atan2"
+        | "statround"
         | "ln"
         | "exp"
         | "exp2"
@@ -211,11 +226,10 @@ pub fn kind(name: &str) -> Option<crate::value::Kind> {
         | "long seconds"
         | "long ticks"
         | "long milliseconds" => Some(Kind::Real),
-        "length" | "len" | "offset" | "wordoffset" | "itemoffset" | "lineoffset"
-        | "truewordoffset" | "segmentoffset" | "sentenceoffset" | "paragraphoffset"
-        | "tokenoffset" | "chartonum" | "codepointtonum" | "nativechartonum" | "paramcount" => {
-            Some(Kind::Integer)
-        }
+        "length" | "len" | "offset" | "wordoffset" | "itemoffset" | "lineoffset" | "byteoffset"
+        | "codepointoffset" | "codeunitoffset" | "truewordoffset" | "segmentoffset"
+        | "sentenceoffset" | "paragraphoffset" | "tokenoffset" | "chartonum" | "codepointtonum"
+        | "nativechartonum" | "paramcount" => Some(Kind::Integer),
         "isnumber" => Some(Kind::Boolean),
         _ => None,
     }
@@ -311,6 +325,27 @@ pub fn takes_no_args(name: &str) -> bool {
         canonical_name(name).as_str(),
         "seconds" | "ticks" | "milliseconds" | "microseconds" | "paramcount" | "params"
     )
+}
+
+/// Where `find` first is in `all`, from 0.
+fn place_of<T: PartialEq>(find: &[T], all: &[T]) -> Option<usize> {
+    if find.is_empty() {
+        return None;
+    }
+    all.windows(find.len()).position(|w| w == find)
+}
+
+/// NUM-15: `statRound`, as OpenXTalk does it (observed in OXT-Beyond 9.7.1,
+/// 2026-12-25): to a whole number, or to tens and up, a half goes to the
+/// even one (2.5 to 2, 3.5 to 4); to decimal places it goes away from zero
+/// (1.25 to 1.3).
+fn stat_round(n: f64, places: f64) -> f64 {
+    let scale = 10f64.powf(places.trunc().abs());
+    if places >= 1.0 {
+        (n * scale).round() / scale
+    } else {
+        (n / scale).round_ties_even() * scale
+    }
 }
 
 /// NUM-13: the numbers given to a list function (`min`, `max`, `average`):
@@ -426,6 +461,28 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
         "cos" => Ok(ctx.number_format.format(one_number(name, args)?.cos())),
         "tan" => Ok(ctx.number_format.format(one_number(name, args)?.tan())),
         "atan" => Ok(ctx.number_format.format(one_number(name, args)?.atan())),
+        "asin" | "acos" => {
+            let n = one_number(name, args)?;
+            if !(-1.0..=1.0).contains(&n) {
+                return Err(XtError::new(format!("{name} needs a number from -1 to 1")));
+            }
+            let angle = if name.eq_ignore_ascii_case("asin") {
+                n.asin()
+            } else {
+                n.acos()
+            };
+            Ok(ctx.number_format.format(angle))
+        }
+        "atan2" => {
+            let (y, x) = two_numbers(name, args)?;
+            Ok(ctx.number_format.format(y.atan2(x)))
+        }
+        "statround" => {
+            arity(name, args, 1, 2)?;
+            let n = to_number(&args[0])?;
+            let places = args.get(1).map_or(Ok(0.0), |p| to_number(p))?;
+            Ok(ctx.number_format.format(stat_round(n, places)))
+        }
         "exp" => Ok(ctx.number_format.format(one_number(name, args)?.exp())),
         // 2 or 10 raised to a power, as in LiveCode (NUM-2).
         "exp2" => Ok(ctx.number_format.format(one_number(name, args)?.exp2())),
@@ -604,6 +661,43 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
                 Some(byte_index) => Ok((rest[..byte_index].chars().count() + 1).to_string()),
                 None => Ok("0".to_string()),
             }
+        }
+        // TXT-5: as OpenXTalk (observed in OXT-Beyond 9.7.1, 2026-12-25):
+        // bytes are always compared exactly, and counted after the skipped
+        // ones, as `offset` counts; codepoints and codeunits are counted
+        // from the start of the text, whatever is skipped.
+        "byteoffset" => {
+            arity(name, args, 2, 3)?;
+            let skip = skip_count(name, args)?;
+            let find = crate::value::text_bytes(&args[0]);
+            let bytes = crate::value::text_bytes(&args[1]);
+            let rest = bytes.get(skip..).unwrap_or_default();
+            Ok(place_of(&find, rest).map_or(0, |i| i + 1).to_string())
+        }
+        "codepointoffset" | "codeunitoffset" => {
+            arity(name, args, 2, 3)?;
+            let skip = skip_count(name, args)?;
+            // Folded a character at a time, so the counts stay the text's.
+            let fold = |s: &str| -> String {
+                s.chars()
+                    .map(|c| match c.to_lowercase().next() {
+                        Some(small) if !ctx.text_rules.case_sensitive => small,
+                        _ => c,
+                    })
+                    .collect()
+            };
+            let (find, text) = (fold(&args[0]), fold(&args[1]));
+            let found = if name.eq_ignore_ascii_case("codeunitoffset") {
+                let units = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
+                place_of(&units(&find), units(&text).get(skip..).unwrap_or_default())
+            } else {
+                let points = |s: &str| s.chars().collect::<Vec<char>>();
+                place_of(
+                    &points(&find),
+                    points(&text).get(skip..).unwrap_or_default(),
+                )
+            };
+            Ok(found.map_or(0, |i| i + skip + 1).to_string())
         }
         "wordoffset" | "itemoffset" | "lineoffset" | "truewordoffset" | "segmentoffset"
         | "sentenceoffset" | "paragraphoffset" | "tokenoffset" => {
