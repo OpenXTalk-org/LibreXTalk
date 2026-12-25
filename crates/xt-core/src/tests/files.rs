@@ -2964,3 +2964,98 @@ put the number of audioClips && the number of videoClips
     assert!(disk.out[3].contains("can't open file"), "{:?}", disk.out);
     assert_eq!(disk.out[4], "0 0");
 }
+
+#[test]
+fn evw_8_replacing_a_clip_keeps_all_but_its_sound_or_movie() {
+    // EVW-8: only the clip's `text` changes, converted as import does it
+    // (MED-1); the old sound's base note goes with it, being in its WAV.
+    let mut disk = disk6();
+    disk.files.insert(
+        "tone.wav".into(),
+        crate::sound_file::with_tuning(wav8(&[128; 100]), 72, &[]),
+    );
+    disk.files
+        .insert("beep.au".into(), au_file(3, &[0x12, 0x34]));
+    disk.files
+        .insert("intro.mp4".into(), b"\0\0\0\x20ftypisom-movie".to_vec());
+    disk.files
+        .insert("next.webm".into(), b"\x1A\x45\xDF\xA3-movie".to_vec());
+    run_disk(
+        &mut disk,
+        r#"
+import audioClip from file "tone.wav"
+put it into tClip
+set the name of tClip to "Boing"
+set the script of tClip to "-- mine"
+set the loudness of tClip to 40
+set the credit of tClip to "me"
+put the long id of audioClip "Boing" into tBefore
+put "base note 72" is in xtEnvClipInfo(tBefore)
+xtReplaceClip tBefore, "beep.au"
+put (the long id of audioClip "Boing" is tBefore) && the script of tBefore && the loudness of tBefore && the credit of tBefore && the number of audioClips
+put xtEnvClipInfo(tBefore)
+put byteToNum(byte 45 of the text of tBefore) && byteToNum(byte 46 of the text of tBefore)
+import videoClip from file "intro.mp4"
+put it into tMovie
+xtReplaceClip tMovie, "next.webm"
+put the short name of tMovie && (the text of tMovie is url "binfile:next.webm")
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        [
+            "true",
+            "true -- mine 40 me 1",
+            "WAV, 46 bytes\n16-bit, mono, 8000 samples a second, 0 seconds",
+            "52 18",
+            "intro.mp4 true",
+        ]
+    );
+}
+
+#[test]
+fn evw_8_a_refused_file_leaves_the_clip_as_it_was() {
+    // EVW-8: the wrong kind, an unknown kind, a missing file, and an object
+    // that isn't a clip are errors, and nothing changes.
+    let mut disk = disk6();
+    disk.files.insert("tone.wav".into(), wav8(&[128; 10]));
+    disk.files
+        .insert("intro.mp4".into(), b"\0\0\0\x20ftypisom-movie".to_vec());
+    disk.files.insert("notes.txt".into(), b"hello".to_vec());
+    run_disk(
+        &mut disk,
+        r#"
+import audioClip from file "tone.wav"
+put it into tSound
+import videoClip from file "intro.mp4"
+put it into tMovie
+create button "B"
+repeat for each line tTry in "s,intro.mp4" & return & "s,notes.txt" & return & "s,none.wav" & return & "m,tone.wav" & return & "b,tone.wav"
+  if item 1 of tTry is "s" then put tSound into tClip
+  else if item 1 of tTry is "m" then put tMovie into tClip
+  else put the long id of button "B" into tClip
+  try
+    xtReplaceClip tClip, item 2 of tTry
+    put "replaced"
+  catch tError
+    put tError
+  end try
+end repeat
+put (the text of tSound is url "binfile:tone.wav") && (the text of tMovie is url "binfile:intro.mp4")
+"#,
+    )
+    .unwrap();
+    let expect = [
+        "replace: \"intro.mp4\" is a movie, and an audioClip holds a sound",
+        "isn't a sound file",
+        "replace: can't open file \"none.wav\"",
+        "replace: \"tone.wav\" isn't a movie file",
+        "isn't an audioClip or a videoClip",
+        "true true",
+    ];
+    assert_eq!(disk.out.len(), expect.len(), "{:?}", disk.out);
+    for (got, want) in disk.out.iter().zip(expect) {
+        assert!(got.contains(want), "{got:?} should say {want:?}");
+    }
+}
