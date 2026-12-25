@@ -144,11 +144,24 @@ fn write_one_stack(
             }
         }
     }
+    // OXT-24: the stack's clips, after its controls, as OXT-Beyond saves them.
+    let mut clips = Bytes::default();
     for other in &stack.children {
-        match other.kind.as_str() {
+        match other.kind.to_lowercase().as_str() {
             "card" | "background" | "stack" => {}
-            "audioclip" | "videoclip" => notes
-                .push("Audio and video clips aren't saved in OpenXTalk's format yet".to_string()),
+            "audioclip" | "videoclip" => {
+                if let Err(why) = w.clip(&mut clips, other) {
+                    notes.push(format!(
+                        "The {} \"{}\" wasn't saved in OpenXTalk's format: {why}",
+                        if other.kind.eq_ignore_ascii_case("audioclip") {
+                            "audioClip"
+                        } else {
+                            "videoClip"
+                        },
+                        Props::of(other).text("name")
+                    ));
+                }
+            }
             kind => notes.push(format!(
                 "A stack's {kind} wasn't saved in OpenXTalk's format"
             )),
@@ -203,6 +216,7 @@ fn write_one_stack(
     out.0.extend(head.0);
     out.0.extend(cards_out.0);
     out.0.extend(controls.0);
+    out.0.extend(clips.0);
     if let Some(f) = w.file.take() {
         notes.extend(f.notes);
     }
@@ -504,7 +518,12 @@ impl Writer {
         }
         let tip = props.text("tooltip");
         let blend = props.number("blendlevel", 0.0).clamp(0.0, 100.0) as u8;
-        let mut more = 0x8000;
+        // A clip's word is 0 (OXT-24, observed); everything else has bit 15.
+        let mut more = if matches!(k.record, 20 | 21) {
+            0
+        } else {
+            0x8000
+        };
         on(&mut more, 12, !tip.is_empty());
         // PRT-19, as OXT-Beyond saves them (observed 2026-12-20).
         let ink = xt_core::inks::number(&props.text("ink")).filter(|n| *n != 3);
@@ -1051,6 +1070,49 @@ impl Writer {
         Ok(())
     }
 
+    /// OXT-24: an audioClip or videoClip, as OXT-Beyond 9.7.1 saves one
+    /// (observed 2026-12-24): the common header, the data's length and
+    /// bytes, and for an audioClip its format (2: plain samples), channels,
+    /// sample width, and rate. An audioClip's text is a sound file; only a
+    /// WAV of 8- or 16-bit samples has OXT's form, its samples kept as they
+    /// are (8-bit unsigned, 16-bit low byte first, as OXT keeps them). A
+    /// videoClip's text is its movie file, kept whole.
+    fn clip(&mut self, out: &mut Bytes, node: &PartNode) -> Result<(), String> {
+        let props = &mut Props::of(node);
+        let data = props
+            .take("text")
+            .map(|v| v.bytes().into_owned())
+            .unwrap_or_default();
+        let audio = node.kind.eq_ignore_ascii_case("audioclip");
+        let sound = if audio {
+            Some(wav_samples(&data)?)
+        } else {
+            None
+        };
+        // The videoClip's record is the audioClip's but for its tag and the
+        // sound's numbers (as the reader takes it); not yet seen in a file.
+        let k = kind(if audio { 20 } else { 21 }, 0x0000_0960, 0x1A, (0.0, 0.0));
+        let mut body = Bytes::default();
+        self.common(&mut body, &k, node, props, k.flags);
+        match sound {
+            Some((samples, channels, width, rate)) => {
+                body.u32(u32::try_from(samples.len()).map_err(|_| "it is too long")?);
+                body.0.extend_from_slice(samples);
+                body.u16(2);
+                body.u16(usize::from(channels));
+                body.u16(usize::from(width));
+                body.u16(rate as usize);
+            }
+            None => {
+                body.u32(u32::try_from(data.len()).map_err(|_| "it is too long")?);
+                body.0.extend_from_slice(&data);
+            }
+        }
+        self.custom(&mut body, node, props);
+        out.0.extend(body.0);
+        Ok(())
+    }
+
     fn image(&mut self, out: &mut Bytes, node: &PartNode, props: &mut Props) {
         let k = kind(14, 0x0000_0940, 0x59, (100.0, 100.0));
         let mut f = k.flags;
@@ -1499,4 +1561,48 @@ fn around(nodes: &[PartNode]) -> Option<[f64; 4]> {
             a[3].max(b[3]),
         ]
     })
+}
+
+/// OXT-24: a WAV file's samples, channels, sample width in bytes, and
+/// rate, when OXT can keep them: plain 8- or 16-bit samples at a rate two
+/// bytes hold. Anything else says why not.
+fn wav_samples(file: &[u8]) -> Result<(&[u8], u16, u16, u32), String> {
+    if file.get(..4) != Some(b"RIFF") || file.get(8..12) != Some(b"WAVE") {
+        return Err(
+            "OpenXTalk keeps WAV, AIFF, and AU sounds, and this one is another kind".into(),
+        );
+    }
+    let le16 = |i: usize| file.get(i..i + 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
+    let le32 = |i: usize| {
+        file.get(i..i + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let (mut format, mut data) = (None, None);
+    let mut at = 12;
+    while let (Some(id), Some(size)) = (file.get(at..at + 4), le32(at + 4)) {
+        let size = size as usize;
+        let body = at + 8;
+        match id {
+            b"fmt " => format = Some((le16(body), le16(body + 2), le32(body + 4), le16(body + 14))),
+            b"data" => data = file.get(body..(body + size).min(file.len())),
+            _ => {}
+        }
+        // Chunks are padded to an even length.
+        at = body + size + (size & 1);
+    }
+    let wrong = || "its WAV file can't be read".to_string();
+    let (Some(tag), Some(channels), Some(rate), Some(bits)) = format.ok_or_else(wrong)? else {
+        return Err(wrong());
+    };
+    if tag != 1 || !matches!(bits, 8 | 16) {
+        return Err(format!(
+            "OpenXTalk keeps 8- and 16-bit samples, and these are {bits}-bit"
+        ));
+    }
+    if rate > 65535 {
+        return Err(format!(
+            "OpenXTalk keeps rates up to 65535, and this is {rate}"
+        ));
+    }
+    Ok((data.ok_or_else(wrong)?, channels.max(1), bits / 8, rate))
 }

@@ -1618,15 +1618,18 @@ fn read_clip(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
             let samples: Vec<i16> = data.iter().map(|b| mulaw(*b)).collect();
             Some(wav16(&samples, channels, rate))
         } else if width == 1 {
-            // Assumed, not yet observed: unsigned 8-bit, as WAV has it.
+            // Unsigned 8-bit, as WAV has it (OXT-24, observed in
+            // OXT-Beyond 9.7.1, 2026-12-24).
             Some(wav(data, channels, rate, 8))
         } else if width == 2 {
-            // Assumed, not yet observed: signed 16-bit, high byte first.
+            // Signed 16-bit, low byte first, as WAV has it (OXT-24,
+            // observed in OXT-Beyond 9.7.1 on Apple Silicon, 2026-12-24;
+            // this was read high byte first before, which sounded wrong).
             let samples: Vec<i16> = data
                 .as_chunks::<2>()
                 .0
                 .iter()
-                .map(|b| i16::from_be_bytes(*b))
+                .map(|b| i16::from_le_bytes(*b))
                 .collect();
             Some(wav16(&samples, channels, rate))
         } else {
@@ -1639,7 +1642,8 @@ fn read_clip(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
                 c.name
             )),
         }
-        if format != 1 {
+        // Format 1 is mu-law and 2 plain samples (OXT-24, observed).
+        if format > 2 {
             cx.notes.push(format!(
                 "The sound of audioClip \"{}\" is in a format not checked yet ({format}); it may not sound right",
                 c.name
