@@ -1002,6 +1002,20 @@ test("play gives the page a sound file, and the sound is done when it ends", asy
   assert.deepEqual(ui.seen.at(-1), ["stop"]);
 });
 
+test("a loop waiting for the sound ends when the page hears it end (SND-11)", async () => {
+  // Monty Python Sounds 1's keyboard: `repeat while the sound is not
+  // "done"` locked up the page, which hears a sound end only between runs.
+  const { h, ui } = await host({});
+  ui.play = (sound, done) => {
+    ui.seen.push(["play", sound.name]);
+    setTimeout(done, 30);
+  };
+  const run = h.run('play "harpsichord" "c4q"\nrepeat while the sound is not "done"\nend repeat\nput "ended" && the sound');
+  const late = new Promise((_, no) => setTimeout(() => no(new Error("the loop never ended")), 3000));
+  await Promise.race([run, late]);
+  assert.deepEqual(ui.out, ["ended done"]);
+});
+
 test("a binary OpenXTalk stack opens from the bytes the person picked", async () => {
   // OXT-5: the page hands the engine the file's bytes, not text, which
   // would spoil a binary stack.
