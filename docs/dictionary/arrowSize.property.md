@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: GRC-1
+rules: GRC-1, GRC-17
 compat: LiveCode
 platforms: all
 ---
@@ -19,6 +19,10 @@ The size of a graphic's arrowheads; 3 by default. Applies to: graphics.
 the arrowSize of <graphic>
 set the arrowSize of <graphic> to <number>
 ```
+
+## Description
+
+A thicker line has a somewhat bigger arrowhead. Its tip reaches `arrowSize + 2 + lineSize * (1 + arrowSize / 8)` pixels past the end of the line, as in OpenXTalk; a line whose `lineSize` is 0 has none.
 
 ## Examples
 
