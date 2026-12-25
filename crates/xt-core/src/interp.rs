@@ -6032,6 +6032,14 @@ impl Interpreter {
                         return Ok(Flow::Continue);
                     }
                 }
+                // BIN-12: data joined to data is data, so `arrayEncode` and the
+                // like still know it as bytes.
+                if op == BinOp::Concat && left.is_data() && right.is_data() {
+                    let mut bytes = left.bytes().into_owned();
+                    bytes.extend_from_slice(&right.bytes());
+                    self.push(Value::from(bytes));
+                    return Ok(Flow::Continue);
+                }
                 let (mut left, mut right) = (left.into_text(), right.into_text());
                 // Empty counts as 0 in arithmetic, as in OpenXTalk and
                 // LiveCode (OPR-7): `item 3 of tRect - 5` with no rect goes

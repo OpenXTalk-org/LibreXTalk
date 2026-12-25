@@ -6,6 +6,7 @@
 //! The engine knows nothing about terminals or windows: everything the
 //! script shows goes through the [`Host`] trait.
 
+mod array_code;
 mod ast;
 pub mod base64;
 mod binfmt;
@@ -97,6 +98,8 @@ pub mod names {
             "merge",
             "matrixmultiply",
             "transpose",
+            "arrayencode",
+            "arraydecode",
             "extents",
             "vectordotproduct",
             "md5digest",

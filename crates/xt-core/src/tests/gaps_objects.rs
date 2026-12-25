@@ -1,4 +1,4 @@
-//! Words OpenXTalk has for layers, filtering, codeunits,
+//! Words OpenXTalk has for layers, filtering, arrays as bytes, codeunits,
 //! and what is selected. Answers marked "observed" are OXT-Beyond 9.7.1's,
 //! 2026-12-25.
 use super::*;
@@ -409,6 +409,123 @@ put the textStyle of char 2 of field "F" && the textStyle of char 3 of field "F"
     assert_eq!(out, ["char 2 to 2 of field 1", "b", "bold "]);
 }
 
+/// Script for the hex digits of data.
+const HEX: &str = r#"
+function hex pData
+  put empty into h
+  repeat for each byte b in pData
+    put format("%02x", byteToNum(b)) after h
+  end repeat
+  return h
+end hex
+"#;
+
+#[test]
+fn array_encode_writes_openxtalks_bytes() {
+    // ARR-22: the bytes are OXT-Beyond's, observed, but for two: it writes
+    // text it has as a name (a literal in the script) with type 6, not 8,
+    // and gives no order of keys.
+    let out = run(&format!(
+        r#"{HEX}
+put char 1 of "bc" into a["a"]
+put hex(arrayEncode(a)) && (arrayEncode(a, "7.0") is arrayEncode(a))
+put empty into a["a"]
+put hex(arrayEncode(a))
+put empty into a
+put 2+3 into a["a"]
+put 1+1.5 into a["b"]
+put (1=1) into a["c"]
+put hex(arrayEncode(a))
+put empty into a
+put "z" into a["a"]["b"]
+put hex(arrayEncode(a))
+put empty into a
+put numToCodepoint(8364) & "e" into a[numToCodepoint(233)]
+put hex(arrayEncode(a))
+put empty into a
+put "x" into a[1]
+put "y" into a[2]
+put hex(arrayEncode(a))
+put hex(arrayEncode(empty)) && hex(arrayEncode("text"))"#
+    ));
+    assert_eq!(
+        out,
+        [
+            "060d0000000100016108000162 true",
+            "060d0000000100016107",
+            "060d0000000300016104000000000000144000016204000000000000044000016302",
+            "060d000000010001610d000000010001620800017a",
+            "060d000000010002c3a9080004e282ac65",
+            "060c000000020800017808000179",
+            "060b 060b",
+        ]
+    );
+}
+
+#[test]
+fn array_decode_reads_openxtalks_bytes() {
+    // ARR-23: bytes from OXT-Beyond, observed, then a round trip.
+    let out = run(
+        r#"put binaryEncode("H*", "060d0000000300016302000161040000000000001440000162040000000000000440") into d
+put arrayDecode(d) into a
+put a["a"] && a["b"] && a["c"] && (a["c"] is strictly a boolean)
+put arrayDecode(binaryEncode("H*", "060d000000010001610d000000010001620600017a")) into a
+put a["a"]["b"]
+put arrayDecode(binaryEncode("H*", "060d000000010002c3a9080004e282ac65")) into a
+put a[numToCodepoint(233)] is numToCodepoint(8364) & "e"
+put arrayDecode(binaryEncode("H*", "060c000000020600017806000179")) into a
+put a[1] & a[2]
+put (arrayDecode(binaryEncode("H*", "060b")) is an array)
+put {"n": 1/3, "t": "0042", "e": "", "deep": [1, {"k": "v"}, []], "d": base64Decode("AP8H")} into a
+repeat 40000 times
+  put "é" after tLong
+end repeat
+put tLong into a["long"]
+put arrayDecode(arrayEncode(a)) into b
+put (b is a) && b["deep"][2]["k"] && b["t"] && the length of b["d"] && the length of b["long"]"#,
+    );
+    assert_eq!(
+        out,
+        [
+            "5 2.5 true true",
+            "z",
+            "true",
+            "xy",
+            "true",
+            "true v 0042 3 40000"
+        ]
+    );
+}
+
+#[test]
+fn array_decode_refuses_damaged_data() {
+    // ARR-23: an error every time, with no crash and no memory taken for a
+    // count the data only claims.
+    let whole = "060d0000000300016302000161040000000000001440000162040000000000000440";
+    let mut bad: Vec<String> = (0..whole.len() / 2)
+        .map(|n| whole[..n * 2].to_string())
+        .collect();
+    bad.push("050b".into());
+    bad.push("0608000161".into());
+    bad.push("060cffffffff".into());
+    bad.push("060dffffffff000161".into());
+    bad.push("060c000000010affffffff00".into());
+    bad.push("060c0000000108ffffffff61".into());
+    bad.push("060c0000000163".into());
+    bad.push(format!("06{}", "0c00000001".repeat(100_000)));
+    for hex in bad {
+        let out = run(&format!(
+            r#"try
+put arrayDecode(binaryEncode("H*", "{hex}")) into a
+put "no error"
+catch e
+put word 1 of e
+end try"#
+        ));
+        assert_eq!(out, ["arrayDecode:"], "{}", &hex[..hex.len().min(80)]);
+    }
+}
+
 #[test]
 fn selected_lines_and_their_other_names() {
     // SEL-16, SEL-17, WIN-47: observed.
@@ -494,4 +611,16 @@ put "[" & the selectedImage & "]""#;
         .run_source(src, &mut host)
         .expect("script should run");
     assert_eq!(host.out, ["[]", "image 2", "Pic", "[]"]);
+}
+
+#[test]
+fn data_joined_to_data_is_data() {
+    // BIN-12: checked with OXT-Beyond, which reads byte 255 back as it was.
+    let out = run("put numToByte(0) & numToByte(255) into a[\"d\"]\n\
+         put arrayDecode(arrayEncode(a)) into b\n\
+         put byteToNum(byte 2 of b[\"d\"])\n\
+         put byteToNum(byte 10 of arrayEncode(a))\n\
+         put (\"a\" & \"b\") is strictly a string");
+    assert_eq!(out[0], "255");
+    assert_eq!(out[1..], ["10", "true"]);
 }

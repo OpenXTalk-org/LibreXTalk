@@ -170,6 +170,8 @@ Word operators are recognized only in operator position.
   FLT-3: `where <test>` works the test out for each piece in `each`, as code of the same handler (`for_each_piece` in `compile.rs`, shared with `sort ... by`), so it can call handlers and wait.
   FLT-4: a source that isn't a container (a property, a literal, anything in parentheses) puts its result into `it`.
   FLT-1 changed: a delimiter at the very end has an empty piece after it, tested like the others, so `filter items of "1,2," with "*"` keeps it; before, it was always dropped.
+- **Arrays as bytes (ARR-22, ARR-23, 2026-12-25):** `arrayEncode` and `arrayDecode` in `array_code.rs`: a 6, then one typed value as custom properties have in stack files of format 7000 (OXT-3), checked against the bytes OXT-Beyond gives for small arrays.
+  Decoding makes nothing ready for a count the data claims, stops at 100 levels, and gives an error for damaged data.
 - **More functions as OXT-Beyond has them (2026-12-25):** NUM-15: `asin`, `acos`, `atan2`, `statRound`. TXT-5: `byteOffset`, `codepointOffset`, `codeunitOffset`. GEO-7: `within` and `intersect`, by the objects' rects only. BTN-17: `hilite` and `unhilite` a button.
 - **More constants (CST-2, 2026-12-25):** `zero` to `ten`, `infinity`, `scrollbarFactor`, `endOfFile`; all give way to a variable of that name, as in MHC-25.
 - **`choose (<expression>) tool` (TL-2, 2026-12-10, from MetaCard's tools palette):** the tool's name worked out, with or without ` tool`.
