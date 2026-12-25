@@ -5472,6 +5472,73 @@ put "viewer" && tMode
   }
 });
 
+test("the Environment Viewer lists a stack's sounds and movies, describes them, and plays them", { skip }, async () => {
+  // EVW-7: the clips are under "media"; choosing one says what it holds;
+  // Play plays an audioClip and a videoClip alike, and stops on a second
+  // click. The stack played from needn't be the current one.
+  const page = await pageWith(`
+function le pN, pCount
+  local t
+  repeat pCount times
+    put numToByte(pN mod 256) after t
+    put pN div 256 into pN
+  end repeat
+  return t
+end le
+create audioClip "Tone"
+put "RIFF" & le(36 + 80000, 4) & "WAVEfmt " & le(16, 4) & le(1, 2) & le(1, 2) & le(8000, 4) & le(8000, 4) & le(1, 2) & le(8, 2) & "data" & le(80000, 4) into tWav
+put numToByte(128) into tQuiet
+repeat until length(tQuiet) >= 80000
+  put tQuiet & tQuiet into tQuiet
+end repeat
+put byte 1 to 80000 of tQuiet after tWav
+set the text of audioClip "Tone" to tWav
+create videoClip "Intro"
+set the text of videoClip "Intro" to tWav
+create videoClip "Hollow"
+xtShowEnvironment
+put "viewer up"
+`);
+  await waitForMessage(page, "viewer up");
+  const rows = `[...document.querySelectorAll('[data-name="Tree"] .xt-list-row')]`;
+  const details = `(document.querySelector('[data-name="Details"]')?.value ?? "")`;
+  const choose = async (text) => {
+    await page.waitFor(`${rows}.some((r) => r.textContent.includes(${JSON.stringify(text)}))`, { what: `the row ${text}` });
+    const line = await page.eval(`${rows}.find((r) => r.textContent.includes(${JSON.stringify(text)})).dataset.line`);
+    await page.click(`[data-name="Tree"] .xt-list-row[data-line="${line}"]`);
+    // Two clicks close together would be a double-click.
+    await new Promise((r) => setTimeout(r, 900));
+  };
+  // The page's own sound elements, as it makes them: what plays, and stops.
+  await page.eval(`window.__played = []; const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { window.__played.push(this); return play.call(this); }; 1`);
+  await choose("media");
+  await choose('audioClip "Tone"');
+  await page.waitFor(`${details}.includes("8000 samples a second, 10 seconds")`, { what: "the sound's details" });
+  await page.click('[data-name="Play"]');
+  await page.waitFor(`window.__played.length === 1`, { what: "the sound playing" });
+  await new Promise((r) => setTimeout(r, 900));
+  await page.click('[data-name="Play"]');
+  await page.waitFor(`window.__played[0].paused`, { what: "the sound stopped" });
+  await choose('videoClip "Intro"');
+  await page.click('[data-name="Play"]');
+  await page.waitFor(`window.__played.length === 2`, { what: "the movie's sound playing" });
+  await new Promise((r) => setTimeout(r, 900));
+  await page.click('[data-name="Play"]');
+  await page.waitFor(`window.__played[1].paused`, { what: "the movie stopped" });
+  // One that can't be played says why.
+  await choose('videoClip "Hollow"');
+  await page.waitFor(`${details}.includes("nothing in it yet")`, { what: "the empty clip's details" });
+  await page.click('[data-name="Play"]');
+  await page.waitFor(`${details}.includes("has no sound yet")`, { what: "why it can't play" });
+  if (process.env.XT_SHOT) {
+    await choose('audioClip "Tone"');
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-environment-media.png`, Buffer.from(data, "base64"));
+  }
+  const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
 test("a palette button's hover border redraws only that button, and one click aligns", { skip }, async () => {
   // WIN-43: a part that changed alone is drawn alone, so the other windows
   // keep their elements; WIN-42: the palette's click isn't lost to the

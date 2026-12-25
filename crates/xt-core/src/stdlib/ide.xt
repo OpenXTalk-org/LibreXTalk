@@ -483,6 +483,7 @@ command xtEnvStackTree pStack, pPath, @rTree, @rIds
     xtEnvCardTree tCard, pPath & comma & tKey, tSub, rIds
     put tSub into rTree[tKey]
   end repeat
+  xtEnvMediaTree pStack, pPath, rTree, rIds
   repeat for each line tStack in the substacks of pStack
     put "substack" && quote & xtEnvName(tStack) & quote into tKey
     put empty into tSub
@@ -490,6 +491,95 @@ command xtEnvStackTree pStack, pPath, @rTree, @rIds
     put tSub into rTree[tKey]
   end repeat
 end xtEnvStackTree
+
+-- EVW-7 (maintainer, 2026-12-24: the sounds imported with a stack's
+-- resources had nowhere to be seen): a stack's audioClips and videoClips,
+-- under "media" after its cards (`01 audioClip "Spam"`), when it has any.
+command xtEnvMediaTree pStack, pPath, @rTree, @rIds
+  local tAudio, tVideo, tWidth, tKey, tClip, tMedia
+  put the number of audioClips of pStack into tAudio
+  put the number of videoClips of pStack into tVideo
+  if tAudio + tVideo = 0 then exit xtEnvMediaTree
+  put pPath & comma & "media" & tab & pStack & return after rIds
+  put length(tAudio + tVideo) into tWidth
+  repeat with i = 1 to tAudio + tVideo
+    if i <= tAudio then
+      put the long id of audioClip i of pStack into tClip
+    else
+      put the long id of videoClip (i - tAudio) of pStack into tClip
+    end if
+    put xtEnvPad(i, tWidth) && word 1 of tClip && quote & xtEnvName(the short name of tClip) & quote into tKey
+    put pPath & comma & "media" & comma & tKey & tab & tClip & return after rIds
+    put "id" && the short id of tClip into tMedia[tKey]
+  end repeat
+  put tMedia into rTree["media"]
+end xtEnvMediaTree
+
+-- EVW-7: what a clip holds, a line each: its file's kind and size; for a
+-- WAV file its samples, rate, and length, and its base note and loop
+-- (MED-3), when its `smpl` chunk has them.
+function xtEnvClipInfo pClip
+  local tData, tKind, tInfo, tAt, tId, tSize, tRate, tBits, tChannels, tBytes, tNote, tLoops
+  put the text of pClip into tData
+  put length(tData) into tBytes
+  if tBytes = 0 then return "nothing in it yet"
+  if byte 1 to 4 of tData is "RIFF" and byte 9 to 12 of tData is "WAVE" then
+    put "WAV" into tKind
+  else if byte 1 to 3 of tData is "ID3" or byteToNum(byte 1 of tData) = 255 then
+    put "MP3" into tKind
+  else if byte 1 to 4 of tData is "OggS" then
+    put "Ogg" into tKind
+  else if byte 1 to 4 of tData is "fLaC" then
+    put "FLAC" into tKind
+  else if byte 1 to 4 of tData is "MThd" then
+    put "MIDI" into tKind
+  else if byte 5 to 8 of tData is "ftyp" then
+    put "MP4" into tKind
+  else if byte 1 to 4 of tData is numToByte(26) & numToByte(69) & numToByte(223) & numToByte(163) then
+    put "WebM" into tKind
+  else
+    put "a file of another kind" into tKind
+  end if
+  put tKind & "," && tBytes && "bytes" into tInfo
+  if tKind is not "WAV" then return tInfo
+  -- The chunks after the header: an id, a length, then that many bytes,
+  -- padded to an even count.
+  put 13 into tAt
+  repeat while tAt + 8 <= tBytes
+    put byte tAt to tAt + 3 of tData into tId
+    put xtEnvLe(tData, tAt + 4, 4) into tSize
+    if tId is "fmt " then
+      put xtEnvLe(tData, tAt + 10, 2) into tChannels
+      put xtEnvLe(tData, tAt + 12, 4) into tRate
+      put xtEnvLe(tData, tAt + 22, 2) into tBits
+    else if tId is "data" and tRate > 0 and tBits > 0 then
+      put return & tBits & "-bit," after tInfo
+      if tChannels = 1 then put " mono," after tInfo
+      else put space & tChannels && "channels," after tInfo
+      put space & tRate && "samples a second," && round(100 * tSize / (tBits / 8 * max(1, tChannels)) / tRate) / 100 && "seconds" after tInfo
+    else if tId is "smpl" then
+      put xtEnvLe(tData, tAt + 20, 4) into tNote
+      put xtEnvLe(tData, tAt + 36, 4) into tLoops
+      put return & "base note" && tNote after tInfo
+      if tNote = 60 then put " (middle C)" after tInfo
+      if tLoops > 0 then
+        put ", a loop from frame" && xtEnvLe(tData, tAt + 52, 4) && "to" && xtEnvLe(tData, tAt + 56, 4) after tInfo
+      end if
+    end if
+    put tAt + 8 + tSize + (tSize mod 2) into tAt
+  end repeat
+  return tInfo
+end xtEnvClipInfo
+
+-- A little-endian number of pCount bytes at byte pAt.
+private function xtEnvLe pData, pAt, pCount
+  local n
+  put 0 into n
+  repeat with i = pCount down to 1
+    put n * 256 + byteToNum(byte pAt + i - 1 of pData) into n
+  end repeat
+  return n
+end xtEnvLe
 
 -- A card's own controls and its backgrounds (whose owner is the stack),
 -- not the ones inside groups: those go under their group.

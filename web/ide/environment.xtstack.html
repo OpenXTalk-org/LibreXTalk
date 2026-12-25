@@ -9,7 +9,7 @@
 <body>
 <xt-stack id="7731" name="Environment Viewer" label="Environment Viewer" rect="60,60,420,446" resizable="false">
 <script type="text/x-xtalk">
--- The Environment Viewer (EVW-1 to EVW-6): every open stack as a tree, and
+-- The Environment Viewer (EVW-1 to EVW-7): every open stack as a tree, and
 -- the engine's own side (libraries, front and back scripts, part kinds,
 -- a message path). libreXTalk's answer to MetaCard's Application Overview
 -- and the Project Browser of LiveCode and OpenXTalk, written from their
@@ -134,6 +134,9 @@ command envShowDetails
       put "The engine's side: libraries, front and back scripts, the kinds of part loaded, and the message path of the object last chosen." into tText
    else if tObj is empty then
       put "Choose an object to see it here." into tText
+   else if word 1 of tObj is among the items of "audioClip,videoClip" then
+      -- EVW-7: what the clip holds; Play plays it.
+      put tObj & return & xtEnvClipInfo(tObj) into tText
    else
       put tObj into tText
       try
@@ -209,7 +212,7 @@ on menuPick pItem
 end menuPick
 
 on mouseUp
-   local tObj
+   local tObj, tProblem
    put envCurrent() into tObj
    switch the short name of the target
       case "IDE stacks"
@@ -219,8 +222,22 @@ on mouseUp
       case "Script"
          if tObj is not empty then xtEditScript tObj
          break
+      case "Play"
+         -- EVW-7: a clip plays; a second click, while it plays, stops it.
+         if tObj is empty or word 1 of tObj is not among the items of "audioClip,videoClip" then
+            beep
+         else if the sound is not "done" then
+            play stop
+         else
+            -- The kind is named: play alone looks only for an audioClip.
+            if word 1 of tObj is "videoClip" then play videoClip tObj
+            else play audioClip tObj
+            put the result into tProblem
+            if tProblem is not empty then set the text of field "Details" of stack "Environment Viewer" to tObj & return & tProblem
+         end if
+         break
       case "Show/Hide"
-         if tObj is empty or word 1 of tObj is among the items of "stack,card" then
+         if tObj is empty or word 1 of tObj is among the items of "stack,card,audioClip,videoClip" then
             beep
          else
             set the visible of tObj to not the visible of tObj
@@ -265,6 +282,7 @@ end mouseUp
       <xt-button id="1010" name="Go to Card" rect="184,324,268,348" tooltip="Go to the chosen object's card"></xt-button>
       <xt-button id="1011" name="Inspect" rect="274,324,352,348" tooltip="Open the Inspector on it"></xt-button>
       <xt-button id="1012" name="Delete" rect="8,354,88,378" tooltip="Delete the chosen object (asks first)"></xt-button>
+      <xt-button id="1014" name="Play" rect="94,354,178,378" tooltip="Play the chosen sound or movie; click again to stop it"></xt-button>
     </xt-group>
     <xt-button id="1013" name="Refresh" rect="272,354,352,378" tooltip="Read every open stack again"></xt-button>
   </xt-card>
