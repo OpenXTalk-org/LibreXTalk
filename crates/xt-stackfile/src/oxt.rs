@@ -1680,15 +1680,17 @@ fn read_clip(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
             // OXT-Beyond 9.7.1, 2026-12-24).
             Some(wav(data, channels, rate, 8))
         } else if width == 2 {
-            // Signed 16-bit, low byte first, as WAV has it (OXT-24,
-            // observed in OXT-Beyond 9.7.1 on Apple Silicon, 2026-12-24;
-            // this was read high byte first before, which sounded wrong).
-            let samples: Vec<i16> = data
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .map(|b| i16::from_le_bytes(*b))
-                .collect();
+            // Signed 16-bit. Format 2 is low byte first, as WAV has it
+            // (OXT-24, observed in OXT-Beyond 9.7.1 on Apple Silicon,
+            // 2026-12-24). Format 0 is high byte first, as AIFF has it
+            // (OXT-28, found in the maintainer's Piano Widget demo: its
+            // samples run smoothly only that way). The wrong one is noise.
+            let order = if format == 0 {
+                i16::from_be_bytes
+            } else {
+                i16::from_le_bytes
+            };
+            let samples: Vec<i16> = data.as_chunks::<2>().0.iter().map(|b| order(*b)).collect();
             Some(wav16(&samples, channels, rate))
         } else {
             None
@@ -1700,7 +1702,7 @@ fn read_clip(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
                 c.name
             )),
         }
-        // Format 1 is mu-law and 2 plain samples (OXT-24, observed).
+        // Format 0 and 2 are plain samples, 1 is mu-law (OXT-24, OXT-28).
         if format > 2 {
             cx.notes.push(format!(
                 "The sound of audioClip \"{}\" is in a format not checked yet ({format}); it may not sound right",

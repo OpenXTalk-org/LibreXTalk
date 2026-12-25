@@ -2154,6 +2154,35 @@ fn oxt_23_a_controls_border_width_is_read_and_written() {
     }
 }
 
+/// OXT-28: a 16-bit audioClip of format 0 is high byte first (found in the
+/// maintainer's Piano Widget demo, whose piano notes were noise when read as
+/// format 2 is). The same clip as in OXT-24, marked and ordered that way,
+/// gives the same sound.
+#[test]
+fn oxt_28_a_format_0_clip_is_high_byte_first() {
+    let mut bytes = include_bytes!("../tests/oxt2/audioclips-8-16.oxtstack").to_vec();
+    let sound = |bytes: &[u8]| {
+        let stack = decode(bytes).unwrap();
+        assert!(stack.notes.is_empty(), "{:?}", stack.notes);
+        let mut clips = stack.children.iter().filter(|c| c.kind == "audioClip");
+        let clip = clips.nth(1).unwrap();
+        let text = clip.props.iter().find(|(k, _)| k == "text").unwrap();
+        text.1.bytes().into_owned()
+    };
+    let expected = sound(&bytes);
+    // The four samples, then the format, each number high byte first.
+    let samples = [0x02, 0x01, 0xFE, 0xFF, 0x00, 0x7F, 0x00, 0x80, 0, 2];
+    let at = bytes
+        .windows(10)
+        .position(|w| w == samples)
+        .expect("the 16-bit clip");
+    for pair in bytes[at..at + 8].as_chunks_mut::<2>().0 {
+        pair.swap(0, 1);
+    }
+    bytes[at + 9] = 0;
+    assert_eq!(sound(&bytes), expected);
+}
+
 /// OXT-24: OXT-Beyond 9.7.1's audioClips (observed 2026-12-24: an 8-bit
 /// and a 16-bit WAV imported and saved) are plain samples, format 2, as
 /// WAV keeps them: 8-bit unsigned, 16-bit low byte first. They read back as
