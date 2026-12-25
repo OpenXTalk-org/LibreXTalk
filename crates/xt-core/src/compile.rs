@@ -276,6 +276,8 @@ pub enum Op {
     },
     /// Pop a path and make that folder through the host (URL-5).
     CreateFolder,
+    /// SYS-2: the new path is on top, the old one below it.
+    RenamePath,
     DeletePath {
         folder: bool,
     },
@@ -1410,6 +1412,11 @@ impl Compiler {
             StmtKind::CreateFolder(path) => {
                 self.expr(path);
                 self.emit(Op::CreateFolder);
+            }
+            StmtKind::RenamePath { from, to } => {
+                self.expr(from);
+                self.expr(to);
+                self.emit(Op::RenamePath);
             }
             StmtKind::DeletePath { path, folder } => {
                 self.expr(path);

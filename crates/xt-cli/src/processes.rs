@@ -182,10 +182,29 @@ impl Processes {
                 Ok(StreamReply::default())
             }
             ProcessRequest::List => {
-                let mut names: Vec<&str> = self.procs.keys().map(String::as_str).collect();
-                names.sort_unstable();
+                // In the order they were opened, as OpenXTalk lists them
+                // (observed 2026-12-25); before, sorted by name.
+                let mut procs: Vec<(&String, &Proc)> = self.procs.iter().collect();
+                procs.sort_unstable_by_key(|(_, p)| p.serial);
+                let names: Vec<&str> = procs.iter().map(|(name, _)| name.as_str()).collect();
                 Ok(StreamReply {
                     data: names.join("\n").into_bytes(),
+                    eof: false,
+                })
+            }
+            // SYS-8: the same order as the names; 0 for one that has ended.
+            ProcessRequest::ListIds => {
+                let mut procs: Vec<(&String, &mut Proc)> = self.procs.iter_mut().collect();
+                procs.sort_unstable_by_key(|(_, p)| p.serial);
+                let ids: Vec<String> = procs
+                    .into_iter()
+                    .map(|(_, p)| match p.child.try_wait() {
+                        Ok(None) => p.child.id().to_string(),
+                        _ => "0".to_string(),
+                    })
+                    .collect();
+                Ok(StreamReply {
+                    data: ids.join("\n").into_bytes(),
                     eof: false,
                 })
             }

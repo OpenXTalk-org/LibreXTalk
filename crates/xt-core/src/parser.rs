@@ -1099,6 +1099,28 @@ impl Parser {
         }))
     }
 
+    /// `rename [file|folder|directory] <path> to <new path>` (SYS-2);
+    /// `None` when it hasn't that shape. The word for what it is may be
+    /// left out, and may itself be a variable: `rename file to tNew`.
+    fn parse_rename(&mut self) -> Result<Option<StmtKind>, XtError> {
+        self.pos += 1;
+        let kind = ["file", "folder", "directory"]
+            .iter()
+            .any(|w| self.is_word(w));
+        if kind && !self.is_word_at(1, "to") {
+            self.pos += 1;
+        }
+        let Ok(from) = self.parse_expr() else {
+            return Ok(None);
+        };
+        if !self.is_word("to") {
+            return Ok(None);
+        }
+        self.pos += 1;
+        let to = self.parse_expr()?;
+        Ok(Some(StmtKind::RenamePath { from, to }))
+    }
+
     /// `union tA with tB [recursively] [into tC]` and the like (ARR-21);
     /// `None` when it hasn't that shape.
     fn parse_array_sets(&mut self, word: &str) -> Result<Option<StmtKind>, XtError> {
@@ -2601,6 +2623,18 @@ impl Parser {
                     value,
                     target: Some((Placement::Into, target)),
                 })
+            }
+            // `rename file tOld to tNew` (SYS-2). A command only when `to`
+            // follows the path, so a handler named rename still works.
+            "rename" if !self.is_line_end_at(1) => {
+                let start = self.pos;
+                match self.parse_rename()? {
+                    Some(stmt) => Ok(stmt),
+                    None => {
+                        self.pos = start;
+                        self.parse_call_or_eval()
+                    }
+                }
             }
             // `union`, `intersect`, `difference`, and `symmetric difference`
             // of arrays (ARR-21). Commands only when `with` follows the
@@ -7506,6 +7540,22 @@ impl Parser {
             self.pos += 1;
             return Ok(Expr::The(name));
         }
+        // SYS-3: facts about the system. `the machine of button 1` is still
+        // that button's own property.
+        if let Some(word) = crate::interp::system_word(&name) {
+            if word == "commandarguments" && self.is_word_at(1, "of") {
+                self.pos += 2;
+                let index = self.parse_primary()?;
+                return Ok(Expr::Call {
+                    name: word.to_string(),
+                    args: vec![index],
+                });
+            }
+            if !self.is_word_at(1, "of") {
+                self.pos += 1;
+                return Ok(Expr::The(word.to_string()));
+            }
+        }
         // `the selectedText of field "x"` (SEL-4): that field's selection.
         if matches!(
             name.as_str(),
@@ -8050,6 +8100,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "read",
     "redo",
     "repeat",
+    "rename",
     "replace",
     "reset",
     "return",

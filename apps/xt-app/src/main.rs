@@ -23,6 +23,9 @@ mod json;
 mod menu;
 mod payload;
 mod settings;
+// Renaming and facts about the system, as the `xt` program has (SYS-2).
+#[path = "../../../crates/xt-cli/src/system.rs"]
+mod system;
 mod toolkit;
 
 /// `xt-app --fuse page.html out`: write a copy of this program with the

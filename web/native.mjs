@@ -141,6 +141,16 @@ export class NativeApp {
     return this.#ask("deletePath", { path, folder });
   }
 
+  /** SYS-2: `rename` on the disk. */
+  renamePath(path, to) {
+    return this.#ask("renamePath", { path, to });
+  }
+
+  /** SYS-3: a fact about the system, such as "machine", as text. */
+  systemFact(what, folder) {
+    return this.#ask("systemFact", { what, folder });
+  }
+
   /** SHL-1: run a shell command in the app; the status, a line break, and
    *  what it wrote. */
   shell(command, shell = "shell") {

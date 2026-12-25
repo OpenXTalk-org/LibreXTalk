@@ -870,6 +870,11 @@ pub enum StmtKind {
         path: Expr,
         folder: bool,
     },
+    /// `rename [file|folder|directory] <path> to <new path>` (SYS-2).
+    RenamePath {
+        from: Expr,
+        to: Expr,
+    },
     /// `put ... into|before|after the selection` (SEL-6).
     PutSelection {
         value: Expr,

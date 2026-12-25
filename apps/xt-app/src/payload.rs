@@ -55,6 +55,18 @@ pub fn find() -> Result<String, String> {
     }
 }
 
+/// The arguments the person gave this app (SYS-9). A bare `xt-app` takes
+/// its page from the first one (`find`), which isn't the stack's.
+pub fn arguments() -> Vec<String> {
+    let has_page = std::env::current_exe().is_ok_and(|exe| {
+        bundled(&exe).is_some() || std::fs::read(&exe).is_ok_and(|b| appended(&b).is_some())
+    });
+    std::env::args_os()
+        .skip(if has_page { 1 } else { 2 })
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1269,6 +1269,84 @@ put the result`);
   ]);
 });
 
+test("rename moves files and folders in the page's store (SYS-2)", async () => {
+  // Over a file already there, as on macOS and Linux; a folder with all in
+  // it; what the browser's storage keeps moves too.
+  const { h, ui, library } = await host({});
+  const kept = new Map();
+  library.storage = {
+    getItem: (k) => kept.get(k) ?? null,
+    setItem: (k, v) => void kept.set(k, v),
+    removeItem: (k) => void kept.delete(k),
+    key: (i) => [...kept.keys()][i],
+    get length() {
+      return kept.size;
+    },
+  };
+  await h.run(`put "A" into url "file:/a.txt"
+put "B" into url "file:/b.txt"
+rename file "/a.txt" to "/b.txt"
+put the result & "|" & url "file:/b.txt" & "|" & there is a file "/a.txt"
+rename "/b.txt" to "/b.txt"
+put the result & "|" & there is a file "/b.txt"
+rename file "/none" to "/x"
+put the result
+rename file "/b.txt" to "/nowhere/b.txt"
+put the result
+create folder "/docs/in"
+rename file "/b.txt" to "/docs/in/b.txt"
+create folder "/preferences/mine"
+rename folder "/docs/in" to "/preferences/mine"
+put the result & "|" & url "file:/preferences/mine/b.txt" & "|" & there is a folder "/docs/in"
+rename folder "/docs" to "/preferences/mine"
+put the result
+rename folder "/preferences" to "/p"
+put the result
+rename folder "/preferences/mine" to "/preferences/mine/deeper"
+put the result
+rename file "/preferences/mine/b.txt" to "/docs"
+put the result`);
+  const no = "can't rename file";
+  assert.deepEqual(ui.out, ["|A|false", "|true", no, no, "|A|false", no, no, no, no]);
+  // The kept folder's file is in the storage; moved out, it no longer is.
+  const file = () => [...kept.keys()].filter((k) => k.endsWith("b.txt"));
+  assert.equal(file().length, 1);
+  await h.run('rename folder "/preferences/mine" to "/out"');
+  // (It stays kept, so that a rename never makes a file last less long.)
+  assert.deepEqual(file().map((k) => k.endsWith("/out/b.txt")), [true]);
+  assert.equal(library.exists("/preferences/mine", true), false);
+  // A saved stack moves as well.
+  library.save("Game", "<html>");
+  library.renamePath("Game", "/out/Game 2");
+  assert.equal(library.open("/out/Game 2"), "<html>");
+  assert.equal(library.exists("Game"), false);
+});
+
+test("facts about the system: empty in a browser, the app's in a native app (SYS-3)", async () => {
+  const src = `put "[" & the hostName & the volumes & the machine & the processID & the diskSpace & "]"
+put the number of elements of the commandArguments && commandArguments(2)
+rename file "/disk/a" to "/disk/b"
+put the result
+rename file "/disk/a" to "/xtVFS/b"
+put the result`;
+  const { h, ui } = await host();
+  await h.run(src);
+  await h.run("put (there is a file the tempName) && (the tempName <> tempName())");
+  assert.deepEqual(ui.out, ["[]", "0 ", "can't rename file", "can't rename file", "false true"]);
+  const page = fakeProgram({
+    systemFact: (r) => (r.what === "commandArguments" ? "one\0two" : `<${r.what}>`),
+    renamePath: () => null,
+  });
+  const app = await host();
+  app.h.native = NativeApp.find(page);
+  app.h.setHostInfo({ currentFolder: "/xtVFS", "folder.xtvfs": "/xtVFS" });
+  await app.h.run(src);
+  // The page's store, the defaultFolder here, is no disk with free space.
+  assert.deepEqual(app.ui.out, ["[<hostName><volumes><machine><processID>]", "2 two", "", "can't rename file"]);
+  const asked = page.asked.filter((r) => r.op === "renamePath");
+  assert.deepEqual(asked.map((r) => [r.path, r.to]), [["/disk/a", "/disk/b"]]);
+});
+
 test("in a native app, the page's own files are the folder /xtVFS (VFS-2)", async () => {
   // Relative paths start there; full paths are the disk; set the
   // defaultFolder to switch between them.

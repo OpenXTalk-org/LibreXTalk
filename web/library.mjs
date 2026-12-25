@@ -304,6 +304,98 @@ export class StackLibrary {
     }
   }
 
+  /**
+   * `rename` (SYS-2), as on a Mac or Linux disk: a file already at `to` is
+   * written over, and so is an empty folder by a folder. What the browser's
+   * storage keeps moves with it. The new copy is made before the old one
+   * goes, so a full storage loses nothing.
+   */
+  renamePath(path, to) {
+    const cant = (why) => new Error(`Can't rename "${path}" to "${to}": ${why}`);
+    const from = folderPath(path);
+    const target = folderPath(to);
+    const isFolder = !this.exists(path);
+    if (isFolder && !this.exists(from, true)) throw cant("there is no such file or folder");
+    if (from === target) return;
+    if (!this.exists(parentOf(target), true)) throw cant("the folder it goes in doesn't exist");
+    if (!isFolder) {
+      if (this.exists(target, true)) throw cant("a folder has that name");
+      this.#moveFile(this.#key(path), this.#key(to));
+      return;
+    }
+    const keeps = (p) => p === "" || Object.values(KEPT_FOLDERS).includes(p);
+    if (keeps(from) || keeps(target)) throw cant("the page keeps this folder");
+    if (target.startsWith(from + "/")) throw cant("a folder can't go inside itself");
+    if (this.exists(target)) throw cant("a file has that name");
+    const within = (name, p) => rooted(name).startsWith(p + "/");
+    const files = this.#everything();
+    if (files.some((name) => within(name, target)) || [...this.folders].some((f) => within(f, target))) {
+      throw cant("the folder there isn't empty");
+    }
+    const folders = [...this.folders].filter((f) => f === from || within(f, from));
+    this.makeFolder(target);
+    for (const f of folders) this.makeFolder(target + f.slice(from.length));
+    for (const name of files.filter((n) => within(n, from))) {
+      this.#moveFile(name, target + rooted(name).slice(from.length));
+    }
+    for (const f of folders) {
+      this.folders.delete(f);
+      this.#unstore(FOLDER + f);
+    }
+  }
+
+  /** Move all the store has of a file to another name, over what is there. */
+  #moveFile(from, to) {
+    const saved = this.#stored(from);
+    const bytes = this.written.get(from);
+    let wasKept = false;
+    try {
+      wasKept = (this.storage?.getItem(KEPT + from) ?? null) !== null;
+    } catch {
+      // Storage is off.
+    }
+    if (saved !== null) this.save(to, saved);
+    const keep = bytes !== undefined && (wasKept || kept(to)) && this.storage;
+    if (keep) {
+      try {
+        this.storage.setItem(KEPT + to, keptText(bytes));
+      } catch (e) {
+        throw new Error(`The browser would not keep "${to}": ${e?.message ?? e}`);
+      }
+    }
+    // What was there before goes, whatever kind of file it was.
+    if (saved === null) this.remove(to);
+    if (!keep) this.#unstore(KEPT + to);
+    for (const map of [this.written, this.picked, this.pickedBytes, this.times]) {
+      if (map.has(from)) map.set(to, map.get(from));
+      else map.delete(to);
+      map.delete(from);
+    }
+    // `mediaUrl` made addresses for the old contents.
+    this.blobs?.delete(from);
+    this.blobs?.delete(to);
+    this.remove(from);
+    this.#unstore(KEPT + from);
+  }
+
+  #unstore(key) {
+    try {
+      this.storage?.removeItem(key);
+    } catch {
+      // Nothing kept.
+    }
+  }
+
+  /** `the tempName` (SYS-4): a name at the top no file has; files there
+   *  last as long as the page. */
+  tempName() {
+    let name;
+    do {
+      name = `/tmp.${Math.random().toString(36).slice(2, 10)}`;
+    } while (this.exists(name));
+    return name;
+  }
+
   /** The folders directly in a folder (`the folders`, FLD-2, VFS-1),
    *  sorted: made ones, the kept ones at the top, and any a file is in. */
   folderNames(folder = null) {

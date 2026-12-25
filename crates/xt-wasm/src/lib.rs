@@ -106,7 +106,9 @@ impl Host for WebHost {
                     .push(text.strip_suffix('\n').unwrap_or(&text).to_string());
                 Ok(xt_core::StreamReply::default())
             }
-            xt_core::ProcessRequest::List => Ok(xt_core::StreamReply::default()),
+            xt_core::ProcessRequest::List | xt_core::ProcessRequest::ListIds => {
+                Ok(xt_core::StreamReply::default())
+            }
             xt_core::ProcessRequest::ReadStdin { .. } => {
                 Err(XtError::new("A web page has no standard input"))
             }
@@ -481,6 +483,31 @@ impl Host for WebHost {
             ("kind", Json::from("deletePath")),
             ("path", Json::from(path)),
             ("folder", Json::Raw(folder.to_string())),
+        ]))
+    }
+
+    /// `rename` (SYS-2): `{"kind": "renamePath", "path", "to"}`, answered
+    /// as `create folder` is.
+    fn rename_path(&mut self, from: &str, to: &str) -> Pending<Result<(), XtError>> {
+        self.later(Json::object([
+            ("kind", Json::from("renamePath")),
+            ("path", Json::from(from)),
+            ("to", Json::from(to)),
+        ]))
+    }
+
+    /// `the machine` and the like (SYS-3): `{"kind": "systemFact", "what",
+    /// "folder"}`, answered with `xt_reply_script`: a page knows few of
+    /// them, the native app around one knows them all.
+    fn system_fact(&mut self, what: &xt_core::SystemFact) -> Pending<String> {
+        let folder = match what {
+            xt_core::SystemFact::DiskSpace { folder } => folder.as_str(),
+            _ => "",
+        };
+        self.later(Json::object([
+            ("kind", Json::from("systemFact")),
+            ("what", Json::from(what.name())),
+            ("folder", Json::from(folder)),
         ]))
     }
 

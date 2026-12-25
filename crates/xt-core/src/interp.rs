@@ -604,6 +604,23 @@ pub trait Host {
         Pending::Ready(Err(XtError::new("This program can't delete files")))
     }
 
+    /// Give a file or folder a new name or place (SYS-2). The engine has
+    /// checked permission for both paths. A file already at `to` is written
+    /// over, except on Windows, where the rename fails, as in OpenXTalk.
+    /// The default can't. A host may answer later, with `HostReply::Saved`.
+    fn rename_path(&mut self, from: &str, to: &str) -> Pending<Result<(), XtError>> {
+        let _ = (from, to);
+        Pending::Ready(Err(XtError::new("This program can't rename files")))
+    }
+
+    /// Something about the system a script asks for (SYS-3). The default
+    /// knows nothing, so the script gets empty. A host may answer later,
+    /// with `HostReply::Script`.
+    fn system_fact(&mut self, what: &SystemFact) -> Pending<String> {
+        let _ = what;
+        Pending::Ready(String::new())
+    }
+
     /// Run JavaScript and give back its value as text (JS-1): the value of
     /// its last expression, a promise awaited, an object as JSON. The
     /// engine has checked the user level. The default has no JavaScript.
@@ -656,6 +673,82 @@ pub trait Host {
     fn user_level_ceiling(&self) -> u8 {
         6
     }
+}
+
+/// What `Host::system_fact` can be asked (SYS-3 to SYS-9).
+#[derive(Debug, Clone, PartialEq)]
+pub enum SystemFact {
+    /// A path in the system's folder for temporary files where there is no
+    /// file yet, another each time.
+    TempName,
+    /// The bytes free on the disk this folder is on.
+    DiskSpace {
+        folder: String,
+    },
+    /// The names of the disks, one a line.
+    Volumes,
+    /// The model of the computer.
+    Machine,
+    HostName,
+    ProcessId,
+    /// The command that started the program.
+    CommandName,
+    /// What followed it, each but the last with a NUL after it: the one
+    /// character an argument can't hold.
+    CommandArguments,
+}
+
+impl SystemFact {
+    /// The name a request to a page has for it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            SystemFact::TempName => "tempName",
+            SystemFact::DiskSpace { .. } => "diskSpace",
+            SystemFact::Volumes => "volumes",
+            SystemFact::Machine => "machine",
+            SystemFact::HostName => "hostName",
+            SystemFact::ProcessId => "processID",
+            SystemFact::CommandName => "commandName",
+            SystemFact::CommandArguments => "commandArguments",
+        }
+    }
+
+    /// The other way round, for a program the page passes a request on to.
+    pub fn from_name(name: &str, folder: &str) -> Option<Self> {
+        Some(match name {
+            "tempName" => SystemFact::TempName,
+            "diskSpace" => SystemFact::DiskSpace {
+                folder: folder.to_string(),
+            },
+            "volumes" => SystemFact::Volumes,
+            "machine" => SystemFact::Machine,
+            "hostName" => SystemFact::HostName,
+            "processID" => SystemFact::ProcessId,
+            "commandName" => SystemFact::CommandName,
+            "commandArguments" => SystemFact::CommandArguments,
+            _ => return None,
+        })
+    }
+}
+
+/// Is this one of the words for facts about the system (SYS-3)? Its own
+/// name comes back, `volumes` for its synonym `drives`.
+pub(crate) fn system_word(name: &str) -> Option<&'static str> {
+    const WORDS: [&str; 9] = [
+        "tempname",
+        "diskspace",
+        "volumes",
+        "machine",
+        "hostname",
+        "processid",
+        "openprocessids",
+        "commandname",
+        "commandarguments",
+    ];
+    if name.eq_ignore_ascii_case("drives") {
+        return Some("volumes");
+    }
+    WORDS.into_iter().find(|w| w.eq_ignore_ascii_case(name))
 }
 
 /// The user levels (ULV-1): HyperCard's five, then one for the powers
@@ -844,6 +937,9 @@ pub enum ProcessRequest {
     },
     /// The open processes, for `the openProcesses`: names, one a line.
     List,
+    /// Their process IDs in the same order, for `the openProcessIDs`
+    /// (SYS-8); 0 for one that has ended.
+    ListIds,
     ReadStdin {
         amount: ReadAmount,
     },
@@ -1025,6 +1121,14 @@ enum Waiting {
     MakeFolder,
     /// `delete file|folder` (URL-9, VFS-1).
     DeletePath,
+    /// `rename` (SYS-2).
+    RenamePath,
+    /// A fact about the system (SYS-3); for the command's arguments, as an
+    /// array or, with an index, that one.
+    SystemFact {
+        list: bool,
+        index: Option<String>,
+    },
     /// `set the defaultFolder` (FLD-1, VFS-1): to this folder, if it is there.
     DefaultFolder {
         path: String,
@@ -1095,7 +1199,10 @@ impl Waiting {
             Waiting::Exists { .. } | Waiting::DefaultFolder { .. } => {
                 "whether it is there (HostReply::Script)"
             }
-            Waiting::MakeFolder | Waiting::DeletePath => "whether it was done (HostReply::Saved)",
+            Waiting::MakeFolder | Waiting::DeletePath | Waiting::RenamePath => {
+                "whether it was done (HostReply::Saved)"
+            }
+            Waiting::SystemFact { .. } => "what the system says (HostReply::Script)",
             Waiting::OpenFile { .. } => "the file's contents (HostReply::Read)",
             Waiting::CloseFile => "whether it was written (HostReply::Saved)",
             Waiting::ListFolder => "the folder's names (HostReply::Read)",
@@ -1128,6 +1235,8 @@ impl Waiting {
                 | (Waiting::DefaultFolder { .. }, HostReply::Script(_))
                 | (Waiting::MakeFolder, HostReply::Saved(_))
                 | (Waiting::DeletePath, HostReply::Saved(_))
+                | (Waiting::RenamePath, HostReply::Saved(_))
+                | (Waiting::SystemFact { .. }, HostReply::Script(_))
                 | (Waiting::OpenFile { .. }, HostReply::Read(_))
                 | (Waiting::CloseFile, HostReply::Saved(_))
                 | (Waiting::ListFolder, HostReply::Read(_))
@@ -2429,16 +2538,13 @@ impl Interpreter {
                     self.push(names.join("\n"));
                 }
                 "openprocesses" => {
-                    let call = ProcessCall {
-                        request: ProcessRequest::List,
-                        owner: self.event_owner(),
-                        callback: None,
-                    };
-                    let list = host
-                        .process(call)
-                        .map(|r| String::from_utf8_lossy(&r.data).into_owned())
-                        .unwrap_or_default();
+                    let list = self.process_list(ProcessRequest::List, host);
                     self.push(list);
+                }
+                word if system_word(word).is_some() => {
+                    if let Some(flow) = self.system_fact(word, None, host) {
+                        return Ok(flow);
+                    }
                 }
                 // The open sockets, one per line (SCK-1).
                 "opensockets" => {
@@ -3812,6 +3918,24 @@ impl Interpreter {
                 match host.create_folder(&path) {
                     Pending::Ready(done) => self.folder_made(done, host),
                     Pending::Later => return Ok(self.wait_for(Waiting::MakeFolder)),
+                }
+            }
+            Op::RenamePath => {
+                let to = self.pop()?;
+                let from = self.pop()?;
+                // An empty path names nothing; it isn't the default folder.
+                if from.is_empty() || to.is_empty() {
+                    let e = XtError::new("Can't rename: a path is empty");
+                    self.path_renamed(Err(e), host);
+                } else {
+                    let from = self.resolve_path(&from, host);
+                    let to = self.resolve_path(&to, host);
+                    self.require_url("file", &from, host)?;
+                    self.require_url("file", &to, host)?;
+                    match host.rename_path(&from, &to) {
+                        Pending::Ready(done) => self.path_renamed(done, host),
+                        Pending::Later => return Ok(self.wait_for(Waiting::RenamePath)),
+                    }
                 }
             }
             Op::DeletePath { folder } => {
@@ -6353,6 +6477,20 @@ impl Interpreter {
                     self.call_wait = self.list_folder(&path, folders, false, host)?;
                     return Ok(());
                 }
+                // `volumes()`, `commandArguments(2)` (SYS-3): after the
+                // handlers, so a script's own function of the name is used.
+                if let Some(word) = system_word(name).filter(|_| wants_value) {
+                    let most = usize::from(word == "commandarguments");
+                    if args.len() > most {
+                        return Err(XtError::new(format!(
+                            "{name} expects {most} argument(s) but got {}",
+                            args.len()
+                        )));
+                    }
+                    let index = args.first().map(|v| v.text().trim().to_string());
+                    self.call_wait = self.system_fact(word, index, host);
+                    return Ok(());
+                }
                 if wants_value && name.eq_ignore_ascii_case("shell") {
                     if args.len() != 1 {
                         return Err(XtError::new(format!(
@@ -8632,6 +8770,10 @@ impl Interpreter {
             }
             (Waiting::MakeFolder, HostReply::Saved(done)) => self.folder_made(done, host),
             (Waiting::DeletePath, HostReply::Saved(done)) => self.path_deleted(done, host),
+            (Waiting::RenamePath, HostReply::Saved(done)) => self.path_renamed(done, host),
+            (Waiting::SystemFact { list, index }, HostReply::Script(said)) => {
+                self.finish_fact(list, index, said.unwrap_or_default());
+            }
             (
                 Waiting::OpenFile {
                     name,
@@ -10632,6 +10774,90 @@ impl Interpreter {
                 Value::from("can't delete that file")
             }
         };
+    }
+
+    /// `rename` finished (SYS-2): OpenXTalk's words in the result.
+    fn path_renamed(&mut self, done: Result<(), XtError>, host: &mut dyn Host) {
+        self.result = match done {
+            Ok(()) => Value::default(),
+            Err(e) => {
+                self.warn_file(e.message, host);
+                Value::from("can't rename file")
+            }
+        };
+    }
+
+    /// `the openProcesses` or `the openProcessIDs`; empty where there are
+    /// no processes.
+    fn process_list(&mut self, request: ProcessRequest, host: &mut dyn Host) -> String {
+        let call = ProcessCall {
+            request,
+            owner: self.event_owner(),
+            callback: None,
+        };
+        host.process(call)
+            .map(|r| String::from_utf8_lossy(&r.data).into_owned())
+            .unwrap_or_default()
+    }
+
+    /// A fact about the system (SYS-3) onto the stack, or a wait for the
+    /// host. `word` is one of `system_word`'s.
+    fn system_fact(
+        &mut self,
+        word: &str,
+        index: Option<String>,
+        host: &mut dyn Host,
+    ) -> Option<Flow> {
+        let what = match word {
+            "openprocessids" => {
+                let ids = self.process_list(ProcessRequest::ListIds, host);
+                self.push(ids);
+                return None;
+            }
+            "tempname" => SystemFact::TempName,
+            // SYS-5: of the disk the defaultFolder is on.
+            "diskspace" => SystemFact::DiskSpace {
+                folder: self.default_folder(host),
+            },
+            "volumes" => SystemFact::Volumes,
+            "machine" => SystemFact::Machine,
+            "hostname" => SystemFact::HostName,
+            "processid" => SystemFact::ProcessId,
+            "commandname" => SystemFact::CommandName,
+            _ => SystemFact::CommandArguments,
+        };
+        let list = what == SystemFact::CommandArguments;
+        match host.system_fact(&what) {
+            Pending::Ready(said) => {
+                self.finish_fact(list, index, said);
+                None
+            }
+            Pending::Later => Some(self.wait_for(Waiting::SystemFact { list, index })),
+        }
+    }
+
+    /// The host said it. SYS-9: the arguments are an array numbered from 1,
+    /// or the one with this number, empty when there is none.
+    fn finish_fact(&mut self, list: bool, index: Option<String>, said: String) {
+        if !list {
+            return self.push(said);
+        }
+        let mut all = said.split('\0').filter(|_| !said.is_empty());
+        match index {
+            Some(n) => {
+                let one = n
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|n| n.checked_sub(1))
+                    .and_then(|n| all.nth(n))
+                    .unwrap_or_default();
+                self.push(one.to_string());
+            }
+            None => {
+                let args = crate::value::Array::from_list(all.map(Value::from));
+                self.push(Value::from(args));
+            }
+        }
     }
 
     /// A url write finished (URL-2, URL-10): as a read, a `file:` url that
