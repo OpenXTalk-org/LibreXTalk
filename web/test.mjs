@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost, EFFECTS } from "./host.mjs";
 import { StackLibrary } from "./library.mjs";
-import { acceptFor } from "./ui.mjs";
+import { acceptFor, playableWav } from "./ui.mjs";
 import { fontStack, setPseudoFonts } from "./fonts.mjs";
 import { NativeApp, systemMenus } from "./native.mjs";
 import { describeWindows, findShortcut } from "./backend.mjs";
@@ -1672,3 +1672,40 @@ test("the IDE's menus write a plain & as && (a lone & marks the next letter as t
     }
   }
 });
+
+test("an old Mac rate or 8-bit WAV plays as 16-bit at 44,100, the same length (SND-8)", () => {
+  // A WAV file's bytes: rate, bits, and samples.
+  const wav = (rate, bits, samples) => {
+    const b = new Uint8Array(44 + samples.length);
+    const v = new DataView(b.buffer);
+    const put = (at, s) => [...s].forEach((c, i) => (b[at + i] = c.charCodeAt(0)));
+    put(0, "RIFF");
+    v.setUint32(4, 36 + samples.length, true);
+    put(8, "WAVEfmt ");
+    v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true);
+    v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true);
+    v.setUint32(28, (rate * bits) / 8, true);
+    v.setUint16(32, bits / 8, true);
+    v.setUint16(34, bits, true);
+    put(36, "data");
+    v.setUint32(40, samples.length, true);
+    b.set(samples, 44);
+    return b;
+  };
+  // 22,255 samples a second, 8-bit, as HyperCard stacks' sounds come in.
+  const old = wav(22255, 8, new Uint8Array(22255).fill(255));
+  const out = playableWav(old);
+  const v = new DataView(out.buffer);
+  assert.equal(v.getUint32(24, true), 44100);
+  assert.equal(v.getUint16(34, true), 16);
+  assert.equal(v.getUint32(40, true) / 2, 44100, "one second still");
+  assert.equal(v.getInt16(44, true), 127 * 256, "the loudest 8-bit sample, as 16-bit");
+  // Already 16-bit at a common rate, or not a WAV: kept as it is.
+  const fine = wav(22050, 16, new Uint8Array(8));
+  assert.equal(playableWav(fine), fine);
+  const mp3 = new Uint8Array([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(playableWav(mp3), mp3);
+});
+

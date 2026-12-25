@@ -78,6 +78,7 @@ export class PageUi {
    */
   play({ data, type, looping }, done) {
     this.stopSound();
+    data = playableWav(data);
     const mime = { wav: "audio/wav", aiff: "audio/aiff", mp3: "audio/mpeg", ogg: "audio/ogg", m4a: "audio/mp4", mid: "audio/midi" }[type] ?? "";
     const url = URL.createObjectURL(new Blob([data], mime ? { type: mime } : {}));
     const audio = new Audio(url);
@@ -328,4 +329,75 @@ export function acceptFor(types) {
     if (t) out.push(t.startsWith(".") ? t : `.${t}`);
   }
   return [...new Set(out)].join(",");
+}
+
+/** The sample rates every browser plays right (SND-8). */
+const COMMON_RATES = new Set([8000, 11025, 16000, 22050, 32000, 44100, 48000]);
+
+/**
+ * SND-8: a WAV file Safari plays at the right speed. Safari played the old
+ * Mac rates (22,254.5 and 11,127 samples a second, kept as 22,255 and
+ * 11,127) and 8-bit samples too fast (the maintainer's Monty Python stacks,
+ * 2026-12-24); Chrome played them right. So a plain WAV whose samples
+ * aren't 16-bit, or whose rate isn't a common one, is turned into 16-bit
+ * samples at 44,100 a second, by straight-line steps between samples,
+ * before it plays. Anything else, and a WAV this can't read, is given back
+ * as it is. The stack keeps its own samples; only what plays changes.
+ */
+export function playableWav(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const text = (at) => String.fromCharCode(...b.subarray(at, at + 4));
+  if (b.length < 12 || text(0) !== "RIFF" || text(8) !== "WAVE") return bytes;
+  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let format = null;
+  let samples = null;
+  for (let at = 12; at + 8 <= b.length; ) {
+    const size = view.getUint32(at + 4, true);
+    const body = at + 8;
+    if (text(at) === "fmt " && size >= 16) {
+      format = { tag: view.getUint16(body, true), channels: view.getUint16(body + 2, true), rate: view.getUint32(body + 4, true), bits: view.getUint16(body + 14, true) };
+    } else if (text(at) === "data") {
+      samples = b.subarray(body, Math.min(body + size, b.length));
+    }
+    // Chunks are padded to an even length.
+    at = body + size + (size & 1);
+  }
+  if (!format || !samples || format.tag !== 1 || format.channels < 1) return bytes;
+  const { channels, rate, bits } = format;
+  if (bits === 16 && COMMON_RATES.has(rate)) return bytes;
+  if ((bits !== 8 && bits !== 16) || rate <= 0) return bytes;
+  const width = bits / 8;
+  const frames = Math.floor(samples.length / (width * channels));
+  const sample = (frame, channel) => {
+    const at = (frame * channels + channel) * width;
+    return bits === 8 ? (samples[at] - 128) * 256 : (samples[at] | (samples[at + 1] << 8)) << 16 >> 16;
+  };
+  const out = 44100;
+  const count = Math.floor((frames * out) / rate);
+  const wav = new Uint8Array(44 + count * channels * 2);
+  const w = new DataView(wav.buffer);
+  const put = (at, s) => [...s].forEach((c, i) => (wav[at + i] = c.charCodeAt(0)));
+  put(0, "RIFF");
+  w.setUint32(4, 36 + count * channels * 2, true);
+  put(8, "WAVEfmt ");
+  w.setUint32(16, 16, true);
+  w.setUint16(20, 1, true);
+  w.setUint16(22, channels, true);
+  w.setUint32(24, out, true);
+  w.setUint32(28, out * channels * 2, true);
+  w.setUint16(32, channels * 2, true);
+  w.setUint16(34, 16, true);
+  put(36, "data");
+  w.setUint32(40, count * channels * 2, true);
+  for (let n = 0; n < count; n++) {
+    const pos = (n * rate) / out;
+    const i = Math.floor(pos);
+    const f = pos - i;
+    for (let c = 0; c < channels; c++) {
+      const a = sample(i, c);
+      const next = i + 1 < frames ? sample(i + 1, c) : a;
+      w.setInt16(44 + (n * channels + c) * 2, Math.round(a + (next - a) * f), true);
+    }
+  }
+  return wav;
 }
