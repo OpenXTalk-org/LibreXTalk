@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost, EFFECTS } from "./host.mjs";
 import { StackLibrary } from "./library.mjs";
+import { APART_FROM, PictureUrls } from "./picture-urls.mjs";
 import { acceptFor, playableWav } from "./ui.mjs";
 import { fontStack, setPseudoFonts } from "./fonts.mjs";
 import { NativeApp, systemMenus } from "./native.mjs";
@@ -1723,3 +1724,75 @@ test("an old Mac rate or 8-bit WAV plays as 16-bit at 44,100, the same length (S
   assert.equal(playableWav(mp3), mp3);
 });
 
+
+test("larger pictures are Blob URLs, kept while shown and never saved (IMG-23)", async () => {
+  const { h, ui, library } = await host({});
+  // The page shows what these elements say.
+  const page = { images: [] };
+  h.pictureUrls = new PictureUrls(h.engine, () => [page]);
+  const revoked = [];
+  const revoke = URL.revokeObjectURL;
+  URL.revokeObjectURL = (url) => {
+    revoked.push(url);
+    revoke.call(URL, url);
+  };
+  try {
+    // Only a PNG's first bytes are looked at here: the rest is filling.
+    const picture = (n) => {
+      const bytes = Buffer.alloc(APART_FROM, n);
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(bytes);
+      return `base64Decode("${bytes.toString("base64")}")`;
+    };
+    const src = (name) => Object.values(h.view().parts).find((p) => p.props.name === name)?.src;
+    await h.run(`create image "A"\nset the text of image "A" to ${picture(1)}\ncreate image "B"\nset the text of image "B" to ${picture(1)}\ncreate button "Icon"\nset the icon of button "Icon" to the id of image "A"`);
+    const first = src("A");
+    assert.match(first, /^blob:/);
+    const blob = await (await fetch(first)).blob();
+    assert.deepEqual([blob.type, blob.size], ["image/png", APART_FROM]);
+    // Equal data, an icon, and the view's list of windows: one URL.
+    assert.equal(src("B"), first);
+    const view = h.view();
+    assert.equal(view.pictures, undefined);
+    assert.equal(JSON.stringify(view).match(/blob:[^"]+/g).every((url) => url === first), true);
+    assert.equal(Object.values(view.parts).find((p) => p.kind === "button").icons.icon, first);
+    // A redraw keeps it.
+    await h.run('set the left of image "A" to 50');
+    assert.equal(src("A"), first);
+
+    // Changed: a new URL. The old one stays while the view or page has it.
+    await h.run(`set the text of image "A" to ${picture(2)}`);
+    const second = src("A");
+    assert.notEqual(second, first);
+    h.pictureUrls.revokeUnused();
+    assert.deepEqual(revoked, [], "image B has the first");
+    await h.run('delete image "B"');
+    page.images = [{ src: first }];
+    h.view();
+    h.pictureUrls.revokeUnused();
+    assert.deepEqual(revoked, [], "the page still shows the first");
+    page.images = [{ src: second }];
+    h.pictureUrls.revokeUnused();
+    assert.deepEqual(revoked, [first]);
+
+    // What scripts read and what is saved have the picture itself.
+    await h.run('put the number of bytes in the text of image "A"\nput the properties of image "A" into tAll\ncombine tAll using return and tab\nput "blob:" is in tAll\nsave this stack as "pic.xtstack.html"\nput the result');
+    assert.deepEqual(ui.out, [String(APART_FROM), "false", ""]);
+    const saved = library.open("pic.xtstack.html");
+    assert.doesNotMatch(saved, /blob:|picture:\d/);
+    assert.ok(saved.length > APART_FROM * 1.3, "the picture is in the file");
+
+    // A smaller picture stays a data: URL.
+    await h.run('create image "Small"\nset the text of image "Small" to base64Decode("iVBORw0KGgo=")');
+    assert.match(src("Small"), /^data:image\/png/);
+
+    // The engine replaced (its stacks closed): all go once out of the page.
+    h.pictureUrls.close();
+    page.images = [];
+    h.pictureUrls.revokeUnused();
+    assert.deepEqual(revoked, [first, second]);
+    assert.equal(h.pictureUrls.kept.size, 0);
+  } finally {
+    URL.revokeObjectURL = revoke;
+    clearTimeout(h.pictureUrls.timer);
+  }
+});

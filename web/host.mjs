@@ -243,7 +243,9 @@ export class BrowserHost {
 
   /** What to show: the current card and its parts (backend.mjs draws it). */
   view() {
-    return this.engine.view();
+    const view = this.engine.view();
+    // IMG-23: large pictures as Blob URLs, on a page that draws.
+    return this.pictureUrls ? this.pictureUrls.fill(view) : view;
   }
 
   /** The handlers XtEngine.runScript calls for each kind of request. */

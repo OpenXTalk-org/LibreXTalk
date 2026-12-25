@@ -259,6 +259,13 @@ The Tour's Painting card does the same by script: its oval is painted again from
   The page's file picker already offers `.pict` and `.pct` for the Mac type `PICT`. Pictures aren't written as PICT.
   The Tour's Pictures card shows a 64 by 48 version 2 PICT of our own, 212 bytes (maintainer, 2026-12-23), drawn with colors, ovals, and a packed bitmap.
   IMG-16 (2026-12-19): `the resizeQuality` of an image is normal (nearest), good (bilinear), or best (bicubic), from OpenXTalk's Dictionary; `Pixels::scaled` makes the pixels, and the page draws an explicit `normal` with hard edges. An image no script has set reads as `normal` but is drawn smoothly, as before.
+  IMG-23 (maintainer, 2026-12-24; built 2026-12-25): the page shows pictures of 4 KB or more by Blob URLs, not base64 `data:` addresses.
+  A host asks for it with `set_pictures_apart`; the view then has `picture:7` in `src` and `icons`, and the page reads picture 7's bytes once, straight from the engine's memory (`interp/apart.rs`, `web/picture-urls.mjs`).
+  Equal data has one number, and so one URL; unchanged data keeps it between redraws; a number is never used again.
+  A URL lives until no view has its picture and no `<img>` in the page's documents shows it (looked for a second later); then it is revoked.
+  A browser often loads a new Blob URL after the next frame, where a `data:` address was in time, so new pictures blinked: the last drawing stays until they have loaded, at most about 100 ms (`#waitsForPictures`).
+  Still `data:`: pictures under 4 KB (a Blob each costs more than the text saves); SVG (its text is read to draw it as pixels, DRW-4); patterns (drawn inside SVG pictures, which load nothing from elsewhere) and cursors; packs' pictures; and everything but the screen's view: snapshots, copied SVG, measuring, saved files. The engine never sees a `blob:` address.
+  Measured on a 1500 by 1000 PNG of 4.5 MB, a button moved 40 times: a redraw took 66 ms before and 0.3 ms after in Chrome, 302 ms and 1 ms in WKWebView; the view's text went from 12 MB to 6 KB, the engine's memory from 112 MB to 50 MB (Chrome).
   IMG-18 (2026-12-19): `the centerRect` of an image, from OpenXTalk's Dictionary; the page draws it as a CSS border picture (`stretchCenter`). `the imageData` doesn't follow it yet.
   IMG-19 (2026-12-19): `the angle` of an image shows it turned, counterclockwise, about its middle (`turned.rs`; observed in OXT-Beyond: the rect grows to fit, `lockLoc` keeps it, 400 reads 40).
   The picture is never changed: the image keeps its size unturned in `xtUnturned`, and the page turns it with CSS, so a GIF goes on playing.

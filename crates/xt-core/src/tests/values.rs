@@ -1165,6 +1165,83 @@ set the sound of button 1 to base64Decode("AP8H")
 }
 
 #[test]
+fn a_backend_reads_larger_pictures_apart_from_the_view() {
+    // IMG-23: only the start of a file says it is a PNG, which is all the
+    // engine looks at here.
+    let picture = |last: u8| {
+        let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+        bytes.push(last);
+        bytes.resize(109, 200);
+        let coded = crate::base64::encode(&bytes).replace('\n', "");
+        format!("base64Decode(\"{coded}\")")
+    };
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let run = |interp: &mut Interpreter, host: &mut Capture, script: &str| {
+        interp.run_source(script, host).unwrap();
+    };
+    let view = |interp: &Interpreter| {
+        crate::json::to_json(&interp.view().unwrap(), crate::json::Layout::Minified, None)
+    };
+    let script = format!(
+        r#"
+create image "A"
+set the text of image "A" to {one}
+create image "Same"
+set the text of image "Same" to {one}
+create group "G"
+create image "Other" in group "G"
+set the text of image "Other" to {two}
+create button "B"
+set the icon of button "B" to the id of image "Other"
+create image "Small"
+set the text of image "Small" to base64Decode("{PNG_1X1}")
+create image "Drawn"
+set the svgXML of image "Drawn" to "<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'><title>a drawing longer than a hundred bytes, which stays in the view all the same</title></svg>"
+"#,
+        one = picture(1),
+        two = picture(2),
+    );
+    run(&mut interp, &mut host, &script);
+    // A backend that hasn't asked gets them all as data: addresses.
+    let before = view(&interp);
+    assert!(!before.contains("picture:"));
+    interp.set_pictures_apart(100);
+    let first = view(&interp);
+    // Equal data is one picture; a button's icon, and a part in a group.
+    let given = r#""pictures":{"picture:1":"image/png","picture:2":"image/png"}"#;
+    assert!(first.contains(given));
+    assert!(first.contains(r#""icon":"picture:2""#));
+    assert!(first.contains("\"src\":\"data:image/png;base64,iVBORw0KGgo"));
+    assert!(first.contains("\"src\":\"data:image/svg+xml;base64,"));
+    let bytes = interp.picture_apart(1).unwrap();
+    assert_eq!((bytes.as_bytes().len(), bytes.as_bytes()[8]), (109, 1));
+    assert!(interp.picture_apart(3).is_none());
+    // Unchanged pictures keep their numbers; a changed one gets a new one,
+    // and the engine lets go of what the view no longer has.
+    assert_eq!(view(&interp), first);
+    let script = format!("set the text of image \"Other\" to {}", picture(3));
+    run(&mut interp, &mut host, &script);
+    let next = view(&interp);
+    let given = r#""pictures":{"picture:1":"image/png","picture:3":"image/png"}"#;
+    assert!(next.contains(given));
+    assert!(interp.picture_apart(2).is_none());
+    // Scripts read the bytes, and pictures are copied out whole (CPY-10).
+    let script = r#"
+put the number of bytes in the text of image "A"
+put the properties of image "A" into tAll
+combine tAll using return and tab
+put "picture:" is in tAll
+copy group "G"
+"#;
+    host.out.clear();
+    run(&mut interp, &mut host, script);
+    assert_eq!(host.out, vec!["109", "false"]);
+    let svg = host.copied_text.pop().unwrap_or_default();
+    assert!(svg.contains("href=\"data:image/png;base64,"), "{svg}");
+}
+
+#[test]
 fn binary_data_is_saved_and_opened_unchanged() {
     let mut interp = Interpreter::new();
     let mut host = Capture::default();
