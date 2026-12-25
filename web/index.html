@@ -284,8 +284,8 @@ function standaloneFor(name) {
 globalThis.xtStandaloneFor = standaloneFor;
 
 /** Offer a file to save, as the File menu's Download items do. */
-function offerFile(fileName, text) {
-  const blob = new Blob([text], { type: "text/html" });
+function offerFile(fileName, data, type = "text/html") {
+  const blob = new Blob([data], { type });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = fileName;
@@ -300,24 +300,33 @@ function offerFile(fileName, text) {
  * is empty, or why nothing was downloaded.
  */
 function downloadStack(name, standalone = false) {
-  let text;
+  // The file's bytes as saved: a stack in OpenXTalk's format (OXT-20) is
+  // binary, and read as text its bytes above 127 would be lost (STA-28).
+  let bytes;
   try {
-    text = library.open(name);
+    bytes = library.openBytes(name);
   } catch {
     return `There is no saved file named ${name} to download.`;
   }
+  // The file's own name, without the page's folders (VFS-1).
+  const fileName = name.split("/").pop();
   if (!standalone) {
-    offerFile(name, text);
+    const text = /\.html?$/i.test(fileName);
+    offerFile(fileName, bytes, text ? "text/html" : "application/octet-stream");
     return "";
   }
   const html = standaloneFor(name);
   if (html === null) {
     return "Standalones are built by the single-file page (node tools/bundle.mjs), or with: node tools/standalone.mjs";
   }
-  offerFile(name.replace(/(\.xtstack)?\.html$/i, "") + ".html", html);
+  offerFile(fileName.replace(/(\.xtstack)?\.html$/i, "") + ".html", html);
   return "";
 }
 globalThis.xtDownloadStack = downloadStack;
+// STA-29: File > Save Stack As on a web page saves into the page's store
+// and offers the file as a download at once, as a page can't write to a
+// disk; the native app writes the file itself, so it saves only.
+globalThis.xtOfferSavedStack = (name) => (screen.native ? "" : downloadStack(name, false));
 
 // The dictionary's page, where this page carries it: the native IDE does
 // (`node tools/standalone.mjs --ide`), as it has no dictionary.html beside
