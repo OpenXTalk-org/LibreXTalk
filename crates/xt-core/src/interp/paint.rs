@@ -307,6 +307,11 @@ impl Interpreter {
         same.then_some(s)
     }
 
+    /// The image it is in (SEL-19).
+    pub(super) fn selected_image(&self) -> Option<ObjId> {
+        Some(self.paint_selection()?.image)
+    }
+
     /// Its box on the card: left, top, right, bottom.
     fn selection_box(&self) -> Option<[f64; 4]> {
         let s = self.paint_selection()?;

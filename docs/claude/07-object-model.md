@@ -98,6 +98,11 @@
   SEL-13 (maintainer, 2026-12-22): on the page, nothing on the screen is selected as a web page's text would be, only a field's text; a selection begun in a field's styled text stops at the field's edge instead of running on into the page.
   SEL-14 (2026-12-24): on the page, a field keeps its selection through a redraw while its text is the same, with or without the focus, as a field in OXT does: a click on a list (the Script Editor's line numbers, its handlers) that selects a line of another field had it undone by the next redraw, now and then (the caret went to the end; found by `web/browser.test.mjs` under load).
   SEL-15 (2026-12-24, observed in OXT-Beyond 9.7.1 with the maintainer's approval: `select this card` gives no error and the selectedObjects is the card, also after a button was selected; found in the maintainer's sprite stack, whose key handler ends with `select me` in a card script): one card can be selected, alone; a card with controls is refused; a selected card gets no outline, and nudging, dragging, and the keys held back while drawing act only on selected controls; Shift-clicking a control deselects the card, and Edit > Cut and Clear leave a selected card alone (2026-12-25), so a script's `select me` can't lose one.
+  SEL-16 (2026-12-25, observed): `the selectedLine` of a selection over several lines is `line 1 to 3 of field 1`; before, only the first line was named.
+  SEL-17 (observed, though its Dictionary has neither): `the selectedLines` is the selectedLine, and `the hilitedText` the selectedText.
+  SEL-18 (observed): `the selectedButton of [card | background] family n` is `card button 3` or `bkgnd button 2` (`xtSelectedButton` in `stdlib/cards.xt`); without a layer it is the card's.
+  SEL-19 (from its Dictionary; only the empty answer observed): `the selectedImage` is the image the select tool or lasso chose something in.
+  Not built: `the selectedLoc`, `the foundLoc`, and `the mouseColor`, which need the page to measure text or read a pixel.
 - **Drag and drop (built 2026-11-29, DRG-1, DRG-2), names as remembered from LiveCode:**
   `the dragData` (an array by type: `text`, `files` one per line, `html`), read whole or as `the dragData["files"]`, and settable, also by key (`the NAME[key]` for a global array property); `the acceptDrop`, `the dragAction` (`copy`, `move`, `link`, `none`), `the dragSource`, `the dragDestination` (DRG-1).
   A backend calls `Interpreter::set_drag` (data, destination), sends `dragEnter`, reads `drag_state` (accepted, action), sends `dragMove`, `dragLeave`, and on a drop `dragDrop`, then `end_drag`; a field accepts dropped text unless a handler says otherwise; dropped files count as chosen by the person (URL-3) (DRG-2).
@@ -176,6 +181,8 @@
 - **Layers (OBJ-36, built 2026-12-04, as observed in OpenXTalk):**
   `the layer` of controls and cards, and `set the layer ... to top`, `bottom`, or a number.
   A control moves around groups, never into one; one inside a group can't move (`relayerGroupedControls` isn't built).
+  **LYR-1 (2026-12-25, from OXT-Beyond's Dictionary; not observed yet):** `relayer` puts a control `before` or `after` another or `layer <n>`, or `to front of` or `to back of` a card or group, going in and out of groups (`World::relayer`).
+  A shared group moves on its one card and never into another group; a field moved out of one keeps the text of the card it is done on, and the other cards' texts for it go; `undo` takes back neither `relayer` nor `set the layer`.
   `card 2 of background "Nav"` counts the cards that show it.
   `go background "Nav"` goes to a card that shows it, as in HyperCard; OpenXTalk accepts it and stays.
 - **The default stack (WIN-14, built 2026-12-04, as observed in OpenXTalk):**

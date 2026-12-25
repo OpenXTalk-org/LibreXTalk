@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::ast::{ChildDecl, ObjKind, PropDecl};
+use crate::ast::{ChildDecl, LayerPlace, ObjKind, PropDecl};
 use crate::compile::Handler;
 use crate::error::XtError;
 use crate::interp::{format_number, to_number};
@@ -2417,6 +2417,138 @@ impl World {
         }
         if let Some(h) = self.get_mut(holder) {
             h.children = order;
+        }
+        Ok(())
+    }
+
+    /// The control at a layer of the card `beside` is on (LYR-1).
+    pub fn at_layer(&self, beside: ObjId, layer: &str) -> Result<ObjId, XtError> {
+        let card = self.card_with(beside).ok_or_else(gone)?;
+        let n = to_number(layer)?;
+        let list = self.controls(card, ObjKind::Part, None);
+        let found = (n >= 1.0).then(|| list.get(n as usize - 1)).flatten();
+        found
+            .copied()
+            .ok_or_else(|| XtError::new(format!("There is no control at layer {layer}")))
+    }
+
+    /// An object and what it is in, up to its card, or up to the shared
+    /// group it is in, which belongs to the stack and not to a card.
+    fn holders_of(&self, id: ObjId) -> Vec<ObjId> {
+        let mut out = vec![id];
+        let mut at = id;
+        while !self.is_shared(at) && self.get(at).map(|o| o.kind) != Some(ObjKind::Card) {
+            let Some(parent) = self.get(at).and_then(|o| o.parent) else {
+                break;
+            };
+            out.push(parent);
+            at = parent;
+        }
+        out
+    }
+
+    /// `relayer` (LYR-1): move a control beside another, which puts it in
+    /// the same card or group, or to the front or back of a card or group.
+    /// Unlike `set the layer`, it goes into and out of groups.
+    pub fn relayer(&mut self, id: ObjId, place: LayerPlace, target: ObjId) -> Result<(), XtError> {
+        let movable = |k: ObjKind| is_control(k) || k == ObjKind::Background;
+        if !self.get(id).is_some_and(|o| movable(o.kind)) {
+            return Err(XtError::new("relayer: only a control can be moved"));
+        }
+        let inside = matches!(place, LayerPlace::Front | LayerPlace::Back);
+        let there = self.get(target).ok_or_else(gone)?;
+        if inside {
+            // What a scripted kind is made of is its own (PRT-2).
+            let holds =
+                there.kind == ObjKind::Card || (is_group(there.kind) && there.part.is_none());
+            if !holds {
+                return Err(XtError::new(
+                    "relayer: only a card or a group has a front and a back to go to",
+                ));
+            }
+        } else if !movable(there.kind) {
+            return Err(XtError::new(
+                "relayer: before and after need a control, not a card or a stack",
+            ));
+        }
+        // The card it happens on. What is in a shared group is on every card
+        // that shows the group: then the other one's card is meant.
+        let (from, to) = (self.holders_of(id), self.holders_of(target));
+        let from_top = from.last().copied().ok_or_else(gone)?;
+        let to_top = to.last().copied().ok_or_else(gone)?;
+        let card = if self.is_shared(from_top) && !self.is_shared(to_top) {
+            to_top
+        } else {
+            self.card_with(id).ok_or_else(gone)?
+        };
+        let on_card =
+            |top: ObjId| top == card || self.get(card).is_some_and(|c| c.children.contains(&top));
+        if !on_card(from_top) || !on_card(to_top) {
+            return Err(XtError::new("relayer: both must be on the same card"));
+        }
+        if to.contains(&id) {
+            // Beside itself it stays where it is; inside itself is nowhere.
+            if target == id && !inside {
+                return Ok(());
+            }
+            return Err(XtError::new("relayer: a group can't go inside itself"));
+        }
+        let holder = if inside {
+            target
+        } else if self.is_shared(target) {
+            card
+        } else {
+            self.get(target).and_then(|o| o.parent).ok_or_else(gone)?
+        };
+        let shared = self.is_shared(id);
+        if shared && holder != card {
+            return Err(XtError::new(
+                "relayer: a shared group can't go inside another group",
+            ));
+        }
+        // A background's texts belong to the cards (OBJ-32): what moves
+        // keeps the ones it has on this card.
+        let shown = self.bring_in(card);
+        let left = match from.get(1) {
+            Some(parent) if !shared => *parent,
+            _ => card,
+        };
+        if let Some(h) = self.get_mut(left) {
+            h.children.retain(|c| *c != id);
+        }
+        if let Some(h) = self.get_mut(holder) {
+            let beside = h.children.iter().position(|c| *c == target);
+            let at = match place {
+                LayerPlace::Back => 0,
+                LayerPlace::Front => h.children.len(),
+                LayerPlace::Before => beside.unwrap_or(0),
+                LayerPlace::After => beside.map_or(h.children.len(), |i| i + 1),
+            };
+            h.children.insert(at, id);
+        }
+        if !shared {
+            if let Some(o) = self.get_mut(id) {
+                o.parent = Some(holder);
+            }
+        }
+        // Out of a shared group: the other cards don't have it any more, nor
+        // their texts for it.
+        if !shared && self.is_shared(from_top) && !self.is_shared(to_top) {
+            let mut moved = vec![id];
+            let mut i = 0;
+            while let Some(&next) = moved.get(i) {
+                moved.extend(self.get(next).map_or(&[][..], |o| &o.children));
+                i += 1;
+            }
+            let stack = self.stack_of(card).ok_or_else(gone)?;
+            for each in self.children_of_kind(stack, ObjKind::Card) {
+                if let Some(c) = self.get_mut(each) {
+                    c.own.retain(|control, _| !moved.contains(control));
+                }
+            }
+        }
+        if let Some(shown) = shown {
+            self.bring_in(shown);
         }
         Ok(())
     }

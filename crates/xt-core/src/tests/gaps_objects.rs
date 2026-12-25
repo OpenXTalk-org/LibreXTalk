@@ -1,0 +1,497 @@
+//! Words OpenXTalk has for layers, filtering, codeunits,
+//! and what is selected. Answers marked "observed" are OXT-Beyond 9.7.1's,
+//! 2026-12-25.
+use super::*;
+
+/// The controls of the card, each with its owner, from the back.
+const ORDER: &str = r#"
+function inOrder
+  put empty into r
+  repeat with i = 1 to the number of controls of this card
+    put the short name of control i & "<" & the short name of the owner of control i & space after r
+  end repeat
+  return word 1 to -1 of r
+end inOrder
+"#;
+
+fn layers(script: &str) -> Vec<String> {
+    let start = r#"set the name of this card to "C"
+create button "a"
+create button "b"
+create button "c"
+create button "d"
+group button "b" and button "c"
+set the name of it to "G"
+"#;
+    run(&format!("{ORDER}\n{start}{script}"))
+}
+
+#[test]
+fn relayer_beside_a_control() {
+    // LYR-1
+    let out = layers(
+        r#"put inOrder()
+relayer button "a" before button "c"
+put inOrder()
+relayer button "a" after group "G"
+put inOrder()
+relayer button "b" before the owner of button "b"
+put inOrder()
+relayer button "a" after layer 1
+put inOrder()
+relayer button "d" before layer 4
+put inOrder()
+relayer button "a" before button "a"
+put inOrder()"#,
+    );
+    assert_eq!(
+        out,
+        [
+            "a<C G<C b<G c<G d<C",
+            "G<C b<G a<G c<G d<C",
+            "G<C b<G c<G a<C d<C",
+            "b<C G<C c<G a<C d<C",
+            "b<C a<C G<C c<G d<C",
+            "b<C a<C G<C d<G c<G",
+            "b<C a<C G<C d<G c<G",
+        ]
+    );
+}
+
+#[test]
+fn relayer_to_the_front_or_back() {
+    // LYR-1
+    let out = layers(
+        r#"relayer button "a" to front of group "G"
+put inOrder()
+relayer button "d" to back of group "G"
+put inOrder()
+relayer button "a" to back of this card
+put inOrder()
+put the owner of button "d" into tOwner
+relayer button "c" to front of card "C"
+relayer button "b" to front of the owner of button "c"
+put inOrder()
+group button "a" and button "c"
+set the name of it to "H"
+relayer group "H" to front of group "G"
+put inOrder()"#,
+    );
+    assert_eq!(
+        out,
+        [
+            "G<C b<G c<G a<G d<C",
+            "G<C d<G b<G c<G a<G",
+            "a<C G<C d<G b<G c<G",
+            "a<C G<C d<G c<C b<C",
+            "G<C d<G H<G a<H c<H b<C",
+        ]
+    );
+}
+
+#[test]
+fn relayer_refuses_what_cannot_be() {
+    // LYR-1: each is an error, and nothing moves.
+    for wrong in [
+        "relayer button 1 to front of button 2",
+        "relayer group \"G\" to front of group \"G\"",
+        "relayer group \"G\" before button \"c\"",
+        "relayer button 1 after this card",
+        "relayer button 1 before this stack",
+        "relayer this card to front of this stack",
+        "relayer button 1 before layer 99",
+        "relayer button 1 before layer 0",
+        "relayer button 1 to front of card \"Other\"",
+        "relayer button 1 before button 1 of card \"Other\"",
+    ] {
+        let out = layers(&format!(
+            r#"create card "Other"
+create button "z"
+go card "C"
+try
+{wrong}
+put "no error"
+catch e
+put "error"
+end try
+put inOrder()"#
+        ));
+        assert_eq!(out, ["error", "a<C G<C b<G c<G d<C"], "{wrong}");
+    }
+}
+
+#[test]
+fn relayer_and_backgrounds_keep_each_cards_text() {
+    // LYR-1, OBJ-32
+    let out = run(r#"create field "bg"
+create button "x"
+group field "bg" and button "x"
+set the name of it to "Nav"
+set the backgroundBehavior of group "Nav" to true
+create field "own"
+put "one" into field "bg"
+put "mine" into field "own"
+create card
+place group "Nav" onto this card
+put "two" into field "bg"
+go card 1
+relayer field "own" to front of group "Nav"
+put field "own" && field "bg"
+go card 2
+put "[" & field "own" & "]" && field "bg"
+put "second" into field "own"
+go card 1
+put field "own"
+relayer field "own" after group "Nav"
+put field "own" && the number of fields
+go card 2
+put field "bg" && the number of fields && there is a field "own"
+relayer group "Nav" to front of this card
+try
+create button "q"
+create button "r"
+group button "q" and button "r"
+relayer group "Nav" to front of last group
+catch e
+put "error"
+end try
+go card 1
+put field "own" && field "bg""#);
+    assert_eq!(
+        out,
+        [
+            "mine one",
+            "[] two",
+            "mine",
+            "mine 2",
+            "two 1 false",
+            "error",
+            "mine one"
+        ]
+    );
+}
+
+#[test]
+fn relayer_after_a_delete_leaves_undo_right() {
+    // LYR-1, EDM-10: what undo brings back goes in what held it, wherever
+    // that is now. `relayer` itself is no step, as `set the layer` isn't.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let start = r#"create button "a"
+create button "b"
+create button "c"
+group button "b" and button "c"
+set the name of it to "G"
+set the name of this card to "C"
+choose pointer tool
+set the selectGroupedControls to true
+select button "b""#;
+    interp
+        .run_source(&format!("{ORDER}\n{start}"), &mut host)
+        .unwrap();
+    interp
+        .send_event_with("card \"C\"", "backspaceKey", Vec::new())
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    host.out.clear();
+    let after = r#"put inOrder()
+relayer group "G" to back of this card
+undo
+put inOrder()
+relayer button "b" after button "a"
+redo
+undo
+put inOrder()"#;
+    interp
+        .run_source(&format!("{ORDER}\n{after}"), &mut host)
+        .unwrap();
+    assert_eq!(
+        host.out,
+        ["a<C G<C c<G", "G<C b<G c<G a<C", "G<C c<G a<C b<C"]
+    );
+}
+
+#[test]
+fn relayer_is_still_a_handler_name() {
+    let out = run(r#"on relayer pWhat
+  put "mine" && pWhat
+end relayer
+relayer "x"
+put "v" into tV
+relayer tV
+relayer"#);
+    assert_eq!(out, ["mine x", "mine v", "mine "]);
+}
+
+#[test]
+fn filter_keys_and_elements() {
+    // FLT-2: observed.
+    let out = run(r#"put {"foo": "one", "bar": "two", "Fizz": "three"} into a
+put a into b
+filter keys of b with "f*"
+put the keys of b
+put a into b
+filter elements of b with "t*"
+put the keys of b & "," & b["bar"]
+put a into b
+filter elements of b without regex "o$"
+put the keys of b
+put a into b
+filter keys of b not matching regex pattern "^f" into c
+put the keys of c && the number of elements of b
+filter b with "t*"
+put "[" & b & "]" && (b is an array)
+put "a,b" into b
+filter keys of b with "*"
+put "[" & b & "]"
+put a into b
+put "x" into b["z"]["q"]
+filter elements of b where each is an array
+put the keys of b & b["z"]["q"]"#);
+    assert_eq!(
+        out,
+        [
+            "foo\nFizz",
+            "bar\nFizz,two",
+            "foo\nFizz",
+            "bar 3",
+            "[] false",
+            "[]",
+            "zx"
+        ]
+    );
+}
+
+#[test]
+fn filter_where() {
+    // FLT-3: observed, with the handlers.
+    let out = run(r#"function ok p
+  wait 1 millisecond
+  return p > 1
+end ok
+function inner p
+  put "3,5" into y
+  filter items of y where each > p
+  return y
+end inner
+put "1,2,3" into x
+filter items of x where ok(each)
+put x
+put "1,2,3,4" into x
+filter items of x where inner(each) contains 3
+put x
+put {"foo": "one", "bar": "two", "Fizz": "three"} into a
+filter keys of a where each contains "i" into b
+put the keys of b
+filter elements of a where each contains "o" into b
+put the keys of b
+put "a" & return & "bb" & return & "c" into x
+filter x where the length of each is 1
+put x
+put "1,2" into x
+try
+  filter items of x where "maybe"
+catch e
+  put "error" && x
+end try"#);
+    assert_eq!(out, ["2,3", "1,2", "Fizz", "foo\nbar", "a\nc", "error 1,2"]);
+}
+
+#[test]
+fn filter_an_expression_into_it() {
+    // FLT-4: observed; a property isn't a container.
+    let out = run(r#"put "zz" into it
+filter items of "a,b,c" without "b"
+put it
+filter items of ("1,2" & ",3") where each > 1
+put it
+put {"foo": 1, "bar": 2} into a
+filter keys of (a) with "b*"
+put the keys of it
+set the cList of this stack to "1,2,3"
+filter items of the cList of this stack with "2"
+put it && the cList of this stack
+filter items of "a,b" with "a" into x
+put x && it"#);
+    assert_eq!(out, ["a,c", "2,3", "bar", "2 1,2,3", "a 2"]);
+}
+
+#[test]
+fn filter_and_the_last_delimiter() {
+    // FLT-1: observed: the empty piece after it is tested like any other.
+    let out = run(r#"repeat for each word s in "[12] [34] *"
+  put "1,2,3,4," into x
+  filter items of x with s
+  put x
+end repeat
+put "1,,2,," into x
+filter items of x without "1"
+put x
+put "1,,2,," into x
+filter items of x where each is not empty
+put x
+put empty into x
+filter x without "q"
+put "[" & x & "]""#);
+    assert_eq!(out, ["1,2", "3,4", "1,2,3,4,", ",2,,", "1,2", "[]"]);
+}
+
+#[test]
+fn filter_is_still_a_handler_name() {
+    let out = run(r#"on filter pA, pB
+  put "mine" && pA && pB
+end filter
+filter "x", 2
+filter"#);
+    assert_eq!(out, ["mine x 2", "mine  "]);
+}
+
+#[test]
+fn codeunits() {
+    // CHK-28: observed, but for a half read alone, which OpenXTalk can keep.
+    let out = run(r#"put "a" & numToCodepoint(128512) & "b" into t
+put the number of codeunits of t && the number of codeunits in codepoint 2 of t
+put codeunit 2 to 3 of t is codepoint 2 of t
+put codepointToNum(codeunit 2 of t) && the last codeunit of t && codeunit -4 of t
+put t into h
+put "X" into codeunit 2 of h
+put the number of codeunits of h && codepointToNum(codeunit 3 of h)
+put t into h
+delete codeunit 2 to 3 of h
+put h
+put t into h
+put "Z" into codeunit 9 of h
+put the last codeunit of h & codeunit -2 of h
+put empty before codeunit 3 of h
+put codepoint 2 of h is codepoint 2 of t
+put 0 into n
+repeat for each codeunit c in t
+  add 1 to n
+end repeat
+put n
+put codeunit 2 of line 2 of ("ab" & return & "cde") && codeunit 2 to 3 of "hello"
+put "-" after codeunit 3 of t
+put char 3 of t && the number of chars of t
+put "[" & codeunit 9 of t & "]"
+delete char 1 of codeunit 1 to 2 of t
+put the number of codeunits of t"#);
+    assert_eq!(
+        out,
+        [
+            "4 2",
+            "true",
+            "65533 b a",
+            "4 65533",
+            "ab",
+            "Zb",
+            "true",
+            "4",
+            "d el",
+            "- 4",
+            "[]",
+            "4"
+        ]
+    );
+}
+
+#[test]
+fn codeunits_of_a_field() {
+    // CHK-28: half a character can't be selected or styled, so its
+    // character is.
+    let out = run(r#"create field "F"
+put "a" & numToCodepoint(128512) & "b" into field "F"
+select codeunit 2 of field "F"
+put the selectedChunk
+select codeunit 4 of field "F"
+put the selectedText
+set the textStyle of codeunit 3 of field "F" to "bold"
+put the textStyle of char 2 of field "F" && the textStyle of char 3 of field "F""#);
+    assert_eq!(out, ["char 2 to 2 of field 1", "b", "bold "]);
+}
+
+#[test]
+fn selected_lines_and_their_other_names() {
+    // SEL-16, SEL-17, WIN-47: observed.
+    let out = run(r#"create field "L"
+put "aa" & return & "bb" & return & "cc" & return & "dd" into field "L"
+select char 2 to 7 of field "L"
+put the selectedLine
+put the selectedLines
+put selectedLines()
+put (the hilitedText is the selectedText) && the number of lines of the hilitedText
+put the selectedLines of field "L"
+put the hilitedText of field "L" is the selectedText
+select char 4 to 6 of field "L"
+put the selectedLine
+select before char 4 of field "L"
+put the selectedLine
+put the topWindow is the topStack
+put 5 into topWindow
+put topWindow"#);
+    assert_eq!(
+        out,
+        [
+            "line 1 to 3 of field 1",
+            "line 1 to 3 of field 1",
+            "line 1 to 3 of field 1",
+            "true 3",
+            "line 1 to 3 of field 1",
+            "true",
+            "line 2 of field 1",
+            "line 2 of field 1",
+            "true",
+            "5"
+        ]
+    );
+}
+
+#[test]
+fn the_selected_button_of_a_family() {
+    // SEL-18: observed.
+    let out = run(r#"create button "x"
+create button "r1"
+set the family of button "r1" to 3
+create button "r2"
+set the family of button "r2" to 3
+put "[" & the selectedButton of family 3 & "]"
+set the hilite of button "r2" to true
+put the selectedButton of family 3 & "/" & the selectedButton of cd family 3 & "/" & the selectedButton of background family 3 & "/" & the selectedButton of family 9
+put the short name of the selectedButton of family 3
+group button "r1" and button "r2"
+put the selectedButton of family 3
+set the backgroundBehavior of last group to true
+put the selectedButton of family 3 & "/" & the selectedButton of card family 3 & "/" & the selectedButton of bkgnd family (1 + 2)"#);
+    assert_eq!(
+        out,
+        [
+            "[]",
+            "card button 3/card button 3//",
+            "r2",
+            "card button 3",
+            "//bkgnd button 2"
+        ]
+    );
+}
+
+#[test]
+fn the_selected_image() {
+    // SEL-19: empty until the select tool chooses something in one.
+    let (mut interp, mut host) = super::paint::painter();
+    let src = r#"create button "x"
+create image "One"
+create image "Pic"
+set the rect of image "Pic" to 10,10,18,14
+put "[" & the selectedImage & selectedImage() & "]"
+choose pencil tool
+drag from 11,11 to 11,11
+choose select tool
+drag from 10,10 to 14,12
+put the selectedImage
+put the short name of the selectedImage
+choose browse tool
+put "[" & the selectedImage & "]""#;
+    interp
+        .run_source(src, &mut host)
+        .expect("script should run");
+    assert_eq!(host.out, ["[]", "image 2", "Pic", "[]"]);
+}

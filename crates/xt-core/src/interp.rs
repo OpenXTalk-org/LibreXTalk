@@ -21,9 +21,9 @@ use std::time::Duration;
 
 use crate::ast::PartDefAst;
 use crate::ast::{
-    function_key, handler_key, BinOp, ChunkKind, ClipKind, DialogForm, EachWhat, Expr, FindMode,
-    ItemProp, ObjKind, Ordinal, Placement, PropHandler, SortType, Stmt, StmtKind, TypeCheck,
-    ValueKind, WaitUnit,
+    function_key, handler_key, BinOp, ChunkKind, ClipKind, DialogForm, EachWhat, Expr, FilterWhat,
+    FindMode, ItemProp, ObjKind, Ordinal, Placement, PropHandler, SortType, Stmt, StmtKind,
+    TypeCheck, ValueKind, WaitUnit,
 };
 pub use crate::ast::{CountUnit, LaunchKind, OpenMode};
 use crate::builtins;
@@ -2732,6 +2732,13 @@ impl Interpreter {
                     let v = listed.unwrap_or_else(|| self.describe_range(self.selection, what));
                     self.push(v);
                 }
+                // SEL-19: the image the select tool or the lasso chose
+                // something in, as OpenXTalk's dictionary describes.
+                "selectedimage" => {
+                    let image = self.selected_image();
+                    let text = image.map(|id| format!("image {}", self.world.number_of(id)));
+                    self.push(text.unwrap_or_default());
+                }
                 // SEL-8: one reference a line.
                 "selectedobject" | "selectedobjects" => {
                     let refs: Vec<String> = self
@@ -5271,6 +5278,18 @@ impl Interpreter {
                     }
                 }
             }
+            // LYR-1
+            Op::Relayer { place, layer } => {
+                let target = self.pop()?;
+                let control = self.pop()?;
+                let id = self.world.lookup_ref(&control)?;
+                let target = if layer {
+                    self.world.at_layer(id, &target)?
+                } else {
+                    self.world.lookup_ref(&target)?
+                };
+                self.world.relayer(id, place, target)?;
+            }
             // `place` and `remove` (OBJ-33)
             Op::PlaceGroup { on } => {
                 let card = self.pop()?;
@@ -5641,6 +5660,18 @@ impl Interpreter {
                             Some(t) => to_index(&t)?,
                             None => from,
                         };
+                        // Half of a character can't be selected (CHK-28).
+                        if kind == ChunkKind::CodeUnit {
+                            let units = [(kind, Selector::Range(from, to))];
+                            let found = chunk::char_range(&text, &units, self.delims(), 0);
+                            let Some((a, b)) = found else {
+                                return Err(XtError::new(
+                                    "select: that chunk of the field does not exist",
+                                ));
+                            };
+                            self.select_text(field, a, b, point)?;
+                            return Ok(Flow::Continue);
+                        }
                         let spans = chunk::spans(&text, kind, self.delims());
                         // A negative number counts from the end (CHK-12).
                         let n = spans.len() as i64;
@@ -5815,40 +5846,57 @@ impl Interpreter {
                     }
                 }
             }
-            Op::Filter(kind, keep, regex) => {
+            Op::Filter(what, keep, regex) => {
                 let pattern = self.pop()?;
-                let text = self.pop()?;
+                let whole = self.pop_value()?;
                 let case = self.frame_mut().text_rules.case_sensitive;
-                let delim = self.delims().of(kind).unwrap_or("\n").to_string();
                 // REX-4: unlike `matchText`, it follows the caseSensitive,
                 // as in OpenXTalk (OXT-Beyond 9.7.1, 2026-12-25).
                 let regex = match regex {
                     true => Some(crate::functions::pattern(&pattern, !case)?),
                     false => None,
                 };
-                let mut kept: Vec<&str> = Vec::new();
-                for piece in text.split(delim.as_str()) {
+                let mut passed = Vec::new();
+                for piece in self.filter_pieces(what, &whole) {
                     let matches = match &regex {
                         Some(regex) => {
-                            let chars: Vec<char> = piece.chars().collect();
+                            let chars: Vec<char> = piece.text().chars().collect();
                             let found = regex.find(&chars, 0, false);
                             found.map_err(crate::functions::bad_pattern)?.is_some()
                         }
-                        None => wildcard_match(&pattern, piece, case),
+                        None => wildcard_match(&pattern, piece.text(), case),
                     };
-                    if matches == keep {
-                        kept.push(piece);
+                    passed.push(matches == keep);
+                }
+                let left = self.filtered(what, &whole, &passed);
+                self.push(left);
+            }
+            Op::FilterSplit {
+                what,
+                whole,
+                pieces,
+            } => {
+                let value = self.pop_value()?;
+                let list = Array::from_list(self.filter_pieces(what, &value));
+                self.write_var(&whole, value);
+                self.write_var(&pieces, list);
+            }
+            Op::FilterJoin {
+                what,
+                whole,
+                pieces,
+                passed,
+            } => {
+                self.take_var(&pieces);
+                let mut answers = Vec::new();
+                if let Some(list) = self.take_var(&passed).as_array() {
+                    for (_, answer) in list.iter() {
+                        answers.push(to_bool(answer.text())?);
                     }
                 }
-                // An empty last piece is the delimiter at the very end, not
-                // a piece of its own.
-                let kept: Vec<&str> = if text.ends_with(delim.as_str()) && kept.last() == Some(&"")
-                {
-                    kept[..kept.len() - 1].to_vec()
-                } else {
-                    kept
-                };
-                self.push(kept.join(delim.as_str()));
+                let whole = self.take_var(&whole);
+                let left = self.filtered(what, &whole, &answers);
+                self.push(left);
             }
             Op::BinaryDecode(vars) => {
                 let data = self.pop_value()?;
@@ -6176,6 +6224,51 @@ impl Interpreter {
             self.write_var(&entry.var, err.message.clone());
         }
         true
+    }
+
+    /// What `filter` tests, one by one (FLT-1, FLT-2): the lines or items
+    /// of a text, or an array's keys or elements. Text has no keys.
+    ///
+    /// Unlike the chunks (CHK-18), a delimiter at the very end has an empty
+    /// piece after it, so it stays when that piece passes, as in OpenXTalk:
+    /// `filter items of "a,b," with "*"` leaves `a,b,` (OXT-Beyond 9.7.1,
+    /// 2026-12-25).
+    fn filter_pieces(&self, what: FilterWhat, whole: &Value) -> Vec<Value> {
+        match (what, whole.as_array()) {
+            (FilterWhat::Chunk(_), _) if whole.text().is_empty() => Vec::new(),
+            (FilterWhat::Chunk(kind), _) => whole
+                .text()
+                .split(self.delims().of(kind).unwrap_or("\n"))
+                .map(Value::from)
+                .collect(),
+            (FilterWhat::Keys, Some(a)) => a.keys().map(Value::from).collect(),
+            (FilterWhat::Elements, Some(a)) => a.iter().map(|(_, v)| v.clone()).collect(),
+            (_, None) => Vec::new(),
+        }
+    }
+
+    /// What `filter` leaves of `whole`: the pieces whose answer is true.
+    fn filtered(&self, what: FilterWhat, whole: &Value, passed: &[bool]) -> Value {
+        if let FilterWhat::Chunk(kind) = what {
+            let delim = self.delims().of(kind).unwrap_or("\n").to_string();
+            let pieces = whole.text().split(delim.as_str()).enumerate();
+            let kept: Vec<&str> = pieces
+                .filter(|(i, _)| passed.get(*i) == Some(&true))
+                .map(|(_, piece)| piece)
+                .collect();
+            return Value::from(kept.join(&delim));
+        }
+        let mut left = Array::new();
+        if let Some(a) = whole.as_array() {
+            for (_, (key, value)) in a
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| passed.get(*i) == Some(&true))
+            {
+                left.set(key, value.clone());
+            }
+        }
+        Value::from(left)
     }
 
     /// Pop the operands a selector needs and build it.
@@ -10027,8 +10120,13 @@ impl Interpreter {
             "text" => text.chars().skip(a).take(b - a).collect(),
             "chunk" => format!("char {} to {b} of {name}", a + 1),
             "line" => {
-                let line = text.chars().take(a).filter(|c| *c == '\n').count() + 1;
-                format!("line {line} of {name}")
+                // SEL-16: from the first selected character's line to the
+                // last one's, as in OpenXTalk (OXT-Beyond, 2026-12-25).
+                let line = |at| text.chars().take(at).filter(|c| *c == '\n').count() + 1;
+                match (line(a), line(a.max(b.saturating_sub(1)))) {
+                    (first, last) if first == last => format!("line {first} of {name}"),
+                    (first, last) => format!("line {first} to {last} of {name}"),
+                }
             }
             _ => name,
         }

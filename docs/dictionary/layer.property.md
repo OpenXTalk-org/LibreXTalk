@@ -24,7 +24,7 @@ set the layer of <object> to bottom
 
 ## Description
 
-A control's layer is its place among all the controls on its card, counting those in groups. A control moves around groups, never into one, and a control inside a group can't change its layer. A shared group moves on the current card only. A card's layer is its place in the stack.
+A control's layer is its place among all the controls on its card, counting those in groups. A control moves around groups, never into one, and a control inside a group can't change its layer; [`relayer`](relayer.command.md) goes in and out of groups. A shared group moves on the current card only. A card's layer is its place in the stack.
 
 ## Examples
 
@@ -41,4 +41,4 @@ put the layer of button "A"
 
 ## Related
 
-[`background`](background.object.md)
+[`relayer`](relayer.command.md), [`background`](background.object.md)

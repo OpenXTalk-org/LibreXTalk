@@ -57,3 +57,24 @@ on xtShowCards pHow
     wait 1 tick
   end repeat
 end xtShowCards
+
+-- `the selectedButton of card family 3` (SEL-18): the hilited button of a
+-- family (BTN-11), as OpenXTalk names it: `card button 3` or `bkgnd button
+-- 2`, numbered among the buttons of that layer. Without `card` or
+-- `background` the parser says card, as OpenXTalk does.
+function xtSelectedButton pLayer, pFamily
+  if pFamily is 0 or pFamily is empty then return empty
+  repeat with i = 1 to the number of card buttons
+    if pLayer is not "card" then exit repeat
+    if the family of card button i is pFamily and the hilite of card button i is true then
+      return "card button" && i
+    end if
+  end repeat
+  repeat with i = 1 to the number of background buttons
+    if pLayer is "card" then exit repeat
+    if the family of background button i is pFamily and the hilite of background button i is true then
+      return "bkgnd button" && i
+    end if
+  end repeat
+  return empty
+end xtSelectedButton

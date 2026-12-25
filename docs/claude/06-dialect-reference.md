@@ -130,6 +130,7 @@ Word operators are recognized only in operator position.
   **CHK-18 (maintainer, 2026-12-10: match HyperCard and OXT; observed in OXT-Beyond 9.7.1-BeyondEngine the same day):** one delimiter at the very end of the text (a return, the itemDelimiter, a tab for cells) ends the last piece rather than starting an empty one: `"a,b,"` has two items, `"a" & return` one line, `","` one empty item, `"a,b,,"` three; `line -1`, `the last line`, `repeat for each`, and `split` agree; putting into the next piece uses that delimiter (`put "c" into line 3 of ("a" & return & "b" & return)` gives three lines, no empty one); deleting the last line leaves its delimiter before it. Before, the trailing delimiter started an empty last piece. Words, characters, and bytes are unchanged.
   `delete <chunk> of ...` removes the chunk plus one delimiter (the following one, or the preceding one for the last chunk); deleting a chunk that doesn't exist does nothing.
   **CHK-27 (2026-12-23, as LiveCode does, reported by the packages work; not yet observed in OXT-Beyond):** when the last piece has a delimiter at the very end after it, the one that ends it (CHK-18), deleting it takes that delimiter instead of the one before: deleting line 1 of `return` or of `"a" & return` leaves empty, item 1 of `"a,"` leaves empty, and line 2 of `"a" & return & "b" & return` leaves `"a" & return`.
+  **CHK-28 (2026-12-25, numbers observed in OXT-Beyond):** `codeunit` counts in UTF-16 units; text here is UTF-8 and can't hold half a surrogate pair, so a half read alone, or left behind by a change, is U+FFFD (OXT keeps the half); that is one unit too, so counts and places stay right.
   **Reading a chunk that doesn't exist gives empty**, as in HyperCard, LiveCode, and OpenXTalk, and a range partly past the end reads what is there (CHK-15, 2026-12-02, reversing commit `4835f21`); `the result` is not changed, and the host gets a warning (`Host::warn`, WRN-1, 5.6).
   Empty text has no chunks.
   Characters are Unicode code points.
@@ -165,6 +166,10 @@ Word operators are recognized only in operator position.
   RND-2: `uuid`; those made from a name have OXT's byte order, not the standard's (`docs/oxt-quirks.md`).
 - **Matrices and sets of keys (ARR-20, ARR-21, 2026-12-25):** ARR-20: `matrixMultiply`, `transpose`, `extents`, `vectorDotProduct`.
   ARR-21: the commands `union`, `intersect`, `difference`, and `symmetric difference`, with `recursively` for the first two and `into`.
+- **More of `filter` (FLT-2 to FLT-4, 2026-12-25, observed in OXT-Beyond 9.7.1):** FLT-2: `keys of` and `elements of` an array, with wildcards or `regex`; text has no keys, so its result is empty.
+  FLT-3: `where <test>` works the test out for each piece in `each`, as code of the same handler (`for_each_piece` in `compile.rs`, shared with `sort ... by`), so it can call handlers and wait.
+  FLT-4: a source that isn't a container (a property, a literal, anything in parentheses) puts its result into `it`.
+  FLT-1 changed: a delimiter at the very end has an empty piece after it, tested like the others, so `filter items of "1,2," with "*"` keeps it; before, it was always dropped.
 - **More functions as OXT-Beyond has them (2026-12-25):** NUM-15: `asin`, `acos`, `atan2`, `statRound`. TXT-5: `byteOffset`, `codepointOffset`, `codeunitOffset`. GEO-7: `within` and `intersect`, by the objects' rects only. BTN-17: `hilite` and `unhilite` a button.
 - **More constants (CST-2, 2026-12-25):** `zero` to `ten`, `infinity`, `scrollbarFactor`, `endOfFile`; all give way to a variable of that name, as in MHC-25.
 - **`choose (<expression>) tool` (TL-2, 2026-12-10, from MetaCard's tools palette):** the tool's name worked out, with or without ` tool`.

@@ -327,10 +327,29 @@ pub enum Op {
     LockScreen(bool),
     /// `lock` or `unlock` messages, moves, and the like (LCK-1, LCK-2).
     Lock(String, bool),
-    /// Pop a pattern and a text; push the lines or items that match it
-    /// (`true`) or that don't (FLT-1).
-    /// The last flag is `regex` (REX-4).
-    Filter(ChunkKind, bool, bool),
+    /// Pop a pattern and a text or array; push what of it matches (`true`)
+    /// or what doesn't (FLT-1, FLT-2). The last flag is `regex` (REX-4).
+    Filter(FilterWhat, bool, bool),
+    /// Pop what `filter ... where` goes through (FLT-3): keep it in `whole`,
+    /// and what is tested, one by one, as a list in `pieces`.
+    FilterSplit {
+        what: FilterWhat,
+        whole: String,
+        pieces: String,
+    },
+    /// Push what of `whole` passed: `passed` is a list of true and false.
+    FilterJoin {
+        what: FilterWhat,
+        whole: String,
+        pieces: String,
+        passed: String,
+    },
+    /// Pop the target, then the control: move the control there (LYR-1).
+    /// `layer` is whether the target is a layer's number.
+    Relayer {
+        place: LayerPlace,
+        layer: bool,
+    },
     /// Send the messages `GoTo` or `Find` left on the stack, one after
     /// another: `closeCard`, `openStack`, and the like (WIN-12).
     SendOpening,
@@ -797,6 +816,36 @@ impl Compiler {
         });
     }
 
+    /// Work out an expression for each piece of the list in `pieces`, with
+    /// the piece in `each`, walking them as `repeat for each` does, and
+    /// collect the answers as a list in `answers` (TXT-2, FLT-3).
+    fn for_each_piece(&mut self, pieces: &str, expr: &Expr, answers: &str) {
+        let order = self.hidden("order");
+        let index = self.hidden("index");
+        self.emit(Op::EachStart {
+            array: pieces.to_string(),
+            keys: order.clone(),
+            index: index.clone(),
+            what: EachWhat::Element,
+        });
+        let top = self.here();
+        self.emit(Op::EachNext {
+            array: pieces.to_string(),
+            keys: order,
+            index,
+            var: "each".to_string(),
+            what: EachWhat::Element,
+        });
+        let leave = self.emit(Op::JumpIfFalse(0));
+        self.expr(expr);
+        self.emit(Op::SortKey {
+            keys: answers.to_string(),
+        });
+        self.emit(Op::Jump(top));
+        let end = self.here();
+        self.patch(leave, end);
+    }
+
     /// A variable name the lexer can never produce, for loop counters.
     fn hidden(&mut self, what: &str) -> String {
         self.next_hidden += 1;
@@ -1096,6 +1145,27 @@ impl Compiler {
                     }
                 }
                 self.emit(Op::Dispatch { args: args.len() });
+            }
+            StmtKind::Relayer {
+                control,
+                place,
+                target,
+            } => {
+                self.obj_spec(control);
+                let layer = match target {
+                    LayerTarget::Object(spec) => {
+                        self.obj_spec(spec);
+                        false
+                    }
+                    LayerTarget::Layer(number) => {
+                        self.expr(number);
+                        true
+                    }
+                };
+                self.emit(Op::Relayer {
+                    place: *place,
+                    layer,
+                });
             }
             StmtKind::PlaceGroup(group, card, on) => {
                 self.obj_spec(group);
@@ -2561,17 +2631,38 @@ impl Compiler {
                 self.expr(text);
                 self.emit(Op::Convert(to.clone()));
             }
-            Expr::Filter {
-                text,
-                pattern,
-                kind,
-                keep,
-                regex,
-            } => {
-                self.expr(text);
-                self.expr(pattern);
-                self.emit(Op::Filter(*kind, *keep, *regex));
-            }
+            Expr::Filter { source, what, test } => match test {
+                FilterTest::Pattern {
+                    pattern,
+                    keep,
+                    regex,
+                } => {
+                    self.expr(source);
+                    self.expr(pattern);
+                    self.emit(Op::Filter(*what, *keep, *regex));
+                }
+                FilterTest::Where(condition) => {
+                    // The test is worked out for each piece in turn as code
+                    // of this handler, so it can call handlers and wait
+                    // (FLT-3).
+                    let whole = self.hidden("whole");
+                    let pieces = self.hidden("pieces");
+                    let passed = self.hidden("passed");
+                    self.expr(source);
+                    self.emit(Op::FilterSplit {
+                        what: *what,
+                        whole: whole.clone(),
+                        pieces: pieces.clone(),
+                    });
+                    self.for_each_piece(&pieces, condition, &passed);
+                    self.emit(Op::FilterJoin {
+                        what: *what,
+                        whole,
+                        pieces,
+                        passed,
+                    });
+                }
+            },
             Expr::Replace { text, old, new } => {
                 self.expr(text);
                 self.expr(old);
@@ -2594,31 +2685,8 @@ impl Compiler {
                 let keys = match key {
                     None => None,
                     Some(key) => {
-                        // Work out each piece's key with the piece in `each`,
-                        // walking the pieces as `repeat for each` does.
                         let keys = self.hidden("keys");
-                        let order = self.hidden("order");
-                        let index = self.hidden("index");
-                        self.emit(Op::EachStart {
-                            array: pieces.clone(),
-                            keys: order.clone(),
-                            index: index.clone(),
-                            what: EachWhat::Element,
-                        });
-                        let top = self.here();
-                        self.emit(Op::EachNext {
-                            array: pieces.clone(),
-                            keys: order,
-                            index,
-                            var: "each".to_string(),
-                            what: EachWhat::Element,
-                        });
-                        let leave = self.emit(Op::JumpIfFalse(0));
-                        self.expr(key);
-                        self.emit(Op::SortKey { keys: keys.clone() });
-                        self.emit(Op::Jump(top));
-                        let end = self.here();
-                        self.patch(leave, end);
+                        self.for_each_piece(&pieces, key, &keys);
                         Some(keys)
                     }
                 };

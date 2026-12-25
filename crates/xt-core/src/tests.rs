@@ -15,6 +15,7 @@ mod completion;
 mod edit;
 mod files;
 mod functions;
+mod gaps_objects;
 mod language;
 mod objects;
 mod paint;

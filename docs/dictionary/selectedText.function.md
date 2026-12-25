@@ -3,8 +3,8 @@ name: selectedText
 type: function
 layer: engine, backend
 status: built
-synonyms: selectedChunk, selectedLine, selectedField
-rules: SEL-2, SEL-3, SEL-10, LFD-3
+synonyms: selectedChunk, selectedLine, selectedLines, selectedField, hilitedText
+rules: SEL-2, SEL-3, SEL-10, SEL-16, SEL-17, LFD-3
 compat: HyperCard, LiveCode, OpenXTalk
 platforms: all
 ---
@@ -16,9 +16,9 @@ What is selected in a field: the text, where it is, its line, and its field.
 ## Syntax
 
 ```syntax
-the selectedText
+the selectedText, the hilitedText
 the selectedChunk
-the selectedLine
+the selectedLine, the selectedLines
 the selectedField
 the selectedLine of <menu button>
 the selectedText of <menu button>
@@ -38,6 +38,8 @@ Of a menu button, they tell its last chosen item (SEL-10), as in LiveCode and Op
 | `the selectedField` | `field 1` |
 
 A selection comes from `select`, `find`, or the person (a web page tells the engine as they select). A field that is not the card's own is named by its id (`field id 7`), so the text always works as a reference. Empty when nothing is selected.
+
+A selection over several lines gives them all: `line 1 to 3 of field 1` (SEL-16). `the selectedLines` is the same as `the selectedLine`, and `the hilitedText` as `the selectedText` (SEL-17); OpenXTalk has both names.
 
 ## Examples
 

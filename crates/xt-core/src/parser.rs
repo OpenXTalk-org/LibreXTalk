@@ -1048,52 +1048,73 @@ impl Parser {
         Ok(value)
     }
 
-    /// After `filter`: the rest of the command (FLT-1), or `None` if it
-    /// isn't shaped like one.
+    /// After `filter`: the rest of the command (FLT-1 to FLT-4), or `None`
+    /// if it isn't shaped like one.
     fn parse_filter(&mut self) -> Result<Option<StmtKind>, XtError> {
-        let mut kind = ChunkKind::Line;
-        if (self.is_word("lines") || self.is_word("items")) && self.is_word_at(1, "of") {
-            if self.is_word("items") {
-                kind = ChunkKind::Item;
+        let mut what = FilterWhat::Chunk(ChunkKind::Line);
+        if self.is_word_at(1, "of") {
+            let named = match self.word_at(0).map(str::to_lowercase).as_deref() {
+                Some("lines") => Some(what),
+                Some("items") => Some(FilterWhat::Chunk(ChunkKind::Item)),
+                Some("keys") => Some(FilterWhat::Keys),
+                Some("elements") => Some(FilterWhat::Elements),
+                _ => None,
+            };
+            if let Some(named) = named {
+                what = named;
+                self.pos += 2;
             }
-            self.pos += 2;
         }
-        let Ok((source, _, _)) = self.parse_container() else {
-            return Ok(None);
+        // A container, or else any expression, whose result goes into `it`
+        // unless `into` names another place (FLT-4).
+        // Parentheses make one an expression, as in OpenXTalk.
+        let start = self.pos;
+        let in_parentheses = self.is_op("(");
+        let container = match self.parse_container() {
+            Ok((target, _, _)) if !in_parentheses && self.filter_test_next() => Some(target),
+            _ => None,
         };
-        let keep = if self.is_word("with") || self.is_word("matching") {
+        let source = match &container {
+            Some(target) => target_to_expr(target),
+            None => {
+                self.pos = start;
+                match self.parse_expr() {
+                    Ok(value) if self.filter_test_next() => value,
+                    _ => return Ok(None),
+                }
+            }
+        };
+        let test = if self.is_word("where") {
             self.pos += 1;
-            true
-        } else if self.is_word("without") {
-            self.pos += 1;
-            false
-        } else if self.is_word("not") && self.is_word_at(1, "matching") {
-            self.pos += 2;
-            false
+            FilterTest::Where(Box::new(self.parse_expr()?))
         } else {
-            return Ok(None);
+            let not = self.is_word("not");
+            let keep = !not && !self.is_word("without");
+            self.pos += 1 + usize::from(not);
+            let regex = self.is_word("regex");
+            if regex || self.is_word("wildcard") {
+                self.pos += 1;
+            }
+            if self.is_word("pattern") && !self.is_line_end_at(1) && !self.is_word_at(1, "into") {
+                self.pos += 1;
+            }
+            FilterTest::Pattern {
+                pattern: Box::new(self.parse_expr()?),
+                keep,
+                regex,
+            }
         };
-        let regex = self.is_word("regex");
-        if regex || self.is_word("wildcard") {
-            self.pos += 1;
-        }
-        if self.is_word("pattern") && !self.is_line_end_at(1) && !self.is_word_at(1, "into") {
-            self.pos += 1;
-        }
-        let pattern = self.parse_expr()?;
         let target = if self.is_word("into") {
             self.pos += 1;
             self.parse_container()?.0
         } else {
-            source.clone()
+            container.unwrap_or_else(|| Target::Var("it".to_string()))
         };
         Ok(Some(StmtKind::Put {
             value: Expr::Filter {
-                text: Box::new(target_to_expr(&source)),
-                pattern: Box::new(pattern),
-                kind,
-                keep,
-                regex,
+                source: Box::new(source),
+                what,
+                test,
             },
             target: Some((Placement::Into, target)),
         }))
@@ -1119,6 +1140,59 @@ impl Parser {
         self.pos += 1;
         let to = self.parse_expr()?;
         Ok(Some(StmtKind::RenamePath { from, to }))
+    }
+
+    /// Does the test of a `filter` come next?
+    fn filter_test_next(&self) -> bool {
+        let one = ["with", "without", "matching", "where"];
+        one.iter().any(|w| self.is_word(w))
+            || (self.is_word("not") && self.is_word_at(1, "matching"))
+    }
+
+    /// `relayer <control> before|after <object>`, `relayer <control> to
+    /// front|back of <object>` (LYR-1), where the object may also be `layer
+    /// <number>`; `None` when it hasn't that shape, so a handler named
+    /// `relayer` still works.
+    fn parse_relayer(&mut self) -> Result<Option<StmtKind>, XtError> {
+        self.pos += 1;
+        let Ok(control) = self.parse_object_operand() else {
+            return Ok(None);
+        };
+        let place = if self.is_word("before") {
+            self.pos += 1;
+            LayerPlace::Before
+        } else if self.is_word("after") {
+            self.pos += 1;
+            LayerPlace::After
+        } else if self.is_word("to") && (self.is_word_at(1, "front") || self.is_word_at(1, "back"))
+        {
+            let front = self.is_word_at(1, "front");
+            self.pos += 2;
+            if !self.is_word("of") {
+                return Err(self.err_here(
+                    "Expected 'of' here, as in: relayer button 1 to front of this card",
+                ));
+            }
+            self.pos += 1;
+            if front {
+                LayerPlace::Front
+            } else {
+                LayerPlace::Back
+            }
+        } else {
+            return Ok(None);
+        };
+        let target = if self.is_word("layer") && !self.is_line_end_at(1) {
+            self.pos += 1;
+            LayerTarget::Layer(self.parse_expr()?)
+        } else {
+            LayerTarget::Object(self.parse_object_operand()?)
+        };
+        Ok(Some(StmtKind::Relayer {
+            control,
+            place,
+            target,
+        }))
     }
 
     /// `union tA with tB [recursively] [into tC]` and the like (ARR-21);
@@ -2408,14 +2482,25 @@ impl Parser {
                 let (target, _, _) = self.parse_container()?;
                 Ok(arithmetic_put(target, BinOp::Add, operand))
             }
-            // `filter [lines | items of] tText with|without|matching|not
-            // matching [wildcard [pattern]] <pattern> [into <container>]`
-            // (FLT-1). A command only when that shape follows, so a handler
+            // `filter [lines | items | keys | elements of] <source>
+            // with|without|matching|not matching [wildcard | regex]
+            // [pattern] <pattern> [into <container>]`, or `where
+            // <expression>` for the test (FLT-1 to FLT-4). A command only when that shape follows, so a handler
             // named `filter` still works.
             "filter" if !self.is_line_end_at(1) => {
                 let start = self.pos;
                 self.pos += 1;
                 match self.parse_filter()? {
+                    Some(stmt) => Ok(stmt),
+                    None => {
+                        self.pos = start;
+                        self.parse_call_or_eval()
+                    }
+                }
+            }
+            "relayer" if !self.is_line_end_at(1) => {
+                let start = self.pos;
+                match self.parse_relayer()? {
                     Some(stmt) => Ok(stmt),
                     None => {
                         self.pos = start;
@@ -7566,6 +7651,23 @@ impl Parser {
             let of = self.parse_object_operand()?;
             return Ok(Expr::Prop { name, of });
         }
+        // `the selectedButton of [card | background] family 3` (SEL-18).
+        if name == "selectedbutton" && self.is_word_at(1, "of") {
+            let prefix = match self.object_kind_at(2) {
+                Some((ObjKind::Card, false)) => Some("card"),
+                Some((ObjKind::Background, false)) => Some("bkgnd"),
+                _ => None,
+            };
+            let family = 2 + usize::from(prefix.is_some());
+            if self.is_word_at(family, "family") {
+                self.pos += family + 1;
+                let number = self.parse_primary()?;
+                return Ok(Expr::Call {
+                    name: "xtSelectedButton".to_string(),
+                    args: vec![Expr::Literal(prefix.unwrap_or("card").to_string()), number],
+                });
+            }
+        }
         // `the scriptTextFont of <stack>` (IDE-7, IDE-8): the stack's own; without
         // `of`, the global one.
         if matches!(
@@ -7731,6 +7833,7 @@ impl Parser {
                 | "selectedline"
                 | "selectedfield"
                 | "selectedobject"
+                | "selectedimage"
                 | "selectedobjects"
                 | "foundtext"
                 | "foundchunk"
@@ -7857,6 +7960,7 @@ fn chunk_kind_of(word: &str) -> Option<ChunkKind> {
             Some(ChunkKind::Char)
         }
         "byte" | "bytes" => Some(ChunkKind::Byte),
+        "codeunit" | "codeunits" => Some(ChunkKind::CodeUnit),
         "token" | "tokens" => Some(ChunkKind::Token),
         "word" | "words" => Some(ChunkKind::Word),
         // The newer chunks, as OXT has them (CHK-22 to CHK-25).
@@ -8011,6 +8115,11 @@ fn property_synonym(name: &str) -> String {
         // The selectedObject's other names (SEL-9), as LiveCode's are.
         "selobj" | "selectedgraphic" => "selectedobject".to_string(),
         "selobjs" => "selectedobjects".to_string(),
+        // SEL-17, WIN-47: other names OpenXTalk has and its dictionary
+        // doesn't (observed in OXT-Beyond, 2026-12-25).
+        "selectedlines" => "selectedline".to_string(),
+        "hilitedtext" => "selectedtext".to_string(),
+        "topwindow" => "topstack".to_string(),
         // SYN-5: OpenXTalk's short forms of global properties and of
         // functions written with `the`, each in its `the propertyNames` or
         // `the functionNames` (OXT-Beyond, 2026-12-23).
@@ -8099,6 +8208,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "quit",
     "read",
     "redo",
+    "relayer",
     "repeat",
     "rename",
     "replace",
@@ -8214,6 +8324,7 @@ pub(crate) const CALL_FORMS: &[&str] = &[
     "selectedline",
     "selectedfield",
     "selectedobject",
+    "selectedimage",
     "selectedobjects",
     "foundtext",
     "foundchunk",
