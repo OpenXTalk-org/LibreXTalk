@@ -5316,10 +5316,20 @@ impl Interpreter {
             }
             Op::SelectObjects(count) => {
                 let objects = self.pop_objects(count)?;
+                // SEL-15: a card can be selected too, alone, as in OXT
+                // (observed in OXT-Beyond 9.7.1, 2026-12-24: `select this
+                // card` gives no error, and the selectedObjects is the card).
                 let control = |id: &ObjId| matches!(self.world.get(*id), Some(o) if crate::objects::is_control(o.kind));
-                if let Some(id) = objects.iter().find(|id| !control(id)) {
+                let card =
+                    |id: &ObjId| matches!(self.world.get(*id), Some(o) if o.kind == ObjKind::Card);
+                let only_a_card = objects.len() == 1 && card(&objects[0]);
+                if let Some(id) = objects
+                    .iter()
+                    .find(|id| !control(id))
+                    .filter(|_| !only_a_card)
+                {
                     return Err(XtError::new(format!(
-                        "Only controls can be selected, not {}",
+                        "Only controls, or one card, can be selected, not {}",
                         self.world.name_form(*id, "name").unwrap_or_default()
                     )));
                 }

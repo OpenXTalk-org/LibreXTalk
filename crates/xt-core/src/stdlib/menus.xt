@@ -52,6 +52,8 @@ on xtEditItem pVerb, pWhat
         break
       end if
       if the selectedObject is empty then break
+      -- A script can select a card (SEL-15); "Cut Card" is for that.
+      if pVerb is not "Copy" and word 1 of the selectedObject is "card" then break
       if pVerb is "Copy" then copy
       if pVerb is "Cut" then cut
       if pVerb is "Clear" then delete the selectedObject

@@ -4,7 +4,7 @@ type: command
 layer: core syntax, engine, backend
 status: built
 synonyms:
-rules: SEL-1, SEL-2, SEL-8, CHK-12
+rules: SEL-1, SEL-2, SEL-8, SEL-15, CHK-12
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -29,7 +29,7 @@ select empty
 
 The chunk is `char`, `word`, `item`, or `line`, and may be within another: `select word 2 of line 3 of field 1`. A web page shows the selection in the field. `select empty` clears it.
 
-Selected objects (controls only) get a moving dashed outline in a web page. Selecting objects clears the selected text, and selecting text clears the selected objects.
+One card can be selected too, on its own, as in OpenXTalk: `select this card` makes it the selectedObject and deselects the rest; a card with controls is an error (SEL-15). A selected card gets no outline, and the arrow keys and dragging don't move it. Selected controls get a moving dashed outline in a web page. Selecting objects clears the selected text, and selecting text clears the selected objects.
 
 ## Examples
 
