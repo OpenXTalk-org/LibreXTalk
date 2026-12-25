@@ -2640,6 +2640,7 @@ create field "Ruled"
 set the rect of field "Ruled" to 10,100,200,160
 set the showLines of field "Ruled" to true
 set the textDirection of field "Ruled" to "rtl"
+set the vScrollbar of field "Ruled" to true
 set the scrollbarWidth of field "Ruled" to 14
 set the autoTab of field "Ruled" to true
 put "one" into field "Ruled"
@@ -4152,6 +4153,19 @@ put "set up"`);
   assert.equal(await page.eval(`${told("Picks")}.content`), "310,212,80,60");
   await page.eval(`press("Picks", '[data-name="One"]')`);
   await page.waitFor(`window.xtUi.puts.filter((p) => p === "picked One").length === 2`, { what: "the palette's choice" });
+});
+
+test("a small field shows no scrollbar it doesn't have, and its text still scrolls (SCL-1)", { skip }, async () => {
+  const page = await pageWith(`create field "Small"
+set the rect of field "Small" to 20, 20, 120, 36
+set the text of field "Small" to "a line much too long for a field so small"
+create field "Bar"
+set the rect of field "Bar" to 20, 60, 120, 120
+set the vScrollbar of field "Bar" to true`);
+  const bars = (name) => page.eval(`(() => { const e = document.querySelector('[data-name="${name}"]'); const c = getComputedStyle(e); return Math.round(e.offsetWidth - e.clientWidth - parseFloat(c.borderLeftWidth) - parseFloat(c.borderRightWidth)); })()`);
+  assert.equal(await bars("Small"), 0);
+  assert.ok((await bars("Bar")) > 0, "a field with a scrollbar shows it");
+  assert.ok(await page.eval(`(() => { const e = document.querySelector('[data-name="Small"]'); e.scrollTop = 10; return e.scrollTop > 0; })()`), "its text scrolls");
 });
 
 test("a scrollbar, a scale, and a progress bar look different, and go the way their shape does (SCB-1, SCB-2)", { skip }, async () => {

@@ -218,9 +218,9 @@
   `mark cards by finding` looks as `find` does, but wants each word anywhere on the card, as the Dictionary says.
 - **Scrolling fields (SCL-1, SCL-2, 2026-12-04):**
   `vScrollbar` and `hScrollbar`, and `scroll`, `vScroll`, and `hScroll`, with `scrollbarDrag`.
-  A field that never set its scrollbars shows one when its text needs it, unlike OpenXTalk, so text in older stacks stays reachable.
+  A field shows only the scrollbars it has, as in OpenXTalk; without one its text still scrolls with the wheel and the arrow keys (maintainer, 2026-12-25: until then a field that never set its scrollbars showed one when its text needed it, so small one-line fields of the libDate stack had them).
   The page keeps each field's place across redraws.
-  An imported field's own scrollbars become these properties; those of fields inside groups are still read as controls, and groups don't scroll.
+  An imported field's own scrollbars become these properties, as its flag bits 23 (vertical) and 22 (horizontal) say; those of fields inside groups are still read as controls, and groups don't scroll.
 - **Scrolling groups (SCL-3, maintainer, 2026-12-22):** a group or background whose `vScrollbar` or `hScrollbar` is true scrolls what is in it on the page; its `vScroll` and `hScroll` are kept as a field's are (the person's scrolling told to the engine, a script's sent to the page, `scrollbarDrag` when a script changes one).
   With `lockLocation` true its rect stays put while its controls reach past it.
 - **Grouping and copying (GRP-1, GRP-2, CPY-1 to CPY-3, 2026-12-04):**

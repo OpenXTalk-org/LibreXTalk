@@ -22,7 +22,7 @@ set the vScrollbar of <field> to <true or false>
 
 ## Description
 
-It is false at first. A field whose `style` is `scrolling` has one. Until a script sets it, the page shows a scrollbar whenever the text needs one. Set to false, none shows, but the text can still be scrolled. Groups don't scroll yet.
+It is false at first. A field whose `style` is `scrolling` has one. While it is false none shows, but the text can still be scrolled. Groups don't scroll yet.
 
 ## Examples
 
