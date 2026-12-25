@@ -33,6 +33,7 @@ use crate::compile::{
     TargetKind,
 };
 use crate::error::XtError;
+use crate::history::History;
 use crate::json;
 use crate::menus;
 use crate::objects::{kind_name, kind_of_word, ObjId, PartDef, PartNode, World};
@@ -1704,9 +1705,18 @@ pub struct Interpreter {
     /// A visual effect waiting for the next card change (VFX-2), and the
     /// last one to draw, numbered so a backend draws each once (VFX-3).
     pending_effect: Option<String>,
-    /// The card shown before the current one: HyperCard's `recent card`
-    /// (PSH-4), kept as each card change happens.
-    recent_card: Option<ObjId>,
+    /// The cards visited (HIS-1), kept as each card change happens, with
+    /// HyperCard's `recent card` (PSH-4).
+    history: History,
+    /// The object whose handler locked error dialogs (LCK-8): it gets
+    /// `errorDialog`. None when loose statements did.
+    error_locker: Option<ObjId>,
+    /// An `errorDialog` handler was started and handlers still run: an
+    /// error now goes to the host, or it could go on for ever.
+    in_error_dialog: bool,
+    /// The menu bars as they were when `lock menus` ran (LCK-7), by stack,
+    /// with the defaultMenubar's under None. Empty when not locked.
+    held_menus: HashMap<Option<ObjId>, Value>,
     /// The program is starting (STU-1): the next stack opened is its first,
     /// and its first card gets `startup` before `preOpenStack`.
     starting_up: bool,
@@ -1867,7 +1877,10 @@ impl Interpreter {
             selection_seq: 0,
             found: None,
             pending_effect: None,
-            recent_card: None,
+            history: History::default(),
+            error_locker: None,
+            in_error_dialog: false,
+            held_menus: HashMap::new(),
             starting_up: false,
             list_focus: None,
             transition: None,
@@ -2068,6 +2081,12 @@ impl Interpreter {
                     if self.tell_next()? {
                         continue;
                     }
+                    self.in_error_dialog = false;
+                    // The locks end with the last handler, also while
+                    // messages sent `in` some time are still to come.
+                    if self.end_locks()? {
+                        continue;
+                    }
                     // CUR-1: with no handler running, the cursor is what
                     // the pointer is over again, unless it is locked.
                     let locked = self.hints.get("lockcursor");
@@ -2118,10 +2137,7 @@ impl Interpreter {
                     if host.expects_events() {
                         return Ok(Status::Idle(Duration::from_millis(20)));
                     }
-                    // A locked screen is released when the script ends,
-                    // and an effect no card change used is dropped.
-                    self.lock_screen = false;
-                    self.lock_messages = false;
+                    // An effect no card change used is dropped.
                     self.unlock_clipboard(host);
                     self.pending_effect = None;
                     return Ok(Status::Finished);
@@ -2145,12 +2161,13 @@ impl Interpreter {
             let frame = self.frame_mut();
             frame.pc += 1;
             frame.with_messages = false;
+            let thrown = matches!(op, Op::Throw);
             match self.step(op, host) {
                 Ok(Flow::Continue) => {}
                 Ok(Flow::Sleep(duration)) => return Ok(Status::Sleeping(duration)),
                 Ok(Flow::Wait) => return Ok(Status::Waiting),
                 Err(err) => {
-                    if self.try_catch(&err) {
+                    if self.try_catch(&err) || self.send_error_dialog(&err, thrown, host)? {
                         continue;
                     }
                     return Err(if attach_line {
@@ -2858,6 +2875,10 @@ impl Interpreter {
                     let v = self.pending_messages(host.now());
                     self.push(v);
                 }
+                "recentcards" | "recentnames" | "backlist" => {
+                    let v = self.recent_cards(&name, None);
+                    self.push(v);
+                }
                 // The objects moving without waiting (MOV-2): those with a
                 // step of the standard library's move still to come.
                 "movingcontrols" => {
@@ -3050,13 +3071,11 @@ impl Interpreter {
                             )))
                         }
                     };
-                    if name == "lockmessages" {
-                        self.lock_messages = on;
-                    } else if name == "lockscreen" {
+                    if name == "lockscreen" {
                         // LCK-3: as `lock screen` and `unlock screen`.
                         self.lock_screen = on;
                     } else {
-                        self.hints.insert(name.clone(), bool_text(on));
+                        self.set_lock(&name["lock".len()..], on, host)?;
                     }
                 } else if name == "tool" {
                     self.choose_tool(value.text(), host)?;
@@ -4767,6 +4786,16 @@ impl Interpreter {
             Op::GetProp(name) => {
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
+                // HIS-4: only this stack's.
+                if matches!(
+                    name.to_lowercase().as_str(),
+                    "recentcards" | "recentnames" | "backlist"
+                ) && self.world.get(id).is_some_and(|o| o.kind == ObjKind::Stack)
+                {
+                    let v = self.recent_cards(&name, Some(id));
+                    self.push(v);
+                    return Ok(Flow::Continue);
+                }
                 // `the screen of <stack>` (SCN-3): the line of the
                 // screenRects its window's center is on.
                 if name.eq_ignore_ascii_case("screen")
@@ -5342,6 +5371,19 @@ impl Interpreter {
                 let messages = self.go_to(id)?;
                 self.push(messages);
             }
+            Op::GoHistory(step) => {
+                // HIS-2: the messages are for the next op, as `GoTo`'s.
+                let count = to_number(&self.pop()?)? as i64;
+                let world = &self.world;
+                let card = self
+                    .history
+                    .step(world.current_card, step, count, |c| world.get(c).is_some());
+                let messages = match card {
+                    Some(card) => self.change_card(card)?,
+                    None => String::new(),
+                };
+                self.push(messages);
+            }
             Op::SendOpening => {
                 let messages = self.pop()?;
                 if let Some((first, rest)) = messages.split_once('\n') {
@@ -5834,17 +5876,7 @@ impl Interpreter {
             }
             Op::LockScreen(on) => self.lock_screen = on,
             Op::Lock(what, on) => {
-                // LCK-1: messages stop the engine's system messages. LCK-2:
-                // the rest are remembered for `the lockMoves` and the like,
-                // and change nothing yet.
-                if what == "messages" {
-                    self.lock_messages = on;
-                } else {
-                    self.hints.insert(format!("lock{what}"), bool_text(on));
-                    if what == "clipboard" && !on {
-                        self.unlock_clipboard(host);
-                    }
-                }
+                self.set_lock(&what, on, host)?;
             }
             Op::Filter(what, keep, regex) => {
                 let pattern = self.pop()?;
@@ -8482,7 +8514,8 @@ impl Interpreter {
                     return Err(XtError::new("Only a card can be the recent one"));
                 }
                 return self
-                    .recent_card
+                    .history
+                    .recent()
                     .filter(|c| self.world.get(*c).is_some())
                     .ok_or_else(|| XtError::new("There is no recent card"));
             }
@@ -8589,6 +8622,8 @@ impl Interpreter {
                         self.world.place(background, created, false);
                     }
                     if Some(stack) == self.world.current_stack {
+                        let locked = self.locked("recent");
+                        self.history.visit(shown, created, locked);
                         self.world.show(created);
                     }
                 } else if kind == ObjKind::Background {
@@ -8699,8 +8734,28 @@ impl Interpreter {
     /// A stack that opens gets messages of its own. One that was open and
     /// only comes to the front gets none, as in LiveCode.
     fn go_to(&mut self, id: ObjId) -> Result<String, XtError> {
+        let new_card = self.card_to_show(id)?;
+        let old = self.world.current_card;
+        if old != Some(new_card) {
+            let locked = self.locked("recent");
+            self.history.visit(old, new_card, locked);
+        }
+        let opens = self.world.stack_of(new_card);
+        let opens = opens.filter(|s| !self.world.open.contains(s));
+        let messages = self.change_card(new_card)?;
+        // LCK-6: opening a palette or a dialog unlocks recent, as OpenXTalk's
+        // dictionary says.
+        if opens.is_some_and(|s| matches!(self.world.mode_of(s), "palette" | "modeless" | "modal"))
+        {
+            self.hints.remove("lockrecent");
+        }
+        Ok(messages)
+    }
+
+    /// The card that `go` shows for a card, a stack, or a background.
+    fn card_to_show(&self, id: ObjId) -> Result<ObjId, XtError> {
         let kind = self.world.get(id).map(|o| o.kind).ok_or_else(object_gone)?;
-        let new_card = match kind {
+        Ok(match kind {
             ObjKind::Card => id,
             // A stack opens on the card it showed last (WIN-1).
             ObjKind::Stack => self
@@ -8713,7 +8768,12 @@ impl Interpreter {
                 .card_with(id)
                 .ok_or_else(|| XtError::new("No card has that background"))?,
             _ => return Err(XtError::new("You can only go to a card or a stack")),
-        };
+        })
+    }
+
+    /// `go_to` for a card, leaving the history as it is: `go back` moves in
+    /// it rather than adding to it (HIS-2).
+    fn change_card(&mut self, new_card: ObjId) -> Result<String, XtError> {
         let old = self.world.current_card;
         // The card the stack shows already, if its window is open.
         let before = self
@@ -8721,10 +8781,6 @@ impl Interpreter {
             .stack_of(new_card)
             .filter(|stack| self.world.open.contains(stack))
             .and_then(|stack| self.world.shown_card(stack));
-        // PSH-4: the card left behind is the recent card.
-        if old.is_some() && old != Some(new_card) {
-            self.recent_card = old;
-        }
         // Showing it also opens its stack and brings it to the front. With
         // a card to leave, that waits until its closeCard has run, so the
         // card is still `this card` there, as in OXT-Beyond 9.7.1 (GO-5,
@@ -11647,7 +11703,11 @@ impl Interpreter {
             .default_menubar
             .filter(|g| self.world.get(*g).is_some())
         {
-            view.set("menubar", self.menus_in(group, dark)?);
+            let menus = match self.held_menus.get(&None) {
+                Some(held) => held.clone(),
+                None => self.menus_in(group, dark)?,
+            };
+            view.set("menubar", menus);
         }
         // FNT-5: the fonts each use stands for, for the page to draw.
         let fonts = self.pseudo_fonts_view(false);
@@ -11820,9 +11880,11 @@ impl Interpreter {
             // The menubar group is drawn as the window's menubar, not on the
             // card (MNU-4).
             let menubar = self.menubar_of(stack, card);
-            let menus = match menubar {
-                Some(group) => self.menus_in(group, dark)?,
-                None => Value::from(Array::new()),
+            let menus = match (self.held_menus.get(&Some(stack)), menubar) {
+                // LCK-7
+                (Some(held), _) => held.clone(),
+                (None, Some(group)) => self.menus_in(group, dark)?,
+                (None, None) => Value::from(Array::new()),
             };
             window.set("menubar", menus);
             window.set("parts", self.parts_on_except(card, menubar, dark)?);
@@ -13867,6 +13929,159 @@ impl Interpreter {
             })
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    /// Is `the lockMoves`, `the lockRecent`, and so on true?
+    fn locked(&self, what: &str) -> bool {
+        self.hints
+            .get(&format!("lock{what}"))
+            .is_some_and(|v| v.eq_ignore_ascii_case("true"))
+    }
+
+    /// `lock` or `unlock` something, or set its property (LCK-1 to LCK-9).
+    /// `lockColorMap` is only remembered: no screen today has a color table
+    /// to lock, and OpenXTalk's does nothing there either (LCK-9).
+    fn set_lock(&mut self, what: &str, on: bool, host: &mut dyn Host) -> Result<(), XtError> {
+        if what == "messages" {
+            self.lock_messages = on;
+            return Ok(());
+        }
+        let was = self.locked(what);
+        self.hints.insert(format!("lock{what}"), bool_text(on));
+        match what {
+            "clipboard" if !on => self.unlock_clipboard(host),
+            "moves" if !on => {
+                self.start_held_moves()?;
+            }
+            "menus" if !on => self.held_menus.clear(),
+            "menus" if !was => self.hold_menus(&look_of(host))?,
+            // LCK-8: whose handler this is; the library's own code locks
+            // for whoever called it.
+            "errordialogs" => {
+                let mine = self.frames.iter().rev().find(|f| !f.handler.trusted);
+                self.error_locker = mine.filter(|_| on).and_then(|f| f.me);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// With no handler running, the locks end by themselves, as in
+    /// OpenXTalk (LCK-4), and the moves held start. True when that gave
+    /// something to run.
+    fn end_locks(&mut self) -> Result<bool, XtError> {
+        self.lock_screen = false;
+        self.lock_messages = false;
+        for lock in ["lockmoves", "lockrecent", "lockmenus", "lockerrordialogs"] {
+            self.hints.remove(lock);
+        }
+        self.held_menus.clear();
+        self.error_locker = None;
+        self.start_held_moves()
+    }
+
+    /// Start the moves made while moves were locked (LCK-5). The standard
+    /// library's xtMove keeps them, and xtStartMoves starts them together.
+    fn start_held_moves(&mut self) -> Result<bool, XtError> {
+        let held = self.globals.get("gxtheldmoves");
+        if held.is_none_or(|v| v.text().is_empty()) {
+            return Ok(false);
+        }
+        let Some(card) = self.world.current_card else {
+            return Ok(false);
+        };
+        let depth = self.frames.len();
+        self.send_message_args(card, "xtStartMoves", Vec::new(), true)?;
+        Ok(self.frames.len() > depth)
+    }
+
+    /// Keep the menu bars as they are now, for the backend to go on drawing
+    /// while scripts change them (LCK-7).
+    fn hold_menus(&mut self, look: &Look) -> Result<(), XtError> {
+        let mut held = HashMap::new();
+        if let Some(group) = self.default_menubar {
+            if self.world.get(group).is_some() {
+                held.insert(None, self.menus_in(group, look)?);
+            }
+        }
+        for &stack in &self.world.open {
+            let card = self.world.shown_card(stack);
+            let menus = match card.and_then(|c| self.menubar_of(stack, c)) {
+                Some(group) => self.menus_in(group, look)?,
+                None => Value::from(Array::new()),
+            };
+            held.insert(Some(stack), menus);
+        }
+        self.held_menus = held;
+        Ok(())
+    }
+
+    /// An error nothing caught (LCK-8): stop the handlers and send
+    /// `errorDialog` to the object whose handler locked error dialogs, else
+    /// to the one whose script has the error. False when nothing there
+    /// handles it, so the host shows the error: an error is never lost.
+    /// Loose statements, as at the prompt, show theirs unless locked.
+    fn send_error_dialog(
+        &mut self,
+        err: &XtError,
+        thrown: bool,
+        host: &mut dyn Host,
+    ) -> Result<bool, XtError> {
+        if self.in_error_dialog {
+            return Ok(false);
+        }
+        // The library's handlers fail for the script that called them.
+        let Some(frame) = self.frames.iter().rev().find(|f| !f.handler.trusted) else {
+            return Ok(false);
+        };
+        let locked = self.locked("errordialogs");
+        let target = match (locked, frame.me) {
+            (true, me) => self.error_locker.or(me).or(self.world.current_card),
+            (false, me) => me,
+        };
+        let target = target.filter(|t| self.world.get(*t).is_some());
+        let Some(target) = target else {
+            return Ok(false);
+        };
+        if self.find_handler(target, "errorDialog", None).is_none() {
+            return Ok(false);
+        }
+        // As OpenXTalk's: a code, the line, the column, and a hint. The
+        // engine has no error codes, so that is 0. What a script throws
+        // comes as it threw it.
+        let by_script = !self.frames.last().is_some_and(|f| f.handler.trusted);
+        let line = frame.pc.checked_sub(1);
+        let line = line.and_then(|pc| frame.handler.lines.get(pc));
+        let text = match thrown && by_script {
+            true => err.message.clone(),
+            false => format!("0,{},0,{}", line.map_or(0, |l| l + 1), err.message),
+        };
+        self.abort();
+        self.unlock_clipboard(host);
+        self.end_locks()?;
+        self.in_error_dialog = true;
+        self.send_in_stack(target, "errorDialog", vec![Value::from(text)], true)?;
+        Ok(true)
+    }
+
+    /// `the recentCards` (long ids) or `the recentNames` (short names), this
+    /// card first, of one stack or of all (HIS-4).
+    fn recent_cards(&self, which: &str, stack: Option<ObjId>) -> String {
+        let form = match which.eq_ignore_ascii_case("recentcards") {
+            true => "long id",
+            false => "short name",
+        };
+        let mut cards: Vec<ObjId> = self.history.cards().collect();
+        // Before any card change, the one shown is the only one visited.
+        if cards.is_empty() {
+            cards.extend(self.world.current_card);
+        }
+        let lines: Vec<String> = cards
+            .into_iter()
+            .filter(|c| stack.is_none() || self.world.stack_of(*c) == stack)
+            .filter_map(|c| self.world.name_form(c, form))
+            .collect();
+        lines.join("\n")
     }
 
     /// Stop everything, keeping the prompt's variables.

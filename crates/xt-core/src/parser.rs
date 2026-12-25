@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use crate::ast::*;
 use crate::builtins;
 use crate::error::XtError;
+use crate::history::Step;
 use crate::interp::is_constant;
 use crate::lexer::{lex, Token, TokenKind};
 use crate::objects::{kind_of_word, MARKED};
@@ -1012,6 +1013,21 @@ impl Parser {
             "messages" | "moves" | "cursor" | "recent" | "menus" | "colormap" | "clipboard"
         )
         .then_some((word, 1))
+    }
+
+    /// After `go`: a way through the cards visited (HIS-2, HIS-3). `start`
+    /// and `finish` only alone or with `card`, as a script may have a
+    /// variable with such a name.
+    fn history_step(&self) -> Option<Step> {
+        let card = matches!(self.object_kind_at(1), Some((ObjKind::Card, _)));
+        let alone = self.is_line_end_at(1) || self.is_word_at(1, "with") || card;
+        match self.word_at(0)?.to_lowercase().as_str() {
+            "back" | "backward" => Some(Step::Back),
+            "forth" | "forward" => Some(Step::Forth),
+            "start" if alone => Some(Step::Start),
+            "finish" if alone => Some(Step::Finish),
+            _ => None,
+        }
     }
 
     /// A constant's value (CST-1): quoted text, a number (perhaps
@@ -3230,6 +3246,37 @@ impl Parser {
                 }
                 if self.is_word("to") {
                     self.pos += 1;
+                }
+                // `go back`, `go forth 2 cards`, `go start card` (HIS-2,
+                // HIS-3): in the cards visited.
+                if let Some(step) = self.history_step() {
+                    self.pos += 1;
+                    let one_way = matches!(step, Step::Start | Step::Finish);
+                    let plain = one_way
+                        || self.is_line_end()
+                        || self.is_word("with")
+                        || matches!(self.object_kind_at(0), Some((ObjKind::Card, _)));
+                    let count = match plain {
+                        true => None,
+                        false => Some(self.parse_expr()?),
+                    };
+                    if matches!(self.object_kind_at(0), Some((ObjKind::Card, _))) {
+                        self.pos += 1;
+                    }
+                    let effect = self.with_visual_effect()?;
+                    return Ok(StmtKind::GoHistory(step, count, effect));
+                }
+                // `go recent`: the recent card, without the word (HIS-3).
+                if self.is_word("recent") && self.is_line_end_at(1) {
+                    self.pos += 1;
+                    let spec = ObjSpec::Find {
+                        kind: ObjKind::Card,
+                        sel: ObjSel::Recent,
+                        of: None,
+                        part: None,
+                        layer: None,
+                    };
+                    return Ok(StmtKind::Go(spec, None));
                 }
                 // `go next`, `go first`: a card, picked by position
                 let bare = if self.object_kind_at(1).is_none()
@@ -7737,6 +7784,9 @@ impl Parser {
                 | "screenvendor"
                 | "pendingmessages"
                 | "movingcontrols"
+                | "recentcards"
+                | "recentnames"
+                | "backlist"
                 | "colornames"
                 | "twelvehourtime"
                 | "idlerate"
@@ -7839,7 +7889,11 @@ impl Parser {
                 | "foundchunk"
                 | "foundline"
                 | "foundfield"
-        ) && !(name == "numberformat" && self.is_word_at(1, "of"))
+        ) && !(matches!(
+            name.as_str(),
+            // HIS-4: `the recentCards of stack "x"` is the stack's.
+            "numberformat" | "recentcards" | "recentnames" | "backlist"
+        ) && self.is_word_at(1, "of"))
         {
             // (`the numberFormat of scrollbar "s"` is the scrollbar's own.)
             self.pos += 1;

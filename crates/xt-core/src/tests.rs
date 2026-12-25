@@ -17,6 +17,7 @@ mod files;
 mod functions;
 mod gaps_objects;
 mod language;
+mod locks;
 mod objects;
 mod paint;
 mod parts;

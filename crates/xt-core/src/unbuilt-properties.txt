@@ -25,7 +25,6 @@ availableprinters
 backdrop
 backgroundids
 backgroundnames
-backlist
 backsize
 beepduration
 beeploudness
@@ -217,13 +216,8 @@ liststyle
 liveresizing
 loadedextensions
 loadedtime
-lockcolormap
 locked
-lockerrordialogs
-lockmenus
 lockmessages
-lockmoves
-lockrecent
 lockscreen
 lockupdates
 logmessage
@@ -331,8 +325,6 @@ raisewindows
 randomseed
 rawclipboarddata
 rawdragdata
-recentcards
-recentnames
 recordchannels
 recordcompression
 recordformat

@@ -210,6 +210,8 @@ pub enum Op {
     /// Pop a reference, change the current card, and push the references of
     /// the new and then the old card (empty if nothing changed).
     GoTo,
+    /// `go back`, `go forth` (HIS-2): pop how many cards; then as `GoTo`.
+    GoHistory(crate::history::Step),
     /// Pop a reference and a message name, and send the message.
     Send,
     /// Pop a reference (empty for `me`) and a message; run its handler in
@@ -325,7 +327,7 @@ pub enum Op {
     PlayStop,
     /// Set the lockScreen (SCR-1).
     LockScreen(bool),
-    /// `lock` or `unlock` messages, moves, and the like (LCK-1, LCK-2).
+    /// `lock` or `unlock` messages, moves, and the like (LCK-1 to LCK-9).
     Lock(String, bool),
     /// Pop a pattern and a text or array; push what of it matches (`true`)
     /// or what doesn't (FLT-1, FLT-2). The last flag is `regex` (REX-4).
@@ -1306,6 +1308,19 @@ impl Compiler {
             }
             StmtKind::VisualEffect(effect) => {
                 self.effect(effect, false);
+            }
+            StmtKind::GoHistory(step, count, effect) => {
+                if let Some(e) = effect {
+                    self.effect(e, false);
+                }
+                match count {
+                    Some(count) => self.expr(count),
+                    None => {
+                        self.emit(Op::Push("1".into()));
+                    }
+                }
+                self.emit(Op::GoHistory(*step));
+                self.emit(Op::SendOpening);
             }
             StmtKind::Go(spec, effect) => {
                 if let Some(e) = effect {

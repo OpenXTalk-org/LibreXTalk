@@ -807,6 +807,9 @@ pub enum StmtKind {
     /// `go to card 2`
     /// `go <card> [with visual effect <effect>]`
     Go(ObjSpec, Option<Effect>),
+    /// `go back 2`, `go forth`, `go start card` (HIS-2, HIS-3): how far, or
+    /// one card
+    GoHistory(crate::history::Step, Option<Expr>, Option<Effect>),
     /// `visual [effect] <effect>` (VFX-2)
     VisualEffect(Effect),
     /// `send mouseUp to button 1`

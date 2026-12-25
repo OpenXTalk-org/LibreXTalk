@@ -2,9 +2,9 @@
 name: recent
 type: keyword
 layer: core syntax
-status: partial
+status: built
 synonyms:
-rules: PSH-4
+rules: PSH-4, LCK-6
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -23,7 +23,7 @@ recent card
 
 Each time another card is shown, the one left becomes the recent card, in any stack (PSH-4). `go recent card` goes back to it, and `push recent card` keeps it for `pop card`. Before any card change there is none, and naming it is an error.
 
-Partial: HyperCard keeps a longer history of cards for `go back`, `go forth`, and its Recent window, and `the lockRecent` stops it growing; libreXTalk keeps only the last card, and `lockRecent` doesn't stop it yet. From HyperCard 1.0.
+Cards shown while [`the lockRecent`](lockRecent.property.md) is true are passed over (LCK-6). For the cards before it, see `go back` in [`go`](go.command.md), and [`the recentCards`](recentCards.property.md). From HyperCard 1.0.
 
 ## Examples
 

@@ -1961,7 +1961,7 @@ fn lock_messages_stops_system_messages() {
 
 #[test]
 fn lock_moves_cursor_and_recent_are_remembered() {
-    // LCK-2: read and remembered; they change nothing yet.
+    // LCK-2: each lock sets its property. What they do is in locks.rs.
     let src = "lock moves\nlock recent\nlock error dialogs\nput the lockMoves && the lockRecent && the lockErrorDialogs\nunlock moves\nput the lockMoves\nlock cursor\nput the lockCursor\non lock x\n  put \"handler\" && x\nend lock\nlock 5";
     assert_eq!(
         run(src),
