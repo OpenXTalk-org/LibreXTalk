@@ -2108,6 +2108,10 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                     set(&mut node, prop, "true");
                 }
             }
+            // LFD-5: a list opens locked, unless it says it isn't.
+            if bit(f, 21) && !bit(f, 18) {
+                set(&mut node, "locktext", "false");
+            }
             // Bit 28 is set when the autoHilite is false.
             if bit(f, 28) {
                 set(&mut node, "autohilite", "false");

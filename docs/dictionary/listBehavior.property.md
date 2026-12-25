@@ -4,7 +4,7 @@ type: property
 layer: object model, backend
 status: built
 synonyms: autoSelect, hilitedLine, hilitedLines
-rules: LFD-1, LFD-2, LFD-3, LFD-4
+rules: LFD-1, LFD-2, LFD-3, LFD-4, LFD-5
 compat: HyperCard, LiveCode, OpenXTalk
 platforms: all
 ---
@@ -23,7 +23,7 @@ the hilitedLine of <field>
 
 ## Description
 
-The field must also have its `lockText` true; an unlocked field is edited as text. `autoSelect` is HyperCard 2.2's name for it. A list can't wrap, so setting the listBehavior sets the `dontWrap` true too.
+Setting it to true also locks the field (its `lockText` becomes true), as in OpenXTalk. A script can unlock it again; an unlocked field is edited as text. `autoSelect` is HyperCard 2.2's name for it. A list can't wrap, so setting the listBehavior sets the `dontWrap` true too.
 
 `the hilitedLine` (or `hilitedLines`) is the chosen lines' numbers, separated by commas, in order: `1,4`. A script can set it, even to none (empty). With [`multipleHilites`](multipleHilites.property.md), more than one line can be chosen.
 
@@ -36,7 +36,6 @@ A click on a line chooses it, then sends `selectionChanged`, then `mouseUp` when
 ```xtalk
 create field "Fruit"
 put "Apple" & return & "Pear" & return & "Plum" into field "Fruit"
-set the lockText of field "Fruit" to true
 set the listBehavior of field "Fruit" to true
 set the hilitedLine of field "Fruit" to 2
 put the selectedText of field "Fruit"

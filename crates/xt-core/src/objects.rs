@@ -3221,6 +3221,12 @@ impl World {
                 if k.as_str() == "script" {
                     return false;
                 }
+                // LFD-5: a list opens locked, so one a script unlocked says so.
+                if k.as_str() == "locktext"
+                    && (obj.props.get("listbehavior")).is_some_and(|l| l.text() == "true")
+                {
+                    return true;
+                }
                 // An array is never a default, so it is always kept.
                 if v.is_array() {
                     return true;
@@ -4781,7 +4787,13 @@ impl World {
         if kind == ObjKind::Field {
             let on = value.trim().eq_ignore_ascii_case("true");
             match key.as_str() {
-                "listbehavior" if on => self.set_prop(id, "dontwrap", "true")?,
+                // LFD-5: a list is locked too, as nobody types into one; a
+                // script can unlock it again (both observed in OXT-Beyond
+                // 9.7.1, 2026-12-25).
+                "listbehavior" if on => {
+                    self.set_prop(id, "dontwrap", "true")?;
+                    self.set_prop(id, "locktext", "true")?;
+                }
                 "dontwrap" if !on && self.get_prop(id, "listbehavior")? == "true" => {
                     return Ok(());
                 }

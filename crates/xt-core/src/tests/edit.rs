@@ -767,6 +767,36 @@ fn list_field(extra: &str) -> (Interpreter, Capture) {
     (interp, host)
 }
 
+#[test]
+fn a_list_field_is_locked_until_a_script_unlocks_it() {
+    // LFD-5, as in OXT-Beyond 9.7.1: turned into a list, a field is locked;
+    // it can be unlocked and stays a list; turned back, it stays locked. A
+    // stack opened again has it as it was.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"create field "A"
+put the lockText of field "A"
+set the listBehavior of field "A" to true
+put the lockText of field "A"
+set the listBehavior of field "A" to false
+put the lockText of field "A"
+set the listBehavior of field "A" to true
+set the lockText of field "A" to false
+put the lockText of field "A" && the listBehavior of field "A""#,
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["false", "true", "true", "false true"]);
+    let tree = interp.export_stack("stack id 1").unwrap();
+    let mut again = Interpreter::new();
+    let opened = again.import_stack(&tree).unwrap();
+    let field = &again.export_stack(&opened).unwrap().children[0].children[0];
+    let lock = field.props.iter().find(|(k, _)| k == "locktext");
+    assert_eq!(lock.map(|(_, v)| v.text()), Some("false"));
+}
+
 /// Click line `line` of the list field, then run what that sent.
 fn click(interp: &mut Interpreter, host: &mut Capture, line: usize, extend: bool, toggle: bool) {
     assert!(interp
@@ -867,7 +897,10 @@ fn a_click_in_a_field_that_isn_t_a_list_is_left_to_the_page() {
         .unwrap();
     assert!(!interp.list_click("field \"F\"", 1, false, false).unwrap());
     interp
-        .run_source("set the listBehavior of field \"F\" to true", &mut host)
+        .run_source(
+            "set the listBehavior of field \"F\" to true\nset the lockText of field \"F\" to false",
+            &mut host,
+        )
         .unwrap();
     assert!(!interp.list_click("field \"F\"", 1, false, false).unwrap());
     interp

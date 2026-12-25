@@ -122,6 +122,10 @@ A click on its shape opens the Tools palette's menu of shapes; when the shape ch
 Without the Tools palette it draws a round brush as a circle of its size.
 Beside its shape are OXTide's Brush icon and, with the brush's width in pixels, its LineSize icon, in the ink (maintainer, 2026-12-23: "use the OXTide svgIcons in the Brush Settings palette too"); the sliders keep plain labels, as the set has no icon for hardness, spacing, or opacity. The Tour's Brush Settings button shows the Brush icon, which follows the Tour's look.
 **Swatches line up (TL-25, maintainer, 2026-12-23):** the Tools palette's swatch rows start where the tool buttons do (8 pixels in), at every width, and each picture is centered in its cell, above the label: the color box with its red slash, the Draw Filled square, a shape, and a width's icon with its number together.
+**Label fields (TL-26, maintainer, 2026-12-25):** the Tools palette has a Label Field, before Field: its text is `Label:`, and it is locked, transparent, without a border, and unwrapped, with autoHilite false, as OpenXTalk's label fields are in the stacks read (libDate).
+The Inspector's `lockText` checkbox unlocks it.
+A List Field from the palette is locked too (LFD-5), and the Align palette's own labels are.
+
 **The screen**
 
 - `the screenRect` is `0,0,<width>,<height>` of the browser window's viewport, and changes when the browser window is resized (a `resizeScreen`-style message is open).
