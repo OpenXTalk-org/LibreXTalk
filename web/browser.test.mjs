@@ -184,6 +184,48 @@ put "fonts" && (the number of lines of the fontNames > 3)
   assert.match(look[1], /, monospace$/);
 });
 
+test("a stack saved in OpenXTalk's format downloads whole, and Save As offers it (STA-28, STA-29)", { skip }, async () => {
+  const page = await pageWith(`
+create stack "Dl"
+set the defaultStack to "Dl"
+create button "Go"
+set the label of button "Go" to "Grün"
+save stack "Dl" as "dl.oxtstack"
+put "saved:" & the result
+put the number of bytes in url "binfile:dl.oxtstack"
+`);
+  const puts = await messages(page);
+  assert.equal(puts.at(-2), "saved:", JSON.stringify([puts, await consoleLines(page)]));
+  const saved = Number(puts.at(-1));
+  // Catch the download the page offers instead of letting it happen.
+  const offered = async (call) =>
+    JSON.parse(
+      await page.eval(`(async () => {
+        let got = null;
+        const click = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function () { got = { href: this.href, name: this.download }; };
+        const answer = ${call};
+        HTMLAnchorElement.prototype.click = click;
+        const blob = got && (await (await fetch(got.href)).blob());
+        const bytes = blob ? [...new Uint8Array(await blob.arrayBuffer())] : [];
+        return JSON.stringify({ answer, name: got?.name, type: blob?.type, head: String.fromCharCode(...bytes.slice(0, 4)), length: bytes.length, high: bytes.filter((b) => b > 127).length });
+      })()`),
+    );
+  const got = await offered(`xtDownloadStack("dl.oxtstack", false)`);
+  assert.equal(got.answer, "");
+  assert.equal(got.name, "dl.oxtstack");
+  assert.equal(got.type, "application/octet-stream");
+  assert.equal(got.head, "REVO");
+  // Every byte as saved: read as text, each byte above 127 would come
+  // out as a three-byte replacement character, and the file longer.
+  assert.ok(saved > 0 && got.high > 0, "a binary file");
+  assert.equal(got.length, saved);
+  // STA-29: Save As's own step offers the same file on a web page.
+  const again = await offered(`xtOfferSavedStack("dl.oxtstack")`);
+  assert.equal(again.name, "dl.oxtstack");
+  assert.equal(again.length, got.length);
+});
+
 test("a stack's text sizes follow the page's text scale, 1 without text zoom (FNT-6)", { skip }, async () => {
   const page = await pageWith(`
 create field "F"

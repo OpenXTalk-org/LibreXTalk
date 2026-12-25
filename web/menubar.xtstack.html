@@ -228,6 +228,14 @@ on saveStackAs
   -- A name with an extension of either format keeps it (.livecode, .rev).
   if not xtHasStackExtension(tPath) then put tExt after tPath
   save stack tName as tPath
+  if the result is not empty then
+    answer the result
+    exit saveStackAs
+  end if
+  -- STA-29: on a web page, the saved file is offered as a download too.
+  replace "\" with "\\" in tPath
+  replace quote with "\" & quote in tPath
+  do "xtOfferSavedStack(" & quote & tPath & quote & ")" as javascript
   if the result is not empty then answer the result
 end saveStackAs
 
