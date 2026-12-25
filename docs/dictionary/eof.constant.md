@@ -3,7 +3,7 @@ name: eof
 type: constant
 layer: core syntax
 status: built
-synonyms:
+synonyms: endOfFile
 rules: MHC-25
 compat: HyperCard, LiveCode
 platforms: all

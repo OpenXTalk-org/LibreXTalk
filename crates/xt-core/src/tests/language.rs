@@ -2824,22 +2824,6 @@ fn constants_read_as_their_values() {
     assert!(e.message.contains("constant"), "{}", e.message);
 }
 
-#[test]
-fn filter_with_regex_is_an_error_only_when_it_runs() {
-    // FLT-1: `regex pattern` compiles, and stops with a clear error when run.
-    assert_eq!(
-        run("if false then filter t with regex pattern \"^a\"\nput \"ok\""),
-        vec!["ok"]
-    );
-    let e = Interpreter::new()
-        .run_source(
-            "put \"a\" into t\nfilter t with regex pattern \"^a\"",
-            &mut Capture::default(),
-        )
-        .unwrap_err();
-    assert!(e.message.contains("regular expression"), "{}", e.message);
-}
-
 // ----- quick fixes from the collection survey ------
 
 #[test]

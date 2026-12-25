@@ -3,7 +3,7 @@ name: toLower
 type: function
 layer: engine
 status: built
-synonyms:
+synonyms: lower
 rules:
 compat: LiveCode
 platforms: all

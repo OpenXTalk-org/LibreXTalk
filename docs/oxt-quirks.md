@@ -52,6 +52,16 @@ Observed in OXT-Beyond 9.7.1, 2026-12-11.
 - **Setting a default button's `default` to true again doesn't make it the newest:** after A, then C, then A again, `the defaultButton` is C. libreXTalk does the same.
 - **Setting `default` doesn't change the rect,** whatever the dictionary says. libreXTalk does the same: the ring is drawn outside the button.
 
+## Regular expressions, rounding, and identifiers
+
+Observed in OXT-Beyond 9.7.1, 2026-12-25.
+
+- **`filter ... regex` ignores case, `matchText` doesn't** (REX-4): filtering follows the caseSensitive, the functions never do.
+- **`replaceText` has no `\1` or `&`** (REX-3): the replacement goes in as it stands. After a match, the search sees only the text after it, so `replaceText("abab", "\bab", "-")` is `--`; and a match of nothing ends it, so `replaceText("axb", "x*", "-")` changes nothing.
+- **`statRound` rounds halves in two ways** (NUM-15): to the even whole number (2.5 to 2), but away from zero at decimal places (1.25 to 1.3).
+- **`codepointOffset` with a skip counts from the start of the text** (TXT-5), while `offset` and `byteOffset` count from the skipped characters on.
+- **`uuid("md5", ...)` and `uuid("sha1", ...)` aren't the standard's** (RND-2): bytes 7 and 8 are swapped, so other programs make a different identifier from the same namespace and name.
+
 ## Forms MetaCard's IDE relies on (observed in OXT-Beyond 2026-12-17)
 
 - **`of of` reads as one `of`** (CHK-19): `line 2 of of x` is `line 2 of x`.
@@ -100,3 +110,5 @@ Observed 2026-12-18.
 - **Translucent theme colors (THM-7, 2026-12-23).** Scripts read theme colors as `r,g,b`, as OXT-Beyond gives them; libreXTalk's shadow and border are translucent, and that alpha isn't in what a script reads, as OXT's effective colors are always three numbers.
 
 - **`show <n> cards` moves n times (SHC-1, observed in OXT-Beyond 9.7.1 on 2026-12-24).** Its Dictionary says the n cards shown start with the current card, but from card 2 of 4, `show 2 cards` goes to cards 3 and 4 and ends on 4. libreXTalk does as the engine does. Each card gets its closeCard and openCard, as `go` sends them.
+- **The cursors' names stand for themselves** (CST-2, 2026-12-25): `put watch` is `watch`, not OXT's 14, and `end` isn't a constant.
+- **`the localNames` is in alphabetical order** (LST-2, 2026-12-25), not the order the variables were made.

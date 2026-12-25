@@ -3,7 +3,7 @@ name: average
 type: function
 layer: engine
 status: built
-synonyms: avg, arithmeticMean
+synonyms: avg, arithmeticMean, mean
 rules: NUM-10, NUM-13, SYN-6
 compat: HyperCard, LiveCode, OpenXION
 platforms: all

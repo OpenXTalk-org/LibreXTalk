@@ -228,6 +228,13 @@ pub enum Op {
     /// Pop the data and the formats; decode into these variables and push
     /// how many were filled (BIN-11).
     BinaryDecode(Vec<String>),
+    /// Pop the pattern and the text; put what its groups matched, or with
+    /// `places` where, into these variables, and push whether it matched
+    /// (REX-2).
+    Match {
+        places: bool,
+        vars: Vec<String>,
+    },
     /// `select`: pops the field, then the range ends (as `has_to` and
     /// `chunk` say) (SEL-1). `None` for `select empty`.
     Select(Option<(Option<ChunkKind>, bool, Option<bool>)>),
@@ -320,7 +327,7 @@ pub enum Op {
     Lock(String, bool),
     /// Pop a pattern and a text; push the lines or items that match it
     /// (`true`) or that don't (FLT-1).
-    /// The last flag is `regex`, an error until regular expressions exist.
+    /// The last flag is `regex` (REX-4).
     Filter(ChunkKind, bool, bool),
     /// Send the messages `GoTo` or `Find` left on the stack, one after
     /// another: `closeCard`, `openStack`, and the like (WIN-12).
@@ -2362,7 +2369,32 @@ impl Compiler {
                     .collect();
                 self.emit(Op::BinaryDecode(vars));
             }
+            // `matchText(text, pattern, tA, ...)` too (REX-2).
+            Expr::Call { name, args }
+                if (name.eq_ignore_ascii_case("matchtext")
+                    || name.eq_ignore_ascii_case("matchchunk"))
+                    && args.len() >= 3
+                    && args[2..].iter().all(|a| matches!(a, Expr::Var(_))) =>
+            {
+                self.expr(&args[0]);
+                self.expr(&args[1]);
+                let vars = args[2..].iter().filter_map(|a| match a {
+                    Expr::Var(v) => Some(v.clone()),
+                    _ => None,
+                });
+                self.emit(Op::Match {
+                    places: name.eq_ignore_ascii_case("matchchunk"),
+                    vars: vars.collect(),
+                });
+            }
             Expr::Call { name, args } => {
+                // `within(button 1, point)` and `intersect(a, b)` are about
+                // the objects, not their text (GEO-7).
+                let objects = match name.to_lowercase().as_str() {
+                    "within" => 1,
+                    "intersect" => 2,
+                    _ => 0,
+                };
                 for (i, a) in args.iter().enumerate() {
                     match a {
                         // `value("the short name of me", button 1)` is about
@@ -2370,6 +2402,7 @@ impl Compiler {
                         Expr::Object(spec) if i == 1 && name.eq_ignore_ascii_case("value") => {
                             self.obj_spec(spec);
                         }
+                        Expr::Object(spec) if i < objects => self.obj_spec(spec),
                         _ => self.expr(a),
                     }
                 }

@@ -1105,6 +1105,8 @@ export class Screen {
       // Its clipboard takes any kind of data (CPY-11).
       appClipboard: this.native?.clipboard ? "true" : "false",
       appearance: this.darkQuery.matches ? "dark" : "light",
+      // A secret start for randomBytes and uuid (RND-1); the engine reads it once.
+      randomSeed: [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join(""),
       // The browser's time zone, in seconds east of UTC (DAT-6).
       utcOffset: String(-new Date().getTimezoneOffset() * 60),
       fontNames: this.fonts.join("\n"),

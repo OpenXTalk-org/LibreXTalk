@@ -606,6 +606,7 @@ impl Host for StdoutHost {
         match key {
             "appearance" => appearance(),
             "systemVersion" => system_version(),
+            "randomSeed" => random_seed(),
             // Asked for once: listing fonts takes a moment (FNT-1).
             "fontNames" => Some(self.fonts.get_or_insert_with(fonts::load).join("\n")),
             _ => key
@@ -613,6 +614,27 @@ impl Host for StdoutHost {
                 .and_then(|name| special_folder(&name.to_ascii_lowercase())),
         }
     }
+}
+
+/// A secret start for `randomBytes` and `uuid` (RND-1), from the system: its
+/// own source of random bytes on Unix. Windows has no such file, but Rust
+/// asks the system for the keys of its hash tables, which are secret and
+/// can't be worked out from the hashes they make.
+fn random_seed() -> Option<String> {
+    use std::hash::{BuildHasher, RandomState};
+    use std::io::Read;
+    let mut bytes = [0u8; 32];
+    let file = std::fs::File::open("/dev/urandom");
+    if file.and_then(|mut f| f.read_exact(&mut bytes)).is_err() {
+        if !cfg!(windows) {
+            return None;
+        }
+        let keys = RandomState::new();
+        for (i, part) in bytes.chunks_mut(8).enumerate() {
+            part.copy_from_slice(&keys.hash_one(i).to_le_bytes());
+        }
+    }
+    Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// `specialFolderPath(name)` (STR-7): where this system keeps a kind of

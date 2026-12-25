@@ -1520,6 +1520,8 @@ pub struct Interpreter {
     saved_trees: HashMap<ObjId, PartNode>,
     /// State for `any`, a simple xorshift generator.
     rng: u64,
+    /// What `randomBytes` and `uuid` are made from (RND-1), once one is used.
+    random_seed: Option<Vec<u8>>,
     /// The stacks, cards, and controls.
     pub(crate) world: World,
     /// A host call answered `Later`, and the reply once the host gives it.
@@ -1727,6 +1729,7 @@ impl Interpreter {
             saved_trees: HashMap::new(),
             // Seeded from the host's clock on the first `run`.
             rng: 0,
+            random_seed: None,
             waits: Vec::new(),
             pending_close: None,
             to_purge: Vec::new(),
@@ -2184,11 +2187,27 @@ impl Interpreter {
                 // its widgets and libraries.
                 // What the engine knows and holds (LST-1), one per line,
                 // sorted, as an IDE's script editor and stack list read them.
+                // The same of the running handler (LST-2), as OpenXTalk has
+                // them: its parameters, its variables, the script locals it
+                // sees, and, for `the variableNames`, its globals; a line
+                // for each, by commas.
+                "localnames" | "variablenames" => {
+                    let lines = self.variable_names();
+                    let count = if name == "localnames" { 3 } else { 4 };
+                    self.push(lines[..count].join("\n"));
+                }
+                "constantnames" => {
+                    let mut names = crate::names::constants().to_vec();
+                    names.sort_unstable();
+                    self.push(names.join("\n"));
+                }
                 "commandnames" | "functionnames" | "propertynames" => {
                     let mut names: Vec<String> = match name.as_str() {
                         "commandnames" => crate::names::commands()
                             .iter()
-                            .map(|n| n.to_string())
+                            .copied()
+                            .chain(crate::names::documented("command"))
+                            .map(|n| n.to_lowercase())
                             .collect(),
                         "functionnames" => crate::names::builtin_functions()
                             .iter()
@@ -2196,6 +2215,9 @@ impl Interpreter {
                             .filter(|n| !n.contains(' '))
                             .chain(crate::names::engine_functions())
                             .chain(crate::parser::CALL_FORMS)
+                            .copied()
+                            .chain(crate::names::documented("function"))
+                            .chain(NAMED_OBJECTS.iter().copied())
                             .map(|n| n.to_string())
                             // Their other names, as OXT-Beyond lists them (SYN-1).
                             .chain(crate::builtins::synonym_names().map(|(s, _)| s.to_string()))
@@ -2213,7 +2235,10 @@ impl Interpreter {
                                     }),
                             )
                             .collect(),
-                        _ => crate::names::properties(),
+                        _ => crate::names::properties()
+                            .into_iter()
+                            .chain(crate::names::documented("property").map(str::to_string))
+                            .collect(),
                     };
                     names.sort_by_key(|n| n.to_lowercase());
                     names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
@@ -2221,7 +2246,7 @@ impl Interpreter {
                 }
                 // The global variables declared so far, by commas, as in
                 // LiveCode.
-                "globals" => {
+                "globals" | "globalnames" => {
                     let mut names: Vec<&String> = self.global_names.values().collect();
                     names.sort_by_key(|n| n.to_lowercase());
                     let names: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
@@ -5669,17 +5694,28 @@ impl Interpreter {
             Op::Filter(kind, keep, regex) => {
                 let pattern = self.pop()?;
                 let text = self.pop()?;
-                if regex {
-                    return Err(XtError::new(
-                        "Filtering with a regular expression isn't built yet; use a wildcard pattern",
-                    ));
-                }
                 let case = self.frame_mut().text_rules.case_sensitive;
                 let delim = self.delims().of(kind).unwrap_or("\n").to_string();
-                let kept: Vec<&str> = text
-                    .split(delim.as_str())
-                    .filter(|piece| wildcard_match(&pattern, piece, case) == keep)
-                    .collect();
+                // REX-4: unlike `matchText`, it follows the caseSensitive,
+                // as in OpenXTalk (OXT-Beyond 9.7.1, 2026-12-25).
+                let regex = match regex {
+                    true => Some(crate::functions::pattern(&pattern, !case)?),
+                    false => None,
+                };
+                let mut kept: Vec<&str> = Vec::new();
+                for piece in text.split(delim.as_str()) {
+                    let matches = match &regex {
+                        Some(regex) => {
+                            let chars: Vec<char> = piece.chars().collect();
+                            let found = regex.find(&chars, 0, false);
+                            found.map_err(crate::functions::bad_pattern)?.is_some()
+                        }
+                        None => wildcard_match(&pattern, piece, case),
+                    };
+                    if matches == keep {
+                        kept.push(piece);
+                    }
+                }
                 // An empty last piece is the delimiter at the very end, not
                 // a piece of its own.
                 let kept: Vec<&str> = if text.ends_with(delim.as_str()) && kept.last() == Some(&"")
@@ -5705,6 +5741,40 @@ impl Interpreter {
                     }
                 }
                 self.push(filled.to_string());
+            }
+            Op::Match { places, vars } => {
+                let pattern = self.pop()?;
+                let text: Vec<char> = self.pop()?.chars().collect();
+                let regex = crate::functions::pattern(&pattern, false)?;
+                let found = regex
+                    .find(&text, 0, false)
+                    .map_err(crate::functions::bad_pattern)?;
+                self.push(Value::typed(found.is_some().to_string(), Kind::Boolean));
+                // REX-2: with no match the variables keep their values.
+                // With one, those of a group that took no part, or of no
+                // group, are made empty.
+                if let Some(found) = found {
+                    let mut values = Vec::new();
+                    for group in 1..=vars.len() {
+                        let place = found.get(group).copied().flatten();
+                        match (places, place) {
+                            (true, Some((a, b))) => {
+                                values.extend([(a + 1).to_string(), b.to_string()]);
+                            }
+                            (true, None) => values.extend([String::new(), String::new()]),
+                            (false, Some((a, b))) => values.push(text[a..b].iter().collect()),
+                            (false, None) => values.push(String::new()),
+                        }
+                    }
+                    for (name, value) in vars.iter().zip(values) {
+                        if is_constant(name) {
+                            return Err(XtError::new(format!(
+                                "What was matched can't be put into the constant {name}"
+                            )));
+                        }
+                        self.write_var(name, value);
+                    }
+                }
             }
             Op::Cancel => {
                 let id = self.pop()?;
@@ -6199,6 +6269,21 @@ impl Interpreter {
                     if let Some(value) = binary_function(name, &args)? {
                         self.push(value);
                         return Ok(());
+                    }
+                }
+                if wants_value {
+                    let frame = self.frames.last();
+                    let format = frame.map(|f| f.number_format.clone()).unwrap_or_default();
+                    if let Some(value) = crate::functions::call(name, &args, &format)? {
+                        self.push(value);
+                        return Ok(());
+                    }
+                    match name.to_lowercase().as_str() {
+                        "randombytes" => return self.push_random_bytes(&args, host),
+                        "uuid" => return self.push_uuid(&args, host),
+                        "merge" => return self.merge(&args),
+                        MERGE_PIECE => return self.merge_piece(&args),
+                        _ => {}
                     }
                 }
                 // `value(tExpression)` evaluates xTalk text in the current
@@ -13612,6 +13697,250 @@ impl Interpreter {
             .unwrap_or_else(|| Value::Text(name.to_string()))
     }
 
+    /// The names of the running handler's variables (LST-2): parameters,
+    /// its own, the script locals it sees, and the globals it declared, each
+    /// a line's text by commas. Our lists are in alphabetical order.
+    fn variable_names(&self) -> [String; 4] {
+        let Some(frame) = self.frames.last() else {
+            return Default::default();
+        };
+        let handler = &frame.handler;
+        // Variables are kept in lowercase; the code has them as written.
+        let mut written: HashMap<String, String> = HashMap::new();
+        for op in &handler.code {
+            if let Op::Load(n) | Op::Store(n) | Op::Local(n) | Op::Global(n) = op {
+                written.entry(n.to_lowercase()).or_insert_with(|| n.clone());
+            }
+        }
+        let list = |keys: Vec<&String>| {
+            let mut names: Vec<&String> = keys
+                .into_iter()
+                // Not the ones the compiler makes for itself.
+                .filter(|k| k.chars().all(|c| c.is_alphanumeric() || c == '_'))
+                .map(|k| {
+                    let global = self.global_names.get(k);
+                    written.get(k).or(global).unwrap_or(k)
+                })
+                .collect();
+            names.sort_by_key(|n| n.to_lowercase());
+            names
+                .iter()
+                .map(|n| n.as_str())
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let params: Vec<String> = handler.params.iter().map(|p| p.to_lowercase()).collect();
+        let is_param = |k: &str| params.iter().any(|p| p.trim_start_matches('@') == k);
+        let shared: Vec<&String> = match (frame.me, &frame.part, frame.script_of) {
+            (Some(_), Some(part), _) => match self.world.parts.get(&**part) {
+                Some(def) => def.locals.keys().collect(),
+                None => Vec::new(),
+            },
+            (Some(me), None, script_of) => match self.world.get(script_of.unwrap_or(me)) {
+                Some(object) => object.script_locals.keys().collect(),
+                None => Vec::new(),
+            },
+            (None, ..) => self.loose_locals.iter().collect(),
+        };
+        [
+            handler.params.join(","),
+            list(frame.locals.keys().filter(|k| !is_param(k)).collect()),
+            list(shared),
+            list(frame.globals.iter().collect()),
+        ]
+    }
+
+    /// `randomBytes(count)` (RND-1).
+    fn push_random_bytes(&mut self, args: &[Value], host: &mut dyn Host) -> Result<(), XtError> {
+        let [count] = args else {
+            return Err(XtError::new("randomBytes needs how many bytes to make"));
+        };
+        let count = to_number(count.text())?.trunc();
+        if count > 100_000_000.0 {
+            return Err(XtError::new("randomBytes makes at most 100 million bytes"));
+        }
+        // Fewer than none is none, as in OpenXTalk.
+        let bytes = self.random_bytes(count.max(0.0) as usize, host);
+        self.push(Value::from(bytes));
+        Ok(())
+    }
+
+    /// `uuid([type [, namespace, name]])` (RND-2).
+    fn push_uuid(&mut self, args: &[Value], host: &mut dyn Host) -> Result<(), XtError> {
+        let kind = args.first().map_or("", |v| v.text()).trim().to_lowercase();
+        let (version, mut bytes) = match kind.as_str() {
+            "" | "random" => (4, self.random_bytes(16, host)),
+            "md5" | "sha1" => {
+                let [_, space, part] = args else {
+                    return Err(XtError::new(format!(
+                        "uuid(\"{kind}\") needs a namespace, itself a UUID, and a name"
+                    )));
+                };
+                let digits: String = space.text().trim().split('-').collect();
+                let space: Option<Vec<u8>> = (digits.len() == 32 && digits.is_ascii())
+                    .then(|| {
+                        let pair =
+                            |i: usize| u8::from_str_radix(&digits[2 * i..2 * i + 2], 16).ok();
+                        (0..16).map(pair).collect()
+                    })
+                    .flatten();
+                let mut text = space
+                    .ok_or_else(|| XtError::new(format!("\"{}\" isn't a UUID", args[1].text())))?;
+                text.extend(part.bytes().iter());
+                match kind.as_str() {
+                    "md5" => (3, crate::digest::md5(&text)),
+                    _ => (5, crate::digest::sha1(&text)),
+                }
+            }
+            _ => {
+                return Err(XtError::new(format!(
+                    "uuid makes \"random\", \"md5\", or \"sha1\" identifiers, not \"{kind}\""
+                )))
+            }
+        };
+        bytes.truncate(16);
+        // OpenXTalk swaps these two bytes of an identifier made from a name
+        // (OXT-Beyond 9.7.1, 2026-12-25), so what a script there has stored
+        // is found again; the standard (RFC 9562) doesn't.
+        if version != 4 {
+            bytes.swap(6, 7);
+        }
+        // The version and the variant have fixed places.
+        bytes[6] = bytes[6] & 0x0f | version << 4;
+        bytes[8] = bytes[8] & 0x3f | 0x80;
+        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        self.push(format!(
+            "{}-{}-{}-{}-{}",
+            &hex[..8],
+            &hex[8..12],
+            &hex[12..16],
+            &hex[16..20],
+            &hex[20..]
+        ));
+        Ok(())
+    }
+
+    /// RND-1: bytes no one can guess: the host gives a secret start once
+    /// (its `randomSeed`), and SHA-512 makes as many as are wanted from it,
+    /// changing it each time so earlier ones can't be worked out later. With
+    /// a host that has no such seed they are only as good as `random`, and
+    /// the host gets a warning.
+    fn random_bytes(&mut self, count: usize, host: &mut dyn Host) -> Vec<u8> {
+        let mut seed = match self.random_seed.take() {
+            Some(seed) => seed,
+            None => {
+                let mut seed: Vec<u8> = self.next_random().to_le_bytes().to_vec();
+                match host.host_info("randomSeed") {
+                    Some(secret) => seed.extend(secret.as_bytes()),
+                    None => self.warn(
+                        "This host has no secure random numbers, so randomBytes and uuid could be guessed"
+                            .to_string(),
+                        host,
+                    ),
+                }
+                seed
+            }
+        };
+        let mut bytes = Vec::with_capacity(count + 64);
+        let start = seed.len();
+        let mut block = 0u64;
+        while bytes.len() < count {
+            seed.truncate(start);
+            seed.extend(block.to_le_bytes());
+            bytes.extend(crate::digest::sha512(&seed));
+            block += 1;
+        }
+        seed.truncate(start);
+        seed.extend(b"next");
+        self.random_seed = Some(crate::digest::sha512(&seed));
+        bytes.truncate(count);
+        bytes
+    }
+
+    /// `merge(text)` (MRG-1): `[[expression]]` becomes its value, and
+    /// `<?statements?>` what they return, in the running handler's own
+    /// variables. What can't be understood, or fails, is left as it is, as
+    /// OpenXTalk leaves it. Each piece is a call of its own, so its script
+    /// may wait or call handlers.
+    fn merge(&mut self, args: &[Value]) -> Result<(), XtError> {
+        let [text] = args else {
+            return Err(XtError::new(format!(
+                "merge expects 1 argument(s) but got {}",
+                args.len()
+            )));
+        };
+        let mut pieces = Vec::new();
+        for piece in merge_pieces(text.text()) {
+            pieces.push(match piece {
+                MergePiece::Text(text) => Expr::Literal(text.to_string()),
+                MergePiece::Script(source, original) => Expr::Call {
+                    name: MERGE_PIECE.to_string(),
+                    args: vec![Expr::Literal(source), Expr::Literal(original.to_string())],
+                },
+            });
+        }
+        // Joined in pairs, so a long text doesn't make a deep expression.
+        while pieces.len() > 1 {
+            let mut joined = Vec::with_capacity(pieces.len().div_ceil(2));
+            let mut all = pieces.into_iter();
+            while let Some(left) = all.next() {
+                joined.push(match all.next() {
+                    Some(right) => Expr::Binary {
+                        op: BinOp::Concat,
+                        left: Box::new(left),
+                        right: Box::new(right),
+                    },
+                    None => left,
+                });
+            }
+            pieces = joined;
+        }
+        let Some(all) = pieces.pop() else {
+            self.push(String::new());
+            return Ok(());
+        };
+        let body = vec![Stmt {
+            line: 0,
+            kind: StmtKind::Return(Some(all)),
+        }];
+        self.push_borrowing_frame(compile_handler("<merge>", &[], &body), true)?;
+        Ok(())
+    }
+
+    /// One `[[...]]` or `<?...?>`: its script, and how it was written.
+    fn merge_piece(&mut self, args: &[Value]) -> Result<(), XtError> {
+        let (source, original) = (args[0].text(), args[1].text());
+        let whole = Expr::Literal(original.to_string());
+        let script = match parse_script_with(source, &self.part_names()) {
+            Ok(script) if script.handlers.is_empty() => script,
+            _ => {
+                self.push(original);
+                return Ok(());
+            }
+        };
+        // Only `[[...]]` starts with `[`, and holds one expression.
+        let one =
+            matches!(script.main.as_slice(), [s] if matches!(s.kind, StmtKind::Return(Some(_))));
+        if original.starts_with('[') && !one {
+            self.push(original);
+            return Ok(());
+        }
+        let body = vec![Stmt {
+            line: 0,
+            kind: StmtKind::Try {
+                body: script.main,
+                var: None,
+                catch_body: vec![Stmt {
+                    line: 0,
+                    kind: StmtKind::Return(Some(whole)),
+                }],
+                finally_body: Vec::new(),
+            },
+        }];
+        self.push_borrowing_frame(compile_handler("<merge>", &[], &body), true)?;
+        Ok(())
+    }
+
     /// Take a variable's value out of it, leaving it unset. The value is
     /// empty if the variable was never set.
     fn take_var(&mut self, name: &str) -> Value {
@@ -13659,6 +13988,61 @@ impl Interpreter {
             self.frame_mut().locals.insert(key, value);
         }
     }
+}
+
+/// The inner function that runs a piece of `merge`; no script can write it.
+const MERGE_PIECE: &str = "$mergepiece";
+
+/// A part of a text given to `merge`: as it is, or a script to run and what
+/// it was written as.
+enum MergePiece<'a> {
+    Text(&'a str),
+    Script(String, &'a str),
+}
+
+fn merge_pieces(text: &str) -> Vec<MergePiece<'_>> {
+    let mut pieces = Vec::new();
+    // `done` is up to where the text is in pieces, `from` where to look.
+    let (mut done, mut from) = (0, 0);
+    while let Some(at) = text[from..].find(['[', '<']).map(|i| i + from) {
+        let rest = &text[at..];
+        let len = if let Some(inner) = rest.strip_prefix("[[") {
+            // The first `]]` that closes no bracket of the expression's
+            // own: `[[tNames[1]]]`.
+            let mut open = 0;
+            inner
+                .bytes()
+                .enumerate()
+                .find(|(i, b)| {
+                    match b {
+                        b'[' => open += 1,
+                        b']' if open > 0 => open -= 1,
+                        b']' => return inner[i + 1..].starts_with(']'),
+                        _ => {}
+                    }
+                    false
+                })
+                .map(|(i, _)| i + 4)
+        } else {
+            let inner = rest.strip_prefix("<?");
+            inner.and_then(|inner| inner.find("?>")).map(|i| i + 4)
+        };
+        let Some(len) = len else {
+            from = at + 1;
+            continue;
+        };
+        let inner = &rest[2..len - 2];
+        let source = match rest.starts_with('[') {
+            true => format!("return {inner}"),
+            false => inner.to_string(),
+        };
+        pieces.push(MergePiece::Text(&text[done..at]));
+        pieces.push(MergePiece::Script(source, &rest[..len]));
+        done = at + len;
+        from = done;
+    }
+    pieces.push(MergePiece::Text(&text[done..]));
+    pieces
 }
 
 // ----- messages ----------------------------------------------------------------
@@ -14063,7 +14447,7 @@ pub(crate) fn constant(name: &str) -> Option<String> {
         // (TBL-11): the vertical tab, as FileMaker exports one.
         // `sr` is its short form, as `cr` and `lf` are (TBL-12).
         "softreturn" | "sr" => "\u{b}".to_string(),
-        "eof" => "\u{4}".to_string(),
+        "eof" | "endoffile" => "\u{4}".to_string(),
         "null" => "\u{0}".to_string(),
         "backslash" => "\\".to_string(),
         "slash" => "/".to_string(),
@@ -14073,10 +14457,97 @@ pub(crate) fn constant(name: &str) -> Option<String> {
         "true" => "true".to_string(),
         "false" => "false".to_string(),
         "pi" => format_number(std::f64::consts::PI),
+        "zero" => "0".to_string(),
+        "one" => "1".to_string(),
+        "two" => "2".to_string(),
+        "three" => "3".to_string(),
+        "four" => "4".to_string(),
+        "five" => "5".to_string(),
+        "six" => "6".to_string(),
+        "seven" => "7".to_string(),
+        "eight" => "8".to_string(),
+        "nine" => "9".to_string(),
+        "ten" => "10".to_string(),
+        "infinity" => "inf".to_string(),
+        "scrollbarfactor" => "65535".to_string(),
         _ => return None,
     };
     Some(value)
 }
+
+/// The words for an object or its text that `the functionNames` has too, as
+/// in OpenXTalk (LST-1): `the target`, `the templateButton`.
+const NAMED_OBJECTS: &[&str] = &[
+    "me",
+    "owner",
+    "selection",
+    "target",
+    "templateButton",
+    "templateCard",
+    "templateField",
+    "templateGraphic",
+    "templateGroup",
+    "templateImage",
+    "templatePlayer",
+    "templateScrollbar",
+    "templateStack",
+];
+
+/// The constants, as `the constantNames` lists them (LST-1). The last lines
+/// are OpenXTalk's too, but stand for themselves here, as any word does that
+/// is no variable: `set the cursor to watch` (CST-2).
+pub(crate) const CONSTANT_NAMES: &[&str] = &[
+    "backslash",
+    "colon",
+    "comma",
+    "cr",
+    "crlf",
+    "empty",
+    "endoffile",
+    "eof",
+    "false",
+    "formfeed",
+    "lf",
+    "linefeed",
+    "null",
+    "pi",
+    "quote",
+    "return",
+    "slash",
+    "softreturn",
+    "space",
+    "sr",
+    "tab",
+    "true",
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "infinity",
+    "scrollbarfactor",
+    "arrow",
+    "busy",
+    "clock",
+    "cross",
+    "hand",
+    "help",
+    "ibeam",
+    "none",
+    "plus",
+    "watch",
+    "done",
+    "down",
+    "left",
+    "right",
+    "up",
+];
 
 /// Is this the name of a constant? Scripts cannot assign to constants.
 /// libreXTalk's own constants, which OpenXTalk doesn't have, aren't counted:
@@ -14101,6 +14572,9 @@ fn gives_way(name: &str) -> bool {
     matches!(
         name.to_lowercase().as_str(),
         "sr" | "softreturn" | "cr" | "lf" | "crlf" | "eof" | "null" | "backslash" | "slash"
+            // CST-2: newer here than scripts that use them as variables.
+            | "endoffile" | "zero" | "one" | "two" | "three" | "four" | "five" | "six"
+            | "seven" | "eight" | "nine" | "ten" | "infinity" | "scrollbarfactor"
     )
 }
 

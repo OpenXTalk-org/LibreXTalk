@@ -268,3 +268,20 @@ function xtGeometryLimit g, r, i, pSize, pFirst, pLast
   end if
   return r
 end xtGeometryLimit
+
+-- GEO-7: is a point on an object? As `is within`: the right and bottom edges
+-- are outside. The rect decides, so a graphic's or a picture's empty parts
+-- count too, where OpenXTalk looks at what is drawn.
+function within pObject, pPoint
+  return pPoint is within the rect of pObject
+end within
+
+-- GEO-7: do two objects' rects overlap? Those that only touch don't, and it
+-- doesn't matter whether they show (observed in OXT-Beyond 9.7.1). The third
+-- parameter, how solid the pixels must be, is taken and not used.
+function intersect pOne, pTwo, pThreshold
+  put the rect of pOne into tOne
+  put the rect of pTwo into tTwo
+  return item 1 of tOne < item 3 of tTwo and item 1 of tTwo < item 3 of tOne and ¬
+      item 2 of tOne < item 4 of tTwo and item 2 of tTwo < item 4 of tOne
+end intersect

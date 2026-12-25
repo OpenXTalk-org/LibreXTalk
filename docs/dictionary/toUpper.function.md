@@ -3,7 +3,7 @@ name: toUpper
 type: function
 layer: engine
 status: built
-synonyms:
+synonyms: upper
 rules:
 compat: LiveCode
 platforms: all
