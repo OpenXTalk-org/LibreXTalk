@@ -3851,6 +3851,39 @@ fn hnd_31_send_without_to_goes_to_me() {
 }
 
 #[test]
+fn hnd_32_a_sent_statement_runs_in_the_target() {
+    // HND-32: a message nothing handles, but which is a statement, runs with
+    // the target as `me` and its script's functions, now or later, as the
+    // maintainer's Piano Widget demo sends its notes. A handler of that
+    // name still comes first, and anything else is the usual error.
+    let out = run(r#"
+create button "Piano"
+set the script of button "Piano" to "function note pName; put pName && the short name of me; end note; on greet pWho; put pWho; end greet"
+send "get note(" & quote & "D#Eb5" & quote & ")" to button "Piano" in 2 ticks
+send "get note(" & quote & "C4" & quote & ")" to button "Piano"
+send "greet Ada" to button "Piano"
+send "hide me" to button "Piano"
+put the visible of button "Piano"
+send "mouseUp" to button "Piano"
+try
+  send "sing C4" to button "Piano"
+catch tError
+  put tError
+end try
+try
+  send "get" to button "Piano"
+catch tError
+  put tError
+end try
+wait 4 ticks with messages
+"#);
+    assert_eq!(out[..3], ["C4 Piano", "Ada", "false"]);
+    assert!(out[3].contains("Can't understand \"sing\""), "{out:?}");
+    assert!(out[4].contains("Can't understand \"get\""), "{out:?}");
+    assert_eq!(out[5..], ["D#Eb5 Piano"]);
+}
+
+#[test]
 fn ver_5_and_6_the_long_version() {
     // VER-5: HyperCard's 8-digit form (Goodman, The Complete HyperCard 2.0
     // Handbook, p. 640): this build's, or a stack's compatibleVersion.

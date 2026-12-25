@@ -897,6 +897,9 @@ struct Timer {
     target: ObjId,
     message: String,
     args: Vec<Value>,
+    /// The message as `send` had it, to run as a statement if nothing
+    /// handles it (HND-32); none for the engine's own.
+    text: Option<String>,
 }
 
 /// A socket command for the host (SCK-1).
@@ -1970,6 +1973,7 @@ impl Interpreter {
                                 target,
                                 message: event.message,
                                 args: event.args,
+                                text: None,
                             });
                         }
                     }
@@ -1981,7 +1985,7 @@ impl Interpreter {
                         }
                         let timer = self.timers.remove(i);
                         if self.world.get(timer.target).is_some() {
-                            self.send_in_stack(timer.target, &timer.message, timer.args, false)?;
+                            self.send_timer(timer)?;
                         }
                         continue;
                     }
@@ -5211,7 +5215,7 @@ impl Interpreter {
                 let message = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
                 let (name, args) = split_message(&message)?;
-                self.send_in_stack(id, &name, args, false)?;
+                self.send_or_run(id, &name, args, &message)?;
             }
             Op::CallHandler => {
                 // CAL-1, as OXT-Beyond 9.7.1 runs `call` (observed
@@ -5289,6 +5293,7 @@ impl Interpreter {
                     target,
                     message: name,
                     args,
+                    text: Some(message),
                 });
                 // The message's id, for `cancel` (TMR-3).
                 self.result = Value::from(id.to_string());
@@ -5912,7 +5917,7 @@ impl Interpreter {
         }
         let timer = self.timers.remove(i);
         if self.world.get(timer.target).is_some() {
-            self.send_in_stack(timer.target, &timer.message, timer.args, false)?;
+            self.send_timer(timer)?;
         }
         Ok(None)
     }
@@ -12189,6 +12194,52 @@ impl Interpreter {
         Ok(())
     }
 
+    /// A message sent `in` some time, now that it is due.
+    fn send_timer(&mut self, timer: Timer) -> Result<(), XtError> {
+        match &timer.text {
+            Some(text) => self.send_or_run(timer.target, &timer.message, timer.args, text),
+            None => self.send_in_stack(timer.target, &timer.message, timer.args, false),
+        }
+    }
+
+    /// A script's `send`. HND-32: a message nothing handles may be a
+    /// statement (`send "get note(5)" to button 1`, `send "go next" to
+    /// this card`): it runs as one, with the target as `me`, so it finds
+    /// the functions of the target's own script.
+    fn send_or_run(
+        &mut self,
+        target: ObjId,
+        name: &str,
+        args: Vec<Value>,
+        text: &str,
+    ) -> Result<(), XtError> {
+        if !is_system_message(name) && self.find_handler(target, name, None).is_none() {
+            // What isn't a statement either gets the usual error, below.
+            if let Ok(script) = parse_script_with(text, &self.part_names()) {
+                // A bare name would be this very message again, and as a call
+                // from the target it would find a private handler (HND-19).
+                let calls = |s: &Stmt| matches!(s.kind, StmtKind::Call { .. });
+                if script.handlers.is_empty()
+                    && script.parts.is_empty()
+                    && !script.main.iter().any(calls)
+                {
+                    let depth = self.frames.len();
+                    let handler = Rc::new(compile_handler("<send>", &[], &script.main));
+                    self.push_handler_frame(
+                        handler,
+                        Vec::new(),
+                        Some(target),
+                        Some(target),
+                        false,
+                    )?;
+                    self.run_in_stack(self.world.stack_of(target), depth);
+                    return Ok(());
+                }
+            }
+        }
+        self.send_in_stack(target, name, args, false)
+    }
+
     /// Remove the top frame. A frame from `do` or `value` first gives the
     /// variables it borrowed back to the frame below, whichever way it ends.
     fn pop_frame(&mut self) -> Option<Frame> {
@@ -13130,6 +13181,7 @@ impl Interpreter {
                 target,
                 message: message.to_string(),
                 args,
+                text: None,
             });
         }
     }

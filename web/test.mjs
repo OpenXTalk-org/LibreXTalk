@@ -13,7 +13,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost, EFFECTS } from "./host.mjs";
 import { StackLibrary } from "./library.mjs";
 import { APART_FROM, PictureUrls } from "./picture-urls.mjs";
-import { acceptFor, playableWav } from "./ui.mjs";
+import { acceptFor, playableWav, wavSamples } from "./ui.mjs";
 import { fontStack, setPseudoFonts } from "./fonts.mjs";
 import { NativeApp, systemMenus } from "./native.mjs";
 import { describeWindows, findShortcut } from "./backend.mjs";
@@ -1795,4 +1795,24 @@ test("larger pictures are Blob URLs, kept while shown and never saved (IMG-23)",
     URL.revokeObjectURL = revoke;
     clearTimeout(h.pictureUrls.timer);
   }
+});
+
+test("a 16-bit WAV's samples are read for Web Audio, each channel apart (SND-12)", () => {
+  const wav = new Uint8Array(44 + 8);
+  const v = new DataView(wav.buffer);
+  const put = (at, text) => [...text].forEach((c, i) => (wav[at + i] = c.charCodeAt(0)));
+  put(0, "RIFF");
+  put(8, "WAVEfmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 2, true);
+  v.setUint32(24, 44100, true);
+  v.setUint16(34, 16, true);
+  put(36, "data");
+  v.setUint32(40, 8, true);
+  [16384, -32768, 0, 8192].forEach((n, i) => v.setInt16(44 + 2 * i, n, true));
+  const { rate, channels } = wavSamples(wav);
+  assert.equal(rate, 44100);
+  assert.deepEqual(channels.map((c) => [...c]), [[0.5, 0], [-1, 0.25]]);
+  assert.equal(wavSamples(new TextEncoder().encode("ID3 an MP3 is not a WAV")), null);
 });

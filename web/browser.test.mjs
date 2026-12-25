@@ -4511,8 +4511,62 @@ set the script of button "Go" to "on mouseUp; go card 2 with visual effect disso
   await page.waitFor(`${current} === ${JSON.stringify(first)}`, { what: "card 1 once the handler ends" });
 });
 
+// In the page: a line in `window.__played` for each sound Web Audio starts
+// (SND-12), with whether it was stopped and how much of it was played.
+const WATCH_SOUNDS = `(() => {
+  window.__played = [];
+  const { start, stop } = AudioBufferSourceNode.prototype;
+  AudioBufferSourceNode.prototype.start = function () { const at = this.context.currentTime; this.line = { paused: false, at, heard: 0, frames: this.buffer.length }; window.__played.push(this.line); return start.call(this); };
+  AudioBufferSourceNode.prototype.stop = function () { this.line.paused = true; this.line.heard = this.context.currentTime - this.line.at; return stop.call(this); };
+  return 1;
+})()`;
+
+test("sounds played one after another are each heard, sent as statements too (SND-12, HND-32)", { skip }, async () => {
+  // As the maintainer's Piano Widget demo plays its notes: every 160 ms,
+  // each stopping the one before, then by `send "get note(...)" ... in`.
+  // An <audio> element took so long to start that most weren't heard.
+  const page = await pageWith(`
+function le pN, pCount
+  local t
+  repeat pCount times
+    put numToByte(pN mod 256) after t
+    put pN div 256 into pN
+  end repeat
+  return t
+end le
+put numToByte(0) into tQuiet
+repeat until length(tQuiet) >= 88200
+  put tQuiet & tQuiet into tQuiet
+end repeat
+put "RIFF" & le(36 + 88200, 4) & "WAVEfmt " & le(16, 4) & le(1, 2) & le(1, 2) & le(44100, 4) & le(88200, 4) & le(2, 2) & le(16, 2) & "data" & le(88200, 4) & byte 1 to 88200 of tQuiet into tWav
+repeat for each item tNote in "C4,D4,E4,F4"
+  create audioClip tNote
+  set the text of audioClip tNote to tWav
+end repeat
+create button "Piano"
+set the script of button "Piano" to "function note pName" & return & "play pName" & return & "end note"
+create button "Scale"
+set the rect of button "Scale" to 20,20,120,44
+set the script of button "Scale" to "on mouseUp" & return & "repeat for each item tNote in " & quote & "C4,D4,E4,F4" & quote & return & "play tNote" & return & "wait 160 milliseconds" & return & "end repeat" & return & "play stop" & return & "end mouseUp"
+create button "Later"
+set the rect of button "Later" to 20,60,120,84
+set the script of button "Later" to "on mouseUp" & return & "repeat with i = 1 to 4" & return & "send " & quote & "get note(" & quote & " & quote & item i of " & quote & "C4,D4,E4,F4" & quote & " & quote & " & quote & ")" & quote & " to button " & quote & "Piano" & quote & " in i * 160 milliseconds" & return & "end repeat" & return & "end mouseUp"
+put "ready"
+`);
+  await waitForMessage(page, "ready");
+  await page.eval(WATCH_SOUNDS);
+  await page.click('[data-name="Scale"]');
+  await page.waitFor(`window.__played.length === 4 && window.__played[3].paused`, { what: "the scale" });
+  const heard = await page.eval(`window.__played.map((p) => p.heard)`);
+  assert.ok(heard.every((s) => s > 0.08), `each note is heard: ${heard}`);
+  await page.click('[data-name="Later"]');
+  await page.waitFor(`window.__played.length === 8`, { what: "the notes sent later" });
+  const errors = (await consoleLines(page)).filter((line) => /error|understand/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
 test("a played sound runs to its end, and then the sound is done", { skip }, async () => {
-  // SND-2: the page's <audio> plays the engine's WAV; half a second of
+  // SND-2: the page plays the engine's WAV; half a second of
   // notes at 120 must keep the sound busy at least that long, so a sound
   // that failed at once can't pass.
   const page = await pageWith(`
@@ -5510,8 +5564,7 @@ put "viewer up"
     // Two clicks close together would be a double-click.
     await new Promise((r) => setTimeout(r, 900));
   };
-  // The page's own sound elements, as it makes them: what plays, and stops.
-  await page.eval(`window.__played = []; const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { window.__played.push(this); return play.call(this); }; 1`);
+  await page.eval(WATCH_SOUNDS);
   await choose("media");
   await choose('audioClip "Tone"');
   await page.waitFor(`${details}.includes("8000 samples a second, 10 seconds")`, { what: "the sound's details" });
@@ -5591,12 +5644,12 @@ put "viewer up"
   await pick("beep.au", au);
   await page.waitFor(`${details}.includes("WAV, 160044 bytes") && ${details}.includes("8000 samples a second, 10 seconds")`, { what: "the new sound's details" });
   // Replaced while it plays, the old sound stops.
-  await page.eval(`window.__played = []; const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { window.__played.push(this); return play.call(this); }; 1`);
+  await page.eval(WATCH_SOUNDS);
   await page.click('[data-name="Play"]');
-  await page.waitFor(`window.__played.length === 1 && window.__played[0].currentTime > 0`, { what: "the sound playing" });
+  await page.waitFor(`window.__played.length === 1`, { what: "the sound playing" });
   await pick("song.mp3", Buffer.from("ID3 another"));
   await page.waitFor(`${details}.includes("MP3, 11 bytes")`, { what: "the second new sound's details" });
-  await page.waitFor(`window.__played[0].paused && !window.__played[0].ended`, { what: "the old sound stopped" });
+  await page.waitFor(`window.__played[0].paused`, { what: "the old sound stopped" });
   if (process.env.XT_SHOT) {
     const { data } = await page.send("Page.captureScreenshot", { format: "png" });
     writeFileSync(`${process.env.XT_SHOT}-environment-replace.png`, Buffer.from(data, "base64"));
