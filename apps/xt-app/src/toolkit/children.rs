@@ -24,6 +24,7 @@ use objc2_app_kit::{NSWindow, NSWindowStyleMask};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event_loop::EventLoopWindowTarget;
+use tao::platform::macos::WindowExtMacOS;
 use tao::window::{Window, WindowBuilder, WindowId};
 use wry::{
     BackgroundThrottlingPolicy, NewWindowFeatures, NewWindowResponse, WebView, WebViewBuilder,
@@ -168,9 +169,22 @@ pub fn update(children: &Children, w: StackWindow) {
         child.window.set_title(&w.title);
     }
     if child.kind != w.kind || child.hides != w.hides {
+        // WIN-53: back to the frame, the menu bar, and the Dock it had,
+        // before its next kind is set.
+        if child.kind == WindowKind::Fullscreen {
+            child.window.set_simple_fullscreen(false);
+            child.content = String::new();
+        }
         child.kind = w.kind;
         child.hides = w.hides;
         set_kind(child);
+    }
+    if w.kind == WindowKind::Fullscreen {
+        // The screen it is on is its place and size. Its limits come back
+        // with its next kind.
+        child.held = None;
+        child.reported.clear();
+        return;
     }
     if child.resizable != w.resizable || child.limits != (w.min, w.max) {
         child.resizable = w.resizable;
@@ -331,12 +345,23 @@ fn title_height(slim: bool, mtm: MainThreadMarker) -> f64 {
 fn set_kind(child: &mut Child) {
     let ns = child.webview.ns_window();
     let backdrop = child.kind == WindowKind::Backdrop;
+    if child.kind == WindowKind::Fullscreen {
+        // WIN-53. At the ordinary level, so palettes, modal stacks, and
+        // the system's alerts are still in front of it.
+        ns.setLevel(NSNormalWindowLevel);
+        ns.setHidesOnDeactivate(false);
+        // A stack's largest size mustn't hold it back.
+        child.window.set_max_inner_size(None::<LogicalSize<f64>>);
+        child.window.set_simple_fullscreen(true);
+        ns.makeFirstResponder(Some(&child.webview.webview()));
+        return;
+    }
     set_frame(child, &ns);
     set_limits(child);
     ns.setHasShadow(!backdrop);
     ns.setMovable(!backdrop);
     let (level, hides) = match child.kind {
-        WindowKind::Normal => (NSNormalWindowLevel, false),
+        WindowKind::Normal | WindowKind::Fullscreen => (NSNormalWindowLevel, false),
         // Above the stacks while the app is in front; hidden while another
         // program is, so it never covers that program's windows.
         WindowKind::Palette => (NSFloatingWindowLevel, true),
@@ -411,7 +436,12 @@ pub fn moved(children: &Children, id: WindowId) -> Option<String> {
 /// closes it. The close box only asks the page (STA-16), so a stack whose
 /// `closeStackRequest` doesn't pass keeps its window.
 pub fn close(children: &Children, seq: u64) {
-    children.borrow_mut().retain(|c| c.seq != Some(seq));
+    let mut children = children.borrow_mut();
+    // WIN-53: or the menu bar and Dock would stay hidden.
+    for child in children.iter().filter(|c| c.seq == Some(seq)) {
+        child.window.set_simple_fullscreen(false);
+    }
+    children.retain(|c| c.seq != Some(seq));
 }
 
 #[cfg(test)]

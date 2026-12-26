@@ -420,6 +420,8 @@ export class Screen {
         bare = onlyWindows(bare, (w) => w.ref === this.nativeStack);
       }
       this.corner = cornerOf(bare, this.nativeStack) ?? this.corner;
+      // Before the window is placed: a stack over the screen has no place.
+      this.#fillScreenWithNativeWindow(full);
       // Before the test for changes below: a stack that only moved looks the
       // same in its window.
       this.#placeNativeWindow();
@@ -431,7 +433,9 @@ export class Screen {
       renderScreen(this.view, view, this.events);
       this.onDraw(view);
       this.#fitNativeWindow(full);
-      this.#fitFullscreen(view);
+      // While the app's window is on its way to the screen's size, its size
+      // now says nothing.
+      if (!this.growing) this.#fitFullscreen(describeWindows(view), [0, 0, this.view.clientWidth, this.view.clientHeight]);
     } catch (e) {
       this.onError(e);
     }
@@ -579,8 +583,17 @@ export class Screen {
       sys.above = drawn.box.height - drawn.content.height;
       // A script moved or resized the stack: the window follows, as far
       // as the system lets it.
-      const rect = `${drawn.box.left},${drawn.box.top},${drawn.box.width},${drawn.box.height}`;
-      if (owned) {
+      let rect = `${drawn.box.left},${drawn.box.top},${drawn.box.width},${drawn.box.height}`;
+      // WIN-53: over the whole of the screen it is on, which the app sees to.
+      sys.full = owned && !!w.fullscreen;
+      if (sys.full) {
+        const [l, t, r, b] = this.#screenOf(drawn.content);
+        rect = `${l},${t},${r - l},${b - t}`;
+        sys.corner = { left: l, top: t };
+        sys.rect = rect;
+        this.#tellApp(sys, { kind: "fullscreen", hides: false, title: w.title, content: rect, resizable: false });
+        this.#fitFullscreen([drawn], [l, t, r, b], (at) => at);
+      } else if (owned) {
         sys.rect = rect;
         // A menu has no title bar and is above the others (MNU-28).
         const kind = isMenuMode(w.mode) ? "menu" : w.mode === "palette" || w.mode === "modal" ? w.mode : "normal";
@@ -632,7 +645,9 @@ export class Screen {
       if (sys.win.document.title !== w.title) sys.win.document.title = w.title;
       sys.win.document.documentElement.className = document.documentElement.className;
       const inside = insideWindow(one, w.ref);
-      const json = JSON.stringify(inside);
+      // A fullscreen card is drawn to fit its window, not only its stack.
+      const room = sys.full ? `${sys.win.innerWidth},${sys.win.innerHeight}` : "";
+      const json = JSON.stringify(inside) + room;
       if (json !== sys.drawn) {
         sys.drawn = json;
         renderScreen(sys.container, inside, sys.events);
@@ -801,7 +816,7 @@ export class Screen {
    */
   #systemWindowMoved(ref, sys, [l, t, w, h]) {
     const now = `${l},${t},${w},${h}`;
-    if (now === sys.rect) return;
+    if (now === sys.rect || sys.full) return;
     const [, , ew, eh] = sys.rect.split(",").map(Number);
     sys.rect = now;
     // The app's window is here now: the page tells the app again where the
@@ -925,6 +940,8 @@ export class Screen {
         }
       },
     };
+    // WIN-53: the app has made it as large as the screen, or it isn't yet.
+    win.addEventListener("resize", () => sys.full && this.show());
     // The front system window is the front stack (STA-15).
     win.addEventListener("focus", () => this.#systemWindowFocused(ref, win));
     // A menu closes when the person goes elsewhere (MNU-28).
@@ -1007,7 +1024,7 @@ export class Screen {
    */
   #followNativeWindow() {
     // While the window changes to the stack's size, the stack leads.
-    if (!this.nativeStack || this.fitting) return;
+    if (!this.nativeStack || this.fitting || this.nativeFull) return;
     this.enqueue(() => {
       const w = Object.values(this.host.view().windows ?? {}).find((w) => w.ref === this.nativeStack);
       const frame = this.view.querySelector(".xt-window.xt-top");
@@ -1057,7 +1074,7 @@ export class Screen {
 
   /** The stack has a new place (STA-9), from a script: move the window. */
   #placeNativeWindow() {
-    if (!this.nativeStack || !this.place) return;
+    if (!this.nativeStack || !this.place || this.nativeFull) return;
     const { left, top } = this.corner;
     if (`${left},${top}` === this.nativePlace) return;
     this.nativePlace = `${left},${top}`;
@@ -1071,9 +1088,31 @@ export class Screen {
     }, 500);
   }
 
+  /** The app's own stack covers the screen (WIN-53): so does its window. */
+  #fillScreenWithNativeWindow(view) {
+    const own = this.nativeStack && Object.values(view.windows ?? {}).find((w) => w.ref === this.nativeStack);
+    const on = !!own && String(own.fullscreen) === "true";
+    if (on === !!this.nativeFull) return;
+    this.nativeFull = on;
+    this.native?.engineFullscreen(on);
+    clearTimeout(this.growing);
+    this.growing = setTimeout(() => {
+      this.growing = null;
+      this.drawn = "";
+      this.show();
+    }, 500);
+  }
+
+  /** The screen a rect is on, by its middle, else the main one (WIN-53). */
+  #screenOf({ left, top, width, height }) {
+    const [x, y] = [left + width / 2, top + height / 2];
+    const all = (this.place?.screens ?? []).map((s) => s.rect.split(",").map(Number));
+    return all.find(([l, t, r, b]) => x >= l && x < r && y >= t && y < b) ?? all[0] ?? [0, 0, screen.width, screen.height];
+  }
+
   /** The person moved the real window: its stack moves, with `moveStack`. */
   #followNativePlace() {
-    if (!this.nativeStack || !this.place || this.placing) return;
+    if (!this.nativeStack || !this.place || this.placing || this.nativeFull) return;
     this.enqueue(() => (this.placing ? null : this.#moveStacksTo(this.place)));
   }
 
@@ -1100,6 +1139,7 @@ export class Screen {
     if (!this.nativeStack) return;
     const w = Object.values(view.windows ?? {}).find((w) => w.ref === this.nativeStack);
     const frame = [...this.view.querySelectorAll(".xt-window")].find((f) => f.dataset.ref === this.nativeStack);
+    if (this.nativeFull) return;
     if (!w || !frame || sizeOf(w.rect) === this.nativeSize) return;
     this.nativeSize = sizeOf(w.rect);
     const [width, height] = [frame.offsetWidth, frame.offsetHeight];
@@ -1572,21 +1612,22 @@ export class Screen {
   }
 
   /**
-   * WIN-51: a fullscreen stack in the empty mode is as large as the screen,
-   * also after the page changes size, less its menubar.
+   * WIN-51: a fullscreen stack in the empty mode is as large as the screen
+   * (left, top, right, bottom), also after it changes size, less its menubar.
+   * `place` turns a place in the page into one on the screen.
    */
-  #fitFullscreen(view) {
-    const full = describeWindows(view).filter((w) => w.fullscreen === "resize" && !w.iconic);
+  #fitFullscreen(windows, [left, top, right, bottom], place = (at) => this.#onScreen(at)) {
+    const full = windows.filter((w) => w.fullscreen === "resize" && !w.iconic);
     if (!full.length) this.fullscreenSent = null;
     for (const w of full) {
-      const rect = fullscreenRect(w, { width: this.view.clientWidth, height: this.view.clientHeight });
+      const rect = shift(fullscreenRect(w, { width: right - left, height: bottom - top }), left, top);
       const c = w.content;
-      if (!this.view.clientWidth || rect === `${c.left},${c.top},${c.left + c.width},${c.top + c.height}`) continue;
+      if (right <= left || rect === `${c.left},${c.top},${c.left + c.width},${c.top + c.height}`) continue;
       // Asked once for each size: a stack that didn't get it isn't asked
       // again at every drawing.
       if (this.fullscreenSent === `${w.ref} ${rect}`) continue;
       this.fullscreenSent = `${w.ref} ${rect}`;
-      this.enqueue(() => this.host.resizeWindow(w.ref, rect));
+      this.enqueue(() => this.host.resizeWindow(w.ref, place(rect)));
     }
   }
 

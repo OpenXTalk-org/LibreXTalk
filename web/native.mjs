@@ -207,6 +207,11 @@ export class NativeApp {
     this.#send({ op: "engineWindow", visible, closeHides });
   }
 
+  /** The engine's own window covers the whole screen, or goes back (WIN-53). */
+  engineFullscreen(on) {
+    this.#send({ op: "engineFullscreen", on });
+  }
+
   /** End the program. */
   quit() {
     this.#send({ op: "quit" });

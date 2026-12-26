@@ -4153,6 +4153,59 @@ save this stack as "mover.xtstack.html"`,
   assert.deepEqual(await page.eval(`(() => { const f = document.querySelector(".xt-top"); return [f.offsetLeft, f.offsetTop]; })()`), [0, 0]);
 });
 
+test("a standalone's fullscreen stack asks for the whole screen, and Escape gives the window back", { skip }, async () => {
+  // WIN-53. The stand-in program makes the view as large as its screen.
+  const { XtEngine } = await import("../crates/xt-wasm/js/xt.mjs");
+  const { buildPage, engineBytes } = await import("../tools/bundler.mjs");
+  const engine = await XtEngine.instantiate(await engineBytes());
+  let stackText = "";
+  await engine.runScript(
+    `create stack "Show"
+set the rect of this stack to "120,90,420,290"
+create button "Go"
+set the rect of button "Go" to "10,10,290,40"
+set the script of button "Go" to "on mouseUp" & return & "set the fullscreen of this stack to true" & return & "end mouseUp"
+set the script of this stack to "on resizeStack w, h" & return & "set the label of button 1 to the label of button 1 && w & comma & h" & return & "end resizeStack"
+save this stack as "show.xtstack.html"`,
+    { save: async (req) => (stackText = req.text) },
+  );
+  const html = await buildPage("web/player.html", { XT_STACK_NAME: "show.xtstack.html", XT_STACK_TEXT: stackText });
+  const file = join(dir, "Show.html");
+  writeFileSync(file, html.replace("<head>", `<head><script>
+    window.asked = [];
+    window.xtNativeApp = { key: "k", menus: "" };
+    let last = "";
+    const size = (w, h) => Object.assign(document.getElementById("screen-view").style, { width: w + "px", height: h + "px" });
+    const tell = (x, y) => ({ x, y, screens: [{ rect: "0,0,700,500", working: "0,38,700,480" }] });
+    window.ipc = { postMessage(m) {
+      if (m.startsWith("{")) {
+        const { id, op, on } = JSON.parse(m);
+        if (op === "window") setTimeout(() => xtNative.reply(id, { ok: true, value: tell(120, 90) }));
+        if (op !== "engineFullscreen") return;
+        asked.push("full " + on);
+        setTimeout(() => { on ? size(700, 500) : size(...last.split(",")); xtNative.placed(on ? tell(0, 0) : tell(120, 90)); }, 50);
+      } else if (m.startsWith("fit")) {
+        last = m.split("\\n").slice(2).join();
+        asked.push("fit " + last);
+        size(...last.split(","));
+      } else if (m.startsWith("place")) asked.push(m.split("\\n").join(" "));
+    } };
+  </script>`));
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.title === "Show" && asked.length > 0 && !!document.querySelector(".xt-button")`, { what: "the stack to open", timeout: 10000 });
+  await new Promise((r) => setTimeout(r, 700));
+  const before = await page.eval(`asked.length`);
+  await page.click(".xt-button");
+  await page.waitFor(`document.querySelector(".xt-full-room")?.clientWidth === 700`, { what: "the screen to be filled" });
+  await new Promise((r) => setTimeout(r, 700));
+  await page.key("Escape");
+  await page.waitFor(`!document.querySelector(".xt-fullscreen") && document.querySelector(".xt-top .xt-card").offsetWidth === 300`, { what: "the window again" });
+  await new Promise((r) => setTimeout(r, 700));
+  assert.deepEqual(await page.eval(`asked.slice(${before})`), ["full true", "full false"]);
+  // One resizeStack each way: not one for each size on the way.
+  assert.equal(await page.eval(`document.querySelector(".xt-button").textContent.trim()`), "700,500 300,200");
+});
+
 test("in a native app, each stack gets a system window of its own, with one engine", { skip }, async () => {
   // STA-11 to STA-16. The page stands in for the app as above; Chrome's
   // window.open gives the real windows. A click in one stack's window
@@ -4753,6 +4806,50 @@ put "set up"`);
   await page.waitFor(`sent.some((m) => m.op === "closeStackWindow" && m.seq === ${other})`, { what: "Other's window to close" });
   const main = await page.eval(seq("Main"));
   assert.ok(!(await page.eval(`sent.some((m) => m.op === "closeStackWindow" && m.seq === ${main})`)), "Main's window stays");
+});
+
+test("in a native app, a fullscreen stack's window covers the screen it is on, and Escape gives it back", { skip }, async () => {
+  // WIN-53. The stand-in app only notes what it is asked.
+  const url = autorunPage(`create stack "Show"
+set the rect of stack "Show" to 1500,120,1800,320
+set the script of stack "Show" to "on resizeStack w, h" & return & "put w & comma & h" & return & "end resizeStack"
+go stack "Show"
+wait 200 milliseconds with messages
+set the fullscreen of stack "Show" to true
+put the rect of stack "Show"`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "", windows: true };
+    window.sent = [];
+    window.ipc = { postMessage(text) {
+      let req;
+      try { req = JSON.parse(text); } catch { return; }
+      sent.push(req);
+      if (req.op === "window") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: {
+        x: 0, y: 0, frame: "0,28,0,0", screens: [{ rect: "0,0,1400,900", working: "0,25,1400,860", scale: 2 }, { rect: "1400,0,2400,800", scale: 1 }],
+      } }));
+    } };
+    window.opened = [];
+    const open = window.open.bind(window);
+    window.open = (...args) => { const w = open(...args); opened.push(w); return w; };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(url);
+  await waitForMessage(page, "1400,0,2400,800");
+  assert.ok((await messages(page)).includes("1000,800"), "resizeStack has the second screen's size");
+  const told = `sent.findLast((m) => m.op === "stackWindow" && m.title === "Show")`;
+  await page.waitFor(`${told}.kind === "fullscreen"`, { what: "the app to be asked" });
+  assert.equal(await page.eval(`${told}.content`), "1400,0,1000,800");
+  // A place the app reports on the way doesn't move the stack.
+  await page.eval(`xtNative.windowMoved(${told}.seq, "1400,0,700,500")`);
+  await page.eval(`opened.at(-1).document.body.dispatchEvent(new (opened.at(-1).KeyboardEvent)("keydown", { key: "Escape", code: "Escape", bubbles: true }))`);
+  await page.waitFor(`${told}.kind === "normal"`, { what: "an ordinary window again" });
+  assert.equal(await page.eval(`${told}.content`), "1500,120,300,200");
 });
 
 test("in a native app, a palette's window is asked for as a panel, and its title bar is the app's for palettes", { skip }, async () => {

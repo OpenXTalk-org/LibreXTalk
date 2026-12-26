@@ -181,6 +181,21 @@ impl Toolkit for Desktop {
         }
     }
 
+    /// Not a space of its own, which slides in and hides the other windows:
+    /// `answer` and `ask` stay in front.
+    #[cfg(target_os = "macos")]
+    fn engine_fullscreen(&mut self, on: bool) {
+        use tao::platform::macos::WindowExtMacOS;
+        self.window.set_simple_fullscreen(on);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn engine_fullscreen(&mut self, on: bool) {
+        use tao::window::Fullscreen;
+        self.window
+            .set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+    }
+
     fn quit_held(&mut self) {
         self.quit_asked = None;
     }
