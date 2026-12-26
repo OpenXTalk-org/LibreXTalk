@@ -3,7 +3,7 @@
 What libreXTalk doesn't do yet, from its own records: the dictionary's `status:` lines, `docs/syntax-origins.md`, the spec's "not yet" and "Provisional" notes, and gaps found while building or by running real stacks.
 First pass 2026-12-14; refreshed 2026-12-24, with each word below checked against the dictionary and, where it had no entry, against the engine.
 
-Dictionary on 2026-12-25: 744 entries, 692 built, 51 partial, 1 planned (`print`).
+Dictionary on 2026-12-25: 768 entries, 716 built, 51 partial, 1 planned (`print`).
 On 2026-12-14 it had 522: 496 built, 25 partial, 1 planned.
 
 ## Done since the first pass
@@ -23,13 +23,13 @@ Each entry says what is missing.
 ## Missing, noted during work
 
 - From OXT-Beyond's own lists (compared 2026-12-25), not built:
-  commands `assert`, `breakpoint`, `clear`, `compact`, `define`, `drawer`, `encrypt`, `decrypt`, `record`, `relayer`, `rename`, `reply`, `request`, `require`, `revert`, `secure`, `seek`, `sheet`;
-  functions `arrayEncode`, `arrayDecode`, `normalizeText`, `tempName`, `diskSpace`, `volumes`, `hostName`, `the machine`, `mouseColor`, `openProcessIDs`, `processID`, `selectedLoc`, `selectedLines`, `selectedButton`, `foundLoc`, `topWindow`, `urlStatus`, `cachedURLs`, and the `event...Key` functions.
-- `filter keys of` and `filter elements of` an array, and `filter ... where`.
-- `lock moves`, `lock recent`, `lock menus`, `lock error dialogs`, and `lock colorMap` are read and remembered, but change nothing yet (LCK-2).
-- `go back` and `go forth`.
-- Chunks: `codeunit` (the parser doesn't know it).
-- Processes: `the openProcessIDs`; `open process` with a callback (STR-8) runs only in `xt`, not in the native app.
+  commands `assert`, `breakpoint`, `clear`, `compact`, `define`, `drawer`, `encrypt`, `decrypt`, `record`, `reply`, `request`, `require`, `revert`, `secure`, `seek`, `sheet`;
+  functions `normalizeText`, `urlStatus`, `cachedURLs`, and the `event...Key` functions;
+  `mouseColor`, `selectedLoc`, and `foundLoc`, which need the page to read a pixel or measure text.
+- `binaryDecode` with `h` or `H` fills one variable per digit; OXT-Beyond puts all the digits in one (observed 2026-12-25).
+- `the selectedLine` of a list with lines 1, 2, and 4 chosen is `line 1 to 4`; in OXT-Beyond, `line 1 to 2`.
+- Data put after data in a variable becomes text (BIN-12), so `arrayEncode` writes it as text.
+- Processes: `open process` with a callback (STR-8) runs only in `xt`, not in the native app.
 - Keys: `commandKeyDown`, `controlKeyDown`, `optionKeyDown` (with the menu shortcuts).
 - Clipboard: in `xt` the clipboard is the engine's own; on a web page and in the Windows and Linux apps it is the browser's, which holds text, HTML, and PNG pictures only.
 - Saving in OpenXTalk's format: behaviors and graphic effects aren't written (format 7.0 has no object sections), with a note.

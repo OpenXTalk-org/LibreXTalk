@@ -357,6 +357,26 @@ export class BrowserHost {
         const folder = req.folder === true || req.folder === "true";
         return onDisk(req.path) ? this.native.deletePath(req.path, folder) : library.deletePath(store(req.path), folder);
       },
+      // SYS-2: both on the disk or both in the page's store: as in
+      // OpenXTalk, a rename doesn't move between disks.
+      renamePath: async (req) => {
+        if (Boolean(onDisk(req.path)) !== Boolean(onDisk(req.to))) {
+          throw new Error(`Can't rename "${req.path}" to "${req.to}": one is on the disk and one in the page's own files`);
+        }
+        return onDisk(req.path) ? this.native.renamePath(req.path, req.to) : library.renamePath(store(req.path), store(req.to));
+      },
+      // SYS-3: the native app asks the system. A browser tells a page
+      // nothing of the computer's name, disks, model, or processes, and a
+      // page has no command line, so in one these are empty; only a name
+      // for a temporary file, in the page's store, is ours to give.
+      systemFact: async (req) => {
+        if (this.native) {
+          // The page's own store is no disk, so it has no free space.
+          if (req.what === "diskSpace" && !onDisk(req.folder)) return "";
+          return this.native.systemFact(req.what, req.folder);
+        }
+        return req.what === "tempName" ? library.tempName() : "";
+      },
       readUrl: async (req) => {
         if (/^https?:/i.test(req.url)) return fetchBytes(req.url);
         const url = urlPath(req.url);

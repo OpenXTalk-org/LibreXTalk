@@ -6,6 +6,7 @@
 //! The engine knows nothing about terminals or windows: everything the
 //! script shows goes through the [`Host`] trait.
 
+mod array_code;
 mod ast;
 pub mod base64;
 mod binfmt;
@@ -23,6 +24,7 @@ mod error;
 mod functions;
 pub mod gradients;
 pub mod graphic_effects;
+mod history;
 pub mod inks;
 mod interp;
 pub mod json;
@@ -65,7 +67,8 @@ pub use interp::{
     format_number, is_oxt_name, long_version, take_amount, url_decode, url_encode, url_parts,
     CountUnit, DialogRequest, EditEvent, FileInfo, Host, HostEvent, HostReply, Interpreter,
     LaunchKind, Modifiers, NativeFn, OpenMode, Pending, PickRequest, PreviewFrame, ProcessCall,
-    ProcessRequest, ReadAmount, SocketCall, SocketRequest, Sound, Status, StreamReply, Warning,
+    ProcessRequest, ReadAmount, SocketCall, SocketRequest, Sound, Status, StreamReply, SystemFact,
+    Warning,
 };
 pub use objects::{PartNode, PLACED};
 pub use paint::{ImageCodec, Pixels};
@@ -96,6 +99,8 @@ pub mod names {
             "merge",
             "matrixmultiply",
             "transpose",
+            "arrayencode",
+            "arraydecode",
             "extents",
             "vectordotproduct",
             "md5digest",

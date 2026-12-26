@@ -73,8 +73,9 @@ pub fn spans(text: &str, kind: ChunkKind, delim: &Delims) -> Vec<(usize, usize)>
         return Vec::new();
     }
     match kind {
-        // A byte is a character where every character is one byte (BIN-4).
-        ChunkKind::Char | ChunkKind::Byte => text
+        // A byte is a character where every character is one byte (BIN-4),
+        // and a codeunit where every character is one unit (CHK-28).
+        ChunkKind::Char | ChunkKind::Byte | ChunkKind::CodeUnit => text
             .char_indices()
             .map(|(i, c)| (i, i + c.len_utf8()))
             .collect(),
@@ -207,6 +208,9 @@ pub fn count(text: &str, kind: ChunkKind, delim: &Delims) -> usize {
     if kind == ChunkKind::Byte {
         return crate::value::text_bytes(text).len();
     }
+    if kind == ChunkKind::CodeUnit {
+        return text.encode_utf16().count();
+    }
     // The widest line's cells (TBL-6).
     if kind == ChunkKind::Column {
         return table_lines(text, delim)
@@ -226,6 +230,12 @@ pub fn pieces(text: &str, kind: ChunkKind, delim: &Delims) -> Vec<String> {
             .map(|i| read(text, kind, delim, &Selector::Index(i), 0).0)
             .collect();
     }
+    if kind == ChunkKind::CodeUnit && has_pairs(text) {
+        return text
+            .encode_utf16()
+            .map(|u| String::from_utf16_lossy(&[u]))
+            .collect();
+    }
     spans(text, kind, delim)
         .into_iter()
         .map(|(a, b)| text[a..b].to_string())
@@ -242,6 +252,18 @@ fn column_selector(text: &str, sel: &Selector, delim: &Delims, rand: u64) -> Sel
 /// Is every character of `text` one byte (0 to 255), as in binary data?
 fn one_byte_each(text: &str) -> bool {
     text.chars().all(|c| (c as u32) <= 0xFF)
+}
+
+/// Does `text` have a character of two codeunits (CHK-28)? One past U+FFFF,
+/// such as an emoji, is a surrogate pair in UTF-16. Without any, a codeunit
+/// is a character.
+///
+/// Text here can't hold half a pair, so a half that is read, or left behind
+/// by a change, becomes the replacement character U+FFFD, which is one
+/// codeunit too: counts and places stay right, and a range that has both
+/// halves gives the whole character.
+fn has_pairs(text: &str) -> bool {
+    text.chars().any(|c| c.len_utf16() == 2)
 }
 
 /// Turn a selector into an inclusive 1-based range. `n` is how many pieces
@@ -303,6 +325,16 @@ pub fn read(
         let piece = crate::value::latin1_text(&bytes[(a - 1) as usize..b as usize]);
         return (piece, None);
     }
+    if kind == ChunkKind::CodeUnit && has_pairs(text) {
+        let units: Vec<u16> = text.encode_utf16().collect();
+        let n = units.len();
+        let (a, b) = resolve(sel, n, rand);
+        let Some((a, b)) = clip(a, b, n as i64) else {
+            return (String::new(), Some(out_of_range("codeunit", a, b)));
+        };
+        let piece = String::from_utf16_lossy(&units[(a - 1) as usize..b as usize]);
+        return (piece, None);
+    }
     // A column (TBL-6): that cell of each line, one a line; it exists if
     // any line has it.
     if kind == ChunkKind::Column {
@@ -358,6 +390,7 @@ fn kind_name(kind: ChunkKind) -> &'static str {
     match kind {
         ChunkKind::Char => "character",
         ChunkKind::Byte => "byte",
+        ChunkKind::CodeUnit => "codeunit",
         ChunkKind::Word => "word",
         ChunkKind::Token => "token",
         ChunkKind::TrueWord => "trueWord",
@@ -438,6 +471,16 @@ fn locate(
     ))
 }
 
+/// Where to write codeunits (CHK-28), out of `n`, as `locate` places
+/// characters (CHK-16): past the end is the very end, and a range that ends
+/// before it starts is the spot before it.
+fn unit_range(sel: &Selector, n: usize, rand: u64) -> (usize, usize) {
+    let (a, b) = resolve(sel, n, rand);
+    let start = (a.max(1) - 1).min(n as i64);
+    let end = b.clamp(start, n as i64);
+    (start as usize, end as usize)
+}
+
 /// The character range (start, end) of the chunk named by `path` inside
 /// `base`, for properties of chunks of fields (STY-3). Parts past the end
 /// are left out; a chunk that doesn't exist at all is None.
@@ -450,6 +493,27 @@ pub fn char_range(
     let (mut start, mut end) = (0usize, base.len());
     for (kind, sel) in path {
         let piece = &base[start..end];
+        if *kind == ChunkKind::CodeUnit && has_pairs(piece) {
+            // The characters the units are in: half of one can't be styled
+            // or selected (CHK-28).
+            let n = piece.encode_utf16().count();
+            let (a, b) = resolve(sel, n, rand);
+            let (a, b) = clip(a, b, n as i64)?;
+            let mut unit = 0;
+            let mut within = None;
+            for (at, c) in piece.char_indices() {
+                let (first, last) = (unit + 1, unit + c.len_utf16() as i64);
+                if last >= a && first <= b {
+                    let from = within.map_or(at, |(from, _)| from);
+                    within = Some((from, at + c.len_utf8()));
+                }
+                unit = last;
+            }
+            let (s, e) = within?;
+            end = start + e;
+            start += s;
+            continue;
+        }
         let sp = spans(piece, *kind, delim);
         let n = sp.len();
         let (a, b) = resolve(sel, n, rand);
@@ -510,6 +574,29 @@ pub fn put(
         };
         return Ok(format!("{}{ends}", lines.join(&delim.row)));
     }
+    if *kind == ChunkKind::CodeUnit && has_pairs(base) {
+        let units: Vec<u16> = base.encode_utf16().collect();
+        let (start, end) = unit_range(sel, units.len(), rand);
+        let middle = &units[start..end];
+        let middle: Vec<u16> = match placement {
+            // Text beside a half leaves the pair's halves as they are, so
+            // putting nothing there changes nothing.
+            Placement::Before if rest.is_empty() => {
+                value.encode_utf16().chain(middle.iter().copied()).collect()
+            }
+            Placement::After if rest.is_empty() => {
+                middle.iter().copied().chain(value.encode_utf16()).collect()
+            }
+            _ => {
+                let inner = String::from_utf16_lossy(middle);
+                let inner = put(&inner, rest, placement, value, delim, rand)?;
+                inner.encode_utf16().collect()
+            }
+        };
+        return Ok(String::from_utf16_lossy(
+            &[&units[..start], &middle, &units[end..]].concat(),
+        ));
+    }
     let (text, start, end) = locate(base, *kind, delim, sel, rand)?;
     let updated = put(&text[start..end], rest, placement, value, delim, rand)?;
     Ok(format!("{}{}{}", &text[..start], updated, &text[end..]))
@@ -539,7 +626,11 @@ fn removal_range(
     let (start, end) = (sp[a - 1].0, sp[b - 1].1);
     if matches!(
         kind,
-        ChunkKind::Char | ChunkKind::Byte | ChunkKind::Token | ChunkKind::TrueWord
+        ChunkKind::Char
+            | ChunkKind::Byte
+            | ChunkKind::CodeUnit
+            | ChunkKind::Token
+            | ChunkKind::TrueWord
     ) {
         Some((start, end))
     } else if b < sp.len() {
@@ -588,6 +679,22 @@ pub fn delete(base: &str, path: &[(ChunkKind, Selector)], delim: &Delims, rand: 
             ""
         };
         return format!("{}{ends}", lines.join(&delim.row));
+    }
+    if *kind == ChunkKind::CodeUnit && has_pairs(base) {
+        let units: Vec<u16> = base.encode_utf16().collect();
+        let (a, b) = resolve(sel, units.len(), rand);
+        let Some((a, b)) = clip(a, b, units.len() as i64) else {
+            return base.to_string();
+        };
+        let (start, end) = ((a - 1) as usize, b as usize);
+        let inner = if rest.is_empty() {
+            Vec::new()
+        } else {
+            let inner = String::from_utf16_lossy(&units[start..end]);
+            let inner = delete(&inner, rest, delim, rand);
+            inner.encode_utf16().collect()
+        };
+        return String::from_utf16_lossy(&[&units[..start], &inner, &units[end..]].concat());
     }
     if rest.is_empty() {
         return match removal_range(base, *kind, delim, sel, rand) {

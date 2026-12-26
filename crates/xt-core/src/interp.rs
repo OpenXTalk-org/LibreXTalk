@@ -21,9 +21,9 @@ use std::time::Duration;
 
 use crate::ast::PartDefAst;
 use crate::ast::{
-    function_key, handler_key, BinOp, ChunkKind, ClipKind, DialogForm, EachWhat, Expr, FindMode,
-    ItemProp, ObjKind, Ordinal, Placement, PropHandler, SortType, Stmt, StmtKind, TypeCheck,
-    ValueKind, WaitUnit,
+    function_key, handler_key, BinOp, ChunkKind, ClipKind, DialogForm, EachWhat, Expr, FilterWhat,
+    FindMode, ItemProp, ObjKind, Ordinal, Placement, PropHandler, SortType, Stmt, StmtKind,
+    TypeCheck, ValueKind, WaitUnit,
 };
 pub use crate::ast::{CountUnit, LaunchKind, OpenMode};
 use crate::builtins;
@@ -33,6 +33,7 @@ use crate::compile::{
     TargetKind,
 };
 use crate::error::XtError;
+use crate::history::History;
 use crate::json;
 use crate::menus;
 use crate::objects::{kind_name, kind_of_word, ObjId, PartDef, PartNode, World};
@@ -604,6 +605,23 @@ pub trait Host {
         Pending::Ready(Err(XtError::new("This program can't delete files")))
     }
 
+    /// Give a file or folder a new name or place (SYS-2). The engine has
+    /// checked permission for both paths. A file already at `to` is written
+    /// over, except on Windows, where the rename fails, as in OpenXTalk.
+    /// The default can't. A host may answer later, with `HostReply::Saved`.
+    fn rename_path(&mut self, from: &str, to: &str) -> Pending<Result<(), XtError>> {
+        let _ = (from, to);
+        Pending::Ready(Err(XtError::new("This program can't rename files")))
+    }
+
+    /// Something about the system a script asks for (SYS-3). The default
+    /// knows nothing, so the script gets empty. A host may answer later,
+    /// with `HostReply::Script`.
+    fn system_fact(&mut self, what: &SystemFact) -> Pending<String> {
+        let _ = what;
+        Pending::Ready(String::new())
+    }
+
     /// Run JavaScript and give back its value as text (JS-1): the value of
     /// its last expression, a promise awaited, an object as JSON. The
     /// engine has checked the user level. The default has no JavaScript.
@@ -656,6 +674,82 @@ pub trait Host {
     fn user_level_ceiling(&self) -> u8 {
         6
     }
+}
+
+/// What `Host::system_fact` can be asked (SYS-3 to SYS-9).
+#[derive(Debug, Clone, PartialEq)]
+pub enum SystemFact {
+    /// A path in the system's folder for temporary files where there is no
+    /// file yet, another each time.
+    TempName,
+    /// The bytes free on the disk this folder is on.
+    DiskSpace {
+        folder: String,
+    },
+    /// The names of the disks, one a line.
+    Volumes,
+    /// The model of the computer.
+    Machine,
+    HostName,
+    ProcessId,
+    /// The command that started the program.
+    CommandName,
+    /// What followed it, each but the last with a NUL after it: the one
+    /// character an argument can't hold.
+    CommandArguments,
+}
+
+impl SystemFact {
+    /// The name a request to a page has for it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            SystemFact::TempName => "tempName",
+            SystemFact::DiskSpace { .. } => "diskSpace",
+            SystemFact::Volumes => "volumes",
+            SystemFact::Machine => "machine",
+            SystemFact::HostName => "hostName",
+            SystemFact::ProcessId => "processID",
+            SystemFact::CommandName => "commandName",
+            SystemFact::CommandArguments => "commandArguments",
+        }
+    }
+
+    /// The other way round, for a program the page passes a request on to.
+    pub fn from_name(name: &str, folder: &str) -> Option<Self> {
+        Some(match name {
+            "tempName" => SystemFact::TempName,
+            "diskSpace" => SystemFact::DiskSpace {
+                folder: folder.to_string(),
+            },
+            "volumes" => SystemFact::Volumes,
+            "machine" => SystemFact::Machine,
+            "hostName" => SystemFact::HostName,
+            "processID" => SystemFact::ProcessId,
+            "commandName" => SystemFact::CommandName,
+            "commandArguments" => SystemFact::CommandArguments,
+            _ => return None,
+        })
+    }
+}
+
+/// Is this one of the words for facts about the system (SYS-3)? Its own
+/// name comes back, `volumes` for its synonym `drives`.
+pub(crate) fn system_word(name: &str) -> Option<&'static str> {
+    const WORDS: [&str; 9] = [
+        "tempname",
+        "diskspace",
+        "volumes",
+        "machine",
+        "hostname",
+        "processid",
+        "openprocessids",
+        "commandname",
+        "commandarguments",
+    ];
+    if name.eq_ignore_ascii_case("drives") {
+        return Some("volumes");
+    }
+    WORDS.into_iter().find(|w| w.eq_ignore_ascii_case(name))
 }
 
 /// The user levels (ULV-1): HyperCard's five, then one for the powers
@@ -844,6 +938,9 @@ pub enum ProcessRequest {
     },
     /// The open processes, for `the openProcesses`: names, one a line.
     List,
+    /// Their process IDs in the same order, for `the openProcessIDs`
+    /// (SYS-8); 0 for one that has ended.
+    ListIds,
     ReadStdin {
         amount: ReadAmount,
     },
@@ -1025,6 +1122,14 @@ enum Waiting {
     MakeFolder,
     /// `delete file|folder` (URL-9, VFS-1).
     DeletePath,
+    /// `rename` (SYS-2).
+    RenamePath,
+    /// A fact about the system (SYS-3); for the command's arguments, as an
+    /// array or, with an index, that one.
+    SystemFact {
+        list: bool,
+        index: Option<String>,
+    },
     /// `set the defaultFolder` (FLD-1, VFS-1): to this folder, if it is there.
     DefaultFolder {
         path: String,
@@ -1095,7 +1200,10 @@ impl Waiting {
             Waiting::Exists { .. } | Waiting::DefaultFolder { .. } => {
                 "whether it is there (HostReply::Script)"
             }
-            Waiting::MakeFolder | Waiting::DeletePath => "whether it was done (HostReply::Saved)",
+            Waiting::MakeFolder | Waiting::DeletePath | Waiting::RenamePath => {
+                "whether it was done (HostReply::Saved)"
+            }
+            Waiting::SystemFact { .. } => "what the system says (HostReply::Script)",
             Waiting::OpenFile { .. } => "the file's contents (HostReply::Read)",
             Waiting::CloseFile => "whether it was written (HostReply::Saved)",
             Waiting::ListFolder => "the folder's names (HostReply::Read)",
@@ -1128,6 +1236,8 @@ impl Waiting {
                 | (Waiting::DefaultFolder { .. }, HostReply::Script(_))
                 | (Waiting::MakeFolder, HostReply::Saved(_))
                 | (Waiting::DeletePath, HostReply::Saved(_))
+                | (Waiting::RenamePath, HostReply::Saved(_))
+                | (Waiting::SystemFact { .. }, HostReply::Script(_))
                 | (Waiting::OpenFile { .. }, HostReply::Read(_))
                 | (Waiting::CloseFile, HostReply::Saved(_))
                 | (Waiting::ListFolder, HostReply::Read(_))
@@ -1595,9 +1705,18 @@ pub struct Interpreter {
     /// A visual effect waiting for the next card change (VFX-2), and the
     /// last one to draw, numbered so a backend draws each once (VFX-3).
     pending_effect: Option<String>,
-    /// The card shown before the current one: HyperCard's `recent card`
-    /// (PSH-4), kept as each card change happens.
-    recent_card: Option<ObjId>,
+    /// The cards visited (HIS-1), kept as each card change happens, with
+    /// HyperCard's `recent card` (PSH-4).
+    history: History,
+    /// The object whose handler locked error dialogs (LCK-8): it gets
+    /// `errorDialog`. None when loose statements did.
+    error_locker: Option<ObjId>,
+    /// An `errorDialog` handler was started and handlers still run: an
+    /// error now goes to the host, or it could go on for ever.
+    in_error_dialog: bool,
+    /// The menu bars as they were when `lock menus` ran (LCK-7), by stack,
+    /// with the defaultMenubar's under None. Empty when not locked.
+    held_menus: HashMap<Option<ObjId>, Value>,
     /// The program is starting (STU-1): the next stack opened is its first,
     /// and its first card gets `startup` before `preOpenStack`.
     starting_up: bool,
@@ -1758,7 +1877,10 @@ impl Interpreter {
             selection_seq: 0,
             found: None,
             pending_effect: None,
-            recent_card: None,
+            history: History::default(),
+            error_locker: None,
+            in_error_dialog: false,
+            held_menus: HashMap::new(),
             starting_up: false,
             list_focus: None,
             transition: None,
@@ -1959,6 +2081,12 @@ impl Interpreter {
                     if self.tell_next()? {
                         continue;
                     }
+                    self.in_error_dialog = false;
+                    // The locks end with the last handler, also while
+                    // messages sent `in` some time are still to come.
+                    if self.end_locks()? {
+                        continue;
+                    }
                     // CUR-1: with no handler running, the cursor is what
                     // the pointer is over again, unless it is locked.
                     let locked = self.hints.get("lockcursor");
@@ -2009,10 +2137,7 @@ impl Interpreter {
                     if host.expects_events() {
                         return Ok(Status::Idle(Duration::from_millis(20)));
                     }
-                    // A locked screen is released when the script ends,
-                    // and an effect no card change used is dropped.
-                    self.lock_screen = false;
-                    self.lock_messages = false;
+                    // An effect no card change used is dropped.
                     self.unlock_clipboard(host);
                     self.pending_effect = None;
                     return Ok(Status::Finished);
@@ -2036,12 +2161,13 @@ impl Interpreter {
             let frame = self.frame_mut();
             frame.pc += 1;
             frame.with_messages = false;
+            let thrown = matches!(op, Op::Throw);
             match self.step(op, host) {
                 Ok(Flow::Continue) => {}
                 Ok(Flow::Sleep(duration)) => return Ok(Status::Sleeping(duration)),
                 Ok(Flow::Wait) => return Ok(Status::Waiting),
                 Err(err) => {
-                    if self.try_catch(&err) {
+                    if self.try_catch(&err) || self.send_error_dialog(&err, thrown, host)? {
                         continue;
                     }
                     return Err(if attach_line {
@@ -2429,16 +2555,13 @@ impl Interpreter {
                     self.push(names.join("\n"));
                 }
                 "openprocesses" => {
-                    let call = ProcessCall {
-                        request: ProcessRequest::List,
-                        owner: self.event_owner(),
-                        callback: None,
-                    };
-                    let list = host
-                        .process(call)
-                        .map(|r| String::from_utf8_lossy(&r.data).into_owned())
-                        .unwrap_or_default();
+                    let list = self.process_list(ProcessRequest::List, host);
                     self.push(list);
+                }
+                word if system_word(word).is_some() => {
+                    if let Some(flow) = self.system_fact(word, None, host) {
+                        return Ok(flow);
+                    }
                 }
                 // The open sockets, one per line (SCK-1).
                 "opensockets" => {
@@ -2626,6 +2749,13 @@ impl Interpreter {
                     let v = listed.unwrap_or_else(|| self.describe_range(self.selection, what));
                     self.push(v);
                 }
+                // SEL-19: the image the select tool or the lasso chose
+                // something in, as OpenXTalk's dictionary describes.
+                "selectedimage" => {
+                    let image = self.selected_image();
+                    let text = image.map(|id| format!("image {}", self.world.number_of(id)));
+                    self.push(text.unwrap_or_default());
+                }
                 // SEL-8: one reference a line.
                 "selectedobject" | "selectedobjects" => {
                     let refs: Vec<String> = self
@@ -2743,6 +2873,10 @@ impl Interpreter {
                 "colornames" => self.push(crate::color::names()),
                 "pendingmessages" => {
                     let v = self.pending_messages(host.now());
+                    self.push(v);
+                }
+                "recentcards" | "recentnames" | "backlist" => {
+                    let v = self.recent_cards(&name, None);
                     self.push(v);
                 }
                 // The objects moving without waiting (MOV-2): those with a
@@ -2937,13 +3071,11 @@ impl Interpreter {
                             )))
                         }
                     };
-                    if name == "lockmessages" {
-                        self.lock_messages = on;
-                    } else if name == "lockscreen" {
+                    if name == "lockscreen" {
                         // LCK-3: as `lock screen` and `unlock screen`.
                         self.lock_screen = on;
                     } else {
-                        self.hints.insert(name.clone(), bool_text(on));
+                        self.set_lock(&name["lock".len()..], on, host)?;
                     }
                 } else if name == "tool" {
                     self.choose_tool(value.text(), host)?;
@@ -3814,6 +3946,24 @@ impl Interpreter {
                     Pending::Later => return Ok(self.wait_for(Waiting::MakeFolder)),
                 }
             }
+            Op::RenamePath => {
+                let to = self.pop()?;
+                let from = self.pop()?;
+                // An empty path names nothing; it isn't the default folder.
+                if from.is_empty() || to.is_empty() {
+                    let e = XtError::new("Can't rename: a path is empty");
+                    self.path_renamed(Err(e), host);
+                } else {
+                    let from = self.resolve_path(&from, host);
+                    let to = self.resolve_path(&to, host);
+                    self.require_url("file", &from, host)?;
+                    self.require_url("file", &to, host)?;
+                    match host.rename_path(&from, &to) {
+                        Pending::Ready(done) => self.path_renamed(done, host),
+                        Pending::Later => return Ok(self.wait_for(Waiting::RenamePath)),
+                    }
+                }
+            }
             Op::DeletePath { folder } => {
                 let path = self.pop()?;
                 let path = self.resolve_path(&path, host);
@@ -4636,6 +4786,16 @@ impl Interpreter {
             Op::GetProp(name) => {
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
+                // HIS-4: only this stack's.
+                if matches!(
+                    name.to_lowercase().as_str(),
+                    "recentcards" | "recentnames" | "backlist"
+                ) && self.world.get(id).is_some_and(|o| o.kind == ObjKind::Stack)
+                {
+                    let v = self.recent_cards(&name, Some(id));
+                    self.push(v);
+                    return Ok(Flow::Continue);
+                }
                 // `the screen of <stack>` (SCN-3): the line of the
                 // screenRects its window's center is on.
                 if name.eq_ignore_ascii_case("screen")
@@ -5147,6 +5307,18 @@ impl Interpreter {
                     }
                 }
             }
+            // LYR-1
+            Op::Relayer { place, layer } => {
+                let target = self.pop()?;
+                let control = self.pop()?;
+                let id = self.world.lookup_ref(&control)?;
+                let target = if layer {
+                    self.world.at_layer(id, &target)?
+                } else {
+                    self.world.lookup_ref(&target)?
+                };
+                self.world.relayer(id, place, target)?;
+            }
             // `place` and `remove` (OBJ-33)
             Op::PlaceGroup { on } => {
                 let card = self.pop()?;
@@ -5197,6 +5369,19 @@ impl Interpreter {
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
                 let messages = self.go_to(id)?;
+                self.push(messages);
+            }
+            Op::GoHistory(step) => {
+                // HIS-2: the messages are for the next op, as `GoTo`'s.
+                let count = to_number(&self.pop()?)? as i64;
+                let world = &self.world;
+                let card = self
+                    .history
+                    .step(world.current_card, step, count, |c| world.get(c).is_some());
+                let messages = match card {
+                    Some(card) => self.change_card(card)?,
+                    None => String::new(),
+                };
                 self.push(messages);
             }
             Op::SendOpening => {
@@ -5517,6 +5702,18 @@ impl Interpreter {
                             Some(t) => to_index(&t)?,
                             None => from,
                         };
+                        // Half of a character can't be selected (CHK-28).
+                        if kind == ChunkKind::CodeUnit {
+                            let units = [(kind, Selector::Range(from, to))];
+                            let found = chunk::char_range(&text, &units, self.delims(), 0);
+                            let Some((a, b)) = found else {
+                                return Err(XtError::new(
+                                    "select: that chunk of the field does not exist",
+                                ));
+                            };
+                            self.select_text(field, a, b, point)?;
+                            return Ok(Flow::Continue);
+                        }
                         let spans = chunk::spans(&text, kind, self.delims());
                         // A negative number counts from the end (CHK-12).
                         let n = spans.len() as i64;
@@ -5679,52 +5876,59 @@ impl Interpreter {
             }
             Op::LockScreen(on) => self.lock_screen = on,
             Op::Lock(what, on) => {
-                // LCK-1: messages stop the engine's system messages. LCK-2:
-                // the rest are remembered for `the lockMoves` and the like,
-                // and change nothing yet.
-                if what == "messages" {
-                    self.lock_messages = on;
-                } else {
-                    self.hints.insert(format!("lock{what}"), bool_text(on));
-                    if what == "clipboard" && !on {
-                        self.unlock_clipboard(host);
-                    }
-                }
+                self.set_lock(&what, on, host)?;
             }
-            Op::Filter(kind, keep, regex) => {
+            Op::Filter(what, keep, regex) => {
                 let pattern = self.pop()?;
-                let text = self.pop()?;
+                let whole = self.pop_value()?;
                 let case = self.frame_mut().text_rules.case_sensitive;
-                let delim = self.delims().of(kind).unwrap_or("\n").to_string();
                 // REX-4: unlike `matchText`, it follows the caseSensitive,
                 // as in OpenXTalk (OXT-Beyond 9.7.1, 2026-12-25).
                 let regex = match regex {
                     true => Some(crate::functions::pattern(&pattern, !case)?),
                     false => None,
                 };
-                let mut kept: Vec<&str> = Vec::new();
-                for piece in text.split(delim.as_str()) {
+                let mut passed = Vec::new();
+                for piece in self.filter_pieces(what, &whole) {
                     let matches = match &regex {
                         Some(regex) => {
-                            let chars: Vec<char> = piece.chars().collect();
+                            let chars: Vec<char> = piece.text().chars().collect();
                             let found = regex.find(&chars, 0, false);
                             found.map_err(crate::functions::bad_pattern)?.is_some()
                         }
-                        None => wildcard_match(&pattern, piece, case),
+                        None => wildcard_match(&pattern, piece.text(), case),
                     };
-                    if matches == keep {
-                        kept.push(piece);
+                    passed.push(matches == keep);
+                }
+                let left = self.filtered(what, &whole, &passed);
+                self.push(left);
+            }
+            Op::FilterSplit {
+                what,
+                whole,
+                pieces,
+            } => {
+                let value = self.pop_value()?;
+                let list = Array::from_list(self.filter_pieces(what, &value));
+                self.write_var(&whole, value);
+                self.write_var(&pieces, list);
+            }
+            Op::FilterJoin {
+                what,
+                whole,
+                pieces,
+                passed,
+            } => {
+                self.take_var(&pieces);
+                let mut answers = Vec::new();
+                if let Some(list) = self.take_var(&passed).as_array() {
+                    for (_, answer) in list.iter() {
+                        answers.push(to_bool(answer.text())?);
                     }
                 }
-                // An empty last piece is the delimiter at the very end, not
-                // a piece of its own.
-                let kept: Vec<&str> = if text.ends_with(delim.as_str()) && kept.last() == Some(&"")
-                {
-                    kept[..kept.len() - 1].to_vec()
-                } else {
-                    kept
-                };
-                self.push(kept.join(delim.as_str()));
+                let whole = self.take_var(&whole);
+                let left = self.filtered(what, &whole, &answers);
+                self.push(left);
             }
             Op::BinaryDecode(vars) => {
                 let data = self.pop_value()?;
@@ -5859,6 +6063,14 @@ impl Interpreter {
                         self.push(Value::typed(answer, Kind::Boolean));
                         return Ok(Flow::Continue);
                     }
+                }
+                // BIN-12: data joined to data is data, so `arrayEncode` and the
+                // like still know it as bytes.
+                if op == BinOp::Concat && left.is_data() && right.is_data() {
+                    let mut bytes = left.bytes().into_owned();
+                    bytes.extend_from_slice(&right.bytes());
+                    self.push(Value::from(bytes));
+                    return Ok(Flow::Continue);
                 }
                 let (mut left, mut right) = (left.into_text(), right.into_text());
                 // Empty counts as 0 in arithmetic, as in OpenXTalk and
@@ -6052,6 +6264,51 @@ impl Interpreter {
             self.write_var(&entry.var, err.message.clone());
         }
         true
+    }
+
+    /// What `filter` tests, one by one (FLT-1, FLT-2): the lines or items
+    /// of a text, or an array's keys or elements. Text has no keys.
+    ///
+    /// Unlike the chunks (CHK-18), a delimiter at the very end has an empty
+    /// piece after it, so it stays when that piece passes, as in OpenXTalk:
+    /// `filter items of "a,b," with "*"` leaves `a,b,` (OXT-Beyond 9.7.1,
+    /// 2026-12-25).
+    fn filter_pieces(&self, what: FilterWhat, whole: &Value) -> Vec<Value> {
+        match (what, whole.as_array()) {
+            (FilterWhat::Chunk(_), _) if whole.text().is_empty() => Vec::new(),
+            (FilterWhat::Chunk(kind), _) => whole
+                .text()
+                .split(self.delims().of(kind).unwrap_or("\n"))
+                .map(Value::from)
+                .collect(),
+            (FilterWhat::Keys, Some(a)) => a.keys().map(Value::from).collect(),
+            (FilterWhat::Elements, Some(a)) => a.iter().map(|(_, v)| v.clone()).collect(),
+            (_, None) => Vec::new(),
+        }
+    }
+
+    /// What `filter` leaves of `whole`: the pieces whose answer is true.
+    fn filtered(&self, what: FilterWhat, whole: &Value, passed: &[bool]) -> Value {
+        if let FilterWhat::Chunk(kind) = what {
+            let delim = self.delims().of(kind).unwrap_or("\n").to_string();
+            let pieces = whole.text().split(delim.as_str()).enumerate();
+            let kept: Vec<&str> = pieces
+                .filter(|(i, _)| passed.get(*i) == Some(&true))
+                .map(|(_, piece)| piece)
+                .collect();
+            return Value::from(kept.join(&delim));
+        }
+        let mut left = Array::new();
+        if let Some(a) = whole.as_array() {
+            for (_, (key, value)) in a
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| passed.get(*i) == Some(&true))
+            {
+                left.set(key, value.clone());
+            }
+        }
+        Value::from(left)
     }
 
     /// Pop the operands a selector needs and build it.
@@ -6351,6 +6608,20 @@ impl Interpreter {
                     };
                     let folders = name.eq_ignore_ascii_case("folders");
                     self.call_wait = self.list_folder(&path, folders, false, host)?;
+                    return Ok(());
+                }
+                // `volumes()`, `commandArguments(2)` (SYS-3): after the
+                // handlers, so a script's own function of the name is used.
+                if let Some(word) = system_word(name).filter(|_| wants_value) {
+                    let most = usize::from(word == "commandarguments");
+                    if args.len() > most {
+                        return Err(XtError::new(format!(
+                            "{name} expects {most} argument(s) but got {}",
+                            args.len()
+                        )));
+                    }
+                    let index = args.first().map(|v| v.text().trim().to_string());
+                    self.call_wait = self.system_fact(word, index, host);
                     return Ok(());
                 }
                 if wants_value && name.eq_ignore_ascii_case("shell") {
@@ -8243,8 +8514,10 @@ impl Interpreter {
                     return Err(XtError::new("Only a card can be the recent one"));
                 }
                 return self
-                    .recent_card
+                    .history
+                    .cards()
                     .filter(|c| self.world.get(*c).is_some())
+                    .nth(1)
                     .ok_or_else(|| XtError::new("There is no recent card"));
             }
             ObjShape::Next | ObjShape::Prev => {
@@ -8350,6 +8623,8 @@ impl Interpreter {
                         self.world.place(background, created, false);
                     }
                     if Some(stack) == self.world.current_stack {
+                        let locked = self.locked("recent");
+                        self.history.visit(shown, created, locked);
                         self.world.show(created);
                     }
                 } else if kind == ObjKind::Background {
@@ -8460,8 +8735,28 @@ impl Interpreter {
     /// A stack that opens gets messages of its own. One that was open and
     /// only comes to the front gets none, as in LiveCode.
     fn go_to(&mut self, id: ObjId) -> Result<String, XtError> {
+        let new_card = self.card_to_show(id)?;
+        let old = self.world.current_card;
+        if old != Some(new_card) {
+            let locked = self.locked("recent");
+            self.history.visit(old, new_card, locked);
+        }
+        let opens = self.world.stack_of(new_card);
+        let opens = opens.filter(|s| !self.world.open.contains(s));
+        let messages = self.change_card(new_card)?;
+        // LCK-6: opening a palette or a dialog unlocks recent, as OpenXTalk's
+        // dictionary says.
+        if opens.is_some_and(|s| matches!(self.world.mode_of(s), "palette" | "modeless" | "modal"))
+        {
+            self.hints.remove("lockrecent");
+        }
+        Ok(messages)
+    }
+
+    /// The card that `go` shows for a card, a stack, or a background.
+    fn card_to_show(&self, id: ObjId) -> Result<ObjId, XtError> {
         let kind = self.world.get(id).map(|o| o.kind).ok_or_else(object_gone)?;
-        let new_card = match kind {
+        Ok(match kind {
             ObjKind::Card => id,
             // A stack opens on the card it showed last (WIN-1).
             ObjKind::Stack => self
@@ -8474,7 +8769,12 @@ impl Interpreter {
                 .card_with(id)
                 .ok_or_else(|| XtError::new("No card has that background"))?,
             _ => return Err(XtError::new("You can only go to a card or a stack")),
-        };
+        })
+    }
+
+    /// `go_to` for a card, leaving the history as it is: `go back` moves in
+    /// it rather than adding to it (HIS-2).
+    fn change_card(&mut self, new_card: ObjId) -> Result<String, XtError> {
         let old = self.world.current_card;
         // The card the stack shows already, if its window is open.
         let before = self
@@ -8482,10 +8782,6 @@ impl Interpreter {
             .stack_of(new_card)
             .filter(|stack| self.world.open.contains(stack))
             .and_then(|stack| self.world.shown_card(stack));
-        // PSH-4: the card left behind is the recent card.
-        if old.is_some() && old != Some(new_card) {
-            self.recent_card = old;
-        }
         // Showing it also opens its stack and brings it to the front. With
         // a card to leave, that waits until its closeCard has run, so the
         // card is still `this card` there, as in OXT-Beyond 9.7.1 (GO-5,
@@ -8632,6 +8928,10 @@ impl Interpreter {
             }
             (Waiting::MakeFolder, HostReply::Saved(done)) => self.folder_made(done, host),
             (Waiting::DeletePath, HostReply::Saved(done)) => self.path_deleted(done, host),
+            (Waiting::RenamePath, HostReply::Saved(done)) => self.path_renamed(done, host),
+            (Waiting::SystemFact { list, index }, HostReply::Script(said)) => {
+                self.finish_fact(list, index, said.unwrap_or_default());
+            }
             (
                 Waiting::OpenFile {
                     name,
@@ -9885,8 +10185,13 @@ impl Interpreter {
             "text" => text.chars().skip(a).take(b - a).collect(),
             "chunk" => format!("char {} to {b} of {name}", a + 1),
             "line" => {
-                let line = text.chars().take(a).filter(|c| *c == '\n').count() + 1;
-                format!("line {line} of {name}")
+                // SEL-16: from the first selected character's line to the
+                // last one's, as in OpenXTalk (OXT-Beyond, 2026-12-25).
+                let line = |at| text.chars().take(at).filter(|c| *c == '\n').count() + 1;
+                match (line(a), line(a.max(b.saturating_sub(1)))) {
+                    (first, last) if first == last => format!("line {first} of {name}"),
+                    (first, last) => format!("line {first} to {last} of {name}"),
+                }
             }
             _ => name,
         }
@@ -10634,6 +10939,90 @@ impl Interpreter {
         };
     }
 
+    /// `rename` finished (SYS-2): OpenXTalk's words in the result.
+    fn path_renamed(&mut self, done: Result<(), XtError>, host: &mut dyn Host) {
+        self.result = match done {
+            Ok(()) => Value::default(),
+            Err(e) => {
+                self.warn_file(e.message, host);
+                Value::from("can't rename file")
+            }
+        };
+    }
+
+    /// `the openProcesses` or `the openProcessIDs`; empty where there are
+    /// no processes.
+    fn process_list(&mut self, request: ProcessRequest, host: &mut dyn Host) -> String {
+        let call = ProcessCall {
+            request,
+            owner: self.event_owner(),
+            callback: None,
+        };
+        host.process(call)
+            .map(|r| String::from_utf8_lossy(&r.data).into_owned())
+            .unwrap_or_default()
+    }
+
+    /// A fact about the system (SYS-3) onto the stack, or a wait for the
+    /// host. `word` is one of `system_word`'s.
+    fn system_fact(
+        &mut self,
+        word: &str,
+        index: Option<String>,
+        host: &mut dyn Host,
+    ) -> Option<Flow> {
+        let what = match word {
+            "openprocessids" => {
+                let ids = self.process_list(ProcessRequest::ListIds, host);
+                self.push(ids);
+                return None;
+            }
+            "tempname" => SystemFact::TempName,
+            // SYS-5: of the disk the defaultFolder is on.
+            "diskspace" => SystemFact::DiskSpace {
+                folder: self.default_folder(host),
+            },
+            "volumes" => SystemFact::Volumes,
+            "machine" => SystemFact::Machine,
+            "hostname" => SystemFact::HostName,
+            "processid" => SystemFact::ProcessId,
+            "commandname" => SystemFact::CommandName,
+            _ => SystemFact::CommandArguments,
+        };
+        let list = what == SystemFact::CommandArguments;
+        match host.system_fact(&what) {
+            Pending::Ready(said) => {
+                self.finish_fact(list, index, said);
+                None
+            }
+            Pending::Later => Some(self.wait_for(Waiting::SystemFact { list, index })),
+        }
+    }
+
+    /// The host said it. SYS-9: the arguments are an array numbered from 1,
+    /// or the one with this number, empty when there is none.
+    fn finish_fact(&mut self, list: bool, index: Option<String>, said: String) {
+        if !list {
+            return self.push(said);
+        }
+        let mut all = said.split('\0').filter(|_| !said.is_empty());
+        match index {
+            Some(n) => {
+                let one = n
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|n| n.checked_sub(1))
+                    .and_then(|n| all.nth(n))
+                    .unwrap_or_default();
+                self.push(one.to_string());
+            }
+            None => {
+                let args = crate::value::Array::from_list(all.map(Value::from));
+                self.push(Value::from(args));
+            }
+        }
+    }
+
     /// A url write finished (URL-2, URL-10): as a read, a `file:` url that
     /// can't be written leaves "can't open file" in the result.
     fn url_written(
@@ -11315,7 +11704,11 @@ impl Interpreter {
             .default_menubar
             .filter(|g| self.world.get(*g).is_some())
         {
-            view.set("menubar", self.menus_in(group, dark)?);
+            let menus = match self.held_menus.get(&None) {
+                Some(held) => held.clone(),
+                None => self.menus_in(group, dark)?,
+            };
+            view.set("menubar", menus);
         }
         // FNT-5: the fonts each use stands for, for the page to draw.
         let fonts = self.pseudo_fonts_view(false);
@@ -11488,9 +11881,11 @@ impl Interpreter {
             // The menubar group is drawn as the window's menubar, not on the
             // card (MNU-4).
             let menubar = self.menubar_of(stack, card);
-            let menus = match menubar {
-                Some(group) => self.menus_in(group, dark)?,
-                None => Value::from(Array::new()),
+            let menus = match (self.held_menus.get(&Some(stack)), menubar) {
+                // LCK-7
+                (Some(held), _) => held.clone(),
+                (None, Some(group)) => self.menus_in(group, dark)?,
+                (None, None) => Value::from(Array::new()),
             };
             window.set("menubar", menus);
             window.set("parts", self.parts_on_except(card, menubar, dark)?);
@@ -13535,6 +13930,159 @@ impl Interpreter {
             })
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    /// Is `the lockMoves`, `the lockRecent`, and so on true?
+    fn locked(&self, what: &str) -> bool {
+        self.hints
+            .get(&format!("lock{what}"))
+            .is_some_and(|v| v.eq_ignore_ascii_case("true"))
+    }
+
+    /// `lock` or `unlock` something, or set its property (LCK-1 to LCK-9).
+    /// `lockColorMap` is only remembered: no screen today has a color table
+    /// to lock, and OpenXTalk's does nothing there either (LCK-9).
+    fn set_lock(&mut self, what: &str, on: bool, host: &mut dyn Host) -> Result<(), XtError> {
+        if what == "messages" {
+            self.lock_messages = on;
+            return Ok(());
+        }
+        let was = self.locked(what);
+        self.hints.insert(format!("lock{what}"), bool_text(on));
+        match what {
+            "clipboard" if !on => self.unlock_clipboard(host),
+            "moves" if !on => {
+                self.start_held_moves()?;
+            }
+            "menus" if !on => self.held_menus.clear(),
+            "menus" if !was => self.hold_menus(&look_of(host))?,
+            // LCK-8: whose handler this is; the library's own code locks
+            // for whoever called it.
+            "errordialogs" => {
+                let mine = self.frames.iter().rev().find(|f| !f.handler.trusted);
+                self.error_locker = mine.filter(|_| on).and_then(|f| f.me);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// With no handler running, the locks end by themselves, as in
+    /// OpenXTalk (LCK-4), and the moves held start. True when that gave
+    /// something to run.
+    fn end_locks(&mut self) -> Result<bool, XtError> {
+        self.lock_screen = false;
+        self.lock_messages = false;
+        for lock in ["lockmoves", "lockrecent", "lockmenus", "lockerrordialogs"] {
+            self.hints.remove(lock);
+        }
+        self.held_menus.clear();
+        self.error_locker = None;
+        self.start_held_moves()
+    }
+
+    /// Start the moves made while moves were locked (LCK-5). The standard
+    /// library's xtMove keeps them, and xtStartMoves starts them together.
+    fn start_held_moves(&mut self) -> Result<bool, XtError> {
+        let held = self.globals.get("gxtheldmoves");
+        if held.is_none_or(|v| v.text().is_empty()) {
+            return Ok(false);
+        }
+        let Some(card) = self.world.current_card else {
+            return Ok(false);
+        };
+        let depth = self.frames.len();
+        self.send_message_args(card, "xtStartMoves", Vec::new(), true)?;
+        Ok(self.frames.len() > depth)
+    }
+
+    /// Keep the menu bars as they are now, for the backend to go on drawing
+    /// while scripts change them (LCK-7).
+    fn hold_menus(&mut self, look: &Look) -> Result<(), XtError> {
+        let mut held = HashMap::new();
+        if let Some(group) = self.default_menubar {
+            if self.world.get(group).is_some() {
+                held.insert(None, self.menus_in(group, look)?);
+            }
+        }
+        for &stack in &self.world.open {
+            let card = self.world.shown_card(stack);
+            let menus = match card.and_then(|c| self.menubar_of(stack, c)) {
+                Some(group) => self.menus_in(group, look)?,
+                None => Value::from(Array::new()),
+            };
+            held.insert(Some(stack), menus);
+        }
+        self.held_menus = held;
+        Ok(())
+    }
+
+    /// An error nothing caught (LCK-8): stop the handlers and send
+    /// `errorDialog` to the object whose handler locked error dialogs, else
+    /// to the one whose script has the error. False when nothing there
+    /// handles it, so the host shows the error: an error is never lost.
+    /// Loose statements, as at the prompt, show theirs unless locked.
+    fn send_error_dialog(
+        &mut self,
+        err: &XtError,
+        thrown: bool,
+        host: &mut dyn Host,
+    ) -> Result<bool, XtError> {
+        if self.in_error_dialog {
+            return Ok(false);
+        }
+        // The library's handlers fail for the script that called them.
+        let Some(frame) = self.frames.iter().rev().find(|f| !f.handler.trusted) else {
+            return Ok(false);
+        };
+        let locked = self.locked("errordialogs");
+        let target = match (locked, frame.me) {
+            (true, me) => self.error_locker.or(me).or(self.world.current_card),
+            (false, me) => me,
+        };
+        let target = target.filter(|t| self.world.get(*t).is_some());
+        let Some(target) = target else {
+            return Ok(false);
+        };
+        if self.find_handler(target, "errorDialog", None).is_none() {
+            return Ok(false);
+        }
+        // As OpenXTalk's: a code, the line, the column, and a hint. The
+        // engine has no error codes, so that is 0. What a script throws
+        // comes as it threw it.
+        let by_script = !self.frames.last().is_some_and(|f| f.handler.trusted);
+        let line = frame.pc.checked_sub(1);
+        let line = line.and_then(|pc| frame.handler.lines.get(pc));
+        let text = match thrown && by_script {
+            true => err.message.clone(),
+            false => format!("0,{},0,{}", line.map_or(0, |l| l + 1), err.message),
+        };
+        self.abort();
+        self.unlock_clipboard(host);
+        self.end_locks()?;
+        self.in_error_dialog = true;
+        self.send_in_stack(target, "errorDialog", vec![Value::from(text)], true)?;
+        Ok(true)
+    }
+
+    /// `the recentCards` (long ids) or `the recentNames` (short names), this
+    /// card first, of one stack or of all (HIS-4).
+    fn recent_cards(&self, which: &str, stack: Option<ObjId>) -> String {
+        let form = match which.eq_ignore_ascii_case("recentcards") {
+            true => "long id",
+            false => "short name",
+        };
+        let mut cards: Vec<ObjId> = self.history.cards().collect();
+        // Before any card change, the one shown is the only one visited.
+        if cards.is_empty() {
+            cards.extend(self.world.current_card);
+        }
+        let lines: Vec<String> = cards
+            .into_iter()
+            .filter(|c| stack.is_none() || self.world.stack_of(*c) == stack)
+            .filter_map(|c| self.world.name_form(c, form))
+            .collect();
+        lines.join("\n")
     }
 
     /// Stop everything, keeping the prompt's variables.

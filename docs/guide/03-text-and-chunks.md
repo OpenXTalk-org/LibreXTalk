@@ -123,6 +123,18 @@ put replaceText("a1b22c", "\d+", "-")
 a-b-c
 ```
 
+[`filter`](../dictionary/filter.command.md) keeps the lines or items that match a pattern, or that pass a test you write, with each piece in turn in `each`:
+
+```xtalk
+put "3,12,7,20" into tScores
+filter items of tScores where each > 5
+put tScores
+```
+
+```output
+12,7,20
+```
+
 [`merge`](../dictionary/merge.function.md) fills in a text with values:
 
 ```xtalk

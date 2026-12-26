@@ -526,7 +526,8 @@ export class XtEngine {
         }
       }
       // VFS-1: the page's files and folders. `exists` gives true or false;
-      // `createFolder` and `deletePath` are done, or throw why not.
+      // `createFolder`, `deletePath`, and `renamePath` (SYS-2) are done, or
+      // throw why not.
       case "exists": {
         if (!handler) return this.replyScript("false");
         try {
@@ -535,9 +536,19 @@ export class XtEngine {
           return this.replyScript("false");
         }
       }
+      // SYS-3: a fact about the system; empty when the page doesn't know.
+      case "systemFact": {
+        try {
+          return this.replyScript(String((await handler?.(req)) ?? ""));
+        } catch {
+          return this.replyScript("");
+        }
+      }
       case "createFolder":
-      case "deletePath": {
-        if (!handler) return this.replyFailed(`This page can't ${req.kind === "createFolder" ? "make folders" : "delete files"}`);
+      case "deletePath":
+      case "renamePath": {
+        const verb = { createFolder: "make folders", deletePath: "delete files", renamePath: "rename files" }[req.kind];
+        if (!handler) return this.replyFailed(`This page can't ${verb}`);
         try {
           await handler(req);
           return this.replySaved();

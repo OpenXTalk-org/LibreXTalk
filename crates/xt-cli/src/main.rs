@@ -8,6 +8,7 @@ mod processes;
 mod screens;
 mod sockets;
 mod sound;
+mod system;
 mod system_colors;
 
 use std::collections::HashMap;
@@ -53,6 +54,8 @@ struct StdoutHost {
     /// Show warnings (WRN-1) on standard error? `xt run --warnings`, or
     /// `:warnings` at the prompt.
     warnings: bool,
+    /// What the command line has after the script's file (SYS-9).
+    arguments: Vec<String>,
 }
 
 /// The terminal answers every question at once, so these return plain
@@ -526,6 +529,34 @@ impl Host for StdoutHost {
             .into()
     }
 
+    /// `rename` (SYS-2).
+    fn rename_path(&mut self, from: &str, to: &str) -> Pending<Result<(), XtError>> {
+        let done = system::rename(&local_path(from), &local_path(to));
+        let done = self.note(done);
+        done.map_err(|e| {
+            XtError::new(format!(
+                "Can't rename \"{from}\" to \"{to}\": {}",
+                plain(&e)
+            ))
+        })
+        .into()
+    }
+
+    /// `the machine` and the like (SYS-3).
+    fn system_fact(&mut self, what: &xt_core::SystemFact) -> Pending<String> {
+        match what {
+            // SYS-9: what followed the script's file, without `xt`'s own
+            // options.
+            xt_core::SystemFact::CommandArguments => self.arguments.join("\0"),
+            xt_core::SystemFact::DiskSpace { folder } => {
+                let folder = local_path(folder).to_string_lossy().into_owned();
+                system::fact(&xt_core::SystemFact::DiskSpace { folder })
+            }
+            what => system::fact(what),
+        }
+        .into()
+    }
+
     fn write_url(&mut self, url: &str, data: &[u8], append: bool) -> Pending<Result<(), XtError>> {
         let result = xt_core::url_parts(url).and_then(|(_, path)| {
             let written = fs::OpenOptions::new()
@@ -742,6 +773,8 @@ fn print_usage() {
     println!("Usage:");
     println!("  xt               start the prompt");
     println!("  xt run <file>    run a script file, or open a stack file (it gets startup)");
+    println!("  xt run <file> <words>");
+    println!("                   the words are the script's commandArguments");
     println!("  xt run --allow-shell <file>");
     println!("                   run a script that may use shell commands");
     println!("  xt run --warnings <file>");
@@ -818,7 +851,7 @@ fn report_error(source: &str, err: &XtError, show_line: bool) {
     }
 }
 
-fn run_file(path: &str, allow_shell: bool, warnings: bool, max_level: u8) {
+fn run_file(path: &str, arguments: Vec<String>, allow_shell: bool, warnings: bool, max_level: u8) {
     let mut interp = Interpreter::new();
     // A stack file is opened as the program's first stack, so it hears
     // `startup` (STU-1); anything else is a script.
@@ -845,6 +878,7 @@ fn run_file(path: &str, allow_shell: bool, warnings: bool, max_level: u8) {
     };
     register_modules(&mut interp);
     let mut host = StdoutHost {
+        arguments,
         allow_shell,
         max_level,
         system_colors: None,
@@ -950,6 +984,7 @@ fn repl(max_level: u8) {
     register_modules(&mut interp);
     // At the prompt you are the one typing, so shell commands are allowed.
     let mut host = StdoutHost {
+        arguments: Vec::new(),
         allow_shell: true,
         max_level,
         system_colors: None,
@@ -1118,9 +1153,16 @@ fn main() {
         Some("run") => {
             let allow_shell = args.iter().any(|a| a == "--allow-shell");
             let warnings = args.iter().any(|a| a == "--warnings");
-            let path = args.iter().skip(1).find(|a| !a.starts_with("--"));
-            match path {
-                Some(path) => run_file(path, allow_shell, warnings, max_level),
+            // The file is the first word that isn't an option; what follows
+            // it is the script's, for `the commandArguments` (SYS-9).
+            let own = |a: &String| a == "--allow-shell" || a == "--warnings";
+            let at = (1..args.len()).find(|&i| !args[i].starts_with("--"));
+            match at {
+                Some(at) => {
+                    let rest = args.split_off(at + 1);
+                    let rest = rest.into_iter().filter(|a| !own(a)).collect();
+                    run_file(&args[at], rest, allow_shell, warnings, max_level)
+                }
                 None => {
                     print_usage();
                     process::exit(2);
@@ -1194,6 +1236,7 @@ mod tests {
 
     fn test_host() -> StdoutHost {
         StdoutHost {
+            arguments: Vec::new(),
             allow_shell: false,
             max_level: 6,
             system_colors: None,

@@ -5,9 +5,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use xt_core::{FileInfo, Value};
+use xt_core::{FileInfo, SystemFact, Value};
 
 use crate::json::{field, js_array, js_string};
+use crate::system;
 
 /// A leading `~` is the home folder, as in `xt`.
 pub fn local_path(path: &str) -> PathBuf {
@@ -104,7 +105,16 @@ pub fn special_folders() -> String {
 pub fn handles(op: &str) -> bool {
     matches!(
         op,
-        "read" | "readStack" | "write" | "save" | "list" | "exists" | "createFolder" | "deletePath"
+        "read"
+            | "readStack"
+            | "write"
+            | "save"
+            | "list"
+            | "exists"
+            | "createFolder"
+            | "deletePath"
+            | "renamePath"
+            | "systemFact"
     )
 }
 
@@ -186,6 +196,22 @@ pub fn answer(request: &Value) -> Result<String, String> {
             };
             done.map_err(|e| cant("delete", e))?;
             Ok("null".into())
+        }
+        // SYS-2: `rename`, both paths on the disk.
+        "renamePath" => {
+            let to = local_path(field(request, "to"));
+            system::rename(&file, &to).map_err(|e| cant("rename", e))?;
+            Ok("null".into())
+        }
+        // SYS-3: a fact about the system, as text.
+        "systemFact" => {
+            let folder = local_path(field(request, "folder"));
+            let what = SystemFact::from_name(field(request, "what"), &folder.to_string_lossy())
+                .ok_or("This app doesn't know that about the system")?;
+            Ok(js_string(&match what {
+                SystemFact::CommandArguments => crate::payload::arguments().join("\0"),
+                what => system::fact(&what),
+            }))
         }
         other => Err(format!("This app can't do \"{other}\"")),
     }

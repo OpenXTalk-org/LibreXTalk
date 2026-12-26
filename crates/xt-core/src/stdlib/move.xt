@@ -29,6 +29,13 @@ on xtMove pObj, pFrom, pTo, pRelative, pTicks, pWait, pMessages
   end if
   -- A new move of an object replaces one it is making.
   xtStopMoving pObj
+  -- LCK-5: while moves are locked, nothing moves and the script goes on;
+  -- `unlock moves` starts them all together.
+  if the lockMoves then
+    global gXtHeldMoves
+    put the long id of pObj & tab & round(pTicks * 1000 / 60) & tab & xtMovePacked(tPath) & return after gXtHeldMoves
+    exit xtMove
+  end if
   if not pWait then
     -- Without waiting (MOV-2): one step at a time, each a message that
     -- sends the next, so the queue holds one per moving object, and each
@@ -55,6 +62,23 @@ on xtMove pObj, pFrom, pTo, pRelative, pTicks, pWait, pMessages
   end repeat
 end xtMove
 
+-- Start the moves held while moves were locked (LCK-5), from one time, so
+-- they stay together. The engine sends this when moves are unlocked.
+on xtStartMoves
+  global gXtHeldMoves
+  put gXtHeldMoves into tMoves
+  put empty into gXtHeldMoves
+  put the milliseconds into tStart
+  set the itemDelimiter to tab
+  repeat for each line tMove in tMoves
+    put item 1 of tMove into tObj
+    if there is not a tObj then next repeat
+    put item 3 of tMove into tPath
+    set the loc of tObj to line 1 of xtMoveUnpacked(tPath)
+    send "xtMoveStep" && tStart & "," & item 2 of tMove & "," & tPath to tObj in 2 ticks
+  end repeat
+end xtStartMoves
+
 -- One step of a move without waiting (MOV-2): the object is the target.
 -- pStart is when it began (the milliseconds), pMs how long it takes, and
 -- pPath its points packed as x:y;x:y, without commas, as a message's
@@ -74,7 +98,12 @@ end xtMoveStep
 -- `stop moving <object>` (MOV-2): it stays where it is, and gets no
 -- moveStopped, as in OpenXTalk.
 on xtStopMoving pObj
+  global gXtHeldMoves
   put the long id of pObj into tId
+  -- A move that is held won't start either (LCK-5).
+  repeat with i = the number of lines of gXtHeldMoves down to 1
+    if line i of gXtHeldMoves begins with (tId & tab) then delete line i of gXtHeldMoves
+  end repeat
   repeat for each line tLine in the pendingMessages
     if item 3 of tLine is "xtMoveStep" then
       if the long id of (item 4 to -1 of tLine) is tId then cancel item 1 of tLine

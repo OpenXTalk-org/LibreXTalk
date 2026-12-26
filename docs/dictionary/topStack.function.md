@@ -3,8 +3,8 @@ name: topStack
 type: function
 layer: engine
 status: built
-synonyms:
-rules: WIN-1, WIN-19
+synonyms: topWindow
+rules: WIN-1, WIN-19, WIN-47
 compat: LiveCode
 platforms: all
 ---
@@ -21,7 +21,7 @@ the topStack
 
 ## Description
 
-A palette in front, such as the message box, doesn't count, as LiveCode's dictionary describes it (the front window of the lowest mode): the topStack is the stack the person works in. With only palettes open, it's the front one. The page shows this stack's card as the main view.
+A palette in front, such as the message box, doesn't count, as LiveCode's dictionary describes it (the front window of the lowest mode): the topStack is the stack the person works in. With only palettes open, it's the front one. `the topWindow` is another name for it, which OpenXTalk has (WIN-47). The page shows this stack's card as the main view.
 
 ## Examples
 

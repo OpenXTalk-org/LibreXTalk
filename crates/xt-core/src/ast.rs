@@ -49,6 +49,51 @@ pub enum FindMode {
     Whole,
 }
 
+/// What `filter` goes through (FLT-1, FLT-2).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FilterWhat {
+    /// Lines or items.
+    Chunk(ChunkKind),
+    /// An array's elements, chosen by their keys.
+    Keys,
+    /// An array's elements, chosen by their values.
+    Elements,
+}
+
+/// How `filter` chooses.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FilterTest {
+    /// By a wildcard pattern (FLT-1) or a regular expression (REX-4): keep
+    /// what matches, or what doesn't.
+    Pattern {
+        pattern: Box<Expr>,
+        keep: bool,
+        regex: bool,
+    },
+    /// `where <expression>` (FLT-3), worked out for each piece with the
+    /// piece in the variable `each`.
+    Where(Box<Expr>),
+}
+
+/// What `relayer` puts a control beside or in (LYR-1).
+#[derive(Debug, Clone, PartialEq)]
+pub enum LayerTarget {
+    Object(ObjSpec),
+    /// `layer 3`: the control at that layer of the same card.
+    Layer(Expr),
+}
+
+/// Where `relayer` puts a control (LYR-1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LayerPlace {
+    /// Beside a control, in the same card or group as it.
+    Before,
+    After,
+    /// Inside a card or a group.
+    Front,
+    Back,
+}
+
 /// How `sort` orders (TXT-2).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SortType {
@@ -203,15 +248,13 @@ pub enum Expr {
         old: Box<Expr>,
         new: Box<Expr>,
     },
-    /// The lines or items of a text that match a wildcard pattern, or
-    /// that don't (FLT-1). `filter` puts it back, or into another container.
+    /// The lines or items of a text, or the keys or elements of an array,
+    /// that pass a test, or that don't (FLT-1 to FLT-3). `filter` puts
+    /// them back, into another container, or into `it`.
     Filter {
-        text: Box<Expr>,
-        pattern: Box<Expr>,
-        kind: ChunkKind,
-        keep: bool,
-        /// `regex pattern`: not built yet, an error when it runs.
-        regex: bool,
+        source: Box<Expr>,
+        what: FilterWhat,
+        test: FilterTest,
     },
     /// The lines or items of a text, sorted (TXT-2). `key`, if given, is
     /// worked out for each piece with the piece in the variable `each`.
@@ -446,6 +489,8 @@ pub enum ChunkKind {
     /// A byte (BIN-4): the same as a character in binary data, where every
     /// character is one byte.
     Byte,
+    /// A UTF-16 code unit (CHK-28): a character, or half of one past U+FFFF.
+    CodeUnit,
     /// A word or symbol, as a script has them (CHK-17).
     Token,
     /// A word by the Unicode word rules, without punctuation (CHK-22).
@@ -750,11 +795,21 @@ pub enum StmtKind {
     /// `place group "Nav" onto card 3`, or `remove ... from card 3` when the
     /// last is false (OBJ-33)
     PlaceGroup(ObjSpec, ObjSpec, bool),
+    /// `relayer <control> before|after|to front of|to back of <object>`
+    /// (LYR-1).
+    Relayer {
+        control: ObjSpec,
+        place: LayerPlace,
+        target: LayerTarget,
+    },
     /// `delete button 1`
     DeleteObj(ObjSpec),
     /// `go to card 2`
     /// `go <card> [with visual effect <effect>]`
     Go(ObjSpec, Option<Effect>),
+    /// `go back 2`, `go forth`, `go start card` (HIS-2, HIS-3): how far, or
+    /// one card
+    GoHistory(crate::history::Step, Option<Expr>, Option<Effect>),
     /// `visual [effect] <effect>` (VFX-2)
     VisualEffect(Effect),
     /// `send mouseUp to button 1`
@@ -869,6 +924,11 @@ pub enum StmtKind {
     DeletePath {
         path: Expr,
         folder: bool,
+    },
+    /// `rename [file|folder|directory] <path> to <new path>` (SYS-2).
+    RenamePath {
+        from: Expr,
+        to: Expr,
     },
     /// `put ... into|before|after the selection` (SEL-6).
     PutSelection {

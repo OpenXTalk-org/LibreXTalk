@@ -142,6 +142,21 @@ put the backColor of graphic "Box"
 red
 ```
 
+## In front and behind
+
+[`relayer`](../dictionary/relayer.command.md) puts a control behind or in front of another, and into or out of a group:
+
+```xtalk
+create button "Go"
+create button "Stop"
+relayer button "Stop" before button "Go"
+put the short name of button 1
+```
+
+```output
+Stop
+```
+
 ## Showing, hiding, and deleting
 
 [`hide`](../dictionary/hide.command.md) and [`show`](../dictionary/show.command.md) set a control's [`visible`](../dictionary/visible.property.md); [`delete`](../dictionary/delete.command.md) takes it away for good.

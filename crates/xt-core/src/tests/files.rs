@@ -265,6 +265,7 @@ impl Host for Disk {
                     eof: false,
                 });
             }
+            P::ListIds => return Err(XtError::new("no numbers here")),
             P::WriteStd { data, error } => {
                 if error {
                     self.stdout.extend_from_slice(b"[err]");

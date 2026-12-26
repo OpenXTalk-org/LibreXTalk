@@ -242,6 +242,19 @@ Example: `examples/sockets.xt`, a server and a client in one script.
   A web page has no system to ask: it stays 0.
   Check `the result` first, as OpenXTalk's dictionary advises: the number means a failure only when the result isn't empty.
 
+**Renaming and facts about the system (SYS-2 to SYS-9, 2026-12-25; dictionary and observation of OXT-Beyond 9.7.1, macOS):**
+  SYS-2: `rename [file|folder|directory] <path> to <new path>`, a command only when `to` follows the path, through `Host::rename_path`, with the permission of `delete file` for both paths; a failure leaves "can't rename file" in `the result` and warns why.
+  As observed in OXT, a file at the new path is written over without asking, the word for the kind is ignored, a folder takes the place of an empty folder but not of a full one, and an empty path fails; on Windows an existing file makes it fail (from OXT's dictionary, not observed), so `xt` checks first there, since Rust's rename would write over it.
+  The page's store does the same (`library.renamePath`), moving what the browser's storage keeps; a rename between the disk and the page's store fails.
+  SYS-3: the other words ask one method, `Host::system_fact(SystemFact)`, which may answer later; the default is empty.
+  `the <word>` is always the system's, `<word>()` finds a script's own function first, and `the <word> of <object>` is still that object's property.
+  The code is `crates/xt-cli/src/system.rs`, which the native app uses too; the page passes a `systemFact` request on to the app, and in a browser everything but `the tempName` is empty, since a browser tells a page nothing of the computer.
+  SYS-4: `the tempName`. SYS-5: `the diskSpace`, of the `defaultFolder`'s disk, from `df` (the same number as OXT) or PowerShell. SYS-6: `the volumes`, `the drives`, from `mount` on macOS, which lists the system's own hidden volumes as OXT does (named for their folders, so one differs: `xarts` for OXT's `xART`), `/proc/mounts` on Linux, and drive letters on Windows (both guesses, not observed).
+  SYS-7: `the machine` (macOS `hw.model`, as OXT; `uname -m`; Windows `PROCESSOR_ARCHITECTURE`, a guess) and `the hostName` (the `hostname` program, as OXT gives here; no network lookup, though OXT's dictionary speaks of one).
+  SYS-8: `the processID` and `the openProcessIDs` (0 for one that has ended); `the openProcesses` is now in the order opened, as OXT has both.
+  Not yet: a process opened for write leaving the list by itself when it ends, as OXT's dictionary says.
+  SYS-9: `the commandName` and `the commandArguments`, `commandArguments(n)`: in `xt run file words`, the words after the file but for `xt`'s own options.
+
 ### 5.7 Strict and lenient modes (Open, design in progress)
 
 **Paused (maintainer, 2026-11-29): keep today's behavior until the maintainer has discussed it with the community.** A design draft is in pull request #71 (`docs/design/strict-lenient.md`, not merged).

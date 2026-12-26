@@ -45,6 +45,18 @@ pub fn call(name: &str, args: &[Value], format: &NumberFormat) -> Result<Option<
             let changed = crate::regex::replace(&regex, args[0].text(), args[2].text());
             Value::from(changed.map_err(bad_pattern)?)
         }
+        "arrayencode" => {
+            // ARR-22: OpenXTalk's second parameter is the version whose form
+            // to write; "7.0" and none give the same, the one written here.
+            if args.len() != 2 {
+                want(1)?;
+            }
+            Value::from(crate::array_code::encode(&args[0])?)
+        }
+        "arraydecode" => {
+            want(1)?;
+            crate::array_code::decode(&args[0].bytes())?
+        }
         "md5digest" => {
             want(1)?;
             Value::from(crate::digest::md5(&args[0].bytes()))

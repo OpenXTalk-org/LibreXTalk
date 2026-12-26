@@ -42,7 +42,7 @@ impl ImageCodec for RawCodec {
     }
 }
 
-fn painter() -> (Interpreter, Capture) {
+pub(super) fn painter() -> (Interpreter, Capture) {
     let mut interp = Interpreter::new();
     interp.set_image_codec(Box::new(RawCodec));
     (interp, Capture::default())
