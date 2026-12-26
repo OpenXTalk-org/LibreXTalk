@@ -3,28 +3,27 @@
 To report to OXT-Beyond's maintainer, Seth, with the errors in `docs/oxt-dictionary-notes.md` and the odd behavior in `docs/oxt-quirks.md` (maintainer, 2026-12-26). Each gives the steps, what is known, and what isn't.
 Add one here whenever OXT-Beyond quits during a test (maintainer, 2026-12-26).
 
-## `relayer` with cases that make no sense (2026-12-25, once, not repeated)
+## `relayer` that puts a group inside itself (reproduced 2026-12-26, every time)
 
-- **Version:** OXT-Beyond 0.2.9 (build 2026.1210.404, engine 9.7.1-BeyondEngine), macOS 15.7.9, Apple Silicon, code run through its Claude bridge.
-- **What happened:** it quit at 17:59 while this test ran. macOS's report shows the main thread calling the same two places in the engine over and over until the end of the recorded calls, as an endless recursion does.
-- **The test:** four buttons, `b` and `c` in group `G`. Some valid `relayer` commands ran first, then these, each in a `try`, with every control's owner listed after each:
+- **Version:** OXT-Beyond 0.2.9 (build 2026.1210.404, engine 9.7.1-BeyondEngine), macOS 15.7.9, Apple Silicon. The code was run through its Claude bridge, not tried from the Message Box.
+- **Steps:** in a new stack, run this. OXT-Beyond quits at once, and the `try` doesn't help:
 
   ```
-  relayer button 1 to front of button 2
-  relayer group 1 to front of group 1
-  relayer button 1 before button 1
-  relayer button 1 after this card
-  relayer button 1 before layer 99
-  relayer button 1 to front of layer 2
-  relayer button 1 before this stack
-  relayer card 1 to front of this card
-  relayer group 1 before button "c"
+  create button "b"
+  create button "c"
+  group button "b" and button "c"
+  set the name of last group to "G"
+  try
+    relayer group "G" to front of group "G"
+  end try
   ```
 
-- **Not known:** which line did it, as the test's output was lost.
-  Likely ones (a guess) are `relayer group 1 to front of group 1` and `relayer group 1 before button "c"`: both put a group inside itself, and anything that then follows the owners never ends.
-- **To pin it down:** run those two alone, one at a time, in a new stack, with nothing unsaved open.
-- **macOS's report:** `~/Library/Logs/DiagnosticReports/OXT-Beyond-2026-12-25-175949.ips` on the maintainer's Mac.
+  Ending with `relayer group "G" before button "c"`, a control inside the group, crashes it too. Each was run once, alone, with nothing else running.
+- **What macOS reports:** SIGSEGV as the main thread's stack runs out. Two places in the engine (offsets 1601420 and 1318744 in the program) call each other without end.
+- **Likely cause (a guess from the outside):** the group becomes its own owner, so whatever then follows the owners, or the contents, never ends.
+- **Suggested fix:** refuse to move a group into itself or into anything it holds, with an error a `try` can catch. libreXTalk does: "a group can't go inside itself".
+- **First seen:** 2026-12-25, 17:59, in a longer test with the first of these among other `relayer` commands that make no sense.
+- **Reports on the maintainer's Mac,** in `~/Library/Logs/DiagnosticReports/`: `OXT-Beyond-2026-12-25-175949.ips`, and two of 2026-12-26 from 9:03 on, one for each command.
 
 ## Enter with a default button (2026-12-11, once, not repeated)
 
