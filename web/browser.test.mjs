@@ -1811,6 +1811,13 @@ put ready
     await page.waitFor(`!!document.querySelector(".xt-full-${mode}")`, { what: mode });
     near(await rect(CARD), want, mode);
   }
+  // The page changes size: the card fills it again, though no script ran.
+  const size = (width, height) => page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  const [iw, ih] = JSON.parse(await page.eval(`JSON.stringify([innerWidth, innerHeight])`));
+  await size(iw - 200, ih - 100);
+  await page.waitFor(`(() => { const a = document.querySelector(".xt-screen").getBoundingClientRect(), b = document.querySelector(${JSON.stringify(CARD)}).getBoundingClientRect(); return a.width < ${wide - 100} && Math.abs(a.width - b.width) <= 2 && Math.abs(a.height - b.height) <= 2; })()`, { what: "the card to follow the page" });
+  await size(iw, ih);
+  await page.waitFor(`Math.abs(document.querySelector(${JSON.stringify(CARD)}).getBoundingClientRect().width - ${wide}) <= 2`, { what: "the card to be as wide as before" });
   // exactFit: the middle of the page is the middle of the card.
   await page.eval(`window.xtUi.puts.length = 0`);
   await page.click('.xt-card [data-ref^="button id"]');

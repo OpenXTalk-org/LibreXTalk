@@ -245,6 +245,11 @@ export class Screen {
     new ResizeObserver(() => {
       this.reportScreen();
       this.#followNativeWindow();
+      // WIN-51: a fullscreen stack fills the new size.
+      if (this.host && this.#fullscreenStack()) {
+        this.drawn = "";
+        this.show();
+      }
     }).observe(view);
     // A change of light or dark while the page is open: queued like a
     // click, so it never cuts into a running script (THM-6).
