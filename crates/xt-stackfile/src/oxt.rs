@@ -1531,8 +1531,10 @@ fn node_of(kind: &str, c: &Common, cx: &Cx) -> PartNode {
 
 /// The custom property sets after an object's tail (OT_CUSTOM records). The
 /// unnamed set's keys become custom properties; a named set is kept as one
-/// array property named after it, so nothing is lost.
+/// array property named after it, and listed in the customPropertySets
+/// (PRP-16).
 fn read_props(r: &mut Reader, node: &mut PartNode, cx: &mut Cx) -> Result<(), XtError> {
+    let mut sets: Vec<String> = Vec::new();
     while r.peek() == Some(24) {
         r.u8()?;
         let set_name = text(r, cx)?;
@@ -1554,7 +1556,11 @@ fn read_props(r: &mut Reader, node: &mut PartNode, cx: &mut Cx) -> Result<(), Xt
             }
         } else if !matches!(&value, Value::Array(a) if a.is_empty()) {
             node.props.push((set_name.to_lowercase(), value));
+            sets.push(set_name);
         }
+    }
+    if !sets.is_empty() {
+        set(node, "custompropertysets", sets.join("\n"));
     }
     Ok(())
 }

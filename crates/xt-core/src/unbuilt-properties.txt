@@ -65,8 +65,6 @@ currentnode
 currentpage
 currenttime
 cursormovement
-custompropertyset
-custompropertysets
 debugcontext
 default
 defaultbutton

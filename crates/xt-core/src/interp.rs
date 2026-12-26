@@ -4249,6 +4249,23 @@ impl Interpreter {
                     self.push_prop_frame(handler, owner, call)?;
                     return Ok(Flow::Continue);
                 }
+                // PRP-16: `the customKeys["uSet"]` is that set's; with an
+                // empty key, that of the properties in none.
+                let sets = crate::objects::canonical_prop(&name.to_lowercase());
+                if matches!(sets.as_str(), "customkeys" | "customproperties") {
+                    let values = if key.trim().is_empty() {
+                        self.world.custom_properties_in_no_set(id)?
+                    } else {
+                        self.world.prop_set(id, key.trim())
+                    };
+                    self.push(if sets == "customkeys" {
+                        let keys: Vec<&str> = values.keys().collect();
+                        Value::from(keys.join("\n"))
+                    } else {
+                        Value::from(values)
+                    });
+                    return Ok(Flow::Continue);
+                }
                 let v = match self.world.get_prop_value(id, &name)? {
                     Value::Array(a) => a.get(&key).cloned().unwrap_or_default(),
                     _ => Value::default(),
@@ -4270,6 +4287,34 @@ impl Interpreter {
                         value,
                     };
                     self.push_prop_frame(handler, owner, call)?;
+                    return Ok(Flow::Continue);
+                }
+                // PRP-16: `set the customProperties["uSet"]` and customKeys.
+                let sets = crate::objects::canonical_prop(&name.to_lowercase());
+                if sets == "customkeys" {
+                    let keys: Vec<String> = value.text().lines().map(str::to_string).collect();
+                    self.world.set_keys_of(id, key.trim(), &keys, None)?;
+                    return Ok(Flow::Continue);
+                }
+                if sets == "customproperties" {
+                    let given = match &value {
+                        Value::Array(a) => (**a).clone(),
+                        v if v.text().is_empty() => Array::new(),
+                        _ => {
+                            return Err(XtError::new(
+                                "The customProperties of an object can only be set to an array",
+                            ))
+                        }
+                    };
+                    let keys: Vec<String> = given.keys().map(str::to_string).collect();
+                    self.world
+                        .set_keys_of(id, key.trim(), &keys, Some(&given))?;
+                    return Ok(Flow::Continue);
+                }
+                if self.world.makes_set(id, &name) {
+                    let mut set = self.world.prop_set(id, &name);
+                    set.set(&key, value);
+                    self.world.store_set(id, &name, set)?;
                     return Ok(Flow::Continue);
                 }
                 let mut array = match self.world.get_prop_value(id, &name)? {
@@ -5465,7 +5510,12 @@ impl Interpreter {
                 {
                     value = Value::from("menu".to_string());
                 }
-                if crate::objects::canonical_prop(&name.to_lowercase()) == "customproperties" {
+                if name.eq_ignore_ascii_case("custompropertyset") {
+                    self.world.choose_prop_set(id, value.text())?;
+                } else if name.eq_ignore_ascii_case("custompropertysets") {
+                    self.world.set_prop_sets(id, value.text())?;
+                } else if crate::objects::canonical_prop(&name.to_lowercase()) == "customproperties"
+                {
                     // PRP-14: exactly these custom properties.
                     let Some(array) = value.as_array() else {
                         return Err(XtError::new(

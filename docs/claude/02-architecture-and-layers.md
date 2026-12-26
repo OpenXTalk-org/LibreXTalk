@@ -73,9 +73,12 @@ Today's code puts loose `on` handlers at the engine level and keeps built-ins in
   **PRP-13 (2026-12-10):** so do a part definition's own getProp and setProp handlers (the SVG icon's `iconPath`): to a script they are the part's built-in properties, as a widget's are in OpenXTalk; the Tools palette sets its disclosure triangles' `iconPath` under `lock messages`.
   **PRP-14 (2026-12-23):** `the customKeys` lists, one a line and in name order, the custom properties a script made up: not those built into any kind of object, nor OpenXTalk's standard ones not yet built (WRN-2), nor those a part definition declares (PRT-3); `the customProperties` gives them as an array.
   Setting the customKeys keeps the listed ones and their values, adds new ones empty, and deletes the rest; setting the customProperties makes them exactly the array's; a built-in name is an error.
-  Names come back lowercase, as the engine keeps them; custom property sets are not built yet.
+  Names come back lowercase, as the engine keeps them.
+  **PRP-16 (2026-12-26, observed in OXT-Beyond 9.7.1):** custom property sets: a set is an array property the object's `customPropertySets` lists; `set the uSet["k"]` makes one, and the `customPropertySet` chosen is where custom properties, the customKeys, and the customProperties are looked for, until it is empty again; the choice isn't saved.
+  An array put whole in a property is not a set, and is saved in OpenXTalk's format as one value; before, every array was saved as a set.
+  Ours alone: such an array's elements can be read and set by key, and a set can be read whole, where OXT gives empty.
   Setting an unknown global property with no handler is still an error.
-  Not yet: the array-key form (`getProp p[k]` / `the p[k] of x`), `lockMessages`, and custom property sets.
+  Not yet: the array-key form (`getProp p[k]` / `the p[k] of x`), and `lockMessages`.
   **PRP-15 (2026-12-26):** a property's name may be in a variable: `set the pProp of tObj to v`, `the pProp of tObj`, as in OXT-Beyond 9.7.1 (observed; before, this made a custom property called `pProp`). A property the engine or the object's kind has is always that property; an empty variable sets nothing.
 - **Native standard-library functions (built 2026-11-29, LIB-6):**
   `Interpreter::register_native(name, fn)` adds a Rust function to the library layer: found after the message path, loaded handlers, and the library's xTalk handlers, before the built-ins, so a script's own handler still wins; it takes whole values and works as a function or as a command (setting `the result`); `native_functions()` lists them, and `:library` prints them.

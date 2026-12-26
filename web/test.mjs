@@ -1027,6 +1027,31 @@ test("a loop waiting for the sound ends when the page hears it end (SND-11)", as
   assert.deepEqual(ui.out, ["ended done"]);
 });
 
+test("custom property sets go through OpenXTalk's format and back", async () => {
+  // PRP-16: a set stays a set, and an array in a property stays one value.
+  const first = await host({}, new StackLibrary(new FakeStorage()));
+  await first.h.run(`create stack "Oxt"
+set the defaultStack to "Oxt"
+create button "B"
+set the uPlain of button 1 to "p"
+set the uSet["k"] of button 1 to 5
+put 7 into tA["x"]
+set the uArr of button 1 to tA
+save stack "Oxt" as "sets.oxtstack"
+save stack "Oxt" as "sets.xtstack.html"`);
+  const bytes = first.library.openBytes("sets.oxtstack");
+  const look = `put replaceText(the customKeys of button 1, return, ",") && "[" & the customPropertySets of button 1 & "]" && the uSet["k"] of button 1 && the uArr["x"] of button 1`;
+  const { h, ui } = await host({ file: { name: "sets.oxtstack", text: new TextDecoder().decode(bytes), bytes } });
+  await h.run(`answer file "Pick a stack"
+open stack it
+${look}`);
+  assert.deepEqual(ui.out, ["uarr,uplain [uset] 5 7"]);
+  const again = await host({}, first.library);
+  await again.h.run(`open stack "sets.xtstack.html"
+${look}`);
+  assert.deepEqual(again.ui.out, ["uarr,uplain [uset] 5 7"]);
+});
+
 test("a searchField saved in OpenXTalk's format is one again when opened", async () => {
   // OXT-33, OXT-34: a group in the file, with what it is as custom properties.
   const first = await host({}, new StackLibrary(new FakeStorage()));

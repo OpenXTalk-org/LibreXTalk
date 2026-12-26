@@ -631,11 +631,14 @@ impl Writer {
         });
     }
 
-    /// The custom properties: the unnamed set, then a set for each array.
+    /// The custom properties: the unnamed set, then each set. An array a
+    /// script put in a property is one value of the unnamed set (PRP-16).
     /// What else is left has no place in OXT.
     fn custom(&self, out: &mut Bytes, node: &PartNode, props: &mut Props) {
         let own = node.props.iter().find(|(k, _)| k.is_empty());
         let own = own.and_then(|(_, v)| v.as_array());
+        let sets = props.text("custompropertysets");
+        let named = |name: &str| sets.lines().find(|s| s.eq_ignore_ascii_case(name));
         let mut unnamed = Array::new();
         for (name, value) in &props.0 {
             let custom = own.is_some_and(|a| a.get(name).is_some());
@@ -644,21 +647,25 @@ impl Writer {
                 name.as_str(),
                 "scroll" | "hscroll" | "vscroll" | "xtangleasset"
             );
-            if custom && !value.is_array() && !engines {
+            if custom && named(name).is_none() && !engines {
                 unnamed.set(name, value.clone());
             }
         }
         // A file's object with no custom properties at all has no empty
         // unnamed set; the clipboard's objects have one (observed).
-        let sets = props.0.iter().any(|(_, v)| v.is_array());
+        let is_set = |name: &str, value: &Value| {
+            let single = own.is_some_and(|a| a.get(name).is_some()) && named(name).is_none();
+            value.is_array() && !single
+        };
+        let sets = props.0.iter().any(|(k, v)| is_set(k, v));
         if !(self.file.is_some() && !sets && unnamed.is_empty()) {
             out.u8(24);
             out.string("");
             out.value(&Value::from(unnamed));
         }
-        for (name, value) in props.0.iter().filter(|(_, v)| v.is_array()) {
+        for (name, value) in props.0.iter().filter(|(k, v)| is_set(k, v)) {
             out.u8(24);
-            out.string(name);
+            out.string(named(name).unwrap_or(name));
             out.value(value);
         }
     }
