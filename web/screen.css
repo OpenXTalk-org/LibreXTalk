@@ -354,6 +354,12 @@ dialog .actions.stacked.default-last { flex-direction: column-reverse; }
 .xt-armed:not(.xt-arm-noborder), .xt-autoarm:hover:not(.xt-arm-noborder) { outline: 1px solid currentColor; outline-offset: -1px; }
 /* FOC-2: no focus ring. */
 .xt-no-focus-ring:focus, .xt-no-focus-ring:focus-within, .xt-no-focus-ring *:focus { outline: none; box-shadow: none; }
+/* PAR-9: a list's bullet or number, before the line's text and no part of
+   it. One too wide for its level pushes the text on. */
+[data-marker]::before {
+  content: attr(data-marker); display: inline-block; min-width: var(--xt-marker); box-sizing: border-box;
+  padding-right: 3px; text-indent: 0; white-space: pre; user-select: none; -webkit-user-select: none;
+}
 /* FLP-2: a line under each line of text, moving with the text. */
 .xt-field.xt-showlines {
   background-image: repeating-linear-gradient(to bottom, transparent 0 calc(var(--xt-line-h) - 1px), var(--xt-grid, #c4c4ca) calc(var(--xt-line-h) - 1px) var(--xt-line-h));

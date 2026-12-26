@@ -2730,6 +2730,7 @@ fn oxt_26_a_stacks_destroy_stack_is_read_and_written() {
 /// again; the settings libreXTalk hasn't got are noted, and hide nothing.
 #[test]
 fn a_field_s_line_settings_come_from_openxtalk_and_go_back() {
+    use xt_core::styles::one_paragraph_a_line;
     let file = include_bytes!("../tests/oxt2/field-paragraphs.oxtstack");
     let fields = |tree: &PartNode| -> Vec<Vec<(String, String)>> {
         let card = tree.children.iter().find(|c| c.kind == "card").unwrap();
@@ -2739,7 +2740,7 @@ fn a_field_s_line_settings_come_from_openxtalk_and_go_back() {
                 let props = f.props.iter();
                 props
                     .filter(|(k, _)| matches!(k.as_str(), "firstindent" | "htmltext"))
-                    .map(|(k, v)| (k.clone(), v.text().to_string()))
+                    .map(|(k, v)| (k.clone(), one_paragraph_a_line(v.text()).to_string()))
                     .collect()
             })
             .collect()
@@ -2768,8 +2769,8 @@ fn a_field_s_line_settings_come_from_openxtalk_and_go_back() {
     let others: Vec<&str> = others.lines().collect();
     assert_eq!(others[0], "<p>textAlign center</p>");
     assert_eq!(others[12], "<p>tabAlign right</p>");
-    assert_eq!(others[13], "<p firstindent=\"1\" leftindent=\"2\" rightindent=\"3\" spaceabove=\"4\" spacebelow=\"5\">everything</p>");
-    assert_eq!(others[14], "<p firstindent=\"1\" leftindent=\"2\">some</p>");
+    assert_eq!(others[13], "<p firstindent=\"1\" leftindent=\"2\" listdepth=\"1\" listindent=\"1\" liststyle=\"disc\" rightindent=\"3\" spaceabove=\"4\" spacebelow=\"5\">everything</p>");
+    assert_eq!(others[14], "<p firstindent=\"1\" leftindent=\"2\" listdepth=\"3\" listindent=\"1\" liststyle=\"decimal\">some</p>");
     let note = "Some settings of single lines";
     assert!(tree.notes.iter().any(|n| n.starts_with(note)));
     // libreXTalk's own file (SFH-11), then OpenXTalk's format.
@@ -2782,5 +2783,53 @@ fn a_field_s_line_settings_come_from_openxtalk_and_go_back() {
     let settings = b"g\x00\x0c\x00\x7c\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x0d";
     for bytes in [&file[..], &written] {
         assert!(bytes.windows(settings.len()).any(|w| w == settings));
+    }
+}
+
+/// PAR-11: lists come from OpenXTalk's stacks, are saved in ours a paragraph
+/// to a line, and go back byte for byte.
+#[test]
+fn a_field_s_lists_come_from_openxtalk_and_go_back() {
+    let file = include_bytes!("../tests/oxt2/field-lists.oxtstack");
+    // As a paragraph a line, which is how a libreXTalk file keeps them.
+    let html = |tree: &PartNode| -> String {
+        let card = tree.children.iter().find(|c| c.kind == "card").unwrap();
+        let props = &card.children[0].props;
+        let html = props
+            .iter()
+            .find(|(k, _)| k == "htmltext")
+            .unwrap()
+            .1
+            .text();
+        xt_core::styles::one_paragraph_a_line(html).to_string()
+    };
+    let tree = decode(file).unwrap();
+    let read = html(&tree);
+    assert_eq!(
+        read.lines().collect::<Vec<_>>(),
+        [
+            "<p listdepth=\"1\" liststyle=\"disc\">a</p>",
+            "<p listdepth=\"1\" liststyle=\"circle\">b</p>",
+            "<p listdepth=\"1\" liststyle=\"square\">c</p>",
+            "<p listdepth=\"1\" liststyle=\"decimal\">d</p>",
+            "<p listdepth=\"1\" liststyle=\"lower latin\">e</p>",
+            "<p listdepth=\"1\" liststyle=\"upper latin\">f</p>",
+            "<p listdepth=\"1\" liststyle=\"lower roman\">g</p>",
+            "<p listdepth=\"1\" liststyle=\"upper roman\">h</p>",
+            "<p listdepth=\"1\" liststyle=\"skip\">i</p>",
+            "<p listdepth=\"3\" listindent=\"40\" liststyle=\"decimal\">j</p>",
+            "<p listdepth=\"1\" listindex=\"7\" liststyle=\"decimal\">k</p>",
+        ]
+    );
+    assert!(!tree.notes.iter().any(|n| n.contains("single lines")));
+    let ours = html::read(&html::write(&tree)).unwrap();
+    assert_eq!(html(&ours), read);
+    let (written, _) = crate::oxt_write::write_stack(&ours, 7000).unwrap();
+    assert_eq!(html(&decode(&written).unwrap()), read);
+    let j = b"j\x00\x06\x04\x02\x00\x90\x00\x28\x0d";
+    let k = b"k\x00\x08\x00\x02\x00\x10\x00\x04\x00\x07\x0d";
+    for bytes in [&file[..], &written] {
+        assert!(bytes.windows(j.len()).any(|w| w == j));
+        assert!(bytes.windows(k.len()).any(|w| w == k));
     }
 }

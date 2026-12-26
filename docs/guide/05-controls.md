@@ -102,6 +102,21 @@ put the leftIndent of line 3 of field "Steps" && the spaceBelow of line 1 of fie
 20 8
 ```
 
+For bullets and numbers, set the [`listStyle`](../dictionary/listStyle.property.md) of lines; a deeper [`listDepth`](../dictionary/listDepth.property.md) makes a list inside a list. The page draws the markers and counts them, and they are no part of the text:
+
+```xtalk
+create field "Steps"
+put "Mix" & return & "slowly" & return & "Bake" into field "Steps"
+set the listStyle of line 1 to 3 of field "Steps" to "decimal"
+set the listStyle of line 2 of field "Steps" to "disc"
+set the listDepth of line 2 of field "Steps" to 2
+put line 3 of field "Steps"
+```
+
+```output
+Bake
+```
+
 A font can be named for its use instead: `(Text)` for fields, `(Message)` for buttons and labels, `(Menu)`, `(System)`, and the others [`fontNames`](../dictionary/fontNames.function.md) lists. Each is the system's own font, so a stack looks at home wherever it opens, unless [`the pseudoFonts`](../dictionary/pseudoFonts.property.md) chooses others, tried in order:
 
 ```xtalk

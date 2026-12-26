@@ -859,6 +859,14 @@ create field "Plain"
   assert.deepEqual(f.runs.map((r) => r.text), ["a\nb"]);
   assert.deepEqual(f.lineCss(1), { textIndent: "12px" });
   assert.deepEqual(f.lineCss(2), { textIndent: "-4px", marginLeft: "20px", paddingTop: "6px" });
+  assert.equal(f.lineMark(2), undefined);
+  // PAR-9: a list's marker, and room for it at each depth.
+  await e.runScript(`set the listStyle of line 1 to 2 of field "F" to "decimal"
+set the listDepth of line 2 of field "F" to 2`, { message() {} });
+  const list = describeView(e.view()).parts.find((p) => p.name === "F");
+  assert.equal(list.lineMark(1), "1.");
+  assert.deepEqual(list.lineCss(1), { textIndent: "-24px", marginLeft: "24px" });
+  assert.deepEqual(list.lineCss(2), { textIndent: "-24px", marginLeft: "68px", paddingTop: "6px" });
   const plain = parts.find((p) => p.name === "Plain");
   assert.equal(plain.tag, "textarea");
   assert.equal(plain.lineCss, undefined);

@@ -6,7 +6,7 @@
 //! and skips the rest (pictures, style sheets, headers, page layout).
 
 use crate::error::XtError;
-use crate::styles::{normalize_style, Runs, Style};
+use crate::styles::{self, normalize_style, ListMark, Runs, Style, LIST_INDENT};
 
 /// Write text and its runs as RTF. Sizes are half-points, as RTF counts
 /// them; each run is a group, so what it sets ends with it.
@@ -39,6 +39,12 @@ pub fn to_rtf(text: &str, runs: &Runs) -> String {
         out.push_str(&format!("\\red{r}\\green{g}\\blue{b};"));
     }
     out.push_str("}\n");
+    let marks = styles::list_marks(&runs.lines);
+    out.push_str(&list_tables(&marks));
+    let line_codes = |n: usize| {
+        let mark = marks.get(n).and_then(Option::as_ref);
+        line_codes(&runs.line(n), mark)
+    };
     let color_index = |c: &str| {
         rgb(c)
             .and_then(|c| colors.iter().position(|x| *x == c))
@@ -54,7 +60,7 @@ pub fn to_rtf(text: &str, runs: &Runs) -> String {
     // groups, as a group's end would undo the settings before it.
     let mut line = 0;
     if !runs.lines.is_empty() {
-        out.push_str(&line_codes(&runs.line(0)));
+        out.push_str(&line_codes(0));
         pieces = pieces
             .into_iter()
             .flat_map(|(piece, style)| {
@@ -73,7 +79,7 @@ pub fn to_rtf(text: &str, runs: &Runs) -> String {
         if piece == "\n" && !runs.lines.is_empty() {
             line += 1;
             out.push_str("\\par\n");
-            out.push_str(&line_codes(&runs.line(line)));
+            out.push_str(&line_codes(line));
             continue;
         }
         let mut codes = String::new();
@@ -146,15 +152,81 @@ const LINE_CODES: &[(&str, &str)] = &[
     ("sa", "spacebelow"),
 ];
 
-/// What starts a line with these settings.
-fn line_codes(settings: &Style) -> String {
+/// RTF's numbers for the kinds of list (PAR-10), and for `skip`, "no
+/// number".
+const LIST_KINDS: &[(i64, &str)] = &[
+    (0, "decimal"),
+    (1, "upper roman"),
+    (2, "lower roman"),
+    (3, "upper latin"),
+    (4, "lower latin"),
+    (23, "disc"),
+    (255, "skip"),
+];
+
+/// The tables RTF keeps lists in: each list's levels, all of one kind here,
+/// with the number it starts from.
+fn list_tables(marks: &[Option<ListMark>]) -> String {
+    let mut lists: std::collections::BTreeMap<usize, &ListMark> = Default::default();
+    for mark in marks.iter().flatten() {
+        lists.entry(mark.list).or_insert(mark);
+    }
+    if lists.is_empty() {
+        return String::new();
+    }
+    let (mut table, mut overrides) = (String::new(), String::new());
+    for (id, mark) in lists {
+        table.push_str("{\\list");
+        let kind = LIST_KINDS.iter().find(|(_, name)| *name == mark.style);
+        let kind = kind.map_or(23, |(n, _)| *n);
+        for level in 1..=mark.depth {
+            let start = if level == mark.depth { mark.number } else { 1 };
+            let text = match kind {
+                23 => format!("\\'01{};", escape(&mark.text)),
+                255 => "\\'00;".to_string(),
+                _ => format!("\\'02\\'{:02x}.;", level - 1),
+            };
+            let numbers = if kind < 23 { "\\'01" } else { "" };
+            table.push_str(&format!(
+                "{{\\listlevel\\levelnfc{kind}\\leveljc0\\levelstartat{start}\\levelfollow0{{\\leveltext{text}}}{{\\levelnumbers{numbers};}}}}"
+            ));
+        }
+        table.push_str(&format!("\\listid{id}}}\n"));
+        overrides.push_str(&format!(
+            "{{\\listoverride\\listid{id}\\listoverridecount0\\ls{id}}}"
+        ));
+    }
+    format!("{{\\*\\listtable\n{table}}}\n{{\\*\\listoverridetable{overrides}}}\n")
+}
+
+/// What starts a line with these settings, in a list or not.
+fn line_codes(settings: &Style, mark: Option<&ListMark>) -> String {
     let mut out = "\\pard".to_string();
+    let mut settings = settings.clone();
+    if let Some(mark) = mark {
+        // The text stands at the list's depth, the marker a level before it.
+        let indent = number(&settings, "listindent").unwrap_or(LIST_INDENT as f64);
+        let left = number(&settings, "leftindent").unwrap_or(0.0);
+        settings.insert("firstindent".into(), (-indent).to_string());
+        let left = left + indent * mark.depth as f64;
+        settings.insert("leftindent".into(), left.to_string());
+    }
     for (code, key) in LINE_CODES {
-        if let Some(n) = number(settings, key) {
+        if let Some(n) = number(&settings, key) {
             out.push_str(&format!("\\{code}{}", (n * 20.0) as i64));
         }
     }
-    out.push(' ');
+    if let Some(mark) = mark {
+        // `listtext` is for programs that don't know lists.
+        out.push_str(&format!(
+            "\\ls{}\\ilvl{}{{\\listtext\\tab {}\\tab}}",
+            mark.list,
+            mark.depth - 1,
+            escape(&mark.text)
+        ));
+    } else {
+        out.push(' ');
+    }
     out
 }
 
@@ -220,8 +292,6 @@ const SKIPPED: &[&str] = &[
     "colorschememapping",
     "datastore",
     "latentstyles",
-    "listtable",
-    "listoverridetable",
     "revtbl",
     "rsidtbl",
     "generator",
@@ -237,6 +307,8 @@ enum Dest {
     Colors,
     /// A field's instruction, such as `HYPERLINK "address"`.
     Instruction,
+    /// The tables of lists (PAR-10).
+    Lists,
     Skip,
 }
 
@@ -245,6 +317,9 @@ struct State {
     style: Style,
     /// The settings of the paragraph being read (PAR-4).
     line: Style,
+    /// The list it is in (`\\ls`), and its level from 0.
+    list: Option<i64>,
+    level: i64,
     dest: Dest,
     /// How many characters stand in for one `\u` (for old readers).
     uc: usize,
@@ -256,10 +331,18 @@ struct State {
 struct Reader {
     text: String,
     pieces: Vec<(usize, Style)>,
-    /// Each finished line's settings, and those at the last character.
+    /// Each finished line's settings, and what held at the last character.
     lines: Vec<Style>,
-    last: Style,
+    last: Option<State>,
     fonts: std::collections::BTreeMap<i64, String>,
+    /// Each list's levels: its style, and the number it starts from. While
+    /// a list is being read it is at -1, as its id comes last.
+    lists: std::collections::BTreeMap<i64, Vec<(String, i64)>>,
+    /// Which list each `\\ls` is, and the id read last.
+    overrides: std::collections::BTreeMap<i64, i64>,
+    list_id: i64,
+    /// The lists that have had a line at a level.
+    begun: std::collections::BTreeSet<(i64, i64)>,
     colors: Vec<Option<(u8, u8, u8)>>,
     color: (Option<u8>, Option<u8>, Option<u8>),
     instruction: String,
@@ -268,14 +351,51 @@ struct Reader {
 }
 
 impl Reader {
+    /// The settings of a line, those of its list too (PAR-10).
+    fn line_of(&mut self, state: &State) -> Style {
+        let mut line = state.line.clone();
+        let Some(ls) = state.list.filter(|n| *n > 0) else {
+            return line;
+        };
+        let level = state.level.clamp(0, 15);
+        let id = self.overrides.get(&ls).copied().unwrap_or(ls);
+        let levels = self.lists.get(&id).map_or(&[][..], Vec::as_slice);
+        let (style, start) = match levels.get(level as usize).or(levels.last()) {
+            Some((style, start)) => (style.clone(), *start),
+            None => ("disc".to_string(), 1),
+        };
+        // RTF hangs the marker out to the left of the text: that room is the
+        // listIndent, and there is one for each level in the left indent.
+        let of = |line: &mut Style, key: &str| line.remove(key)?.parse::<i64>().ok();
+        let first = of(&mut line, "firstindent").unwrap_or(0);
+        let left = of(&mut line, "leftindent").unwrap_or(0);
+        let indent = if first < 0 { -first } else { LIST_INDENT };
+        if indent != LIST_INDENT {
+            line.insert("listindent".into(), indent.to_string());
+        }
+        let left = (left - indent * (level + 1)).max(0);
+        if left > 0 {
+            line.insert("leftindent".into(), left.to_string());
+        }
+        let bullet = matches!(style.as_str(), "disc" | "circle" | "square" | "skip");
+        if self.begun.insert((ls, level)) && start > 1 && !bullet {
+            line.insert("listindex".into(), start.to_string());
+        }
+        line.insert("liststyle".into(), style);
+        line.insert("listdepth".into(), (level + 1).to_string());
+        line
+    }
+
     fn add(&mut self, c: char, state: &State) {
         match state.dest {
             Dest::Text => {
                 self.text.push(c);
+                // Worked out where a line ends, and for the last below.
                 if c == '\n' {
-                    self.lines.push(state.line.clone());
+                    let line = self.line_of(state);
+                    self.lines.push(line);
                 }
-                self.last.clone_from(&state.line);
+                self.last = Some(state.clone());
                 match self.pieces.last_mut() {
                     Some((n, style)) if *style == state.style => *n += 1,
                     _ => self.pieces.push((1, state.style.clone())),
@@ -289,6 +409,19 @@ impl Reader {
                     .push(set.then(|| (r.unwrap_or(0), g.unwrap_or(0), b.unwrap_or(0))));
             }
             Dest::Instruction => self.instruction.push(c),
+            // A bullet's own shape.
+            Dest::Lists => {
+                let shape = match c {
+                    '\u{25e6}' | '\u{25cb}' => "circle",
+                    '\u{25aa}' | '\u{25a0}' => "square",
+                    _ => return,
+                };
+                if let Some((style, _)) = self.lists.get_mut(&-1).and_then(|l| l.last_mut()) {
+                    if style == "disc" {
+                        *style = shape.to_string();
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -342,6 +475,8 @@ pub fn from_rtf(rtf: &str) -> Result<(String, Runs), XtError> {
     let mut state = State {
         style: Style::new(),
         line: Style::new(),
+        list: None,
+        level: 0,
         dest: Dest::Text,
         uc: 1,
         font: 0,
@@ -405,7 +540,7 @@ pub fn from_rtf(rtf: &str) -> Result<(String, Runs), XtError> {
                         .skip_while(|c| **c == '\\' || c.is_whitespace())
                         .take_while(|c| c.is_ascii_alphabetic())
                         .collect();
-                    if word != "fldinst" {
+                    if !["fldinst", "listtable", "listoverridetable"].contains(&word.as_str()) {
                         state.dest = Dest::Skip;
                     }
                     None
@@ -510,7 +645,41 @@ pub fn from_rtf(rtf: &str) -> Result<(String, Runs), XtError> {
                 let size = size.map(|n| crate::format_number(n as f64 / 2.0));
                 put(style, "textsize", size);
             }
-            "pard" => state.line.clear(),
+            "listtable" | "listoverridetable" => state.dest = Dest::Lists,
+            "list" if state.dest == Dest::Lists => {
+                r.lists.insert(-1, Vec::new());
+            }
+            "listlevel" if state.dest == Dest::Lists => {
+                r.lists
+                    .entry(-1)
+                    .or_default()
+                    .push(("decimal".to_string(), 1));
+            }
+            "levelnfc" | "levelstartat" => {
+                if let Some(level) = r.lists.get_mut(&-1).and_then(|l| l.last_mut()) {
+                    let n = n.unwrap_or(0);
+                    if word == "levelstartat" {
+                        level.1 = n;
+                    } else if let Some((_, name)) = LIST_KINDS.iter().find(|(k, _)| *k == n) {
+                        level.0 = name.to_string();
+                    }
+                }
+            }
+            "listid" => {
+                r.list_id = n.unwrap_or(0);
+                if let Some(levels) = r.lists.remove(&-1) {
+                    r.lists.insert(r.list_id, levels);
+                }
+            }
+            "ls" if state.dest == Dest::Lists => {
+                r.overrides.insert(n.unwrap_or(0), r.list_id);
+            }
+            "ls" => state.list = n,
+            "ilvl" => state.level = n.unwrap_or(0),
+            "pard" => {
+                state.line.clear();
+                (state.list, state.level) = (None, 0);
+            }
             "fi" | "li" | "ri" | "sb" | "sa" => {
                 let key = LINE_CODES.iter().find(|(code, _)| *code == word);
                 let pixels = (n.unwrap_or(0) as f64 / 20.0).to_string();
@@ -575,7 +744,9 @@ pub fn from_rtf(rtf: &str) -> Result<(String, Runs), XtError> {
             *n -= 1;
         }
     } else {
-        r.lines.push(r.last);
+        let last = r.last.take();
+        let line = last.map(|state| r.line_of(&state)).unwrap_or_default();
+        r.lines.push(line);
     }
     // Line ends carry no style, as in htmlText (STY-4).
     let styles = r

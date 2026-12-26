@@ -143,3 +143,11 @@ Observed in OXT-Beyond, 2026-12-20, with snapshots of controls whose patterns ar
 - **Says:** "The 'show number cards' form displays the number of cards, starting with the current card."
 - **Problem:** OXT-Beyond 9.7.1 (2026-12-24) goes to the next card n times, so the current card is not one of the n: from card 2 of 4, `show 2 cards` shows 3 and 4. It doesn't say that each card's closeCard and openCard are sent, which they are.
 - **Suggested fix:** "goes to the next card number times, sending closeCard and openCard each time".
+
+## `listStyle` and `listIndex` (observed 2026-12-26, OXT-Beyond 9.7.1)
+
+- **Says** (listStyle): a style is "the style of bullet to use", without naming any.
+- **Observed:** disc, circle, square, decimal, lower latin, upper latin, lower roman, upper roman, and skip; anything else is an error.
+- **Problem:** `the listIndex of <line>`, the number a list goes on from, works and has no entry.
+- **Also:** `lower latin` numbers 26 as `az` and 52 as `bz`, not `z` and `az`.
+- **Suggested fix:** list the styles, and add an entry for listIndex.

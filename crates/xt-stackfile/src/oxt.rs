@@ -2784,31 +2784,56 @@ fn font_style(word: u16) -> String {
 /// spaceAbove, and spaceBelow. What comes after those isn't kept, nor are
 /// the others, which a note says.
 fn paragraph_settings(bytes: &[u8], cx: &mut Cx) -> Result<Style, XtError> {
-    const INDENTS: u32 = 0b111_1100;
+    const INDENTS: u32 = 0b100_0111_1110;
     let mut out = Style::new();
     let mut r = Reader::new(bytes);
     if bytes.is_empty() {
         return Ok(out);
     }
     let flags = u32::from(r.u16()?);
+    let mut word = 0;
     if [0, 1, 11, 12, 14].iter().any(|b| bit(flags, *b)) {
-        r.u16()?;
+        word = r.u16()?;
+    }
+    // PAR-11: a list's style is in four of its bits, its depth in the next.
+    if bit(flags, 1) {
+        let style = usize::from(word >> 2 & 15);
+        if let Some(style) = style
+            .checked_sub(1)
+            .and_then(|n| styles::LIST_STYLES.get(n))
+        {
+            out.insert("liststyle".into(), style.to_string());
+            out.insert("listdepth".into(), ((word >> 6 & 15) + 1).to_string());
+        }
     }
     if bit(flags, 9) {
         r.u8()?;
     }
-    if bit(flags, 10) && !bit(flags, 2) {
-        r.u16()?;
+    if bit(flags, 10) {
+        // One place for both, when both are set.
+        let at = r.pos;
+        out.insert("listindent".into(), (r.u16()? as i16).to_string());
+        if bit(flags, 2) {
+            r.pos = at;
+        }
     }
-    for (n, (key, _)) in styles::LINE_ATTRIBUTES.iter().enumerate() {
+    for (n, (key, _)) in styles::LINE_ATTRIBUTES[..styles::LINE_LENGTHS]
+        .iter()
+        .enumerate()
+    {
         if bit(flags, n as u32 + 2) {
             out.insert(key.to_string(), (r.u16()? as i16).to_string());
         }
     }
-    // Some settings are flagged only by what follows the rest.
+    // Some settings are flagged only by what follows the rest: a word of
+    // flags, whose third is the listIndex.
+    if flags & !INDENTS == 0 && bytes[r.pos..].starts_with(&[0, 4]) && bytes.len() == r.pos + 4 {
+        r.u16()?;
+        out.insert("listindex".into(), r.u16()?.to_string());
+    }
     if flags & !INDENTS != 0 || r.pos < bytes.len() {
         cx.notes.push(
-            "Some settings of single lines (alignment, lists, tab stops, borders, colors, hidden) aren't kept yet"
+            "Some settings of single lines (alignment, tab stops, borders, colors, hidden) aren't kept yet"
                 .to_string(),
         );
     }

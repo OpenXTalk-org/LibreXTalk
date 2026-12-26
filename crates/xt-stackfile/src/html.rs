@@ -231,7 +231,8 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
         write_array_prop(&key, value, &indent, out);
     }
     if let Some(html) = field_html {
-        for line in html.split('\n') {
+        // A line for each paragraph, in lists too (PAR-10).
+        for line in styles::one_paragraph_a_line(html).split('\n') {
             let line = with_css_sizes(line);
             out.push_str(&format!("{indent}  {line}\n"));
         }
@@ -255,6 +256,10 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
             continue;
         }
         out.push_str(&format!("{indent}  <xt-oncard id=\"{id}\">\n"));
+        let value = match prop.as_str() {
+            "htmltext" => styles::one_paragraph_a_line(value),
+            _ => value.into(),
+        };
         for line in value.split('\n') {
             let line = if prop == "htmltext" {
                 with_css_sizes(line).to_string()

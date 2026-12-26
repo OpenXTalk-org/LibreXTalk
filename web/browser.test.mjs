@@ -168,6 +168,37 @@ select after char 6 of field "Notes"
   await waitForMessage(page, "<p>a <b>bolder</b> word</p>");
 });
 
+test("lists show their markers, which are no part of the text", async () => {
+  // PAR-9: each level is 24 pixels in, or the line's listIndent; typing
+  // Return in a list makes the next item.
+  const page = await pageWith(`
+create field "Notes"
+set the rect of field "Notes" to "20,20,260,220"
+put "one" & return & "two" & return & "three" & return & "end" into field "Notes"
+set the listStyle of line 1 to 3 of field "Notes" to "decimal"
+set the listDepth of line 2 of field "Notes" to 2
+set the listIndent of line 3 of field "Notes" to 40
+select after line 3 of field "Notes"
+`);
+  const lines = () =>
+    page.eval(`JSON.stringify([...document.querySelectorAll('[data-name="Notes"] .xt-line')].map((b) => {
+      const text = b.querySelector("span")?.firstChild;
+      const r = document.createRange();
+      if (text) { r.setStart(text, 0); r.setEnd(text, 1); }
+      return [getComputedStyle(b, "::before").content, Math.round(r.getBoundingClientRect().left)];
+    }))`).then(JSON.parse);
+  const at = await lines();
+  assert.deepEqual(at.map(([mark]) => mark), ['"1."', '"1."', '"2."', "none"]);
+  const left = at[3][1];
+  assert.deepEqual(at.map(([, x]) => x - left), [24, 48, 40, 0]);
+  const text = `document.querySelector('[data-name="Notes"]').value`;
+  assert.equal(await page.eval(text), "one\ntwo\nthree\nend");
+  await page.eval(`(() => { const f = document.querySelector('[data-name="Notes"]'); f.focus(); f.setSelectionRange(13, 13); })()`);
+  await page.key("Enter");
+  await page.waitFor(`document.querySelectorAll('[data-name="Notes"] .xt-line').length === 5`, { what: "a new item" });
+  assert.equal((await lines())[3][0], '"3."');
+});
+
 test("lines are drawn with their indents and space, and typing moves them along", { skip }, async () => {
   // PAR-3, PAR-5.
   const page = await pageWith(`
