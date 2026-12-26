@@ -360,6 +360,12 @@ export class BrowserHost {
         if (!this.snapshot) throw new Error("nothing is drawn here");
         return this.snapshot(req.what);
       },
+      // Pages of cards to print (PRN-4); the screen draws them.
+      print: async (req) => {
+        if (this.native) throw new Error("the libreXTalk app can't print yet; the web page can");
+        if (!this.print) throw new Error("nothing is drawn here");
+        return this.print(req.job);
+      },
       // Files by url (URL-1, URL-2): the engine has checked permission.
       // `the files` and `the folders` (FLD-2, VFS-1): what is directly in
       // a folder of the page's store.

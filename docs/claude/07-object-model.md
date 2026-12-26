@@ -325,7 +325,6 @@
   A form grid, which names no columns, gets a column a key of its rows, sorted; the import notes both.
   Its "Data Grid Templates" substack comes in as an ordinary stack.
   Where the data lives was observed in a grid made and saved in OXT-Beyond 0.2.7 (2026-12-10), reading only its custom properties, never the data grid library's scripts.
-  `print` and `answer page setup` compile and stop with an error where they run, until printing is built (PRN-1).
 - **Commands**: `create button "OK" [in card 2]` (reference in `it`), `delete button 1` (cannot delete the last card, the last stack, or a background cards use), `go [to] card 2 | next | previous | first | last | stack "x"` (sends `closeCard` then `openCard`), `send <message> to <object>` (waits for the handler), `pass <message>`, `show`/`hide`, `set the <prop> of <object> to <value>`.
 - **Scripts**: `set the script of <object> to "<handlers>"` compiles at once, handlers only, errors reported at the `set`. Script text can use `;` as newline. Quotes inside a script string need the `quote` constant, which is clumsy (a better syntax is planned).
 - **Message path** (objects only): control, groups, card, the card's background, stack, then engine-level handlers.
@@ -383,3 +382,14 @@ A click's hilite (checkbox, radio button, family) is set through the page's queu
   GRC-17 (maintainer, 2026-12-25: "the arrows line endings on ours looks much bigger than in OXT"; measured in OXT-Beyond 9.7.1 from the rects of 132 lines and seven pictures): an arrowhead's tip is `arrowSize + 2 + lineSize * (1 + arrowSize / 8)` pixels past the line's end, rounded down, and its two back corners are 0.707 of that, rounded down, behind the end and to each side; a line of size 0 has none.
   Before, it was ten fifths of the arrowSize times the lineSize, so at lineSize 5 it was twice as big as OXT's.
   A scrollbar has its own `numberFormat` (MetaCard).
+
+### Printing
+
+- PRN-1 (2026-12-26, forms from OpenXTalk's Dictionary): `print this card`, `print <card>`, `print <stack>`, `print all cards`, `print marked cards`, `print <n> cards` (from the current card on), each with `from <point> to <point>` (part of the card) and `into <rect>` (where on the page). `print` with anything else is a script's own handler.
+  `answer printer`, `answer page setup`, `open printing to pdf`, and printing one control compile, and stop with an error where they run.
+- PRN-2: `open printing [with dialog [as sheet]]` to `close printing` is one job; `print break` starts a page; after `cancel printing` nothing prints until the job is closed, and the result is `Cancel`; `reset printing` puts the settings back. A job left open by an error is dropped by the next `open printing`. An empty job is a blank page, as the Dictionary says.
+- PRN-3: the engine lays the cards out, in points (`printing.rs`): across and then down, or the other way (`printRowsFirst`), by `printMargins`, `printGutters`, `printScale`, `printPaperSize`, and `printPaperOrientation`. A card larger than the page is cut off at the paper's edge.
+  `into` stretches the card to the rect; the Dictionary only says "scaled to fit", and OXT hasn't been observed.
+- PRN-4: the host gets the finished pages (`Host::print`), each card as it was at its `print`. The page draws them as it draws cards on the screen, not as pictures, in `#xt-print`, which shows only on paper, and calls the browser's print dialog.
+  The native app can't print yet: its web view needs the system's print operation.
+- PRN-5 (maintainer, 2026-12-26): cards print in light mode even while the system is dark; a stack whose `stackAppearance` is dark prints dark.

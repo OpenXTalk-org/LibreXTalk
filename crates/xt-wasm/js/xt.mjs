@@ -514,6 +514,14 @@ export class XtEngine {
         } catch (e) {
           return this.replyFailed(`snapshot: ${e?.message ?? String(e)}`);
         }
+      case "print":
+        // Print pages of cards (PRN-4); the text it gives is the result.
+        if (!handler) return this.replyFailed("This page can't print");
+        try {
+          return this.replyData(new TextEncoder().encode((await handler(req)) ?? ""));
+        } catch (e) {
+          return this.replyFailed(`print: ${e?.message ?? String(e)}`);
+        }
       case "javascript": {
         if (!handler) return this.replyFailed("JavaScript isn't available here");
         try {

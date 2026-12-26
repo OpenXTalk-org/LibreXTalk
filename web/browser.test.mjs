@@ -1772,6 +1772,76 @@ put ready
   assert.deepEqual(await look([[69, 60], [111, 60], [71, 60]]), ["shadow", "shadow", "bottom"]);
 });
 
+test("printing lays the cards out on pages, as text, and prints nothing else", { skip }, async () => {
+  // PRN-1 to PRN-4. Chrome makes the PDF; no print dialog opens.
+  const page = await pageWith(`set the rect of this stack to 100,100,300,200
+set the backColor of this card to "255,0,0"
+create field "F"
+set the rect of field "F" to 20,20,180,60
+put "Printed words" into field "F"
+create card "two"
+create button "Go"
+set the rect of button "Go" to 10,10,90,40
+set the script of button "Go" to "on mouseUp; set the printTitle to " & quote & "My Job" & quote & "; open printing; print card 1; print card 2; print break; print card 1 from 0,0 to 100,50 into 72,72,472,272; close printing; put " & quote & "printed" & quote & " && the result; end mouseUp"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.eval(`window.print = () => { window.printedAs = document.title; }`);
+  await page.click('.xt-card [data-ref^="button id"]');
+  await waitForMessage(page, "printed ");
+  assert.equal(await page.eval(`printedAs`), "My Job");
+  assert.notEqual(await page.eval(`document.title`), "My Job");
+  // On the screen the pages aren't seen.
+  assert.equal(await page.eval(`document.getElementById("xt-print").offsetHeight`), 0);
+  await page.send("Emulation.setEmulatedMedia", { media: "print" });
+  const shown = JSON.parse(await page.eval(`JSON.stringify([...document.body.children].filter((e) => e.getClientRects().length).map((e) => e.id))`));
+  assert.deepEqual(shown, ["xt-print"]);
+  const cards = JSON.parse(await page.eval(`JSON.stringify([...document.querySelectorAll(".xt-sheet")].map((s) => { const p = s.getBoundingClientRect(); return [...s.querySelectorAll(".xt-print-card")].map((c) => { const r = c.getBoundingClientRect(); return [r.left - p.left, r.top - p.top, r.width, r.height].map((n) => Math.round(n * 0.75)); }); }))`));
+  assert.deepEqual(cards, [[[72, 72, 200, 100], [308, 72, 200, 100]], [[72, 72, 400, 200]]]);
+  // The field, 160 wide on the card, is 160 points on paper.
+  assert.equal(await page.eval(`Math.round(document.querySelector(".xt-print-card .xt-field").getBoundingClientRect().width * 0.75)`), 160);
+  await page.send("Emulation.setEmulatedMedia", { media: "" });
+  const { data } = await page.send("Page.printToPDF", { preferCSSPageSize: true, printBackground: true });
+  const pdf = Buffer.from(data, "base64").toString("latin1");
+  assert.equal(pdf.match(/\/Type\s*\/Page\b(?!s)/g).length, 2, "two pages");
+  assert.match(pdf, /\/MediaBox\s*\[\s*0 0 612 79[12]/);
+  // A font in it: the words are text, not a picture.
+  assert.match(pdf, /\/Type\s*\/Font\b/);
+  if (process.env.XT_PDF) writeFileSync(process.env.XT_PDF, Buffer.from(data, "base64"));
+  // Done: the pages go.
+  await page.eval(`window.dispatchEvent(new Event("afterprint"))`);
+  assert.equal(await page.eval(`!!document.getElementById("xt-print")`), false);
+});
+
+test("printing in dark mode prints in light, unless the stack itself is dark", { skip }, async () => {
+  // PRN-5.
+  const page = await pageWith(`create field "F"
+set the rect of field "F" to 20,20,180,60
+put "words" into field "F"
+create button "Go"
+set the rect of button "Go" to 10,80,90,110
+set the script of button "Go" to "on mouseUp; print this card; put the stackAppearance of this stack into a; set the stackAppearance of this stack to dark; put a & slash; end mouseUp"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.eval(`window.print = () => {}`);
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await page.waitFor(`document.querySelector(".xt-window .xt-card [data-ref^='button']")?.closest(".xt-window").classList.contains("xt-dark")`, { what: "the page to go dark" });
+  // How light a color is, from 0 to 255, on what is behind it.
+  const light = (where, what) => page.eval(`(() => { let e = document.querySelector(${JSON.stringify(where)}); const read = (e) => getComputedStyle(e)[${JSON.stringify(what)}].match(/[\\d.]+/g).map(Number); let c = read(e); while (${JSON.stringify(what)} === "backgroundColor" && c[3] === 0 && e.parentElement) { e = e.parentElement; c = read(e); } return c[3] === 0 ? 255 : (c[0] + c[1] + c[2]) / 3; })()`);
+  const print = async (want) => {
+    await page.click('.xt-window .xt-card [data-ref^="button id"]');
+    await waitForMessage(page, want);
+    await page.send("Emulation.setEmulatedMedia", { media: "print", features: [{ name: "prefers-color-scheme", value: "dark" }] });
+    const got = [];
+    for (const part of [".xt-card", ".xt-field", ".xt-button"]) got.push([await light("#xt-print " + part, "backgroundColor"), await light("#xt-print " + part, "color")]);
+    await page.send("Emulation.setEmulatedMedia", { media: "", features: [{ name: "prefers-color-scheme", value: "dark" }] });
+    return got;
+  };
+  for (const [behind, text] of await print("system/")) assert.ok(behind > 200 && text < 100, `light: ${behind}, ${text}`);
+  for (const [behind, text] of await print("dark/")) assert.ok(behind < 100 && text > 150, `dark: ${behind}, ${text}`);
+});
+
 test("quit in a web page asks, and Reload starts it again", { skip }, async () => {
   // QIT-3.
   const page = await pageWith(`create button "Leave"

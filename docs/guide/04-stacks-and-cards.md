@@ -169,6 +169,18 @@ set the fullscreen of this stack to true
 
 Escape goes back to the window, unless a script handles `escapeKey`; so does setting [`the fullscreen`](../dictionary/fullscreen.property.md) to false.
 
+## Printing
+
+[`print this card`](../dictionary/print.command.md) prints the card; `print all cards` and `print marked cards` lay several out on pages. The system's print dialog opens, where you can also save a PDF.
+
+```xtalk norun
+set the printMargins to "36,36,36,36"
+set the printScale to 0.5
+print all cards
+```
+
+Printing works in the web page; the native app doesn't print yet.
+
 ## Closing and memory
 
 Closing a stack hides its window, but it stays in memory, so it opens again as it was. File > Close and Remove from Memory also takes the front stack's file (its mainstack and substacks) out of memory; File > Close Stack only closes it. A stack whose [`destroyStack`](../dictionary/destroyStack.property.md) is true leaves memory by itself when it and the other stacks of its file are closed:

@@ -759,6 +759,14 @@ pub enum StmtKind {
         prop: String,
         value: Expr,
     },
+    /// `print this card from 0,0 to 100,100 into 72,72,300,300` (PRN-1)
+    Print {
+        what: PrintWhat,
+        from: Option<(Expr, Expr)>,
+        into: Option<Expr>,
+    },
+    /// `open printing` and the rest (PRN-2)
+    Printing(Printing),
     /// `mark all cards`, `unmark all cards` (MRK-2)
     MarkAll(bool),
     /// `mark cards where <condition>` (MRK-3)
@@ -1357,4 +1365,25 @@ pub enum Effect {
     /// Worked out when the script runs, such as `visual effect tEffect very
     /// fast`: the expression, and the words after it (VFX-11).
     Computed(Box<Expr>, String),
+}
+
+/// What `print` prints (PRN-1).
+#[derive(Debug, Clone, PartialEq)]
+pub enum PrintWhat {
+    /// One card, or every card of a stack.
+    Object(ObjSpec),
+    /// Every card of the current stack, or only its marked ones.
+    Cards { marked: bool },
+    /// This many cards from the current one on.
+    Count(Expr),
+}
+
+/// The commands around `print` (PRN-2).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Printing {
+    Open,
+    Close,
+    Cancel,
+    Break,
+    Reset,
 }

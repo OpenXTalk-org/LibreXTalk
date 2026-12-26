@@ -420,6 +420,16 @@ impl Host for WebHost {
         ]))
     }
 
+    /// The page prints (PRN-4): `{"kind": "print", "job"}`, with what the
+    /// engine gives (see `Host::print`), answered as `snapshot` is.
+    fn print(&mut self, job: &Value) -> Pending<Result<Vec<u8>, XtError>> {
+        let job = xt_core::json::to_json(job, xt_core::json::Layout::Minified, None);
+        self.later(Json::object([
+            ("kind", Json::from("print")),
+            ("job", Json::Raw(job)),
+        ]))
+    }
+
     /// JavaScript in a browser part's page (PRT-11): the same request, with
     /// `in`, the part's reference.
     fn run_javascript_in(&mut self, part: &str, code: &str) -> Pending<Result<String, XtError>> {
@@ -1865,7 +1875,7 @@ pub extern "C" fn xt_reply_failed() -> i32 {
         let error = XtError::new(text);
         let reply = if engine.waiting_for("open") {
             HostReply::Opened(Err(error))
-        } else if ["readUrl", "listFolder", "clipboard", "snapshot"]
+        } else if ["readUrl", "listFolder", "clipboard", "snapshot", "print"]
             .iter()
             .any(|kind| engine.waiting_for(kind))
         {

@@ -22,6 +22,7 @@ mod objects;
 mod paint;
 mod paragraphs;
 mod parts;
+mod printing;
 mod system;
 mod text;
 mod values;

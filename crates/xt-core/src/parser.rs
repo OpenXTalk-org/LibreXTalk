@@ -3784,7 +3784,10 @@ impl Parser {
             }
             // `cancel 3`: a message sent `in` some time (TMR-3). Only with
             // something after it, so a handler named `cancel` still works.
-            "cancel" if !self.is_line_end_at(1) => {
+            "cancel"
+                if !self.is_line_end_at(1)
+                    && !(self.is_word_at(1, "printing") && self.is_line_end_at(2)) =>
+            {
                 self.pos += 1;
                 Ok(StmtKind::Cancel(self.parse_expr()?))
             }
@@ -4075,23 +4078,46 @@ impl Parser {
                 self.pos += 1;
                 Ok(StmtKind::Throw(self.parse_expr()?))
             }
-            // Printing isn't built yet (PRN-1). A script that prints still
-            // compiles, and stops with an error where it would print.
-            "print" | "answer"
-                if (word == "print"
-                    && (["this", "all", "marked"]
-                        .iter()
-                        .any(|w| self.is_word_at(1, w))
-                        || self.kind_or_part_at(1).is_some()))
-                    || (word == "answer"
-                        && (self.is_word_at(1, "printer")
-                            || (self.is_word_at(1, "page") && self.is_word_at(2, "setup")))) =>
+            // PRN-2: the commands around `print`.
+            "open" | "close" | "cancel" | "reset"
+                if self.is_word_at(1, "printing")
+                    && (self.is_line_end_at(2)
+                        || (word == "open"
+                            && (self.is_word_at(2, "with") || self.is_word_at(2, "to")))) =>
             {
-                while !self.is_line_end() && !self.is_word("else") {
-                    self.pos += 1;
+                self.pos += 2;
+                // The host always shows its print dialog, so `with dialog`
+                // asks for nothing more.
+                if self.is_word("with") && self.is_word_at(1, "dialog") {
+                    self.pos += 2;
+                    if self.is_word("as") && self.is_word_at(1, "sheet") {
+                        self.pos += 2;
+                    }
                 }
-                let sorry = "libreXTalk can't print yet".to_string();
-                Ok(StmtKind::Throw(Expr::Literal(sorry)))
+                if self.is_word("to") {
+                    return Ok(self.cannot_print("libreXTalk can't save a PDF file by itself yet: print, and choose PDF in the print dialog"));
+                }
+                Ok(StmtKind::Printing(match word.as_str() {
+                    "open" => Printing::Open,
+                    "close" => Printing::Close,
+                    "cancel" => Printing::Cancel,
+                    _ => Printing::Reset,
+                }))
+            }
+            "print" if self.is_word_at(1, "break") && self.is_line_end_at(2) => {
+                self.pos += 2;
+                Ok(StmtKind::Printing(Printing::Break))
+            }
+            "print" if self.prints_at(1) => self.parse_print(),
+            // Not built yet (PRN-1): a script with one still compiles, and
+            // stops with an error where it would run.
+            "answer"
+                if self.is_word_at(1, "printer")
+                    || (self.is_word_at(1, "page") && self.is_word_at(2, "setup")) =>
+            {
+                Ok(self.cannot_print(
+                    "libreXTalk can't ask about the printer yet: the print dialog has its settings",
+                ))
             }
             // MediaTalk's list dialog (PCK-1). Only with `from` on the line,
             // so a script's own `pick` handler is still called.
@@ -6903,6 +6929,98 @@ impl Parser {
         Ok(value)
     }
 
+    /// Skip the rest of a statement that can't be done yet: it stops with
+    /// this error where it runs.
+    fn cannot_print(&mut self, why: &str) -> StmtKind {
+        while !self.is_line_end() && !self.is_word("else") {
+            self.pos += 1;
+        }
+        StmtKind::Throw(Expr::Literal(why.to_string()))
+    }
+
+    /// Whether what follows `print` is something to print, and not the
+    /// argument of a script's own `print` handler.
+    fn prints_at(&self, offset: usize) -> bool {
+        ["this", "all", "marked"]
+            .iter()
+            .any(|w| self.is_word_at(offset, w))
+            || self.kind_or_part_at(offset).is_some()
+            || self.counted_cards(offset).is_some()
+    }
+
+    /// `5 cards`, `(n + 1) cards`: where the word `cards` is.
+    fn counted_cards(&self, offset: usize) -> Option<usize> {
+        let at = (offset + 1..)
+            .take_while(|&n| !self.is_line_end_at(n))
+            .find(|&n| self.is_word_at(n, "cards"))?;
+        let after = self.is_line_end_at(at + 1)
+            || ["from", "into", "else"]
+                .iter()
+                .any(|w| self.is_word_at(at + 1, w));
+        after.then_some(at)
+    }
+
+    /// `print <what> [from <point> to <point>] [into <rect>]` (PRN-1).
+    fn parse_print(&mut self) -> Result<StmtKind, XtError> {
+        self.pos += 1;
+        let ends = |p: &Self, n: usize| {
+            p.is_line_end_at(n) || ["from", "into", "else"].iter().any(|w| p.is_word_at(n, w))
+        };
+        let cards_at = |p: &Self, n: usize| {
+            matches!(p.kind_or_part_at(n), Some((ObjKind::Card, true, _))) && ends(p, n + 1)
+        };
+        let marked = matches!(self.kind_or_part_at(0), Some((_, _, Some(m))) if m == MARKED);
+        let what = if marked && cards_at(self, 0) {
+            self.pos += 1;
+            PrintWhat::Cards { marked: true }
+        } else if (self.is_word("all") || self.is_word("marked")) && cards_at(self, 1) {
+            let marked = self.is_word("marked");
+            self.pos += 2;
+            PrintWhat::Cards { marked }
+        } else if cards_at(self, 0) {
+            self.pos += 1;
+            PrintWhat::Cards { marked: false }
+        } else if matches!(self.object_kind_at(0), Some((ObjKind::Card, false))) && ends(self, 1) {
+            // `print card`, as OpenXTalk's own example has it: this one.
+            self.pos += 1;
+            PrintWhat::Count(Expr::Literal("1".to_string()))
+        } else if self.object_kind_at(0).is_none()
+            && !self.is_word("this")
+            && self.counted_cards(0).is_some()
+        {
+            let count = self.parse_expr()?;
+            if !self.is_word("cards") {
+                return Err(self.err_here("Expected cards"));
+            }
+            self.pos += 1;
+            PrintWhat::Count(count)
+        } else {
+            // `from` starts the corners here, and isn't another `of`.
+            let before = std::mem::replace(&mut self.from_ends_object, true);
+            let object = self.parse_object_operand();
+            self.from_ends_object = before;
+            PrintWhat::Object(object?)
+        };
+        let mut from = None;
+        let mut into = None;
+        loop {
+            if self.is_word("from") && from.is_none() {
+                self.pos += 1;
+                let start = self.parse_value_list()?;
+                if !self.is_word("to") {
+                    return Err(self.err_here("Expected to, and the bottom right corner"));
+                }
+                self.pos += 1;
+                from = Some((start, self.parse_value_list()?));
+            } else if self.is_word("into") && into.is_none() {
+                self.pos += 1;
+                into = Some(self.parse_value_list()?);
+            } else {
+                return Ok(StmtKind::Print { what, from, into });
+            }
+        }
+    }
+
     /// After `of` or `to`: an object, or any expression that holds a reference.
     /// `button 1 and button 2`
     fn parse_objects(&mut self) -> Result<Vec<ObjSpec>, XtError> {
@@ -8428,7 +8546,7 @@ fn property_synonym(name: &str) -> String {
 /// lists them (LST-1): the words `parse_simple` starts a command with,
 /// `undo` and `redo`, which the interpreter runs by name, and, as in
 /// OXT-Beyond (observed 2026-12-10), the control words and declarations
-/// too, and `print`, which compiles but can't print yet (PRN-1). Lowercase,
+/// too. Lowercase,
 /// as OXT-Beyond gives them. The dictionary test checks that each has an
 /// entry (DIC-2).
 pub const COMMAND_NAMES: &[&str] = &[
