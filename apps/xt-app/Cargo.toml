@@ -20,7 +20,8 @@ xt-stackfile = { path = "../../crates/xt-stackfile", features = ["outside-tool"]
 # another one, or to a newer GTK, changes that folder and nothing else.
 #
 # Pinned: both at least two weeks old when added (2026-11-29), and wry
-# 0.57 is tested with tao 0.37.
+# 0.57 is tested with tao 0.37. Look at src/toolkit/panel.rs again with a new
+# tao (STA-30).
 tao = "=0.37.2"
 wry = "=0.57.2"
 # The system's file dialogs (STA-5). Not 0.18: on Linux it needs newer GTK
@@ -39,7 +40,7 @@ muda = { version = "=0.21.2", default-features = false, features = ["gtk3"] }
 objc2 = "=0.6.5"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
   "std", "NSScreen", "NSAlert", "NSApplication", "NSButton", "NSControl",
-  "NSMenu", "NSMenuItem", "NSPasteboard", "NSPasteboardItem",
+  "NSMenu", "NSMenuItem", "NSPanel", "NSPasteboard", "NSPasteboardItem",
   "NSResponder", "NSTextField", "NSView", "NSWindow",
 ] }
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSGeometry", "NSURL", "NSEnumerator", "NSString"] }

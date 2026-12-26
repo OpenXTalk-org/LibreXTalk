@@ -18,6 +18,8 @@ mod dialogs;
 #[cfg(not(target_os = "windows"))]
 mod menus;
 #[cfg(target_os = "macos")]
+mod panel;
+#[cfg(target_os = "macos")]
 mod pasteboard;
 mod screens;
 mod window;
@@ -157,6 +159,9 @@ pub struct Placed {
     /// How far the title bar and edges reach past the content: left, top,
     /// right, and bottom (WIN-16).
     pub frame: [f64; 4],
+    /// The same for a palette's window, whose title bar may be slimmer
+    /// (STA-30).
+    pub palette_frame: [f64; 4],
     pub screens: Vec<Screen>,
 }
 

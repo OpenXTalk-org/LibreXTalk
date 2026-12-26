@@ -191,6 +191,12 @@ export class NativeApp {
     this.#send({ op: "stackWindow", ...window });
   }
 
+  /** The next `window.open` is for a palette or a menu, which can have a
+   *  palette's slim title bar (STA-30). */
+  nextWindowIsPanel() {
+    globalThis.ipc?.postMessage("panel");
+  }
+
   closeStackWindow(seq) {
     this.#send({ op: "closeStackWindow", seq });
   }

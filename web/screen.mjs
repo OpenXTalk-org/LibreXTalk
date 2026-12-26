@@ -487,7 +487,7 @@ export class Screen {
       const real = system || ref === this.nativeStack;
       const menus = !!this.native?.menus && !system;
       const [w] = describeWindows(real ? withoutNativeFrame(one, ref, menus) : one);
-      const title = real ? Number(this.place?.frame?.split(",")[1] ?? 0) : 0;
+      const title = real ? Number(this.#appFrame(w.mode).split(",")[1]) : 0;
       const down = roomAbove(w.box, title, screens.workingScreenRects);
       if (!down) continue;
       const [l, t, r, b] = String(Object.values(one.windows)[0].rect).split(",").map(Number);
@@ -500,6 +500,13 @@ export class Screen {
       moved = true;
     }
     return moved;
+  }
+
+  /** The title bar and edges the app gives a window of this mode, past its
+   *  content: a palette's title bar may be slimmer (STA-30). */
+  #appFrame(mode) {
+    const { frame, paletteFrame } = this.place ?? {};
+    return (mode === "palette" && paletteFrame) || frame || "0,0,0,0";
   }
 
   /**
@@ -543,8 +550,17 @@ export class Screen {
         this.events.close(w.ref);
         continue;
       }
+      // In an app that makes the windows, only one opened for it can have a
+      // palette's slim title bar, or be torn off to become one (STA-30).
+      const panel = owned && (w.mode === "palette" || isMenuMode(w.mode));
+      if (sys && panel && !sys.panel && !sys.win.closed) {
+        sys.closing = true;
+        this.native.closeStackWindow(sys.seq);
+        sys.win.close();
+        sys = null;
+      }
       if (!sys || sys.win.closed) {
-        sys = this.#openSystemWindow(w.ref, drawn);
+        sys = this.#openSystemWindow(w.ref, drawn, panel);
         // The app wouldn't open one: draw every stack in the page again.
         if (!sys) {
           this.canOpenWindows = false;
@@ -591,13 +607,13 @@ export class Screen {
       }
       // The window's frame, for `the effective rect` (WIN-16): its title bar
       // and edges, and a menubar drawn above the card. The app's windows
-      // have the same title bar as its own (`place.frame`); a browser's are
+      // have the same title bar as its own, or a palette's; a browser's are
       // what its outer size has past its inner one.
       let real = [0, 0, 0, 0];
       if (isMenuMode(w.mode)) {
         real = [0, 0, 0, 0];
       } else if (owned) {
-        real = (this.place?.frame ?? "0,0,0,0").split(",").map(Number);
+        real = this.#appFrame(w.mode).split(",").map(Number);
       } else {
         const { outerWidth: ow, outerHeight: oh, innerWidth: iw, innerHeight: ih } = sys.win;
         real = [0, Math.max(0, oh - ih), Math.max(0, ow - iw), 0];
@@ -848,9 +864,11 @@ export class Screen {
    * with the page's styles and the same events as the page, or null if the
    * app won't open one.
    */
-  #openSystemWindow(ref, drawn) {
+  #openSystemWindow(ref, drawn, panel = false) {
     const { left, top, width, height } = drawn.box;
     let win = null;
+    // The app hears this before it is asked for the window.
+    if (panel) this.native.nextWindowIsPanel();
     try {
       win = window.open("about:blank", "", `left=${left},top=${top},width=${width},height=${height}`);
     } catch {
@@ -868,6 +886,7 @@ export class Screen {
     doc.body.append(container);
     const sys = {
       win,
+      panel,
       container,
       corner: { left, top },
       drawn: "",

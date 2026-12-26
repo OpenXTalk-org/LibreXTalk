@@ -16,7 +16,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
-use objc2::MainThreadOnly;
+use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSFloatingWindowLevel, NSModalPanelWindowLevel, NSNormalWindowLevel, NSPopUpMenuWindowLevel,
 };
@@ -30,7 +30,7 @@ use wry::{
     WebViewBuilderExtMacos, WebViewExtMacOS,
 };
 
-use super::{StackWindow, WindowKind};
+use super::{panel, StackWindow, WindowKind};
 
 pub struct Child {
     window: Window,
@@ -40,6 +40,8 @@ pub struct Child {
     /// The page's number for it, once the page has said.
     seq: Option<u64>,
     kind: WindowKind,
+    /// Whether it can have a palette's slim title bar (STA-30).
+    panel: bool,
     hides: bool,
     /// The content's place and size last set or seen, rounded, so a place
     /// the person dragged it to isn't sent back to it.
@@ -77,11 +79,13 @@ struct Placing {
 pub type Children = Rc<RefCell<Vec<Child>>>;
 
 /// Make a window for a `window.open` of the page (STA-12): only for a blank
-/// page (STA-13).
+/// page (STA-13). `wants_panel`: the page said it is for a palette or a
+/// menu (STA-30).
 pub fn open<T: 'static>(
     target: &EventLoopWindowTarget<T>,
     children: &Children,
     url: &str,
+    wants_panel: bool,
     features: NewWindowFeatures,
 ) -> NewWindowResponse {
     if url != "about:blank" {
@@ -91,11 +95,18 @@ pub fn open<T: 'static>(
     let at = features
         .position
         .unwrap_or(LogicalPosition::new(100.0, 100.0));
-    let window = match WindowBuilder::new()
-        .with_inner_size(LogicalSize::new(size.width, size.height))
-        .with_position(LogicalPosition::new(at.x, at.y))
-        .build(target)
-    {
+    let build = || {
+        WindowBuilder::new()
+            .with_inner_size(LogicalSize::new(size.width, size.height))
+            .with_position(LogicalPosition::new(at.x, at.y))
+            .build(target)
+    };
+    let (window, panel) = if wants_panel {
+        panel::building(build)
+    } else {
+        (build(), false)
+    };
+    let window = match window {
         Ok(window) => window,
         Err(e) => {
             eprintln!("xt-app: can't open a window: {e}");
@@ -124,6 +135,7 @@ pub fn open<T: 'static>(
         asked: [at.x, at.y, size.width, size.height],
         seq: None,
         kind: WindowKind::Normal,
+        panel,
         hides: false,
         content: String::new(),
         reported: Vec::new(),
@@ -277,13 +289,49 @@ fn set_limits(child: &Child) {
     child.window.set_max_inner_size(max);
 }
 
+/// The title bar for the window's kind: none, an ordinary one, or a
+/// palette's slim one (STA-30). Set here at once, not with `tao`'s
+/// `set_decorations`, which does it a moment later and would take the slim
+/// bar away again.
+fn set_frame(child: &mut Child, ns: &NSWindow) {
+    let bare = matches!(child.kind, WindowKind::Backdrop | WindowKind::Menu);
+    let slim = has_slim_bar(child);
+    let style = if bare {
+        NSWindowStyleMask::Borderless
+    } else {
+        panel::titled(slim) | NSWindowStyleMask::Closable | NSWindowStyleMask::Miniaturizable
+    };
+    // `set_limits` sees to this one.
+    let style = style | (ns.styleMask() & NSWindowStyleMask::Resizable);
+    if ns.styleMask() != style {
+        ns.setStyleMask(style);
+        // A new frame forgets what has the keyboard.
+        ns.makeFirstResponder(Some(&child.webview.webview()));
+        // The window kept its outer size, so its content has another now.
+        child.content = String::new();
+    }
+}
+
+fn has_slim_bar(child: &Child) -> bool {
+    child.panel && child.kind == WindowKind::Palette
+}
+
+/// How far a palette's title bar reaches past its content (WIN-16).
+pub fn palette_frame(mtm: MainThreadMarker) -> [f64; 4] {
+    [0.0, title_height(true, mtm), 0.0, 0.0]
+}
+
+fn title_height(slim: bool, mtm: MainThreadMarker) -> f64 {
+    let content = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(200.0, 200.0));
+    let frame = NSWindow::frameRectForContentRect_styleMask(content, panel::titled(slim), mtm);
+    frame.size.height - content.size.height
+}
+
 /// The system's side of each kind (STA-17, BDR-1).
-fn set_kind(child: &Child) {
+fn set_kind(child: &mut Child) {
     let ns = child.webview.ns_window();
     let backdrop = child.kind == WindowKind::Backdrop;
-    child
-        .window
-        .set_decorations(!backdrop && child.kind != WindowKind::Menu);
+    set_frame(child, &ns);
     set_limits(child);
     ns.setHasShadow(!backdrop);
     ns.setMovable(!backdrop);
@@ -312,13 +360,7 @@ fn place(child: &Child, [x, y, width, height]: [f64; 4]) {
     window.set_inner_size(LogicalSize::new(width, height));
     let above = match child.kind {
         WindowKind::Menu | WindowKind::Backdrop => 0.0,
-        _ => {
-            let content = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(width, height));
-            let mtm = child.webview.ns_window().mtm();
-            let style = NSWindowStyleMask::Titled;
-            let frame = NSWindow::frameRectForContentRect_styleMask(content, style, mtm);
-            frame.size.height - height
-        }
+        _ => title_height(has_slim_bar(child), child.webview.ns_window().mtm()),
     };
     window.set_outer_position(LogicalPosition::new(x, y - above));
 }
