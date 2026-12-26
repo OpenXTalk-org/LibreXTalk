@@ -226,6 +226,26 @@ set the boundingRect of group "Bounds" to "0,0,50,50"
   assert.deepEqual(parts.map((p) => p.style.overflow), [undefined, "clip", "clip"]);
 });
 
+test("a button shows its visitedIcon once it was clicked (BTN-19)", async () => {
+  const { e } = await engineWith(`
+repeat for each item n in "red,blue"
+  create image n
+  set the svgXML of image n to "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><rect width='8' height='8' fill='" & n & "'/></svg>"
+end repeat
+create button "Go"
+set the icon of button "Go" to the short id of image "red"
+set the visitedIcon of button "Go" to the short id of image "blue"
+`);
+  const button = () => describeView(e.view()).parts.find((p) => p.kind === "button");
+  const before = button();
+  assert.equal(e.heard(before.ref, "mouseUp"), true);
+  await e.sendEvent(before.ref, "mouseUp");
+  assert.equal(e.heard(before.ref, "mouseUp"), false);
+  const after = button();
+  assert.ok(before.icon && after.icon);
+  assert.notEqual(after.icon, before.icon);
+});
+
 test("a button's hiliteFill, hiliteBorder, and showHilite (BTN-18)", async () => {
   const { e } = await engineWith(`
 repeat for each item n in "Filled,Kept"

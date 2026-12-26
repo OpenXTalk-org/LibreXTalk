@@ -49,8 +49,6 @@ charindex
 charset
 checkmark
 clipboarddata
-closebox
-collapsebox
 colordialogcolors
 colormap
 colors
@@ -213,14 +211,12 @@ markchar
 markercolor
 markerfillcolor
 maskpixmapid
-maximizebox
 mediatypes
 menumessage
 menumousebutton
 messagemessages
 metadata
 metal
-minimizebox
 minstackfileversion
 mirrored
 mnemonic
@@ -312,7 +308,6 @@ recordrate
 recordsamplesize
 recursionlimit
 referringstack
-relativepoints
 relayergroupedcontrols
 remapcolor
 retainimage
@@ -332,8 +327,6 @@ revscriptdescription
 revunplacedgroupids
 rightbalance
 rightmargin
-roundheight
-roundwidth
 rowdel
 rowdelimiter
 rtftext
@@ -413,7 +406,6 @@ threedhilite
 thumbcolor
 tilt
 timescale
-title
 titlewidth
 tooltipdelay
 topmargin
@@ -440,7 +432,6 @@ usesystemwindowcolor
 useunicode
 vcplayer
 videoclipplayer
-visited
 watchedvariables
 wholematches
 widemargins
@@ -457,4 +448,3 @@ yextent
 yoffset
 yscale
 zoom
-zoombox

@@ -1129,3 +1129,64 @@ fn the_property_names_have_the_players_and_the_global_ones() {
     let out = run("put the propertyNames into tNames\nrepeat for each item p in \"paused,looping,tool,stacksInUse,unicodeText\"\n  put p is among the lines of tNames\nend repeat");
     assert_eq!(out, ["true"; 5]);
 }
+
+#[test]
+fn other_names_and_the_window_boxes() {
+    // SYN-8, GRC-32, WIN-49: observed in OXT-Beyond, 2026-12-26.
+    let out = run(r#"
+set the title of this stack to "T1"
+create button "b"
+set the title of button "b" to "T2"
+put the label of this stack && the title of button "b"
+set the title of this card to "mine"
+put "[" & the label of this card & "]" && the title of this card
+put the closeBox of this stack && the zoomBox of this stack && the collapseBox of this stack
+set the closeBox of this stack to false
+put the decorations of this stack
+set the minimizeBox of this stack to false
+put the decorations of this stack && the collapseBox of this stack
+set the decorations of this stack to "title"
+set the zoomBox of this stack to true
+put the decorations of this stack && the maximizeBox of this stack && the closeBox of this stack
+create graphic "g"
+set the style of graphic "g" to "polygon"
+set the points of graphic "g" to "10,10" & return & "50,30"
+put line 1 of the relativePoints of graphic "g" && line 2 of the relativePoints of graphic "g"
+set the relativePoints of graphic "g" to "0,0" & return & "20,20"
+put line 1 of the points of graphic "g" && line 2 of the points of graphic "g" && the rect of graphic "g"
+set the roundRadius of graphic "g" to 20
+put the roundWidth of graphic "g"
+set the roundHeight of graphic "g" to 8
+put the roundRadius of graphic "g"
+"#);
+    assert_eq!(
+        out,
+        [
+            "T1 T2",
+            "[] mine",
+            "true true true",
+            "title,menu,minimize,maximize",
+            "title,menu,maximize false",
+            "title,maximize true false",
+            "0,0 40,20",
+            "10,10 30,30 9,9,31,31",
+            "20",
+            "8"
+        ]
+    );
+}
+
+#[test]
+fn a_clicked_button_is_visited() {
+    // BTN-19
+    let out = run(r#"
+create button "b"
+put the visited of button "b"
+set the visited of button "b" to true
+put the visited of button "b"
+put "visited" is among the lines of the customKeys of button "b"
+set the visited of button "b" to false
+put the visited of button "b"
+"#);
+    assert_eq!(out, ["false", "true", "false", "false"]);
+}

@@ -78,6 +78,9 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `the childControlNames`, `controlNames`, `groupNames`, `backgroundNames`, `sharedGroupNames`, and their `IDs` | OXT (LC documents them) | What a card, group, or stack holds, one a line | built | OBJ-47 |
 | `the unicodeText`, `unicodePlainText`, `unicodeLabel`, `unicodeTitle`, `unicodeToolTip` | OXT (LC documents them) | Text as UTF-16 data, for older scripts | built | TXT-6 |
 | `the randomSeed`, `the centuryCutoff` | OXT (LC documents them) | Repeatable random numbers; which century a two-digit year is in | built | RND-3, DAT-12 |
+| `the closeBox`, `minimizeBox` (`collapseBox`), `maximizeBox` (`zoomBox`) | OXT (LC documents them) | A window's buttons, one at a time | built | WIN-49 |
+| `the relativePoints`, `roundWidth`, `roundHeight`, `title` (the label) | OXT (LC documents them) | A graphic's points from their top left; other names | built | GRC-32, SYN-8 |
+| `the visited` | OXT (LC documents it) | Whether a button was clicked | built (buttons, not text) | BTN-19 |
 | `the clipsToRect`, `the boundingRect` | OXT (LC documents them) | A group that keeps to a rect | built | GRP-7 |
 | `the hiliteFill`, `the hiliteBorder`, `the showHilite` | OXT (LC documents them) | How a hilited button looks | built | BTN-18 |
 | `mark` (of a card) | HC 2.x, OXT | `marked` | built, as a synonym | PRP-8 |

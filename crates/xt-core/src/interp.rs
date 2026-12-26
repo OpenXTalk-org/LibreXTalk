@@ -9839,6 +9839,16 @@ impl Interpreter {
         {
             return true;
         }
+        // A button's first click makes it visited (BTN-19).
+        if ["mouseup", "mousedoubleup"].contains(&message.to_lowercase().as_str())
+            && self.world.get(target).map(|o| o.kind) == Some(ObjKind::Button)
+            && self
+                .world
+                .get_prop(target, "visited")
+                .is_ok_and(|v| v == "false")
+        {
+            return true;
+        }
         match message.to_lowercase().as_str() {
             // PUB-7: a palette that follows the text selection is told
             // after this runs, even where nothing handles it.
@@ -9880,6 +9890,13 @@ impl Interpreter {
         }
         let held_back = self.edit_holds_back(target, message);
         let found = !held_back && self.find_handler(target, message, None).is_some();
+        // BTN-19: a button clicked, not one being edited, is visited.
+        if !held_back
+            && message.eq_ignore_ascii_case("mouseup")
+            && self.world.get(target).map(|o| o.kind) == Some(ObjKind::Button)
+        {
+            self.world.set_visited(target, true);
+        }
         // `the mouseClick` counts clicks after the event's own (EVT-4).
         self.mouse_clicked = false;
         self.passed_out = None;
@@ -12629,6 +12646,10 @@ impl Interpreter {
                 if let Some(src) = src {
                     icons.set(prop, Value::from(src));
                 }
+            }
+            // BTN-19: said only when it changes what is drawn.
+            if icons.get("visitedicon").is_some() && self.world.get_prop(id, "visited")? == "true" {
+                item.set("visited", Value::from("true"));
             }
             if !icons.is_empty() {
                 item.set("icons", Value::from(icons));
