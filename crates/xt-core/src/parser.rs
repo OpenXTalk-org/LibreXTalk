@@ -4284,7 +4284,10 @@ impl Parser {
                         ));
                     }
                     self.pos += 1;
-                    let target = self.parse_object_operand()?;
+                    let target = match self.chunk_as_reference(&prop)? {
+                        Some(target) => target,
+                        None => self.parse_object_operand()?,
+                    };
                     if !self.is_word("to") {
                         return Err(self.err_here("Expected 'to' here"));
                     }
@@ -4385,7 +4388,10 @@ impl Parser {
                 }
                 if self.is_word("of") {
                     self.pos += 1;
-                    let target = self.parse_object_operand()?;
+                    let target = match self.chunk_as_reference(&prop)? {
+                        Some(target) => target,
+                        None => self.parse_object_operand()?,
+                    };
                     if !self.is_word("to") {
                         return Err(self.err_here("Expected 'to' here"));
                     }
@@ -4931,6 +4937,58 @@ impl Parser {
         }
         self.pos = save;
         Ok(None)
+    }
+
+    /// A chunk of a field after `the pProp of` (PRP-15), with a property's
+    /// name in a variable, or after `the textStyle["bold"] of` (STY-12), as
+    /// text that names it: `"char " & 1 & " to " & 5 & " of " & the long id
+    /// of field 1`. Which property it is, and so whether the chunk's style
+    /// or the object its text names is meant, is known only when the script
+    /// runs (STY-11).
+    fn chunk_as_reference(&mut self, prop: &str) -> Result<Option<ObjSpec>, XtError> {
+        let one_style = crate::objects::canonical_prop(prop) == "textstyle";
+        let chunk = self.chunk_kind_at(0).is_some()
+            || self.is_word("the") && self.ordinal_at(1).is_some()
+            || self.ordinal_at(0).is_some();
+        if !chunk || !(one_style || self.holds_value(prop)) {
+            return Ok(None);
+        }
+        let save = self.pos;
+        let Some(mut target) = self.try_field_chunk()? else {
+            return Ok(None);
+        };
+        let mut parts = Vec::new();
+        let text = |s: &str| Expr::Literal(s.to_string());
+        while let Target::Chunk { kind, sel, of } = target {
+            let Some(word) = chunk_word(kind) else {
+                self.pos = save;
+                return Ok(None);
+            };
+            match sel {
+                ChunkSel::Ordinal(o) => {
+                    parts.push(text(&format!("{} {word}", ordinal_word(o))));
+                }
+                ChunkSel::At(n) => parts.extend([text(&format!("{word} ")), *n]),
+                ChunkSel::Range(a, b) => {
+                    parts.extend([text(&format!("{word} ")), *a, text(" to "), *b]);
+                }
+            }
+            parts.push(text(" of "));
+            target = *of;
+        }
+        let Target::Object(field) = target else {
+            return Ok(None);
+        };
+        parts.push(Expr::Prop {
+            name: "long id".to_string(),
+            of: field,
+        });
+        let joined = parts.into_iter().reduce(|left, right| Expr::Binary {
+            op: BinOp::Concat,
+            left: Box::new(left),
+            right: Box::new(right),
+        });
+        Ok(joined.map(|e| ObjSpec::Value(Box::new(e))))
     }
 
     fn parse_container(&mut self) -> Result<(Target, usize, usize), XtError> {
@@ -6911,7 +6969,10 @@ impl Parser {
                 self.tokens.get(self.pos + 1).map(|t| &t.kind),
                 Some(TokenKind::Str(_) | TokenKind::Number(_))
             ) || (self.is_word_at(1, "id") && self.starts_selector(2));
-            if follows && is_identifier(&word) && !is_constant(&word) {
+            // (`char 1 to 5 of tRef` is a chunk of a variable's text.)
+            let kind =
+                is_identifier(&word) && !is_constant(&word) && chunk_kind_of(&word).is_none();
+            if follows && kind {
                 let sel = if self.is_word_at(1, "id") {
                     self.pos += 2;
                     ObjSel::Id(Box::new(self.selector(Self::parse_primary)?))
@@ -7588,7 +7649,10 @@ impl Parser {
                 self.pos = save;
             }
             self.pos += 3;
-            let of = self.parse_object_operand()?;
+            let of = match self.chunk_as_reference(&prop)? {
+                Some(of) => of,
+                None => self.parse_object_operand()?,
+            };
             return Ok(Expr::Prop {
                 name: format!("effective {prop}"),
                 of,
@@ -7733,7 +7797,10 @@ impl Parser {
             let key = self.parse_expr()?;
             if self.is_op("]") && self.is_word_at(1, "of") {
                 self.pos += 2;
-                let of = self.parse_object_operand()?;
+                let of = match self.chunk_as_reference(&name)? {
+                    Some(of) => of,
+                    None => self.parse_object_operand()?,
+                };
                 return Ok(Expr::PropKey {
                     name,
                     key: Box::new(key),
@@ -8053,7 +8120,11 @@ impl Parser {
         // `the label of button 1`: a property of an object.
         if self.is_word_at(1, "of") {
             self.pos += 2;
-            let of = self.parse_object_operand()?;
+            // `the pProp of word 2 of field 1` (PRP-15)
+            let of = match self.chunk_as_reference(&name)? {
+                Some(of) => of,
+                None => self.parse_object_operand()?,
+            };
             return Ok(Expr::Prop { name, of });
         }
         // `the NAME` with nothing after it calls a function handler named
@@ -8117,7 +8188,7 @@ fn cell_chunk(a: Expr, b: Expr, of: Expr) -> Expr {
     }
 }
 
-fn chunk_kind_of(word: &str) -> Option<ChunkKind> {
+pub(crate) fn chunk_kind_of(word: &str) -> Option<ChunkKind> {
     match word.to_lowercase().as_str() {
         // A character is a Unicode code point here, so `codepoint` is the
         // same chunk (CHK-14).
@@ -8144,7 +8215,7 @@ fn chunk_kind_of(word: &str) -> Option<ChunkKind> {
     }
 }
 
-fn ordinal_of(word: &str) -> Option<Ordinal> {
+pub(crate) fn ordinal_of(word: &str) -> Option<Ordinal> {
     let n = match word.to_lowercase().as_str() {
         "first" => 1,
         "second" => 2,
@@ -8162,6 +8233,41 @@ fn ordinal_of(word: &str) -> Option<Ordinal> {
         _ => return None,
     };
     Some(Ordinal::Nth(n))
+}
+
+/// The word `chunk_kind_of` reads as this kind.
+fn chunk_word(kind: ChunkKind) -> Option<&'static str> {
+    Some(match kind {
+        ChunkKind::Char => "char",
+        ChunkKind::Byte => "byte",
+        ChunkKind::CodeUnit => "codeunit",
+        ChunkKind::Token => "token",
+        ChunkKind::Word => "word",
+        ChunkKind::TrueWord => "trueWord",
+        ChunkKind::Segment => "segment",
+        ChunkKind::Sentence => "sentence",
+        ChunkKind::Paragraph => "paragraph",
+        ChunkKind::Item => "item",
+        ChunkKind::Line => "line",
+        ChunkKind::Row => "row",
+        ChunkKind::Column => "column",
+        // `cell 2,3` has no single word of its own.
+        ChunkKind::Cell => return None,
+    })
+}
+
+/// The word `ordinal_of` reads as this one.
+fn ordinal_word(ordinal: Ordinal) -> &'static str {
+    const NAMES: [&str; 10] = [
+        "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
+        "tenth",
+    ];
+    match ordinal {
+        Ordinal::Nth(n) => NAMES.get(n.saturating_sub(1)).copied().unwrap_or("last"),
+        Ordinal::Last => "last",
+        Ordinal::Middle => "middle",
+        Ordinal::Any => "any",
+    }
 }
 
 /// Turn an expression into a place `put` can store to, if it is one.

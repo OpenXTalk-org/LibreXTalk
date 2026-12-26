@@ -4809,7 +4809,16 @@ impl World {
         value: &str,
     ) -> Result<(), XtError> {
         let value = if key == "textstyle" {
-            crate::styles::normalize_style(value)?
+            // STY-13: plain text in a field with a style of its own says
+            // so; elsewhere `plain` is having no style.
+            let own = self.get(id).and_then(|o| o.props.get("textstyle"));
+            let styled = own.is_some_and(|s| !matches!(s.text().trim(), "" | "plain"));
+            match crate::styles::normalize_style(value)? {
+                none if none.is_empty() && styled && !value.trim().is_empty() => {
+                    "plain".to_string()
+                }
+                names => names,
+            }
         } else if crate::styles::is_line_attribute(key) {
             crate::styles::line_value(key, value)?
         } else if key == "forecolor" || key == "backcolor" {

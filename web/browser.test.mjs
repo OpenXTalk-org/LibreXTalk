@@ -5841,6 +5841,54 @@ send "step1" to card 1 of stack id 1 in 300 milliseconds
   await waitForMessage(page, "0 ");
 });
 
+test("the Text Palette styles the text or the fields selected in another stack", { skip }, async () => {
+  // STY-11, STY-12, PRP-15: the palette keeps what is selected as text, and
+  // the names of the properties it sets in a variable.
+  const page = await pageWith(`
+global gText
+create stack "Work"
+set the rect of stack "Work" to 60,220,400,420
+create field "F" in card 1 of stack "Work"
+set the rect of field "F" of card 1 of stack "Work" to 20,20,240,90
+put "hello world" into field "F" of card 1 of stack "Work"
+xtShowPalette "text", "TextPalette"
+set the topLeft of stack "TextPalette" to 30,40
+put the long id of card 1 of stack "TextPalette" into gText
+select char 1 to 5 of field "F" of card 1 of stack "Work"
+set the script of card 1 of stack id 1 to "on tell" & return & ¬
+  "global gText, gStep" & return & ¬
+  "put the long id of field 1 of card 1 of stack " & quote & "Work" & quote & " into f" & return & ¬
+  "put the textStyle of (" & quote & "char 1 to 5 of " & quote & " & f) & slash & the textStyle of f & slash & the textSize of f into tNow" & return & ¬
+  "put tNow" & return & ¬
+  "if tNow is " & quote & "bold,italic//" & quote & " and gStep is empty then" & return & ¬
+  "put 1 into gStep" & return & "select f" & return & "end if" & return & ¬
+  "if tNow is " & quote & "bold,italic/underline/" & quote & " then send " & quote & "menuPick 24" & quote & " to button " & quote & "tpSize" & quote & " of gText" & return & ¬
+  "send " & quote & "tell" & quote & " to me in 100 milliseconds" & return & "end tell"
+send "tell" to card 1 of stack id 1 in 100 milliseconds
+put "ready"
+`);
+  await waitForMessage(page, "ready");
+  const info = `(() => { const e = document.querySelector('[data-name="tpSelInfo"]'); return e?.value ?? e?.textContent ?? ""; })()`;
+  const chosen = (test, what) => page.waitFor(`${test}.test(${info})`, { what });
+  await chosen("/chars 1 to 5/", "the palette shows the chunk");
+  await page.click('[data-name="tpBold"]');
+  await waitForMessage(page, "bold//");
+  // The text is still selected, so the next click styles it too.
+  await chosen("/chars 1 to 5/", "the palette still shows the chunk");
+  await page.click('[data-name="tpItalic"]');
+  await waitForMessage(page, "bold,italic//");
+  // The field itself: its own style, which its text without one follows.
+  await chosen("/^(?!.*chars).*F/", "the palette shows the field");
+  await page.click('[data-name="tpUnderline"]');
+  await waitForMessage(page, "bold,italic/underline/24");
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-palette.png`, Buffer.from(data, "base64"));
+  }
+  const look = await page.eval(`[...document.querySelectorAll('[data-name="F"] span')].map((s) => { const c = getComputedStyle(s); return [s.textContent, c.fontWeight, c.fontStyle, c.textDecorationLine, c.fontSize].join(" "); })`);
+  assert.deepEqual(look, ["hello 700 italic none 24px", " world 400 normal underline 24px"]);
+});
+
 test("the Window Manager's screens and stand-ins keep a thin flat edge, whatever the template says", { skip }, async () => {
   // WIN-44: the Tools palette's widths reach new graphics through the
   // templateGraphic; the palette's own small shapes keep one pixel, flat.

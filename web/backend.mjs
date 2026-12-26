@@ -293,7 +293,11 @@ function describePart(part, originLeft, originTop) {
           const text = String(r.text ?? "");
           // A link's message carries its linkText, else its own text.
           const isLink = style.linktext || /(^|,)link(,|$)/i.test(String(style.textstyle ?? ""));
-          return { text, css: runCss(style), link: isLink ? String(style.linktext || text) : null };
+          // STY-13: a run's own textStyle replaces the field's (`plain`
+          // too), so the runs carry the field's, not the block around them:
+          // an underline there couldn't be taken off one word.
+          const css = runCss({ ...style, textstyle: style.textstyle || props.textstyle });
+          return { text, css, link: isLink ? String(style.linktext || text) : null };
         });
       }
       // PAR-5: the settings of its lines, by number, over the field's own
@@ -377,8 +381,8 @@ function describePart(part, originLeft, originTop) {
       Object.assign(d.style, scrollbarCss(props));
       d.noBars = d.style.scrollbarWidth === "none";
       d.scroll = part.scroll;
-      // The field's own textStyle; its runs add to it (STY-3).
-      if (props.textstyle) Object.assign(d.style, runCss({ textstyle: props.textstyle }));
+      // The field's own textStyle. Styled runs have it already (STY-13).
+      if (props.textstyle && !part.runs?.length) Object.assign(d.style, runCss({ textstyle: props.textstyle }));
       break;
     case "scrollbar": {
       d.tag = "input";

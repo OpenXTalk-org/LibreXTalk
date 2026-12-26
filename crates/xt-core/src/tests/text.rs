@@ -1642,3 +1642,147 @@ end try"#,
     assert_eq!(&out[2..5], ["true", "Monaco|", "true"]);
     assert!(out[5].contains("isn't a font's use"), "{out:?}");
 }
+
+// ----- references to chunks, and one style at a time -------------------------
+
+/// A field whose long id is in `gF`, and its characters 1 to 5 in `gR`.
+const REFS: &str = r#"
+create field "F"
+put "hello world" into field "F"
+put the long id of field "F" into gF
+put "char 1 to 5 of" && gF into gR
+"#;
+
+fn with_refs(script: &str) -> Vec<String> {
+    run(&format!("{REFS}{script}"))
+}
+
+#[test]
+fn sty_11_a_reference_can_name_a_chunk() {
+    // As OXT-Beyond 9.7.1 gives it (2026-12-26).
+    let script = r#"
+set the textSize of gR to 30
+set the textColor of gR to "red"
+put the textSize of gR, the textSize of char 7 of field "F", the textColor of word 1 of field "F"
+put the effective textSize of gR
+select gR
+put the selectedText
+put "word 2 of line 1 of" && gF into gW
+set the htmlText of gW to "<b>there</b>"
+put field "F", the textStyle of gW
+put "char 40 to 45 of" && gF into gNone
+set the textSize of gNone to 9
+put "[" & the textSize of gNone & "]"
+"#;
+    assert_eq!(
+        with_refs(script),
+        ["30,,red", "30", "hello", "hello there,bold", "[]"]
+    );
+    // What isn't a chunk of a field is refused, as before.
+    let e = run_err("put \"char 1 of nothing\" into r\nset the textSize of r to 9");
+    assert!(e.message.contains("Expected an object"), "{}", e.message);
+}
+
+#[test]
+fn sty_12_one_style_at_a_time() {
+    let script = r#"
+set the textStyle["bold"] of field "F" to true
+set the textStyle["italic"] of gF to true
+put the textStyle of field "F", the textStyle["bold"] of field "F", the textStyle["underline"] of gF
+put "[" & the textStyle of gR & "]" && the effective textStyle of gR
+set the textStyle["bold"] of field "F" to false
+put the textStyle of field "F"
+set the textStyle["underline"] of gR to true
+put the textStyle of gR
+set the textStyle["box"] of word 2 of field "F" to true
+put the textStyle of word 2 of field "F", the textStyle["box"] of word 2 of field "F"
+"#;
+    assert_eq!(
+        with_refs(script),
+        [
+            "bold,italic,true,false",
+            "[] bold,italic",
+            "italic",
+            "italic,underline",
+            "italic,box,true"
+        ]
+    );
+    // Each run keeps its other styles; `mixed` is what differs.
+    let script = r#"
+set the textStyle of char 1 to 3 of field "F" to "bold"
+put the textStyle["bold"] of word 1 of field "F"
+set the textStyle["italic"] of word 1 of field "F" to true
+put the textStyle of char 1 to 3 of field "F", the textStyle of char 4 to 5 of field "F"
+"#;
+    assert_eq!(with_refs(script), ["mixed", "bold,italic,italic"]);
+    assert!(
+        run_err(&format!("{REFS}put the textStyle[\"wobbly\"] of gF"))
+            .message
+            .contains("isn't a text style")
+    );
+}
+
+#[test]
+fn sty_13_plain_text_in_a_styled_field() {
+    let script = r#"
+set the textStyle of field "F" to "bold"
+set the textStyle of word 1 of field "F" to "plain"
+put the textStyle of word 1 of field "F", the effective textStyle of word 1 of field "F"
+put the styledText of field "F" into tS
+set the textStyle of word 1 of field "F" to empty
+put "[" & the textStyle of word 1 of field "F" & "]"
+set the styledText of field "F" to tS
+put the textStyle of word 1 of field "F"
+set the textStyle["bold"] of word 2 of field "F" to false
+put the textStyle of word 2 of field "F"
+put the htmlText of field "F" into tH
+set the textStyle of word 1 to 2 of field "F" to empty
+set the htmlText of field "F" to tH
+put tH, the textStyle of char 2 of field "F"
+"#;
+    let html = "<p><plain>hello</plain> <plain>world</plain></p>,plain";
+    assert_eq!(
+        with_refs(script),
+        ["plain,plain", "[]", "plain", "plain", html]
+    );
+}
+
+#[test]
+fn prp_15_a_property_named_by_a_variable() {
+    // As OXT-Beyond 9.7.1 gives it (2026-12-26).
+    let script = r#"
+put "textSize" into p
+set the p of gF to 24
+put the textSize of field "F", the p of gF, "[" & the customKeys of field "F" & "]"
+set the p of char 1 to 5 of field "F" to 30
+put the p of word 1 of field "F", the effective p of char 8 of field "F", the p of gR
+put "myOwn" into p
+set the p of gF to 7
+put the myOwn of field "F"
+put empty into p
+set the p of gF to 8
+put "[" & the p of gF & "]" && the customKeys of field "F"
+"#;
+    assert_eq!(with_refs(script), ["24,24,[]", "30,24,30", "7", "[] myown"]);
+    // A property's own name is that property, whatever a variable holds, and
+    // a parameter names one too.
+    let script = r#"
+on give pProp, pValue
+  set the pProp of field "F" to pValue
+end give
+put "left" into width
+set the width of field "F" to 90
+give "height", 33
+put the width of field "F", the height of field "F"
+"#;
+    assert_eq!(with_refs(script), ["90,33"]);
+    // Not a style: the line's text names the object.
+    let script = r#"
+create button "B"
+set the width of button "B" to 77
+put the long id of button "B" into field "F"
+put "width" into p
+put the p of line 1 of field "F"
+"#;
+    assert_eq!(with_refs(script), ["77"]);
+}
