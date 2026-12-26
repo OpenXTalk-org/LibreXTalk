@@ -386,10 +386,13 @@ A click's hilite (checkbox, radio button, family) is set through the page's queu
 ### Printing
 
 - PRN-1 (2026-12-26, forms from OpenXTalk's Dictionary): `print this card`, `print <card>`, `print <stack>`, `print all cards`, `print marked cards`, `print <n> cards` (from the current card on), each with `from <point> to <point>` (part of the card) and `into <rect>` (where on the page). `print` with anything else is a script's own handler.
-  `answer printer`, `answer page setup`, `open printing to pdf`, and printing one control compile, and stop with an error where they run.
+  `answer printer`, `answer page setup`, and printing one control compile, and stop with an error where they run.
 - PRN-2: `open printing [with dialog [as sheet]]` to `close printing` is one job; `print break` starts a page; after `cancel printing` nothing prints until the job is closed, and the result is `Cancel`; `reset printing` puts the settings back. A job left open by an error is dropped by the next `open printing`. An empty job is a blank page, as the Dictionary says.
 - PRN-3: the engine lays the cards out, in points (`printing.rs`): across and then down, or the other way (`printRowsFirst`), by `printMargins`, `printGutters`, `printScale`, `printPaperSize`, and `printPaperOrientation`. A card larger than the page is cut off at the paper's edge.
-  `into` stretches the card to the rect; the Dictionary only says "scaled to fit", and OXT hasn't been observed.
+  `into` stretches the card to the rect; so does OXT-Beyond (observed 2026-12-26 in a PDF it made: a 200 by 100 card into a rect 200 by 400 filled it).
 - PRN-4: the host gets the finished pages (`Host::print`), each card as it was at its `print`. The page draws them as it draws cards on the screen, not as pictures, in `#xt-print`, which shows only on paper, and calls the browser's print dialog.
-  The native app can't print yet: its web view needs the system's print operation.
+  The native app can't open the print dialog yet: its web view needs the system's print operation.
 - PRN-5 (maintainer, 2026-12-26): cards print in light mode even while the system is dark; a stack whose `stackAppearance` is dark prints dark.
+- PRN-6 (2026-12-26): `open printing to pdf <file> [with options <array>]` makes a file at `close printing`, with no dialog.
+  The host gives the PDF's bytes (`Host::print`, `pdf` true) and the engine writes them, with the same permission and the same result as `put ... into url "binfile:..."`.
+  `web/pdf.mjs` writes the format; each page is a picture at 216 dots to an inch (maintainer: pictures are OK to start with; an invisible text layer may come later).

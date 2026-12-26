@@ -1,4 +1,4 @@
-//! `print` and the commands around it (PRN-1 to PRN-4). `printing.rs` says
+//! `print` and the commands around it (PRN-1 to PRN-6). `printing.rs` says
 //! where each card goes; the host prints.
 
 use super::*;
@@ -37,13 +37,13 @@ impl Interpreter {
         }
     }
 
-    /// `open printing`, `close printing`, and the rest (PRN-2). True while
-    /// the host prints.
+    /// `open printing`, `close printing`, and the rest (PRN-2). What to wait for
+    /// while the host prints.
     pub(super) fn printing(
         &mut self,
         verb: Printing,
         host: &mut dyn Host,
-    ) -> Result<bool, XtError> {
+    ) -> Result<Option<Waiting>, XtError> {
         self.result = Value::default();
         match verb {
             // One left open by a script that stopped with an error is
@@ -68,16 +68,17 @@ impl Interpreter {
                 }
             }
         }
-        Ok(false)
+        Ok(None)
     }
 
     /// `print` (PRN-1): the cards go into the job `open printing` started,
-    /// or are printed at once. True while the host prints.
+    /// or are printed at once. What to wait for
+    /// while the host prints.
     pub(super) fn print_cards(
         &mut self,
         what: Printed,
         host: &mut dyn Host,
-    ) -> Result<bool, XtError> {
+    ) -> Result<Option<Waiting>, XtError> {
         self.result = Value::default();
         let what = match what {
             Printed::Cards(marked) => {
@@ -139,7 +140,7 @@ impl Interpreter {
         // No card to print, as with no marked ones: nothing to print either.
         if job.cancelled || (what.is_empty() && !batch) {
             self.print_job = batch.then_some(job);
-            return Ok(false);
+            return Ok(None);
         }
         let setup = self.print_setup();
         // PRN-5: paper is light, whatever the system is; a stack that is
@@ -172,16 +173,16 @@ impl Interpreter {
         }
         if batch {
             self.print_job = Some(job);
-            return Ok(false);
+            return Ok(None);
         }
         self.send_job(job, host)
     }
 
     /// Give the job to the host (PRN-4).
-    fn send_job(&mut self, job: Job, host: &mut dyn Host) -> Result<bool, XtError> {
+    fn send_job(&mut self, mut job: Job, host: &mut dyn Host) -> Result<Option<Waiting>, XtError> {
         if job.cancelled {
             self.result = Value::from("Cancel");
-            return Ok(false);
+            return Ok(None);
         }
         let [width, height] = self.print_setup().paper;
         let mut request = Array::new();
@@ -191,16 +192,52 @@ impl Interpreter {
             "borders",
             Value::from(self.print_setting("printCardBorders")),
         );
+        let pdf = job.pdf.take().map(|(url, about)| {
+            request.set("pdf", Value::from("true"));
+            request.set("about", about);
+            url
+        });
         request.set("pages", job.pages());
         match host.print(&Value::from(request)) {
-            Pending::Ready(done) => self.printed(done)?,
-            Pending::Later => return Ok(true),
+            Pending::Ready(done) => self.printed(done, pdf, host),
+            Pending::Later => Ok(Some(Waiting::Print { pdf })),
         }
-        Ok(false)
     }
 
-    pub(super) fn printed(&mut self, done: Result<Vec<u8>, XtError>) -> Result<(), XtError> {
-        self.result = Value::from(String::from_utf8_lossy(&done?).into_owned());
+    /// The host has printed: what it says is the result; or it made the
+    /// PDF, which goes into its file as `put ... into url` would (PRN-6).
+    pub(super) fn printed(
+        &mut self,
+        done: Result<Vec<u8>, XtError>,
+        pdf: Option<String>,
+        host: &mut dyn Host,
+    ) -> Result<Option<Waiting>, XtError> {
+        let bytes = done?;
+        let Some(url) = pdf else {
+            self.result = Value::from(String::from_utf8_lossy(&bytes).into_owned());
+            return Ok(None);
+        };
+        match host.write_url(&url, &bytes, false) {
+            Pending::Ready(done) => self.url_written(done, true, host)?,
+            Pending::Later => return Ok(Some(Waiting::WriteUrl { file: true })),
+        }
+        Ok(None)
+    }
+
+    /// `open printing to pdf <file> [with options <array>]` (PRN-6). The
+    /// permission to write is asked for here, before anything is drawn.
+    pub(super) fn open_pdf(&mut self, host: &mut dyn Host) -> Result<(), XtError> {
+        self.result = Value::default();
+        let about = self.pop_value()?;
+        let file = self.pop()?;
+        if file.trim().is_empty() {
+            return Err(XtError::new("open printing to pdf: the file has no name"));
+        }
+        let path = self.resolve_path(&file, host);
+        self.require_url("binfile", &path, host)?;
+        let mut job = Job::new();
+        job.pdf = Some((format!("binfile:{path}"), about));
+        self.print_job = Some(job);
         Ok(())
     }
 }

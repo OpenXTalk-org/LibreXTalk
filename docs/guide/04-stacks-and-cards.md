@@ -179,7 +179,15 @@ set the printScale to 0.5
 print all cards
 ```
 
-Printing works in the web page; the native app doesn't print yet.
+To make a PDF file without the dialog:
+
+```xtalk norun
+open printing to pdf "cards.pdf"
+print all cards
+close printing
+```
+
+The print dialog works in the web page; the native app makes PDF files, but doesn't open the dialog yet.
 
 ## Closing and memory
 

@@ -14,7 +14,7 @@ import { PictureUrls } from "./picture-urls.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { VFS_MOUNT } from "./native.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts, applyTextZoom } from "./fonts.mjs";
-import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, fullscreenRect, isNamedKey, shortcutKey, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, printPages, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
+import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, fullscreenRect, isNamedKey, shortcutKey, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, printPages, printPdf, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -294,7 +294,7 @@ export class Screen {
     this.host.browserParts = runInBrowserPart;
     this.host.measure = (part) => measurePart(this.#measuringBox(), part);
     this.host.snapshot = (what) => snapshotPart(this.#measuringBox(), what);
-    this.host.print = (job) => printPages(this.#measuringBox(), job);
+    this.host.print = (job) => (job.pdf ? printPdf : printPages)(this.#measuringBox(), job);
     this.host.native = this.native;
     this.host.onSleep = () => this.show({ waiting: true });
     // `popup button` (MNU-30), over the stacks wherever they are drawn.

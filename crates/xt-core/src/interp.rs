@@ -657,6 +657,8 @@ pub trait Host {
     /// `pages`, each with its `cards`: a request as for `snapshot`, and the
     /// `rect` on the paper it goes in. Gives what `the result` is: empty, or
     /// `Cancel`.
+    /// With `pdf` true (PRN-6) there is no dialog: it gives the bytes of a
+    /// PDF file instead, with what is in `about` (`Title`, `Author`, ...).
     fn print(&mut self, job: &Value) -> Pending<Result<Vec<u8>, XtError>> {
         let _ = job;
         Pending::Ready(Err(XtError::new(
@@ -1205,8 +1207,10 @@ enum Waiting {
     },
     /// Drawing an object (SNP-1).
     Snapshot,
-    /// The print dialog (PRN-4).
-    Print,
+    /// The print dialog (PRN-4), or a PDF for this file (PRN-6).
+    Print {
+        pdf: Option<String>,
+    },
     Save {
         stack: ObjId,
         path: String,
@@ -1253,7 +1257,7 @@ impl Waiting {
             }
             Waiting::Measure { .. } | Waiting::MeasureText { .. } => "a size (HostReply::Text)",
             Waiting::Snapshot => "the picture (HostReply::Read)",
-            Waiting::Print => "the printing's result (HostReply::Read)",
+            Waiting::Print { .. } => "the printing's result (HostReply::Read)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
             Waiting::Revert { .. } | Waiting::Open { .. } => "an opened stack (HostReply::Opened)",
             Waiting::Modal { .. } => "a modal stack to close (it takes no reply)",
@@ -1280,7 +1284,7 @@ impl Waiting {
                 | (Waiting::CloseFile, HostReply::Saved(_))
                 | (Waiting::ListFolder, HostReply::Read(_))
                 | (Waiting::Snapshot, HostReply::Read(_))
-                | (Waiting::Print, HostReply::Read(_))
+                | (Waiting::Print { .. }, HostReply::Read(_))
                 | (Waiting::Clipboard, HostReply::Read(_))
                 | (Waiting::PlayFile { .. }, HostReply::Read(_))
                 | (Waiting::UsingFile { .. }, HostReply::Read(_))
@@ -5716,15 +5720,16 @@ impl Interpreter {
                 }
             }
             Op::Print(what) => {
-                if self.print_cards(what, host)? {
-                    return Ok(self.wait_for(Waiting::Print));
+                if let Some(waiting) = self.print_cards(what, host)? {
+                    return Ok(self.wait_for(waiting));
                 }
             }
             Op::Printing(verb) => {
-                if self.printing(verb, host)? {
-                    return Ok(self.wait_for(Waiting::Print));
+                if let Some(waiting) = self.printing(verb, host)? {
+                    return Ok(self.wait_for(waiting));
                 }
             }
+            Op::PrintToPdf => self.open_pdf(host)?,
             Op::MarkAll(on) => {
                 let stack = self.container_for(ObjKind::Card, None)?;
                 for card in self.numbered(stack, ObjKind::Card, None) {
@@ -9557,7 +9562,12 @@ impl Interpreter {
                 self.push(value);
             }
             (Waiting::Snapshot, HostReply::Read(png)) => self.push(png?),
-            (Waiting::Print, HostReply::Read(done)) => self.printed(done)?,
+            // The PDF is made; writing it may be another wait.
+            (Waiting::Print { pdf }, HostReply::Read(done)) => {
+                if let Some(waiting) = self.printed(done, pdf, host)? {
+                    return Ok(self.wait_for(waiting));
+                }
+            }
             (Waiting::ReadUrl { binary, file }, HostReply::Read(read)) => {
                 self.url_read(read, binary, file, host)?;
             }

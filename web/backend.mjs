@@ -20,6 +20,7 @@
 // visible is false. Later parts are in front of earlier ones.
 
 import { fontStack, scaledPx, setPseudoFonts } from "./fonts.mjs";
+import { pagePicture, writePdf } from "./pdf.mjs";
 
 /** A rect property, "left,top,right,bottom", as numbers; zeros if bad. */
 export function parseRect(text) {
@@ -1296,19 +1297,10 @@ export async function printPages(container, job) {
   return "";
 }
 
-/**
- * An object, or a whole card, as a PNG file (SNP-1). It is built as it
- * would be drawn, out of sight, and written as an SVG that holds it and the
- * page's styles, which every browser can draw on a canvas (tried in Chrome,
- * Firefox 162, and WebKit, 2026-12-19). So it may be hidden, or on a card
- * that isn't shown. `what` is the engine's request (Host::snapshot).
- *
- * Players and browsers live in a layer of their own, and aren't in it.
- */
-export async function snapshotPart(container, what) {
+/** What `drawnCopy` gives, as a picture that can be drawn at any size. */
+async function drawnPicture(container, what) {
   const doc = container.ownerDocument;
   const region = parseRect(what.region);
-  const [width, height] = what.size.split(",").map(Number);
   const copy = await drawnCopy(container, what);
   // The styles, read from the page, so a bundled page works too.
   const styles = [...doc.styleSheets].map((sheet) => {
@@ -1336,7 +1328,85 @@ export async function snapshotPart(container, what) {
   const picture = new Image();
   picture.src = `data:image/svg+xml,${encodeURIComponent(markup)}`;
   await picture.decode();
-  const canvas = doc.createElement("canvas");
+  return { picture, hasPictures: /<img|url\(/.test(markup) };
+}
+
+/**
+ * Draw on a canvas with `draw`, which uses pictures from `drawnPicture`.
+ * WebKit draws the pictures inside them a little after the rest: then it is
+ * done again, until nothing has changed for a while.
+ */
+async function drawSettled(canvas, draw, hasPictures) {
+  draw();
+  if (!hasPictures || !/Apple/.test(globalThis.navigator?.vendor ?? "")) return;
+  let last = canvas.toDataURL();
+  for (let same = 0, tries = 0; same < 4 && tries < 40; tries++) {
+    await new Promise((done) => setTimeout(done, 50));
+    draw();
+    const now = canvas.toDataURL();
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
+}
+
+/** How many pixels a PDF's pages have to a point: 216 to an inch (PRN-6). */
+const PDF_SCALE = 3;
+
+/**
+ * PRN-6: the job's pages as a PDF file, each page a picture. `job` is as
+ * for `printPages`, with what the file says of itself in `about`.
+ */
+export async function printPdf(container, job) {
+  const doc = container.ownerDocument;
+  const list = (v) => Object.values(v ?? {});
+  const paper = job.paper.split(",").map(Number);
+  const pages = [];
+  // One page at a time, so only one page's pixels are in memory.
+  for (const page of list(job.pages)) {
+    const cards = [];
+    for (const what of list(page.cards)) {
+      cards.push({ ...(await drawnPicture(container, what)), to: parseRect(what.rect) });
+    }
+    if (!cards.length) {
+      pages.push(null);
+      continue;
+    }
+    const canvas = doc.createElement("canvas");
+    canvas.width = Math.round(paper[0] * PDF_SCALE);
+    canvas.height = Math.round(paper[1] * PDF_SCALE);
+    const c = canvas.getContext("2d", { willReadFrequently: true });
+    if (!c) throw new Error("the page is too big to make");
+    const draw = () => {
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.fillStyle = "#ffffff";
+      c.fillRect(0, 0, canvas.width, canvas.height);
+      c.scale(PDF_SCALE, PDF_SCALE);
+      for (const { picture, to } of cards) {
+        c.drawImage(picture, to.left, to.top, to.width, to.height);
+        if (isTrue(job.borders)) c.strokeRect(to.left - 0.5, to.top - 0.5, to.width + 1, to.height + 1);
+      }
+    };
+    await drawSettled(canvas, draw, cards.some((card) => card.hasPictures));
+    pages.push(await pagePicture(canvas));
+  }
+  const about = { ...(typeof job.about === "object" ? job.about : {}) };
+  if (job.title && !Object.keys(about).some((k) => k.toLowerCase() === "title")) about.Title = job.title;
+  return writePdf(paper, pages, about);
+}
+
+/**
+ * An object, or a whole card, as a PNG file (SNP-1). It is built as it
+ * would be drawn, out of sight, and written as an SVG that holds it and the
+ * page's styles, which every browser can draw on a canvas (tried in Chrome,
+ * Firefox 162, and WebKit, 2026-12-19). So it may be hidden, or on a card
+ * that isn't shown. `what` is the engine's request (Host::snapshot).
+ *
+ * Players and browsers live in a layer of their own, and aren't in it.
+ */
+export async function snapshotPart(container, what) {
+  const [width, height] = what.size.split(",").map(Number);
+  const { picture, hasPictures } = await drawnPicture(container, what);
+  const canvas = container.ownerDocument.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const c = canvas.getContext("2d", { willReadFrequently: true });
@@ -1344,19 +1414,7 @@ export async function snapshotPart(container, what) {
     c.clearRect(0, 0, width, height);
     c.drawImage(picture, 0, 0, width, height);
   };
-  draw();
-  // WebKit draws the pictures inside a little after the rest: again, until
-  // nothing has changed for a while.
-  if (/Apple/.test(globalThis.navigator?.vendor ?? "") && /<img|url\(/.test(markup)) {
-    let last = canvas.toDataURL();
-    for (let same = 0, tries = 0; same < 4 && tries < 40; tries++) {
-      await new Promise((done) => setTimeout(done, 50));
-      draw();
-      const now = canvas.toDataURL();
-      same = now === last ? same + 1 : 0;
-      last = now;
-    }
-  }
+  await drawSettled(canvas, draw, hasPictures);
   const blob = await new Promise((done) => canvas.toBlob(done, "image/png"));
   if (!blob) throw new Error("the image is too big to make");
   return new Uint8Array(await blob.arrayBuffer());

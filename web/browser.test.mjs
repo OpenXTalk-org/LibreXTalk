@@ -14,7 +14,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { crc32, deflateSync } from "node:zlib";
+import { crc32, deflateSync, inflateSync } from "node:zlib";
 import { Browser, findChrome } from "../tools/cdp.mjs";
 import { buildPage, readEntries } from "../tools/dictionary.mjs";
 
@@ -1807,10 +1807,60 @@ put ready
   assert.match(pdf, /\/MediaBox\s*\[\s*0 0 612 79[12]/);
   // A font in it: the words are text, not a picture.
   assert.match(pdf, /\/Type\s*\/Font\b/);
-  if (process.env.XT_PDF) writeFileSync(process.env.XT_PDF, Buffer.from(data, "base64"));
   // Done: the pages go.
   await page.eval(`window.dispatchEvent(new Event("afterprint"))`);
   assert.equal(await page.eval(`!!document.getElementById("xt-print")`), false);
+});
+
+test("open printing to pdf writes a PDF file, a picture for each page", { skip }, async () => {
+  // PRN-6: no dialog opens, and the page doesn't change.
+  const page = await pageWith(`set the rect of this stack to 100,100,300,200
+set the backColor of this card to "255,0,0"
+create field "F"
+set the rect of field "F" to 20,20,180,60
+put "Printed words" into field "F"
+set the printPaperOrientation to landscape
+put "Çédille" into tInfo["Title"]
+open printing to pdf "cards.pdf" with options tInfo
+print this card
+print break
+print break
+print this card into 100,100,500,300
+close printing
+put "pdf:" & the result
+put url "binfile:cards.pdf" into tData
+put base64Encode(tData) into tText
+replace return with empty in tText
+put "data:" & tText
+put "done"
+`);
+  await waitForMessage(page, "done");
+  const said = await messages(page);
+  assert.equal(said.find((m) => m.startsWith("pdf:")), "pdf:");
+  const file = Buffer.from(said.find((m) => m.startsWith("data:")).slice(5), "base64");
+  const text = file.toString("latin1");
+  assert.match(text, /^%PDF-1\.4\n/);
+  assert.match(text, /\/Count 3 /);
+  assert.equal(text.match(/\/MediaBox \[0 0 792 612\]/g).length, 3);
+  assert.match(text, /\/Title <FEFF00C700E9/);
+  // Every object is where the table says.
+  const table = Number(/startxref\n(\d+)/.exec(text)[1]);
+  const starts = [...text.slice(table).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
+  assert.equal(starts.length, 3 + 3 * 3);
+  starts.forEach((at, i) => assert.ok(text.slice(at).startsWith(`${i + 1} 0 obj\n`), `object ${i + 1}`));
+  // The pictures: the second page is blank, and has none.
+  const pictures = [...text.matchAll(/\/Subtype \/Image \/Width (\d+) \/Height (\d+)[^>]*\/Length (\d+) >>\nstream\n/g)];
+  assert.equal(pictures.length, 2);
+  const pixels = pictures.map((m) => {
+    const from = m.index + m[0].length;
+    const [width, height] = [Number(m[1]), Number(m[2])];
+    const data = inflateSync(file.subarray(from, from + Number(m[3])));
+    assert.deepEqual([width, height, data.length], [2376, 1836, 2376 * 1836 * 3]);
+    return (x, y) => [...data.subarray((y * 3 * width + x * 3) * 3, (y * 3 * width + x * 3) * 3 + 3)].join();
+  });
+  // In points: the paper, the card, and past the card.
+  assert.deepEqual([[50, 50], [75, 75], [271, 171], [275, 175]].map(([x, y]) => pixels[0](x, y)), ["255,255,255", "255,0,0", "255,0,0", "255,255,255"]);
+  assert.deepEqual([[95, 95], [105, 105], [495, 295], [505, 305]].map(([x, y]) => pixels[1](x, y)), ["255,255,255", "255,0,0", "255,0,0", "255,255,255"]);
 });
 
 test("printing in dark mode prints in light, unless the stack itself is dark", { skip }, async () => {
