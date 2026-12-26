@@ -45,8 +45,9 @@ const DAYS: [&str; 7] = [
     "Saturday",
 ];
 
-/// Two-digit years at or below this are 20xx, above it 19xx (DAT-4).
-const CENTURY_CUTOFF: i64 = 35;
+/// Two-digit years at or below this are 20xx, above it 19xx (DAT-4), until a
+/// script sets `the centuryCutoff` (DAT-12).
+pub const CENTURY_CUTOFF: i64 = 35;
 
 /// A format to show a date or time in (DAT-1).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -262,9 +263,9 @@ fn is_day_name(word: &str) -> bool {
     w.len() >= 3 && DAYS.iter().any(|d| d.to_lowercase().starts_with(&w))
 }
 
-fn full_year(y: i64, digits: usize) -> i64 {
+fn full_year(y: i64, digits: usize, cutoff: i64) -> i64 {
     if digits <= 2 {
-        if y <= CENTURY_CUTOFF {
+        if y <= cutoff {
             2000 + y
         } else {
             1900 + y
@@ -287,6 +288,11 @@ fn int(s: &str) -> Option<i64> {
 /// time zone `offset`, unless it names its own (`-0800`). `None` if it is
 /// not a date.
 pub fn parse(text: &str, offset: i64, now_utc: i64) -> Option<i64> {
+    parse_with_cutoff(text, offset, now_utc, CENTURY_CUTOFF)
+}
+
+/// `parse`, with the last two-digit year that is in the 2000s (DAT-12).
+pub fn parse_with_cutoff(text: &str, offset: i64, now_utc: i64, cutoff: i64) -> Option<i64> {
     let t = text.trim();
     if t.is_empty() {
         return None;
@@ -349,7 +355,7 @@ pub fn parse(text: &str, offset: i64, now_utc: i64) -> Option<i64> {
                 return None;
             }
             let (m, d, y) = (int(n[0])?, int(n[1])?, int(n[2])?);
-            ymd = Some((full_year(y, n[2].len()), m, d));
+            ymd = Some((full_year(y, n[2].len(), cutoff), m, d));
         } else if word.matches('-').count() == 2
             && word.len() >= 8
             && word.chars().next().is_some_and(|c| c.is_ascii_digit())
@@ -379,7 +385,7 @@ pub fn parse(text: &str, offset: i64, now_utc: i64) -> Option<i64> {
         } else {
             (b, a)
         };
-        ymd = Some((full_year(year.0, year.1), m, day.0));
+        ymd = Some((full_year(year.0, year.1, cutoff), m, day.0));
     } else if !numbers.is_empty() {
         return None;
     }

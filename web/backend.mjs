@@ -252,7 +252,7 @@ function describePart(part, originLeft, originTop) {
         // pressed. Each is a data: address (BIN-9) or a Blob URL (IMG-23).
         const icons = part.icons ?? {};
         d.icon =
-          (!d.enabled && icons.disabledicon) || (d.pressed && icons.hiliteicon) || icons.icon || "";
+          (!d.enabled && icons.disabledicon) || (d.pressed && icons.hiliteicon) || (part.visited && icons.visitedicon) || icons.icon || "";
         d.armedIcon = d.icon && icons.armedicon ? icons.armedicon : "";
         // BTN-9: the icon while the pointer is over it; none at all once
         // showIcon is set false.

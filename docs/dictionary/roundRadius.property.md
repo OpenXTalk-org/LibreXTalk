@@ -3,7 +3,7 @@ name: roundRadius
 type: property
 layer: object model
 status: built
-synonyms:
+synonyms: roundWidth, roundHeight
 rules: GRC-1
 compat: LiveCode
 platforms: all

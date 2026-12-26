@@ -5,7 +5,7 @@
 //! This file holds only data and tree logic. Messages, scripts, and the
 //! commands that act on objects are in the VM.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::ast::{ChildDecl, LayerPlace, ObjKind, PropDecl};
@@ -157,6 +157,8 @@ pub struct World {
     /// most recently is a card's defaultButton, as in OpenXTalk. Not saved:
     /// a stack just opened goes by layer.
     default_set: HashMap<ObjId, u64>,
+    /// The buttons clicked since their stack was opened (BTN-19); not saved.
+    visited: HashSet<ObjId>,
     default_seq: u64,
 }
 
@@ -728,6 +730,61 @@ pub fn canonical_prop(key: &str) -> String {
     canonical.to_string()
 }
 
+/// Another name that only some kinds have, so that others can keep a custom
+/// property called that (SYN-8, GRC-32; observed in OXT-Beyond, 2026-12-26):
+/// `title` for the label, `roundWidth` and `roundHeight` for a graphic's
+/// roundRadius, `collapseBox` and `zoomBox` for a stack's boxes.
+fn kinds_synonym(kind: ObjKind, key: &str) -> Option<&'static str> {
+    use ObjKind::*;
+    Some(match key {
+        "title" if is_group(kind) || matches!(kind, Stack | Button | Graphic) => "label",
+        "roundwidth" | "roundheight" if kind == Graphic => "roundradius",
+        "collapsebox" if kind == Stack => "minimizebox",
+        "zoombox" if kind == Stack => "maximizebox",
+        _ => return None,
+    })
+}
+
+/// The part of a stack's decorations that `closeBox` and its like say is
+/// there (WIN-49).
+fn box_of(key: &str) -> Option<&'static str> {
+    match key {
+        "closebox" => Some("close"),
+        "minimizebox" => Some("minimize"),
+        "maximizebox" => Some("maximize"),
+        _ => None,
+    }
+}
+
+/// What a stack's decorations hold; "default" is all of them, as OpenXTalk
+/// spells them out once a box is changed.
+fn decorations_list(text: &str) -> Vec<String> {
+    let text = match text.trim().to_lowercase() {
+        t if t == "default" => "title,menu,minimize,maximize,close".to_string(),
+        t => t,
+    };
+    text.split(',')
+        .map(|d| d.trim().to_string())
+        .filter(|d| !d.is_empty())
+        .collect()
+}
+
+/// TXT-6: the property whose text a `unicode...` one gives as UTF-16, for
+/// the kinds that have it (observed in OXT-Beyond, 2026-12-25).
+fn utf16_of(kind: ObjKind, key: &str) -> Option<&'static str> {
+    use ObjKind::*;
+    let group = is_group(kind);
+    Some(match key {
+        "unicodetext" if matches!(kind, Button | Field | Graphic) => "text",
+        "unicodeplaintext" if kind == Field => "text",
+        "unicodelabel" | "unicodetitle" if group || matches!(kind, Stack | Button | Graphic) => {
+            "label"
+        }
+        "unicodetooltip" if is_control(kind) || group => "tooltip",
+        _ => return None,
+    })
+}
+
 /// Every built-in property name, lowercase, for the dictionary's coverage
 /// check (DIC-2): the prototype properties of every kind, the common and
 /// rect-derived ones, the colors, and the computed ones.
@@ -773,6 +830,21 @@ fn base_property_names() -> Vec<String> {
         "xtpropertyinfo",
         "cardnames",
         "cardids",
+        "title",
+        "roundwidth",
+        "roundheight",
+        "collapsebox",
+        "zoombox",
+        "closebox",
+        "minimizebox",
+        "maximizebox",
+        "relativepoints",
+        "visited",
+        "unicodetext",
+        "unicodeplaintext",
+        "unicodelabel",
+        "unicodetitle",
+        "unicodetooltip",
         "childcontrolnames",
         "childcontrolids",
         "controlnames",
@@ -916,6 +988,19 @@ fn map_points(points: &str, from: [f64; 4], to: [f64; 4]) -> String {
 fn parse_point(line: &str) -> Option<(f64, f64)> {
     let (x, y) = line.split_once(',')?;
     Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+}
+
+/// The points moved; a line that isn't one (the gap between two shapes)
+/// stays as it is.
+fn shift_points(points: &str, dx: f64, dy: f64) -> String {
+    let lines: Vec<String> = points
+        .lines()
+        .map(|line| match parse_point(line) {
+            Some((x, y)) => format!("{},{}", format_number(x + dx), format_number(y + dy)),
+            None => line.to_string(),
+        })
+        .collect();
+    lines.join("\n")
 }
 
 /// The rect around a graphic's points, with room for half the line on
@@ -1450,6 +1535,7 @@ impl World {
         self.stacks.retain(|s| *s != id);
         self.open.retain(|s| *s != id);
         self.shown.remove(&id);
+        self.visited.remove(&id);
         self.modes.remove(&id);
         self.iconic.remove(&id);
         self.scrolled.remove(&id);
@@ -4037,7 +4123,26 @@ impl World {
     pub fn get_prop(&self, id: ObjId, name: &str) -> Result<String, XtError> {
         let obj = self.get(id).ok_or_else(gone)?;
         let key = canonical_prop(&name.to_lowercase());
+        if let Some(other) = kinds_synonym(obj.kind, &key) {
+            return self.get_prop(id, other);
+        }
         match key.as_str() {
+            // WIN-49
+            "closebox" | "minimizebox" | "maximizebox" if obj.kind == ObjKind::Stack => {
+                let held = decorations_list(&self.get_prop(id, "decorations")?);
+                let part = box_of(&key).unwrap_or_default();
+                return Ok(held.iter().any(|d| d == part).to_string());
+            }
+            // GRC-32: from the points' own top left.
+            "relativepoints" if obj.kind == ObjKind::Graphic => {
+                let points = self.get_prop(id, "points")?;
+                let at = points_rect(&points, 0.0).unwrap_or_default();
+                return Ok(shift_points(&points, -at[0], -at[1]));
+            }
+            // BTN-19
+            "visited" if obj.kind == ObjKind::Button => {
+                return Ok(self.visited.contains(&id).to_string())
+            }
             "id" => return Ok(self.shown_id(id).unwrap_or(obj.id).to_string()),
             "number" => return Ok(self.number_of(id).to_string()),
             "layer" if has_layer(obj.kind) => return Ok(self.layer_of(id).to_string()),
@@ -4359,6 +4464,12 @@ impl World {
         {
             key = stored.to_string();
         }
+        // TXT-6: low byte first, as OpenXTalk gives it on today's computers.
+        if let Some(plain) = utf16_of(obj.kind, &key) {
+            let text = self.get_prop(id, plain)?;
+            let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            return Ok(Value::from(bytes));
+        }
         if let Some(value) = obj.props.get(&key).filter(|v| v.is_array() || v.is_data()) {
             return Ok(value.clone());
         }
@@ -4379,6 +4490,24 @@ impl World {
         if key == "styledtext" && kind == ObjKind::Field {
             let (text, runs) = crate::styles::from_styled(&value)?;
             return self.set_styled(id, &text, runs);
+        }
+        // TXT-6: UTF-16 bytes, a last odd one left out.
+        if let Some(plain) = utf16_of(kind, &key) {
+            if key == "unicodeplaintext" {
+                return Err(XtError::new(
+                    "The unicodePlainText of a field can't be changed; set its unicodeText",
+                ));
+            }
+            let bytes = value.bytes();
+            let units = bytes
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|b| u16::from_le_bytes(*b));
+            let text: String = char::decode_utf16(units)
+                .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
+                .collect();
+            return self.set_prop(id, plain, &text);
         }
         // CLR-7: a pixel number sets its color as red,green,blue.
         if let Some(color) = pixel_color(&key).filter(|_| has_colors(kind)) {
@@ -4717,6 +4846,16 @@ impl World {
         Ok(())
     }
 
+    /// Mark a button as clicked, or not (BTN-19).
+    pub fn set_visited(&mut self, id: ObjId, on: bool) {
+        self.revision += 1;
+        if on {
+            self.visited.insert(id);
+        } else {
+            self.visited.remove(&id);
+        }
+    }
+
     /// GRP-6: after a property that changes how much room an object takes,
     /// the groups around it fit it again.
     fn fit_groups_after(&mut self, id: ObjId, key: &str) {
@@ -4810,6 +4949,44 @@ impl World {
     fn set_prop_linked(&mut self, id: ObjId, name: &str, value: &str) -> Result<(), XtError> {
         let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
+        if let Some(other) = kinds_synonym(kind, &key) {
+            return self.set_prop(id, other, value);
+        }
+        let window_box = box_of(&key).filter(|_| kind == ObjKind::Stack);
+        if window_box.is_some() || (key == "visited" && kind == ObjKind::Button) {
+            let on = match value.trim().to_lowercase().as_str() {
+                "true" => true,
+                "false" => false,
+                _ => {
+                    return Err(XtError::new(format!(
+                        "The {name} is true or false, not \"{value}\""
+                    )))
+                }
+            };
+            let Some(part) = window_box else {
+                self.set_visited(id, on); // BTN-19
+                return Ok(());
+            };
+            // WIN-49: the decorations with that part, or without it.
+            let mut held = decorations_list(&self.get_prop(id, "decorations")?);
+            if held.iter().any(|d| d == part) == on {
+                return Ok(());
+            }
+            held.retain(|d| d != part);
+            if on {
+                held.push(part.to_string());
+            }
+            return self.set_prop(id, "decorations", &held.join(","));
+        }
+        // GRC-32: the points' top left stays where it is.
+        if key == "relativepoints" && kind == ObjKind::Graphic {
+            let now = self.get_prop(id, "points")?;
+            let at = match points_rect(&now, 0.0) {
+                Some(at) => at,
+                None => parse_rect(&self.get_prop(id, "rect")?).unwrap_or_default(),
+            };
+            return self.set_prop(id, "points", &shift_points(value, at[0], at[1]));
+        }
         // SYN-4: setting invisible sets visible to the opposite.
         if key == "invisible" {
             let on = match value.trim().to_lowercase().as_str() {

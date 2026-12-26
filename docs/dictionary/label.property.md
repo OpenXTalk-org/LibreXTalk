@@ -3,7 +3,7 @@ name: label
 type: property
 layer: object model
 status: built
-synonyms:
+synonyms: title
 rules:
 compat: HyperCard, LiveCode
 platforms: all

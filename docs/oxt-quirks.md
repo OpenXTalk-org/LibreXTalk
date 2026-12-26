@@ -121,6 +121,7 @@ Observed 2026-12-18.
 
 - **`show <n> cards` moves n times (SHC-1, observed in OXT-Beyond 9.7.1 on 2026-12-24).** Its Dictionary says the n cards shown start with the current card, but from card 2 of 4, `show 2 cards` goes to cards 3 and 4 and ends on 4. libreXTalk does as the engine does. Each card gets its closeCard and openCard, as `go` sends them.
 - **A checkbox's `hiliteBorder`** (BTN-18, 2026-12-25) is kept but draws nothing: OXT's Dictionary gives a hilited one a border around the whole button.
+- **`the minimizeBox`** (WIN-49, 2026-12-26) follows the `decorations`; in OXT-Beyond it stays true after they lose `minimize`.
 - **The cursors' names stand for themselves** (CST-2, 2026-12-25): `put watch` is `watch`, not OXT's 14, and `end` isn't a constant.
 - **`the localNames` is in alphabetical order** (LST-2, 2026-12-25), not the order the variables were made.
 - **`the commandName` in the IDE** (SYS-9, 2026-12-25): OXT gives empty; the native IDE here gives the app's command.

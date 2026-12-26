@@ -7896,6 +7896,8 @@ impl Parser {
                 | "colornames"
                 | "twelvehourtime"
                 | "idlerate"
+                | "randomseed"
+                | "centurycutoff"
                 | "scripttextfont"
                 | "scripttextsize"
                 | "xtscriptcolors"

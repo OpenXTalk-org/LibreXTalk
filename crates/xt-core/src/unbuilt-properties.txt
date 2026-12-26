@@ -45,13 +45,10 @@ cardnames
 casesensitive
 centered
 centerrectangle
-centurycutoff
 charindex
 charset
 checkmark
 clipboarddata
-closebox
-collapsebox
 colordialogcolors
 colormap
 colors
@@ -198,7 +195,6 @@ listindent
 listindex
 liststyle
 liveresizing
-loadedextensions
 loadedtime
 locked
 lockmessages
@@ -215,14 +211,12 @@ markchar
 markercolor
 markerfillcolor
 maskpixmapid
-maximizebox
 mediatypes
 menumessage
 menumousebutton
 messagemessages
 metadata
 metal
-minimizebox
 minstackfileversion
 mirrored
 mnemonic
@@ -303,7 +297,6 @@ qtidlerate
 raisemenus
 raisepalettes
 raisewindows
-randomseed
 rawclipboarddata
 rawdragdata
 recordchannels
@@ -315,7 +308,6 @@ recordrate
 recordsamplesize
 recursionlimit
 referringstack
-relativepoints
 relayergroupedcontrols
 remapcolor
 retainimage
@@ -335,8 +327,6 @@ revscriptdescription
 revunplacedgroupids
 rightbalance
 rightmargin
-roundheight
-roundwidth
 rowdel
 rowdelimiter
 rtftext
@@ -345,7 +335,6 @@ scale
 scaleindependently
 screen
 screengamma
-screenmouseloc
 screennopixmaps
 screenpixelscale
 screenpixelscales
@@ -391,7 +380,6 @@ sslcertificates
 stackfiletype
 stackfileversion
 stacklimit
-stacksinuse
 startframe
 starttime
 startupiconic
@@ -401,7 +389,6 @@ statusiconmenu
 statusicontooltip
 styledtext
 system
-systemappearance
 systemcolorselector
 systemfileselector
 systempixelscale
@@ -419,9 +406,7 @@ threedhilite
 thumbcolor
 tilt
 timescale
-title
 titlewidth
-tool
 tooltipdelay
 topmargin
 traceabort
@@ -437,11 +422,6 @@ unboundedhscroll
 unboundedvscroll
 unicodeacceleratortext
 unicodeformattedtext
-unicodelabel
-unicodeplaintext
-unicodetext
-unicodetitle
-unicodetooltip
 urlresponse
 usedesktopappearance
 usepixelscaling
@@ -452,7 +432,6 @@ usesystemwindowcolor
 useunicode
 vcplayer
 videoclipplayer
-visited
 watchedvariables
 wholematches
 widemargins
@@ -469,4 +448,3 @@ yextent
 yoffset
 yscale
 zoom
-zoombox
