@@ -12,6 +12,7 @@ mod apart;
 mod edit;
 mod paint;
 mod picture;
+mod print;
 
 use crate::pictures::PictureKind;
 use std::cmp::Ordering;
@@ -650,6 +651,19 @@ pub trait Host {
         Pending::Ready(None)
     }
 
+    /// Print these pages (PRN-4), after the person has seen the system's
+    /// print dialog. `job` has the `paper`, as `width,height` in points; the
+    /// `title`; whether each card has a line around it (`borders`); and
+    /// `pages`, each with its `cards`: a request as for `snapshot`, and the
+    /// `rect` on the paper it goes in. Gives what `the result` is: empty, or
+    /// `Cancel`.
+    fn print(&mut self, job: &Value) -> Pending<Result<Vec<u8>, XtError>> {
+        let _ = job;
+        Pending::Ready(Err(XtError::new(
+            "This program doesn't draw stacks, so it can't print",
+        )))
+    }
+
     /// Draw an object as a PNG file (SNP-1). `request` has `parts`, as in the
     /// view, and for a whole card its `card` and `stack`; `region`, the part
     /// of the card to draw, as a rect; `size`, as `width,height`; and
@@ -1191,6 +1205,8 @@ enum Waiting {
     },
     /// Drawing an object (SNP-1).
     Snapshot,
+    /// The print dialog (PRN-4).
+    Print,
     Save {
         stack: ObjId,
         path: String,
@@ -1237,6 +1253,7 @@ impl Waiting {
             }
             Waiting::Measure { .. } | Waiting::MeasureText { .. } => "a size (HostReply::Text)",
             Waiting::Snapshot => "the picture (HostReply::Read)",
+            Waiting::Print => "the printing's result (HostReply::Read)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
             Waiting::Revert { .. } | Waiting::Open { .. } => "an opened stack (HostReply::Opened)",
             Waiting::Modal { .. } => "a modal stack to close (it takes no reply)",
@@ -1263,6 +1280,7 @@ impl Waiting {
                 | (Waiting::CloseFile, HostReply::Saved(_))
                 | (Waiting::ListFolder, HostReply::Read(_))
                 | (Waiting::Snapshot, HostReply::Read(_))
+                | (Waiting::Print, HostReply::Read(_))
                 | (Waiting::Clipboard, HostReply::Read(_))
                 | (Waiting::PlayFile { .. }, HostReply::Read(_))
                 | (Waiting::UsingFile { .. }, HostReply::Read(_))
@@ -1518,6 +1536,8 @@ pub struct Interpreter {
     natives: HashMap<String, (String, NativeFn)>,
     /// Reads and writes picture files (IMG-1), when a program gives one.
     codec: Option<Box<dyn crate::paint::ImageCodec>>,
+    /// The cards printed since `open printing` (PRN-2).
+    print_job: Option<crate::printing::Job>,
     /// Icons, patterns, and cursors the host gave (PIC-1).
     pictures: crate::pictures::Pictures,
     /// When each image's moving picture began to play (IMG-15), as far as
@@ -1834,6 +1854,7 @@ impl Interpreter {
             library,
             natives: HashMap::new(),
             codec: None,
+            print_job: None,
             pictures: Default::default(),
             playing_since: HashMap::new(),
             replayed: Default::default(),
@@ -5694,6 +5715,16 @@ impl Interpreter {
                     self.world.set_prop_value(id, &name, value)?;
                 }
             }
+            Op::Print(what) => {
+                if self.print_cards(what, host)? {
+                    return Ok(self.wait_for(Waiting::Print));
+                }
+            }
+            Op::Printing(verb) => {
+                if self.printing(verb, host)? {
+                    return Ok(self.wait_for(Waiting::Print));
+                }
+            }
             Op::MarkAll(on) => {
                 let stack = self.container_for(ObjKind::Card, None)?;
                 for card in self.numbered(stack, ObjKind::Card, None) {
@@ -9526,6 +9557,7 @@ impl Interpreter {
                 self.push(value);
             }
             (Waiting::Snapshot, HostReply::Read(png)) => self.push(png?),
+            (Waiting::Print, HostReply::Read(done)) => self.printed(done)?,
             (Waiting::ReadUrl { binary, file }, HostReply::Read(read)) => {
                 self.url_read(read, binary, file, host)?;
             }
@@ -16606,6 +16638,9 @@ enum SettingCheck {
     Whole(i64, i64),
     /// A number 0 or above.
     Size,
+    AboveZero,
+    /// This many numbers 0 or above, with commas between.
+    Sizes(usize),
     Color,
     Boolean,
     /// Anything, such as a pattern's image id or empty.
@@ -16718,6 +16753,25 @@ const IDE_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     // thrown away), which OXT's Dictionary says has no effect and is
     // always true: it can be set to true or false, and stays true.
     ("userModify", "true", SettingCheck::Boolean),
+    // PRN-3: how cards go on the page, in points; the defaults are the
+    // Dictionary's, and US Letter's size where the printer isn't asked.
+    ("printMargins", "72,72,72,72", SettingCheck::Sizes(4)),
+    ("printGutters", "36,36", SettingCheck::Sizes(2)),
+    ("printPaperSize", "612,792", SettingCheck::Sizes(2)),
+    ("printScale", "1", SettingCheck::AboveZero),
+    ("printRowsFirst", "true", SettingCheck::Boolean),
+    ("printCardBorders", "false", SettingCheck::Boolean),
+    (
+        "printPaperOrientation",
+        "portrait",
+        SettingCheck::Choice(&[
+            "portrait",
+            "landscape",
+            "reverse portrait",
+            "reverse landscape",
+        ]),
+    ),
+    ("printTitle", "", SettingCheck::Any),
 ];
 
 /// The fonts named for their use (FNT-4), as OpenXTalk lists them.
@@ -16775,6 +16829,12 @@ fn check_paint_setting(name: &str, check: SettingCheck, v: &str) -> Result<Strin
     let ok = match check {
         SettingCheck::Whole(lo, hi) => v.parse::<i64>().is_ok_and(|n| n >= lo && n <= hi),
         SettingCheck::Size => parse_num(v).is_some_and(|n| n >= 0.0),
+        SettingCheck::AboveZero => parse_num(v).is_some_and(|n| n > 0.0),
+        SettingCheck::Sizes(count) => {
+            v.split(',').count() == count
+                && v.split(',')
+                    .all(|n| parse_num(n.trim()).is_some_and(|n| n >= 0.0))
+        }
         SettingCheck::Color => crate::color::parse(v).is_ok(),
         SettingCheck::Boolean => v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("false"),
         SettingCheck::Any => true,
@@ -16792,6 +16852,8 @@ fn check_paint_setting(name: &str, check: SettingCheck, v: &str) -> Result<Strin
         SettingCheck::Whole(lo, hi) if hi == i64::MAX => format!("a whole number from {lo} up"),
         SettingCheck::Whole(lo, hi) => format!("a whole number from {lo} to {hi}"),
         SettingCheck::Size => "a number 0 or above".to_string(),
+        SettingCheck::AboveZero => "a number above 0".to_string(),
+        SettingCheck::Sizes(count) => format!("{count} numbers with commas between, 0 or above"),
         SettingCheck::Color => "a color".to_string(),
         SettingCheck::Boolean => "true or false".to_string(),
         SettingCheck::Any | SettingCheck::Choice(_) => String::new(),

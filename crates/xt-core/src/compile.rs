@@ -12,6 +12,17 @@ use std::rc::Rc;
 /// A name with spaces no script can write.
 pub(crate) const OWNER_REF: &str = "xt owner ref";
 
+/// What `Op::Print` prints.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Printed {
+    /// The object whose reference is on the stack.
+    Object,
+    /// The current stack's cards, or its marked ones.
+    Cards(bool),
+    /// As many cards as the number on the stack, from the current one on.
+    Count,
+}
+
 #[derive(Debug, Clone)]
 pub enum Op {
     /// Push a literal.
@@ -166,6 +177,11 @@ pub enum Op {
     /// Pop a reference and then a value, and set a property.
     SetObjProp(String),
     /// Mark or unmark every card of the stack (MRK-2).
+    /// `print` (PRN-1): what to print, if it is on the stack, over where it
+    /// goes on the page and its two corners.
+    Print(Printed),
+    /// `open printing` and the rest (PRN-2).
+    Printing(Printing),
     MarkAll(bool),
     /// Begin going through the cards for `mark cards where` (MRK-3).
     MarkStart,
@@ -1066,6 +1082,37 @@ impl Compiler {
                     name: prop.clone(),
                     steps: Vec::new(),
                 });
+            }
+            StmtKind::Print { what, from, into } => {
+                // Always three values under what is printed: its corners,
+                // and where it goes; empty for none.
+                let (start, end) = match from {
+                    Some((start, end)) => (Some(start), Some(end)),
+                    None => (None, None),
+                };
+                for given in [start, end, into.as_ref()] {
+                    match given {
+                        Some(e) => self.expr(e),
+                        None => {
+                            self.emit(Op::Push(String::new()));
+                        }
+                    }
+                }
+                let printed = match what {
+                    PrintWhat::Object(o) => {
+                        self.obj_spec(o);
+                        Op::Print(Printed::Object)
+                    }
+                    PrintWhat::Cards { marked } => Op::Print(Printed::Cards(*marked)),
+                    PrintWhat::Count(n) => {
+                        self.expr(n);
+                        Op::Print(Printed::Count)
+                    }
+                };
+                self.emit(printed);
+            }
+            StmtKind::Printing(verb) => {
+                self.emit(Op::Printing(*verb));
             }
             StmtKind::MarkAll(on) => {
                 self.emit(Op::MarkAll(*on));

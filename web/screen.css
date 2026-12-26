@@ -515,3 +515,16 @@ html.xt-caps-lock:not(.xt-cursor) :is(.xt-painting, .xt-painting *) { cursor: cr
 .xt-field [data-link].xt-visited { color: var(--xt-link-visited, #551a8b); }
 .xt-field [data-link]:active { color: var(--xt-link-hilite, #ee0000); }
 .xt-links-plain .xt-field [data-link] { text-decoration-line: none; }
+
+/* Pages to print (PRN-4): only on paper, and then nothing else. */
+#xt-print { display: none; }
+@media print {
+  html:has(#xt-print), html:has(#xt-print) body { margin: 0; padding: 0; height: auto; overflow: visible; background: #ffffff; }
+  body:has(> #xt-print) > :not(#xt-print) { display: none !important; }
+  #xt-print { display: block; }
+  .xt-sheet { position: relative; overflow: hidden; break-after: page; }
+  .xt-sheet:last-child { break-after: auto; }
+  .xt-print-card { position: absolute; overflow: hidden; }
+  .xt-print-border { outline: 1pt solid #000000; }
+  #xt-print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

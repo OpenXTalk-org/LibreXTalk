@@ -157,6 +157,8 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `the stacks`, `the directories`, `fontSizes`, `fontStyles` | MC, LC, OXT | Files of the stacks in memory; the folders; a font's sizes and styles | built | LST-3, FLD-5, FNT-7 |
 | `eventShiftKey` and the other `event...Key` functions | LC 8.1, OXT | The modifier keys when the message came | built | KEY-13 |
 | `fullscreen`, `fullscreenMode` | LC, OXT | A stack that covers the screen, and how it fills it | built | WIN-50, WIN-51; Escape leaving it (WIN-52) is ours |
+| `print`, `open printing`, `close printing`, `print break`, `cancel printing`, `reset printing` | HC; MC, LC, OXT | Print cards, and several as one job | built (web page) | PRN-1, PRN-2; `open printing to pdf` planned |
+| `printMargins`, `printGutters`, `printScale`, `printRowsFirst`, `printCardBorders`, `printPaperSize`, `printPaperOrientation`, `printTitle` | MC, LC, OXT | How cards go on the page | built | PRN-3 |
 | `systemWindow`, `windowShape`, `liveResizing` | MC, LC, OXT | Stacks | planned | |
 | `cantAbort`, `allowInterrupts`, `interrupt` | MC 1.0; LC, OXT | Keep a script from being stopped by a key; whether the person tried | built | INT-1 to INT-3 |
 | `destroyStack`, `destroyWindow` | MC 1.0; LC, OXT | Take a closed stack's file out of memory; free its window | destroyStack built, destroyWindow kept with no effect | WIN-45 |

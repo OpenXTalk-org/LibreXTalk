@@ -1870,7 +1870,7 @@ set the wide of btn 1 to 30
 set the width of btn 1 to wide of btn 1
 put the width of btn 1");
     assert_eq!(out, ["B 7 <B>", "a+b", "100,100", "3 b", "30"]);
-    // PRN-1: a script that prints compiles, and says so where it prints.
+    // PRN-1: a script that prints compiles, and says so where it can't.
     let out = run("on f x
   if x then print this card from 1,2 to 3,4 else put \"ok\"
   if x then answer page setup
@@ -1881,7 +1881,10 @@ try
 catch e
   put e
 end try");
-    assert_eq!(out, ["ok", "libreXTalk can't print yet"]);
+    assert_eq!(
+        out,
+        ["ok", "This program doesn't draw stacks, so it can't print"]
+    );
 }
 
 #[test]

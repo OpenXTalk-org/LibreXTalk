@@ -41,6 +41,7 @@ mod parser;
 pub mod path;
 pub mod pictures;
 mod printf;
+mod printing;
 mod regex;
 pub mod rtf;
 mod segment;

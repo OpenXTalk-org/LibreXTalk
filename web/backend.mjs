@@ -1199,23 +1199,16 @@ function buildCard(doc, card, parts, events, editing = false, creating = "", pai
 }
 
 /**
- * An object, or a whole card, as a PNG file (SNP-1). It is built as it
- * would be drawn, out of sight, and written as an SVG that holds it and the
- * page's styles, which every browser can draw on a canvas (tried in Chrome,
- * Firefox 162, and WebKit, 2026-12-19). So it may be hidden, or on a card
- * that isn't shown. `what` is the engine's request (Host::snapshot).
- *
- * Players and browsers live in a layer of their own, and aren't in it.
+ * An object, or a whole card, built as it would be drawn, out of sight, as
+ * a copy that needs nothing but the page's styles: for `snapshotPart` and
+ * `printPages`. `what` is the engine's request (Host::snapshot).
  */
-export async function snapshotPart(container, what) {
+async function drawnCopy(container, what) {
   const doc = container.ownerDocument;
-  const region = parseRect(what.region);
-  const [width, height] = what.size.split(",").map(Number);
   const { card, parts } = describe({ ...what, parts: what.parts });
   const box = doc.createElement("div");
   box.style.cssText = "position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none;";
   (container.querySelector(".xt-card") ?? container).append(box);
-  let markup;
   try {
     let drawn;
     if (what.card) {
@@ -1239,33 +1232,107 @@ export async function snapshotPart(container, what) {
         .filter((img) => !img.complete)
         .map((img) => new Promise((done) => ["load", "error"].forEach((how) => img.addEventListener(how, done, { once: true })))),
     );
-    const copy = await selfContained(doc, drawn);
-    // The styles, read from the page, so a bundled page works too.
-    const styles = [...doc.styleSheets].map((sheet) => {
-      try {
-        return [...sheet.cssRules].map((rule) => rule.cssText).join("\n");
-      } catch {
-        return ""; // a sheet from elsewhere can't be read
-      }
-    });
-    const style = doc.createElement("style");
-    style.textContent = styles.join("\n");
-    const page = doc.createElement("div");
-    const look = doc.defaultView.getComputedStyle(container);
-    // The region is brought to the corner here, and the canvas scales it:
-    // WebKit draws HTML like this without the SVG's own transforms.
-    const [right, bottom] = [region.left + region.width, region.top + region.height];
-    page.style.cssText = `position: absolute; left: ${-region.left}px; top: ${-region.top}px; width: ${right}px; height: ${bottom}px; margin: 0; font: ${look.font}; color: ${look.color};`;
-    const effects = doc.getElementById("xt-effects");
-    page.append(style, ...(effects ? [effects.cloneNode(true)] : []), copy);
-    // XML has no place for control characters, which a field may hold.
-    const inside = new XMLSerializer().serializeToString(page).replace(/[\0-\x08\x0b\x0c\x0e-\x1f]/g, "");
-    markup =
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${region.width}" height="${region.height}">` +
-      `<foreignObject x="0" y="0" width="${region.width}" height="${region.height}">${inside}</foreignObject></svg>`;
+    return await selfContained(doc, drawn);
   } finally {
     box.remove();
   }
+}
+
+/**
+ * PRN-4: draw the job's pages, and open the browser's print dialog, where
+ * the person chooses the printer or a PDF. The cards are drawn as on the
+ * screen, not as pictures, so their text is sharp at any size. The pages
+ * stay in the document, shown only on paper, until the dialog is done.
+ * `job` is what the engine gives (Host::print), in points.
+ */
+export async function printPages(container, job) {
+  const doc = container.ownerDocument;
+  const list = (v) => Object.values(v ?? {});
+  const [width, height] = job.paper.split(",").map(Number);
+  const root = doc.createElement("div");
+  root.id = "xt-print";
+  const style = doc.createElement("style");
+  // The cards have their own margins on the page, so the paper's are none.
+  style.textContent = `@page { size: ${width}pt ${height}pt; margin: 0; }`;
+  root.append(style);
+  for (const page of list(job.pages)) {
+    const sheet = doc.createElement("div");
+    sheet.className = "xt-sheet";
+    // A hair less than the paper, or rounding makes an empty page after it.
+    Object.assign(sheet.style, { width: `${width}pt`, height: `${height - 0.5}pt` });
+    for (const what of list(page.cards)) {
+      const copy = await drawnCopy(container, what);
+      // Not found in place of the card on the screen.
+      for (const el of [copy, ...copy.querySelectorAll("[data-ref]")]) delete el.dataset.ref;
+      const from = parseRect(what.region);
+      const to = parseRect(what.rect);
+      const frame = doc.createElement("div");
+      frame.className = "xt-print-card";
+      if (isTrue(job.borders)) frame.classList.add("xt-print-border");
+      Object.assign(frame.style, { left: `${to.left}pt`, top: `${to.top}pt`, width: `${to.width}pt`, height: `${to.height}pt` });
+      // From the card's pixels to points, which are 4/3 of CSS's pixels.
+      const [across, down] = [(to.width * 4) / 3 / from.width, (to.height * 4) / 3 / from.height];
+      copy.style.position = "absolute";
+      copy.style.left = copy.style.top = "0";
+      copy.style.transformOrigin = "0 0";
+      copy.style.transform = `scale(${across}, ${down}) translate(${-from.left}px, ${-from.top}px)`;
+      frame.append(copy);
+      sheet.append(frame);
+    }
+    root.append(sheet);
+  }
+  doc.getElementById("xt-print")?.remove();
+  doc.body.append(root);
+  await Promise.all([...root.querySelectorAll("img")].map((img) => img.decode().catch(() => {})));
+  const view = doc.defaultView;
+  const title = doc.title;
+  if (job.title) doc.title = job.title;
+  view.addEventListener("afterprint", () => root.remove(), { once: true });
+  try {
+    view.print();
+  } finally {
+    doc.title = title;
+  }
+  return "";
+}
+
+/**
+ * An object, or a whole card, as a PNG file (SNP-1). It is built as it
+ * would be drawn, out of sight, and written as an SVG that holds it and the
+ * page's styles, which every browser can draw on a canvas (tried in Chrome,
+ * Firefox 162, and WebKit, 2026-12-19). So it may be hidden, or on a card
+ * that isn't shown. `what` is the engine's request (Host::snapshot).
+ *
+ * Players and browsers live in a layer of their own, and aren't in it.
+ */
+export async function snapshotPart(container, what) {
+  const doc = container.ownerDocument;
+  const region = parseRect(what.region);
+  const [width, height] = what.size.split(",").map(Number);
+  const copy = await drawnCopy(container, what);
+  // The styles, read from the page, so a bundled page works too.
+  const styles = [...doc.styleSheets].map((sheet) => {
+    try {
+      return [...sheet.cssRules].map((rule) => rule.cssText).join("\n");
+    } catch {
+      return ""; // a sheet from elsewhere can't be read
+    }
+  });
+  const style = doc.createElement("style");
+  style.textContent = styles.join("\n");
+  const page = doc.createElement("div");
+  const look = doc.defaultView.getComputedStyle(container);
+  // The region is brought to the corner here, and the canvas scales it:
+  // WebKit draws HTML like this without the SVG's own transforms.
+  const [right, bottom] = [region.left + region.width, region.top + region.height];
+  page.style.cssText = `position: absolute; left: ${-region.left}px; top: ${-region.top}px; width: ${right}px; height: ${bottom}px; margin: 0; font: ${look.font}; color: ${look.color};`;
+  const effects = doc.getElementById("xt-effects");
+  page.append(style, ...(effects ? [effects.cloneNode(true)] : []), copy);
+  // XML has no place for control characters, which a field may hold.
+  const inside = new XMLSerializer().serializeToString(page).replace(/[\0-\x08\x0b\x0c\x0e-\x1f]/g, "");
+  const markup =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${region.width}" height="${region.height}">` +
+    `<foreignObject x="0" y="0" width="${region.width}" height="${region.height}">${inside}</foreignObject></svg>`;
   const picture = new Image();
   picture.src = `data:image/svg+xml,${encodeURIComponent(markup)}`;
   await picture.decode();
