@@ -2512,6 +2512,10 @@ end repeat
 delete the last char of tItems
 set the text of button "Opt" to tItems
 set the rect of button "Opt" to "20,150,160,174"
+create button "Pop"
+set the style of button "Pop" to "menu"
+set the menuMode of button "Pop" to "popup"
+set the rect of button "Pop" to "20,190,160,214"
 lock messages
 set the menuHistory of button "Opt" to 3
 unlock messages
@@ -2519,6 +2523,13 @@ unlock messages
   const opt = `document.querySelector('[data-name="Opt"]')`;
   assert.equal(await page.eval(`${opt}.textContent`), "Item 3");
   assert.ok(await page.eval(`${opt}.querySelector(".xt-option-arrows").getBoundingClientRect().height > 6`));
+  // MNU-48: its corners are rounded; the other menu buttons' aren't.
+  assert.equal(await page.eval(`getComputedStyle(${opt}).borderRadius`), "6px");
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector('[data-name="Pop"]')).borderRadius`), "0px");
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-option-button.png`, Buffer.from(data, "base64"));
+  }
   // The item with the focus is over the button, whichever is chosen.
   const over = `(() => {
     const mid = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
