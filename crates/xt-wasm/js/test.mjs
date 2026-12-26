@@ -302,3 +302,30 @@ test("an error in a script doesn't stop the engine", async () => {
   assert.equal(e.stopped, "");
   assert.equal(e.load('put "ok"').status !== undefined, true);
 });
+
+test("a running script is stopped from outside, unless it may not be", async () => {
+  // INT-1 to INT-3
+  const { e } = await engine();
+  const out = [];
+  const handlers = { message: (t) => out.push(t) };
+  let turns = 0;
+  const count = setInterval(() => turns++, 0);
+  setTimeout(() => out.push(e.interrupt()), 150);
+  await e.runScript('repeat forever\nend repeat\nput "after"', handlers);
+  clearInterval(count);
+  assert.deepEqual(out.splice(0), [true]);
+  // The loop let other things run.
+  assert.ok(turns > 0);
+  // The clock moves in a loop that never waits.
+  await e.runScript("put the milliseconds into t\nrepeat until the milliseconds > t + 20\nend repeat\nput 1", handlers);
+  assert.deepEqual(out.splice(0), ["1"]);
+  // A wait ends at once.
+  const from = performance.now();
+  setTimeout(() => e.interrupt(), 20);
+  await e.runScript('wait 5 seconds\nput "after"', handlers);
+  assert.ok(performance.now() - from < 3000);
+  // One that may not be stopped is told, if it asks.
+  setTimeout(() => out.push(e.interrupt()), 150);
+  await e.runScript('set the allowInterrupts to false\nrepeat until the interrupt\nend repeat\nput "told"', handlers);
+  assert.deepEqual(out.splice(0), [false, "told"]);
+});

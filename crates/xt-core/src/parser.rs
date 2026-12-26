@@ -7896,6 +7896,8 @@ impl Parser {
                 | "colornames"
                 | "twelvehourtime"
                 | "idlerate"
+                | "allowinterrupts"
+                | "interrupt"
                 | "randomseed"
                 | "centurycutoff"
                 | "scripttextfont"
@@ -8478,6 +8480,7 @@ pub(crate) const CALL_FORMS: &[&str] = &[
     "frontscripts",
     "backscripts",
     "mouseloc",
+    "interrupt",
     "shiftkey",
     "optionkey",
     "altkey",

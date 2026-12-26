@@ -72,6 +72,24 @@ async function waitForMessage(page, text, timeout = 5000) {
   );
 }
 
+test("Command-period stops a script that never waits (INT-2)", { skip }, async () => {
+  const page = await pageWith(`create button "Go"
+set the rect of button "Go" to 20,20,120,48
+set the script of button "Go" to "on mouseUp; global n; repeat forever; add 1 to n; end repeat; put 99; end mouseUp"
+create button "Tell"
+set the rect of button "Tell" to 20,60,120,88
+set the script of button "Tell" to "on mouseUp; global n; put (n > 0); end mouseUp"`);
+  await page.click('[data-name="Go"]');
+  await new Promise((r) => setTimeout(r, 300));
+  const mac = await page.eval(`/Mac/.test(navigator.platform)`);
+  for (const type of ["keyDown", "keyUp"]) {
+    await page.send("Input.dispatchKeyEvent", { type, key: ".", code: "Period", windowsVirtualKeyCode: 190, modifiers: mac ? 4 : 2 });
+  }
+  await page.click('[data-name="Tell"]');
+  await waitForMessage(page, "true");
+  assert.ok(!(await messages(page)).includes("99"));
+});
+
 test("a button reverts its own stack to the saved one (RVT-1)", { skip }, async () => {
   const page = await pageWith(`set the name of this stack to "Work"
 create button "Back"

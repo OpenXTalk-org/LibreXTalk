@@ -54,6 +54,7 @@ mod shell_tests {
         loop {
             match interp.run(&mut host).unwrap() {
                 Status::Finished => break,
+                Status::Paused => {}
                 Status::Sleeping(_) => std::thread::sleep(Duration::from_millis(10)),
                 Status::Waiting => panic!("nothing here answers later"),
                 Status::Idle(_) => panic!("nothing here sends messages later"),

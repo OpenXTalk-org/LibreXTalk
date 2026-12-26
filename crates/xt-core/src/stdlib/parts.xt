@@ -42,6 +42,8 @@ part stack plural stacks, windows synonyms window, wd
   -- from memory (destroyStack); destroyWindow is kept for OXT's stacks,
   -- as a closed window keeps nothing libreXTalk would free.
   property destroyStack default false type boolean
+  -- Whether the person can't stop its handlers with a key (INT-3).
+  property cantAbort default false type boolean
   property destroyWindow default false type boolean
   -- The name of the group of menu buttons that is this stack's menubar.
   property menubar default ""

@@ -3888,3 +3888,84 @@ fn ver_5_and_6_the_long_version() {
         ["01258000,02108000,02108000,02308000,", "02308000"]
     );
 }
+
+#[test]
+fn a_long_script_gives_the_host_turns_and_can_be_stopped() {
+    // INT-1, INT-2 (maintainer, 2026-12-26)
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.set_turn(100);
+    let forever = "put 1 into a\ntry\nrepeat forever\nadd 1 to a\nend repeat\ncatch e\nput \"caught\"\nend try\nput \"after\"";
+    interp.load(forever).unwrap();
+    for _ in 0..3 {
+        assert_eq!(interp.run(&mut host).unwrap(), Status::Paused);
+    }
+    assert!(interp.interrupt());
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert!(host.out.is_empty());
+    // Nothing runs, so there is nothing to stop, now or in what comes next.
+    assert!(!interp.interrupt());
+    interp
+        .run_source("put (a > 10) && the interrupt", &mut host)
+        .unwrap();
+    assert_eq!(host.out, ["true false"]);
+    // A wait ends too.
+    interp.load("wait 3600 seconds\nput \"after\"").unwrap();
+    assert!(matches!(interp.run(&mut host), Ok(Status::Sleeping(_))));
+    assert!(interp.interrupt());
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.out.len(), 1);
+}
+
+#[test]
+fn a_script_that_may_not_be_stopped_is_told_instead() {
+    // INT-3 (OpenXTalk's Dictionary)
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.set_turn(100);
+    let until = "set the allowInterrupts to false
+put the allowInterrupts && the interrupt
+repeat until the interrupt
+end repeat
+put \"told\" && interrupt()";
+    // One that never asks needn't look for keys.
+    interp
+        .load("set the allowInterrupts to false\nrepeat 500\nget 1\nend repeat\nset the allowInterrupts to true")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Paused);
+    assert!(!interp.heeds_interrupts());
+    interp.run_to_end(&mut host).unwrap();
+    interp.load(until).unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Paused);
+    assert!(interp.heeds_interrupts());
+    assert!(!interp.interrupt());
+    interp.run_to_end(&mut host).unwrap();
+    // It lasts as long as the script; the allowInterrupts until it is set.
+    interp
+        .run_source(
+            "put the interrupt && the allowInterrupts\nset the allowInterrupts to true",
+            &mut host,
+        )
+        .unwrap();
+    // A stack's own way: any handler of its scripts that is running.
+    let stack = "create button \"B\"
+set the script of button \"B\" to \"on go\" & return & \"repeat until the interrupt\" & return & \"end repeat\" & return & \"end go\"
+put the cantAbort of this stack
+set the cantAbort of this stack to true
+send \"go\" to button \"B\"
+put \"done\"";
+    interp.load(stack).unwrap();
+    while !host.out.contains(&"false".to_string()) {
+        assert_eq!(interp.run(&mut host).unwrap(), Status::Paused);
+    }
+    interp.run(&mut host).unwrap();
+    assert!(!interp.interrupt());
+    interp.run_to_end(&mut host).unwrap();
+    assert_eq!(
+        host.out,
+        ["false false", "told true", "false false", "false", "done"]
+    );
+    assert!(interp
+        .run_source("set the allowInterrupts to maybe", &mut host)
+        .is_err());
+}

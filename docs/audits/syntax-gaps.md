@@ -43,7 +43,7 @@ Each entry says what is missing.
 - Fields: `cursorMovement`, `threeDHilite`; for single lines, the borders, colors, `textAlign`, `tabStops`, and `hidden` (the indents and space above and below are built, PAR-1).
 - Groups: `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll`; `scrollbarWidth` and `dontSearch` for groups (built for fields).
 - Players: `play pause`, `play resume`, `play step forward`, `play step back`; `startTime`, `endTime`, `playSelection`, `showSelection`, `showBadge` (the player entry says which are kept).
-- Stacks and windows: `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `cantAbort`, `cascade stack`.
+- Stacks and windows: `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `cascade stack`.
 - Drag and drop: `rawDragData`, `fullDragData`.
 - Not planned yet: `layerMode`, `alwaysBuffer`, `constantMask`, `metal`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace`.
 - Planned with the FFI (`docs/design/foreign-code.md`): `externals`, `the externalCommands`, `the externalFunctions`.
