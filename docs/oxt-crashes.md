@@ -1,6 +1,6 @@
 # OXT-Beyond crashes seen while testing
 
-For reporting upstream. Each gives the steps, what is known, and what isn't.
+To report to OXT-Beyond's maintainer, Seth, with the errors in `docs/oxt-dictionary-notes.md` and the odd behavior in `docs/oxt-quirks.md` (maintainer, 2026-12-26). Each gives the steps, what is known, and what isn't.
 Add one here whenever OXT-Beyond quits during a test (maintainer, 2026-12-26).
 
 ## `relayer` with cases that make no sense (2026-12-25, once, not repeated)
