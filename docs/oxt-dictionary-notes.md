@@ -160,3 +160,18 @@ Observed in OXT-Beyond, 2026-12-20, with snapshots of controls whose patterns ar
 
 - A line's `textAlign` of justify and its `tabStops` are not in the field's rtfText, though RTF has both (`qj`, `tx`); center, right, borders, and colors are.
 - A `snapshot` of a field drew a justified line of two rows like a left-aligned one. Not checked in a window.
+
+## XML library (observed 2026-12-26, OXT-Beyond 9.7.1)
+
+- **`revXMLDeleteAllTrees` deletes the IDE's own trees too.** All stacks and the IDE share one list of trees.
+  A script run through the Claude bridge's sandbox ended with this command, and the IDE's own trees went with it: the Piano Widget's manifest had been tree 99, and `revXMLTrees()` was empty afterwards. OXT-Beyond was restarted to be safe; what else would have gone wrong wasn't tested.
+  The entry suggests the command as ordinary cleaning up, and one of its examples deletes everything whenever `revXMLTrees()` isn't empty, with no warning.
+  - To see it: in the Message Box, `put revXMLTrees()` lists trees no script of yours made. (Don't run `revXMLDeleteAllTrees` without being ready to restart.)
+  - Suggested: say in the entry that it deletes every tree in the program, the IDE's included, and to use `revXMLDeleteTree` with your own tree's number. Better: have the IDE keep its trees where scripts can't delete them, or read them again when they are gone.
+- **`revXMLAppend` adds only the first element.** The entry says that any elements in the new text become child nodes; `revXMLAppend t,"/list","<z>1</z><z>2</z>"` added only the first `z`, and the result named it, with no error.
+- **`revXMLParent` of the root node** gives `/`; the entry says empty.
+- **`revXMLChildContents`' depth** is described as 0 for the start node alone and 1 for its children too. The start node is never in the list: 0 gave its children, and 1 its grandchildren as well.
+- **Text outside ASCII** comes back as UTF-8 bytes, not as text: `&#233;` in a node reads as two characters, `√©` on a Mac, until `textDecode(..., "UTF-8")`. The entries mention UTF-8 only for putting text in, with `uniDecode`.
+- **`revXMLNumberOfChildren`' depth** is shown as optional; without it the function throws "xmlerr, invalid number of arguments".
+- **`revXMLCreateTreeFromFile`'s second parameter** is described as "parse bad data"; it works as `revXMLCreateTree`'s does, the other way round: `true` refuses what isn't well-formed, and `false` tries to read it.
+- **A document with a DOCTYPE before its root** gets paths that begin `/r[2]`, not `/r` (`revXMLFirstChild`, `revXMLCopyNode`, and others).
