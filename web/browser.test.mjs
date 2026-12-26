@@ -2528,7 +2528,7 @@ unlock messages
   assert.equal(await page.eval(`getComputedStyle(document.querySelector('[data-name="Pop"]')).borderRadius`), "0px");
   if (process.env.XT_SHOT) {
     const { data } = await page.send("Page.captureScreenshot", { format: "png" });
-    writeFileSync(`${process.env.XT_SHOT}-option.png`, Buffer.from(data, "base64"));
+    writeFileSync(`${process.env.XT_SHOT}-option-button.png`, Buffer.from(data, "base64"));
   }
   // The item with the focus is over the button, whichever is chosen.
   const over = `(() => {
