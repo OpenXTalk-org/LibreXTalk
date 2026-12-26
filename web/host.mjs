@@ -363,8 +363,6 @@ export class BrowserHost {
       // Pages of cards to print (PRN-4); the screen draws them.
       print: async (req) => {
         if (!this.print) throw new Error("nothing is drawn here");
-        // A PDF (PRN-6) needs no dialog, so the app can make one too.
-        if (this.native && !req.job.pdf) throw new Error("the libreXTalk app can print only to a PDF file yet; the web page can print");
         return this.print(req.job);
       },
       // Files by url (URL-1, URL-2): the engine has checked permission.

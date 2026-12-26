@@ -294,7 +294,7 @@ export class Screen {
     this.host.browserParts = runInBrowserPart;
     this.host.measure = (part) => measurePart(this.#measuringBox(), part);
     this.host.snapshot = (what) => snapshotPart(this.#measuringBox(), what);
-    this.host.print = (job) => (job.pdf ? printPdf : printPages)(this.#measuringBox(), job);
+    this.host.print = (job) => (job.pdf ? printPdf(this.#measuringBox(), job) : this.#print(job));
     this.host.native = this.native;
     this.host.onSleep = () => this.show({ waiting: true });
     // `popup button` (MNU-30), over the stacks wherever they are drawn.
@@ -347,6 +347,18 @@ export class Screen {
   insertSnippet(name) {
     const asked = this.enqueue(() => {});
     asked.then(() => insertSnippet(name));
+  }
+
+  /**
+   * The print dialog, in front of the stack a person is looking at: on its
+   * own window where stacks have them (PRN-7). On macOS the app opens it,
+   * as `window.print()` does nothing in its web view.
+   */
+  #print(job) {
+    const windows = [...this.systemWindows.values()].filter((sys) => !sys.closing);
+    const sys = windows.find((s) => s.container.ownerDocument.hasFocus()) ?? windows.at(-1);
+    const byApp = this.native?.windows ? () => this.native.print(sys?.seq) : undefined;
+    return printPages(sys?.container ?? this.#measuringBox(), job, byApp);
   }
 
   /** Every document stacks are drawn in: this page's and system windows'. */

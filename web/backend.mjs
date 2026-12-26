@@ -1244,9 +1244,10 @@ async function drawnCopy(container, what) {
  * the person chooses the printer or a PDF. The cards are drawn as on the
  * screen, not as pictures, so their text is sharp at any size. The pages
  * stay in the document, shown only on paper, until the dialog is done.
+ * `print` opens the dialog where the page itself can't (PRN-7).
  * `job` is what the engine gives (Host::print), in points.
  */
-export async function printPages(container, job) {
+export async function printPages(container, job, print) {
   const doc = container.ownerDocument;
   const list = (v) => Object.values(v ?? {});
   const [width, height] = job.paper.split(",").map(Number);
@@ -1290,7 +1291,7 @@ export async function printPages(container, job) {
   if (job.title) doc.title = job.title;
   view.addEventListener("afterprint", () => root.remove(), { once: true });
   try {
-    view.print();
+    await (print ?? (() => view.print()))();
   } finally {
     doc.title = title;
   }

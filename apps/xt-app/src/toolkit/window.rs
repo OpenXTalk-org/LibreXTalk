@@ -30,6 +30,9 @@ struct Desktop {
     children: super::children::Children,
     /// The page asked to end the program.
     quit: bool,
+    /// The engine's own window is to print (PRN-7): only `run` has its web
+    /// view.
+    print: bool,
     /// The close box hides the window instead of ending the program: the
     /// IDE's Console (IDE-3).
     close_hides: bool,
@@ -196,6 +199,16 @@ impl Toolkit for Desktop {
             .set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
     }
 
+    fn print(&mut self, window: Option<u64>) -> Result<(), String> {
+        #[cfg(target_os = "macos")]
+        if let Some(seq) = window {
+            return super::children::print(&self.children, seq);
+        }
+        let _ = window;
+        self.print = true;
+        Ok(())
+    }
+
     fn quit_held(&mut self) {
         self.quit_asked = None;
     }
@@ -348,6 +361,7 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
         #[cfg(target_os = "macos")]
         children,
         quit: false,
+        print: false,
         close_hides: false,
         quit_asked: None,
     };
@@ -429,6 +443,11 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
             }
             Event::UserEvent(Wake::Message(body)) => {
                 events.message(&body, &mut desktop, &page);
+                if std::mem::take(&mut desktop.print) {
+                    if let Err(e) = webview.print() {
+                        eprintln!("xt-app: can't print: {e}");
+                    }
+                }
                 if desktop.quit {
                     *control_flow = ControlFlow::Exit;
                 }
