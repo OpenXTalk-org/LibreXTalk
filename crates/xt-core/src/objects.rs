@@ -4764,7 +4764,8 @@ impl World {
         let text = obj.props.get("text").map_or("", |t| t.text());
         // A line's setting is one for every character in it (PAR-2).
         if crate::styles::is_line_attribute(key) {
-            return Ok(obj.styles.get_line(text, start, end, key, ""));
+            let unset = if key == "hidden" { "false" } else { "" };
+            return Ok(obj.styles.get_line(text, start, end, key, unset));
         }
         Ok(obj.styles.get(text.chars().count(), start, end, key))
     }
@@ -4785,6 +4786,14 @@ impl World {
             "firstindent" => self.get_prop(id, key)?,
             // Empty for a line that isn't in a list (observed).
             _ if crate::styles::is_list_attribute(key) => String::new(),
+            // PAR-12: the field's own, for the lines without one.
+            "textalign" => match self.get_prop(id, key)? {
+                own if own.is_empty() => "left".to_string(),
+                own => own,
+            },
+            "dontwrap" | "tabstops" => self.get_prop(id, key)?,
+            "hidden" => "false".to_string(),
+            "bordercolor" | crate::styles::LINE_COLOR => String::new(),
             _ => "0".to_string(),
         };
         Ok(obj.styles.get_line(text, start, end, key, &unset))

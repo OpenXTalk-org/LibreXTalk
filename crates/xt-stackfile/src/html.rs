@@ -533,8 +533,11 @@ impl<'a> Reader<'a> {
                 // A line's settings (PAR-4), kept with its html.
                 self.paragraph_tag = attrs
                     .iter()
-                    .filter(|(k, _)| styles::is_line_attribute(k))
-                    .map(|(k, v)| format!(" {k}=\"{}\"", escape_attr(v)))
+                    .filter(|(k, _)| styles::is_paragraph_attribute(k))
+                    .map(|(k, v)| match v.as_str() {
+                        "" => format!(" {k}"),
+                        v => format!(" {k}=\"{}\"", escape_attr(v)),
+                    })
                     .collect();
                 return Ok(());
             }

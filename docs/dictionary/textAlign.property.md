@@ -11,7 +11,7 @@ platforms: all
 
 # textAlign
 
-How a field's text lines up: left, center, or right. Applies to: fields.
+How a field's text lines up: left, center, or right. Applies to: fields, lines of field text.
 
 ## Syntax
 
@@ -19,6 +19,10 @@ How a field's text lines up: left, center, or right. Applies to: fields.
 the textAlign of <object>
 set the textAlign of <object> to <value>
 ```
+
+## Description
+
+A line of a field may have its own, `left`, `center`, `right`, or `justify`: `set the textAlign of line 2 of field "F" to "right"` (PAR-12). It is empty until set, and `the effective textAlign` is then the field's.
 
 ## Examples
 

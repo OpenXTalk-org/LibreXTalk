@@ -151,3 +151,12 @@ Observed in OXT-Beyond, 2026-12-20, with snapshots of controls whose patterns ar
 - **Problem:** `the listIndex of <line>`, the number a list goes on from, works and has no entry.
 - **Also:** `lower latin` numbers 26 as `az` and 52 as `bz`, not `z` and `az`.
 - **Suggested fix:** list the styles, and add an entry for listIndex.
+
+## Color names: no `lime` (observed 2026-12-26, OXT-Beyond 9.7.1)
+
+- `lime` is an unknown color and not in `the colorNames`, though `limegreen`, `green`, `chartreuse`, and `greenyellow` are. On the web `lime` is 0,255,0, the same as OXT's `green`. libreXTalk knows it. Suggested: add it, for colors copied from web pages.
+
+## `rtfText` leaves out settings of single lines (observed 2026-12-26, OXT-Beyond 9.7.1)
+
+- A line's `textAlign` of justify and its `tabStops` are not in the field's rtfText, though RTF has both (`qj`, `tx`); center, right, borders, and colors are.
+- A `snapshot` of a field drew a justified line of two rows like a left-aligned one. Not checked in a window.

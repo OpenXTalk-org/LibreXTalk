@@ -117,6 +117,22 @@ put line 3 of field "Steps"
 Bake
 ```
 
+A line can also have its own [`textAlign`](../dictionary/textAlign.property.md), background color, border, and [`padding`](../dictionary/padding.property.md), or be [`hidden`](../dictionary/hidden.property.md). This makes a heading and a note in a box:
+
+```xtalk
+create field "Page"
+put "Bread" & return & "Let it rest first." into field "Page"
+set the textAlign of line 1 of field "Page" to "center"
+set the backgroundColor of line 2 of field "Page" to "lightyellow"
+set the borderWidth of line 2 of field "Page" to 1
+set the padding of line 2 of field "Page" to 6
+put the textAlign of line 1 of field "Page"
+```
+
+```output
+center
+```
+
 A font can be named for its use instead: `(Text)` for fields, `(Message)` for buttons and labels, `(Menu)`, `(System)`, and the others [`fontNames`](../dictionary/fontNames.function.md) lists. Each is the system's own font, so a stack looks at home wherever it opens, unless [`the pseudoFonts`](../dictionary/pseudoFonts.property.md) chooses others, tried in order:
 
 ```xtalk

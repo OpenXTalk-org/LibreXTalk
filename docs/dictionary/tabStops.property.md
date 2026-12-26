@@ -30,6 +30,8 @@ Text in a field with tab stops is cut into columns at its tab characters. A stop
 
 A locked field is drawn with its cells at the stops, and with [`hGrid`](hGrid.property.md) and `vGrid` lines; an unlocked one stays a text box, its tabs every first stop, until editing cells is built.
 
+A line of a field may have its own (PAR-12): `set the tabStops of line 2 of field "F" to "40,90"`. The first of them spaces all the line's tabs for now, where OpenXTalk uses each one.
+
 ## Examples
 
 ```xtalk
