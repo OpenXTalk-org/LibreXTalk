@@ -8003,20 +8003,28 @@ impl Interpreter {
         let id_of = |obj: ObjId| self.world.get(obj).map(|o| o.id).unwrap_or(0);
         let mut by_id: HashMap<(i64, i64), (String, Value, Vec<String>)> = HashMap::new();
         // OXT-33: libreXTalk's own parts, by their ids as above.
-        let mut ours: HashSet<(i64, i64)> = HashSet::new();
+        // With each, its iconPath and rect, for a searchField (OXT-34).
+        let mut ours: HashMap<(i64, i64), [String; 2]> = HashMap::new();
         for (obj, kind) in self.stand_ins_in(stack) {
             let Some(o) = self.world.get(obj) else {
                 continue;
             };
             // A bare `part` has no control in OXT to be saved as.
             if is_our_kind(&kind) && o.kind != ObjKind::Part {
+                let part = o.part.clone().unwrap_or_default();
+                let group = part.eq_ignore_ascii_case(crate::oxt_search::KIND);
                 notes.push(format!(
                     "The {} \"{}\" is saved as a {}, as OpenXTalk has no such part; opened in libreXTalk it is one again",
-                    o.part.clone().unwrap_or_default(),
+                    part,
                     self.world.get_prop(obj, "name").unwrap_or_default(),
-                    crate::objects::kind_name(o.kind)
+                    if group { "group" } else { crate::objects::kind_name(o.kind) }
                 ));
-                ours.insert((self.world.stack_of(obj).map(id_of).unwrap_or(0), o.id));
+                let look = ["iconpath", "rect"]
+                    .map(|name| self.world.get_prop(obj, name).unwrap_or_default());
+                ours.insert(
+                    (self.world.stack_of(obj).map(id_of).unwrap_or(0), o.id),
+                    look,
+                );
                 continue;
             }
             // The SVG icon's widget is made by the stack file's writer from
@@ -8053,16 +8061,21 @@ impl Interpreter {
             node: &mut PartNode,
             home: i64,
             by_id: &HashMap<(i64, i64), (String, Value, Vec<String>)>,
-            ours: &HashSet<(i64, i64)>,
+            ours: &HashMap<(i64, i64), [String; 2]>,
+            last_id: &mut i64,
         ) {
             let home = if node.kind == "stack" { node.id } else { home };
-            if ours.contains(&(home, node.id)) {
+            if let Some([icon, rect]) = ours.get(&(home, node.id)) {
                 // Its settings, and which part it is, are kept as custom
                 // properties (`custom_apart`), which OXT keeps too.
                 node.props
                     .retain(|(k, _)| k != "widgetkind" && k != "widgetstate");
                 let part = node.part.take().unwrap_or_default();
+                if part.eq_ignore_ascii_case(crate::oxt_search::KIND) {
+                    crate::oxt_search::to_group(node, icon, rect, last_id);
+                }
                 node.props.push((OUR_PART.to_string(), Value::from(part)));
+                return;
             }
             if let Some((kind, state, declared)) = by_id.get(&(home, node.id)) {
                 node.kind = "part".to_string();
@@ -8076,10 +8089,14 @@ impl Interpreter {
                 return;
             }
             for child in &mut node.children {
-                walk(child, home, by_id, ours);
+                walk(child, home, by_id, ours, last_id);
             }
         }
-        walk(tree, tree.id, &by_id, &ours);
+        fn highest(node: &PartNode) -> i64 {
+            node.children.iter().map(highest).fold(node.id, i64::max)
+        }
+        let mut last_id = highest(tree);
+        walk(tree, tree.id, &by_id, &ours, &mut last_id);
         notes
     }
 
@@ -10008,10 +10025,14 @@ impl Interpreter {
         if node.part.is_none() {
             if let Some(at) = node.props.iter().position(|(k, _)| k == OUR_PART) {
                 let name = node.props[at].1.text().to_lowercase();
+                let known = self.world.parts.contains_key(&name);
+                if known && name == crate::oxt_search::KIND && node.kind == "group" {
+                    crate::oxt_search::from_group(node);
+                }
                 let base = |d: &PartDef| crate::objects::kind_name(d.base) == node.kind;
                 if let Some(def) = self.world.parts.get(&name).filter(|d| base(d)) {
                     node.part = Some(def.name.clone());
-                    node.props.remove(at);
+                    node.props.retain(|(k, _)| k != OUR_PART);
                 }
             }
         }

@@ -2785,27 +2785,57 @@ fn wid_4_stand_ins_save_as_their_widgets() {
     assert_eq!(card.children[2].kind, "button");
 }
 
-/// OXT-33: a part only libreXTalk has is saved in OpenXTalk's format as the
-/// control it extends; web/test.mjs opens one again.
+/// OXT-33, OXT-34: a searchField, which only libreXTalk has, is saved in
+/// OpenXTalk's format as a group of controls OXT has; web/test.mjs opens
+/// one again.
 #[test]
-fn oxt_33_our_own_parts_save_as_the_control_they_extend() {
+fn oxt_34_a_search_field_saves_as_a_group() {
     let mut host = Capture::default();
     Interpreter::new()
         .run_source(
-            "create stack \"S\"\nset the defaultStack to \"S\"\ncreate searchField \"Find\"\nset the text of button 1 to \"Apple\"\nset the iconPath of button 1 to \"M0,0 L10,5 L0,10 Z\"\nset the cMine of button 1 to 7\nsave stack \"S\" as \"s.oxtstack\"",
+            "create stack \"S\"\nset the defaultStack to \"S\"\ncreate searchField \"Find\"\nset the text of button 1 to \"Apple\"\nset the iconPath of button 1 to \"M0,0 L10,5 L0,10 Z\"\nset the cMine of button 1 to 7\ncreate searchField \"Bare\"\nset the iconPath of button 2 to empty\nsave stack \"S\" as \"s.oxtstack\"",
             &mut host,
         )
         .expect("script should run");
-    let find = &host.files["s.oxtstack"].children[0].children[0];
-    assert_eq!((find.kind.as_str(), find.part.as_deref()), ("button", None));
-    let prop = |name: &str| find.props.iter().find(|(k, _)| k == name).map(|(_, v)| v);
-    assert!(prop("widgetkind").is_none());
-    let own = prop("").and_then(|v| v.as_array()).expect("custom ones");
-    let own = |name: &str| own.get(name).map(|v| v.text().to_string());
-    assert_eq!(own("text").as_deref(), Some("Apple"));
+    let card = &host.files["s.oxtstack"].children[0];
+    let find = &card.children[0];
+    assert_eq!((find.kind.as_str(), find.part.as_deref()), ("group", None));
+    let prop = |node: &PartNode, name: &str| {
+        let found = node.props.iter().find(|(k, _)| k == name);
+        found.map(|(_, v)| v.clone())
+    };
+    assert!(prop(find, "widgetkind").is_none());
+    let own = prop(find, "").expect("custom properties");
+    let own = |name: &str| {
+        own.as_array()
+            .and_then(|a| a.get(name).map(|v| v.text().to_string()))
+    };
+    assert_eq!(own("xtitems").as_deref(), Some("Apple"));
     assert_eq!(own("iconpath").as_deref(), Some("M0,0 L10,5 L0,10 Z"));
     assert_eq!(own("xtpartkind").as_deref(), Some("searchField"));
     assert_eq!(own("cmine").as_deref(), Some("7"));
+    let names = |node: &PartNode| {
+        let name = |c: &PartNode| prop(c, "name").map(|v| v.text().to_string());
+        node.children
+            .iter()
+            .filter_map(name)
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    assert_eq!(names(find), "xtBack xtIcon xtText xtClear xtList");
+    // With no icon, there is none in the group either.
+    assert_eq!(names(&card.children[1]), "xtBack xtText xtClear xtList");
+    // The new controls' ids are nobody else's.
+    let mut ids: Vec<i64> = card
+        .children
+        .iter()
+        .flat_map(|g| g.children.iter().map(|c| c.id))
+        .collect();
+    ids.extend(card.children.iter().map(|g| g.id));
+    let count = ids.len();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), count);
 }
 
 /// WID-4: a save in libreXTalk's own format keeps the stand-in as it is.

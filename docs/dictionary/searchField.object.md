@@ -4,7 +4,7 @@ type: object
 layer: standard library, backend
 status: built
 synonyms: searchFields
-rules: SCH-1, SCH-2, SCH-3, OXT-33
+rules: SCH-1, SCH-2, SCH-3, OXT-33, OXT-34
 compat: libreXTalk
 platforms: all
 ---
@@ -27,8 +27,9 @@ A searchField is a button whose [`menuMode`](menuMode.property.md) is `comboBox`
 
 - `iconPath`: the icon, as SVG path data, drawn in the text color. It is a magnifier at first; empty shows none. An icon of a loaded [family](iconFamilies.function.md) works too: `set the iconPath of searchField "Find" to iconSVGPathFromName("OXTide/Star")`.
 - The clear button shows while there is text.
+- Its colors follow the stack's [`stackAppearance`](stackAppearance.property.md), light or dark, as a field's do.
 
-Saved in OpenXTalk's format, a searchField is a combo box, which works there without the icon and the clear button; opened in libreXTalk again it is a searchField (OXT-33).
+Saved in OpenXTalk's format, a searchField is a group that looks and works much the same there: it filters its list, and its script gets `textChanged` and `menuPick`. There it is `group "Name"`, its list is `the xtItems` of the group, and typing always lists the items that contain the text. It is dark or light as the system is; set the group's `xtAppearance` to `dark` or `light` to choose, which shows when the card opens or the field gets the focus. Opened in libreXTalk again it is a searchField (OXT-34).
 
 It gets `textChanged` as the text changes, by the clear button too, `menuPick` when an item is chosen, and `openField`, then `closeField` or `exitField`, as the person comes and goes.
 

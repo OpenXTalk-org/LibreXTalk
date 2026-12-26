@@ -2551,6 +2551,34 @@ set the rect of searchField "None" to "220,60,400,86"
   assert.equal(await page.eval(`${find}.contains(document.activeElement)`), true);
 });
 
+test("a searchField is dark with light text in a dark stack, and the reverse", { skip }, async () => {
+  // SCH-1: its ground and text follow the stackAppearance, as a field's do.
+  const look = {};
+  for (const mode of ["dark", "light"]) {
+    const page = await pageWith(`
+set the stackAppearance of this stack to "${mode}"
+create searchField "Find"
+set the label of searchField "Find" to "text"
+set the rect of searchField "Find" to "20,20,200,46"
+`);
+    // Its text's color, and its ground's, each as how light it is, 0 to 255.
+    look[mode] = JSON.parse(
+      await page.eval(`JSON.stringify((() => {
+        const input = document.querySelector('[data-name="Find"] input');
+        const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+        const light = (color) => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = color; paint.fillRect(0, 0, 1, 1); const [r, g, b] = paint.getImageData(0, 0, 1, 1).data; return (r + g + b) / 3; };
+        return [getComputedStyle(input).color, getComputedStyle(input.parentElement).backgroundColor].map(light);
+      })())`),
+    );
+    if (process.env.XT_SHOT) {
+      const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+      writeFileSync(`${process.env.XT_SHOT}-search-${mode}.png`, Buffer.from(data, "base64"));
+    }
+  }
+  assert.ok(look.dark[0] > 200 && look.dark[1] < 60, `dark: ${look.dark}`);
+  assert.ok(look.light[0] < 60 && look.light[1] > 240, `light: ${look.light}`);
+});
+
 test("a combo box's autoComplete says what typing does", { skip }, async () => {
   // MNU-47.
   const make = (name, top, how) => `
