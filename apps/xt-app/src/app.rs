@@ -139,6 +139,7 @@ fn read_stack_window(request: &Value) -> Option<StackWindow> {
         "modal" => WindowKind::Modal,
         "backdrop" => WindowKind::Backdrop,
         "menu" => WindowKind::Menu,
+        "fullscreen" => WindowKind::Fullscreen,
         _ => WindowKind::Normal,
     };
     Some(StackWindow {
@@ -266,6 +267,7 @@ impl App {
                 field(&request, "visible") == "true",
                 field(&request, "closeHides") == "true",
             ),
+            "engineFullscreen" => toolkit.engine_fullscreen(field(&request, "on") == "true"),
             "quit" => toolkit.quit(),
             "quitHeld" => toolkit.quit_held(),
             "window" => {
@@ -469,6 +471,9 @@ mod tests {
             self.0
                 .push(format!("engine window {visible} close hides {close_hides}"));
         }
+        fn engine_fullscreen(&mut self, on: bool) {
+            self.0.push(format!("engine fullscreen {on}"));
+        }
         fn quit_held(&mut self) {
             self.0.push("quit held".into());
         }
@@ -627,6 +632,20 @@ mod tests {
         assert_eq!(
             send(r#"{"key":"k","op":"engineWindow","visible":true,"closeHides":true}"#).0,
             ["engine window true close hides true"]
+        );
+        // WIN-53: a stack over the whole screen, in its own window or the
+        // app's.
+        let (asked, _) = send(concat!(
+            r#"{"key":"k","op":"stackWindow","seq":4,"asked":"0,0,100,100","#,
+            r#""kind":"fullscreen","title":"Show","content":"0,0,1400,900","resizable":false}"#
+        ));
+        assert_eq!(
+            asked,
+            ["window 4 Fullscreen Show [0.0, 0.0, 1400.0, 900.0] resizable false [0.0, 0.0] [0.0, 0.0]"]
+        );
+        assert_eq!(
+            send(r#"{"key":"k","op":"engineFullscreen","on":true}"#).0,
+            ["engine fullscreen true"]
         );
         assert_eq!(send(r#"{"key":"k","op":"quit"}"#).0, ["quit"]);
         // IDE-4: the page holds the person's Quit while it asks them.

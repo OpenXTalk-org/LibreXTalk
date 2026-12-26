@@ -115,6 +115,8 @@ pub enum WindowKind {
     Backdrop,
     /// A stack shown as a menu (MNU-28): no title bar, above the others.
     Menu,
+    /// A stack over the whole screen, the menu bar and Dock too (WIN-53).
+    Fullscreen,
 }
 
 /// What the page says about one of the stacks' system windows.
@@ -207,6 +209,9 @@ pub trait Toolkit {
     /// box hides it instead of ending the program: the IDE's Console, shown
     /// again from its menus (IDE-3).
     fn show_engine_window(&mut self, visible: bool, close_hides: bool);
+    /// The engine's own window, which shows the app's stack, covers the whole
+    /// screen, or goes back to what it was (WIN-53).
+    fn engine_fullscreen(&mut self, on: bool);
     /// The page has the person's wish to quit in hand (IDE-4): it may ask
     /// them first, and ends the program itself if they agree.
     fn quit_held(&mut self);
