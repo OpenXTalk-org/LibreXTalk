@@ -681,6 +681,20 @@ part gradientRampEditor kind "com.livecode.widget.gradientrampeditor" extends pa
   end selectedStop
 end part
 
+-- A search field (SCH-1): a combo box button (MNU-43) with an icon at its
+-- start and, while it holds text, a button that clears it at its end. Its
+-- text is the list it finds things in; its label is what was typed.
+part searchField plural searchFields kind "org.librextalk.part.searchfield" extends button
+  -- The icon, as SVG path data; empty shows none (SCH-2). The magnifier is
+  -- our own drawing: a ring, and a handle.
+  property iconPath default "M10,3 A7,7 0 1,1 10,17 A7,7 0 1,1 10,3 Z M10,5 A5,5 0 1,0 10,15 A5,5 0 1,0 10,5 Z M15.7,14.3 L21,19.6 L19.6,21 L14.3,15.7 Z"
+
+  on OnCreate
+    set the style of me to "menu"
+    set the menuMode of me to "comboBox"
+  end OnCreate
+end part
+
 -- A stand-in for LiveCode's SVG Icon widget (com.livecode.widget.svgpath,
 -- WID-1): a graphic drawing an SVG path (GRC-3) with no line, which fills
 -- it with the foreColor (GRC-8), or with the hiliteColor while it is

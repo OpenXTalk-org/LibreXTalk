@@ -221,6 +221,14 @@ function describePart(part, originLeft, originTop) {
         // nothing, so it falls back on neither its name nor its first item.
         if (d.menuMode === "combobox") {
           d.label = String(props.label ?? "");
+          // A search field (SCH-1), whose icon is its iconPath (SCH-2).
+          if (String(part.part ?? "").toLowerCase() === "searchfield") {
+            d.search = true;
+            if (part.pathBox) {
+              const [x, y, w, h] = String(part.pathBox).split(",").map(Number);
+              d.searchIcon = { path: String(props.iconpath), viewBox: `${x} ${y} ${w || 1} ${h || 1}` };
+            }
+          }
           d.autoComplete = String(props.autocomplete ?? "filter,highlight").toLowerCase().split(",").map((word) => word.trim());
         }
         if (d.menuMode === "option" && !props.label) {
@@ -5273,7 +5281,18 @@ function buildComboBox(doc, el, d, events) {
   arrow.disabled = !d.enabled;
   arrow.setAttribute("aria-label", "Show the list");
   arrow.textContent = "\u25be";
-  el.append(input, arrow);
+  if (d.search) {
+    el.classList.add("xt-search");
+    if (!d.name) input.setAttribute("aria-label", "Search");
+    if (d.searchIcon) el.append(searchIcon(doc, d.searchIcon));
+    el.append(input, clearButton(doc, input));
+    // A press beside the text, on the icon too, goes into the text.
+    el.addEventListener("pointerdown", (e) => {
+      if (e.target === input || e.target.closest?.(".xt-search-clear")) return;
+      e.preventDefault();
+      input.focus();
+    });
+  } else el.append(input, arrow);
   // The part is found by its reference (after a redraw, and by the Tab
   // key), so it hands on what is asked of a field to the text inside it.
   el.comboText = input;
@@ -5381,6 +5400,42 @@ function buildComboBox(doc, el, d, events) {
       if (item) pick(item.path);
     },
   });
+}
+
+/** A search field's icon (SCH-2), in the button's text color. */
+function searchIcon(doc, { path, viewBox }) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = doc.createElementNS(NS, "svg");
+  svg.setAttribute("class", "xt-search-icon");
+  svg.setAttribute("viewBox", viewBox);
+  svg.setAttribute("aria-hidden", "true");
+  const shape = doc.createElementNS(NS, "path");
+  shape.setAttribute("d", path);
+  svg.append(shape);
+  return svg;
+}
+
+/**
+ * The button that empties a search field (SCH-3), shown while it has text.
+ * It clears as the person would, so the script hears textChanged.
+ */
+function clearButton(doc, input) {
+  const clear = doc.createElement("button");
+  clear.type = "button";
+  clear.className = "xt-search-clear";
+  clear.tabIndex = -1;
+  clear.disabled = input.disabled;
+  clear.setAttribute("aria-label", "Clear");
+  clear.textContent = "\u00d7";
+  clear.hidden = !input.value;
+  input.addEventListener("input", () => (clear.hidden = !input.value));
+  clear.addEventListener("pointerdown", (e) => e.preventDefault()); // the text keeps the focus
+  clear.addEventListener("click", () => {
+    input.focus();
+    input.value = "";
+    input.dispatchEvent(new (doc.defaultView.InputEvent)("input", { bubbles: true, inputType: "deleteContentBackward" }));
+  });
+  return clear;
 }
 
 /** A window's menubar: its stack's menubar group, as a row of menus. */

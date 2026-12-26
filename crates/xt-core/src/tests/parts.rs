@@ -976,6 +976,30 @@ put the name of widget \"W\"";
 }
 
 #[test]
+fn a_search_field_is_a_combo_box_button_with_an_icon() {
+    // SCH-1, SCH-2: it is a button too, and its icon is any SVG path; the
+    // page gets the box around the path, and none for one it can't read.
+    let src = "create searchField \"Find\"
+put the menuMode of button \"Find\" && the style of button \"Find\"
+put char 1 to 5 of the iconPath of searchField \"Find\"
+put the number of searchFields && the name of button 1
+create widget \"W\" as \"org.librextalk.part.searchfield\"
+put the name of widget \"W\"
+set the iconPath of searchField \"Find\" to \"M0,0 L10,5 L0,10 Z\"
+put the iconPath of searchField \"Find\"";
+    assert_eq!(
+        run(src),
+        vec![
+            "comboBox menu",
+            "M10,3",
+            "1 searchField \"Find\"",
+            "searchField \"W\"",
+            "M0,0 L10,5 L0,10 Z",
+        ]
+    );
+}
+
+#[test]
 fn prepare_video_clip_finds_the_clip_and_says_when_it_is_missing() {
     // PLY-6: written as play takes it (looping, at a place); media streams
     // as it plays, so a clip or file that is there leaves the result empty.

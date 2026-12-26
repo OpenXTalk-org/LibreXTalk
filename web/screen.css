@@ -320,7 +320,14 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
 .xt-combo-arrow { flex: none; width: 20px; box-sizing: border-box; margin: 0; padding: 0; border: 0;
   border-left: 1px solid var(--xt-border, #b8b8be); font: inherit; color: inherit; background: transparent; }
 .xt-combo-arrow:active:not(:disabled) { background: var(--accent); color: var(--accent-text); }
-.xt-editing :is(.xt-combo-text, .xt-combo-arrow) { pointer-events: none; }
+.xt-editing :is(.xt-combo-text, .xt-combo-arrow, .xt-search-clear) { pointer-events: none; }
+/* A search field (SCH-1): a combo box with round ends, its icon before the
+   text and a button to clear it after, all on the field's ground. */
+.xt-button.xt-menumode-combobox.xt-search { border-radius: 999px; background: var(--xt-combo-ground, #ffffff) !important; align-items: center; cursor: text; }
+.xt-search-icon { flex: none; width: 14px; height: 14px; margin-left: 8px; fill: currentColor; opacity: .65; }
+.xt-search .xt-combo-text { align-self: stretch; }
+.xt-search-clear { flex: none; width: 16px; height: 16px; margin: 0 6px 0 2px; padding: 0; border: 0; border-radius: 50%; font: 13px/16px system-ui, sans-serif; color: inherit; background: color-mix(in srgb, currentColor 18%, transparent); cursor: default; }
+.xt-search-clear[hidden] { display: none; }
 /* A pulldown menu button is a button, rounded as others are, with a triangle
    at its end that points down, where its menu opens (MNU-49). In a button too
    narrow for both, the label keeps its room and the triangle is cut off. */
