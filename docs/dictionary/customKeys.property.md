@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms: userProperties
-rules: PRP-14
+rules: PRP-14, PRP-16
 compat: LiveCode
 platforms: all
 ---
@@ -28,7 +28,7 @@ Setting the customKeys keeps the custom properties listed, with their values, ad
 
 Names come back in lowercase: libreXTalk keeps property names in lowercase, and a property's name matches whatever case a script writes it in.
 
-Custom property sets (`customPropertySet`) aren't built yet.
+While a [`customPropertySet`](customPropertySet.property.md) is chosen they are that set's; `the customKeys["uSet"]` is a set's at any time.
 
 ## Examples
 

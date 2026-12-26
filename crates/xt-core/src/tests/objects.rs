@@ -4490,6 +4490,73 @@ fn a_built_in_property_can_t_be_a_custom_key() {
     );
 }
 
+// PRP-16 (observed in OXT-Beyond 9.7.1, 2026-12-26): custom property sets,
+// step for step; there names keep their case, and an array put whole in a
+// property can't be read by key (9).
+#[test]
+fn prp_16_custom_property_sets() {
+    let script = r#"
+create button "b"
+set the cPlain of button "b" to 1
+set the uSet["Key"] of button "b" to 5
+put "1:" && the uSet["key"] of button "b" && "[" & the customPropertySets of button "b" & "] [" & the customPropertySet of button "b" & "]"
+put "2: [" & the customKeys of button "b" & "] [" & the customKeys["uSet"] of button "b" & "]"
+set the customPropertySet of button "b" to "USET"
+put "3: [" & the customPropertySet of button "b" & "] [" & the customKeys of button "b" & "]" && the key of button "b" && "plain [" & the cPlain of button "b" & "]"
+set the cNew of button "b" to 9
+set the uTwo["z"] of button "b" to 3
+put "4:" && the uSet["cNew"] of button "b" && the uTwo["z"] of button "b"
+set the customPropertySet of button "b" to empty
+put "5: [" & the cNew of button "b" & "] [" & the customKeys of button "b" & "]"
+put 7 into tA["x"]
+set the customProperties["uThree"] of button "b" to tA
+put "6:" && the uThree["x"] of button "b" && replaceText(the customPropertySets of button "b", return, ",")
+set the customKeys["uThree"] of button "b" to "x" & return & "w"
+put "7:" && replaceText(the customKeys["uThree"] of button "b", return, ",")
+set the customPropertySets of button "b" to "uTwo" & return & "uFour"
+put "8:" && replaceText(the customPropertySets of button "b", return, ",") && "[" & the uSet["key"] of button "b" & "]"
+set the uArr of button "b" to tA
+put "9:" && replaceText(the customKeys of button "b", return, ",") && the uArr["x"] of button "b"
+set the customPropertySets of button "b" to empty
+put "10: [" & the customPropertySets of button "b" & "]" && replaceText(the customKeys of button "b", return, ",")
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "1: 5 [uset] []",
+            "2: [cplain] [Key]",
+            "3: [uset] [Key] 5 plain []",
+            "4: 9 3",
+            "5: [] [cplain]",
+            "6: 7 uThree,utwo,uset",
+            "7: x,w",
+            "8: uTwo,uFour []",
+            "9: cplain,uarr 7",
+            "10: [] cplain,uarr",
+        ]
+    );
+}
+
+// PRP-14: a gradient and a shadow are the engine's, not a script's own.
+#[test]
+fn custom_keys_leave_out_gradients_and_effects() {
+    let out = run("create graphic \"G\"\nset the dropShadow[\"size\"] of graphic 1 to 5\nset the fillGradient[\"type\"] of graphic 1 to \"radial\"\nset the uMine of graphic 1 to 1\nput the customKeys of graphic 1 && \"[\" & the customPropertySets of graphic 1 & \"]\"");
+    assert_eq!(out, vec!["umine []"]);
+}
+
+#[test]
+fn prp_16_what_cant_be_a_set() {
+    for wrong in [
+        "set the customPropertySet of button 1 to \"rect\"",
+        "set the customProperties[\"uSet\"] of button 1 to \"x\"",
+    ] {
+        run_err(&format!("create button \"B\"\n{wrong}"));
+    }
+    // A copy has the sets too.
+    let out = run("create button \"B\"\nset the uSet[\"k\"] of button 1 to 5\nclone button 1\nput the uSet[\"k\"] of button 2 && the customPropertySets of button 2");
+    assert_eq!(out, vec!["5 uset"]);
+}
+
 #[test]
 fn set_6_hypercards_globals_are_kept_for_its_stacks() {
     let script = r#"

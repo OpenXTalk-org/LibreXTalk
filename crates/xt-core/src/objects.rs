@@ -541,6 +541,16 @@ fn kind_words(source: &str) -> HashMap<String, (ObjKind, bool)> {
 pub(crate) const MARGIN_PROPS: [&str; 4] =
     ["leftmargin", "topmargin", "rightmargin", "bottommargin"];
 
+/// Is this one of the engine's properties that no kind declares: a gradient
+/// (GRD-1), a graphic effect (FX-1), or a pixel number (CLR-7)?
+fn is_engines(key: &str) -> bool {
+    let gradient = |graphic| crate::gradients::stored_name(graphic, key).is_some();
+    gradient(true)
+        || gradient(false)
+        || crate::graphic_effects::is_effect(key)
+        || pixel_color(key).is_some()
+}
+
 /// The color properties every visible part has (CLR-5, 5.25), as in
 /// LiveCode. They are not in the prototype tables: unset means *inherit*,
 /// so a color is stored only once a script sets one.
@@ -1260,6 +1270,7 @@ impl World {
             && !matches!(
                 key.as_str(),
                 "mode" | "iconic" | "properties" | "openstacks" | "customkeys" | "customproperties"
+                    | "custompropertyset" | "custompropertysets"
                     | "behavior"
             )
             && !(is_group(obj.kind)
@@ -3520,7 +3531,9 @@ impl World {
             .props
             .iter()
             .filter(|(k, v)| {
-                if k.as_str() == "script" {
+                // PRP-16: the set chosen is a script's, for now; the sets
+                // themselves are saved.
+                if matches!(k.as_str(), "script" | "custompropertyset") {
                     return false;
                 }
                 // LFD-5: a list opens locked, so one a script unlocked says so.
@@ -3872,7 +3885,9 @@ impl World {
         node.props.retain(|(name, value)| {
             // A widget's kind and state are the engine's (OXT-7, WID-4).
             let widget = matches!(name.as_str(), "widgetkind" | "widgetstate");
-            let own = !value.is_array()
+            // An array of the script's own is a set or one value, as the
+            // customPropertySets says (PRP-16).
+            let own = !(value.is_array() && is_engines(name))
                 && !widget
                 && kind.is_some_and(|k| !self.kinds.is_builtin(k, name));
             if own {
@@ -4495,6 +4510,11 @@ impl World {
     pub fn get_prop_value(&self, id: ObjId, name: &str) -> Result<Value, XtError> {
         let obj = self.get(id).ok_or_else(gone)?;
         let mut key = canonical_prop(&name.to_lowercase());
+        // PRP-16: while a set is chosen, its properties are the object's.
+        if let Some(set) = self.chosen_set(id, &key) {
+            let values = self.prop_set(id, &set);
+            return Ok(values.get(&key).cloned().unwrap_or_default());
+        }
         // GRD-1: a graphic's backGradient is its fillGradient.
         if let Some(Ok(stored)) = crate::gradients::stored_name(obj.kind == ObjKind::Graphic, &key)
         {
@@ -4523,6 +4543,11 @@ impl World {
     pub fn set_prop_value(&mut self, id: ObjId, name: &str, value: Value) -> Result<(), XtError> {
         let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
+        if let Some(set) = self.chosen_set(id, &key) {
+            let mut values = self.prop_set(id, &set);
+            values.set(name, value);
+            return self.store_set(id, &set, values);
+        }
         if key == "styledtext" && kind == ObjKind::Field {
             let (text, runs) = crate::styles::from_styled(&value)?;
             return self.set_styled(id, &text, runs);
@@ -4694,15 +4719,136 @@ impl World {
         Ok(array)
     }
 
+    /// PRP-16: the names of an object's custom property sets, as written.
+    /// Each is kept as an array property of that name; this list, kept with
+    /// the object as a property too, says which arrays are sets.
+    pub fn prop_sets(&self, id: ObjId) -> Vec<String> {
+        let list = self.get(id).and_then(|o| o.props.get("custompropertysets"));
+        let names = list.map(|l| l.text().to_string()).unwrap_or_default();
+        let names = names.lines().map(str::trim).filter(|n| !n.is_empty());
+        names.map(str::to_string).collect()
+    }
+
+    fn is_prop_set(&self, id: ObjId, name: &str) -> bool {
+        let sets = self.prop_sets(id);
+        sets.iter().any(|s| s.eq_ignore_ascii_case(name))
+    }
+
+    /// The set a custom property is looked for in: the customPropertySet,
+    /// unless none is chosen, or `key` isn't a script's own or is a set.
+    fn chosen_set(&self, id: ObjId, key: &str) -> Option<String> {
+        let chosen = self.get(id)?.props.get("custompropertyset")?;
+        let chosen = chosen.text().to_string();
+        let applies =
+            !chosen.is_empty() && self.is_own_custom(id, key) && !self.is_prop_set(id, key);
+        applies.then_some(chosen)
+    }
+
+    /// What is in a set; nothing if there is no such set.
+    pub fn prop_set(&self, id: ObjId, set: &str) -> crate::value::Array {
+        let key = canonical_prop(&set.to_lowercase());
+        match self.get(id).and_then(|o| o.props.get(&key)) {
+            Some(Value::Array(a)) if self.is_prop_set(id, set) => (**a).clone(),
+            _ => crate::value::Array::new(),
+        }
+    }
+
+    /// Make a set exactly this, adding it first in the list if it is new.
+    pub fn store_set(
+        &mut self,
+        id: ObjId,
+        set: &str,
+        values: crate::value::Array,
+    ) -> Result<(), XtError> {
+        let key = canonical_prop(&set.trim().to_lowercase());
+        if key.is_empty() || !self.is_custom_prop(id, &key) {
+            return Err(XtError::new(format!(
+                "\"{}\" can't be the name of a custom property set",
+                set.trim()
+            )));
+        }
+        let mut sets = self.prop_sets(id);
+        if !sets.iter().any(|s| s.eq_ignore_ascii_case(set.trim())) {
+            sets.insert(0, set.trim().to_string());
+        }
+        let obj = self.get_mut(id).ok_or_else(gone)?;
+        obj.props.insert(key, Value::from(values));
+        obj.props
+            .insert("custompropertysets".to_string(), sets.join("\n").into());
+        Ok(())
+    }
+
+    /// `set the customPropertySets`: those listed stay or are made, empty;
+    /// the others go, with what is in them.
+    pub fn set_prop_sets(&mut self, id: ObjId, names: &str) -> Result<(), XtError> {
+        let mut wanted: Vec<&str> = Vec::new();
+        for name in names.lines().map(str::trim).filter(|n| !n.is_empty()) {
+            if !wanted.iter().any(|w| w.eq_ignore_ascii_case(name)) {
+                wanted.push(name);
+            }
+        }
+        for name in &wanted {
+            let values = self.prop_set(id, name);
+            self.store_set(id, name, values)?;
+        }
+        let gone_sets = self.prop_sets(id);
+        let obj = self.get_mut(id).ok_or_else(gone)?;
+        for set in &gone_sets {
+            if !wanted.iter().any(|w| w.eq_ignore_ascii_case(set)) {
+                obj.props.remove(&canonical_prop(&set.to_lowercase()));
+            }
+        }
+        obj.props
+            .insert("custompropertysets".to_string(), wanted.join("\n").into());
+        Ok(())
+    }
+
+    /// `set the customPropertySet`: choose a set, made if it is new; empty
+    /// goes back to the properties in none.
+    pub fn choose_prop_set(&mut self, id: ObjId, name: &str) -> Result<(), XtError> {
+        let mut name = name.trim().to_string();
+        if !name.is_empty() {
+            let values = self.prop_set(id, &name);
+            self.store_set(id, &name, values)?;
+            let sets = self.prop_sets(id);
+            let known = sets.into_iter().find(|s| s.eq_ignore_ascii_case(&name));
+            name = known.unwrap_or(name);
+        }
+        let obj = self.get_mut(id).ok_or_else(gone)?;
+        obj.props
+            .insert("custompropertyset".to_string(), name.into());
+        Ok(())
+    }
+
+    /// PRP-16: `set the uSet["key"]`: does it make a set? It does unless the
+    /// property already has an array that isn't one, or isn't a script's own.
+    pub fn makes_set(&self, id: ObjId, name: &str) -> bool {
+        let key = canonical_prop(&name.to_lowercase());
+        let array = |o: &Object| o.props.get(&key).is_some_and(|v| v.is_array());
+        self.is_own_custom(id, &key)
+            && (self.is_prop_set(id, name) || !self.get(id).is_some_and(array))
+    }
+
     /// PRP-14: the custom properties a script gave an object, by name in
     /// name order (`props` is a hash table, so it is sorted for a steady
     /// order). Names are kept in lowercase, so they come back that way.
     pub fn custom_properties(&self, id: ObjId) -> Result<crate::value::Array, XtError> {
         let obj = self.get(id).ok_or_else(gone)?;
+        // PRP-16: those of the set chosen, or those in no set.
+        if let Some(set) = obj.props.get("custompropertyset") {
+            if !set.text().is_empty() {
+                return Ok(self.prop_set(id, set.text()));
+            }
+        }
+        self.custom_properties_in_no_set(id)
+    }
+
+    pub fn custom_properties_in_no_set(&self, id: ObjId) -> Result<crate::value::Array, XtError> {
+        let obj = self.get(id).ok_or_else(gone)?;
         let mut custom: Vec<(&String, &Value)> = obj
             .props
             .iter()
-            .filter(|(key, _)| self.is_own_custom(id, key))
+            .filter(|(key, _)| self.is_own_custom(id, key) && !self.is_prop_set(id, key))
             .collect();
         custom.sort_by(|a, b| a.0.cmp(b.0));
         let mut array = crate::value::Array::new();
@@ -4718,6 +4864,7 @@ impl World {
     /// built yet (WRN-2), and not one a part definition declares (PRT-3).
     fn is_own_custom(&self, id: ObjId, key: &str) -> bool {
         !key.is_empty()
+            && !is_engines(key)
             && self.is_custom_prop(id, key)
             && !ALL_KINDS
                 .iter()
@@ -4737,6 +4884,11 @@ impl World {
         keys: &[String],
         values: Option<&crate::value::Array>,
     ) -> Result<(), XtError> {
+        let chosen = self.get(id).and_then(|o| o.props.get("custompropertyset"));
+        let chosen = chosen.map(|s| s.text().to_string()).unwrap_or_default();
+        if !chosen.is_empty() {
+            return self.set_prop_set(id, &chosen, keys, values);
+        }
         let old: Vec<String> = self
             .custom_properties(id)?
             .iter()
@@ -4771,6 +4923,44 @@ impl World {
             obj.props.insert(key.clone(), value);
         }
         Ok(())
+    }
+
+    /// PRP-16: `set the customKeys["uSet"]` or the customProperties; with an
+    /// empty set name, of the properties in none.
+    pub fn set_keys_of(
+        &mut self,
+        id: ObjId,
+        set: &str,
+        keys: &[String],
+        values: Option<&crate::value::Array>,
+    ) -> Result<(), XtError> {
+        if !set.is_empty() {
+            return self.set_prop_set(id, set, keys, values);
+        }
+        let obj = self.get_mut(id).ok_or_else(gone)?;
+        let chosen = obj.props.remove("custompropertyset");
+        let done = self.set_custom_properties(id, keys, values);
+        if let (Some(chosen), Some(obj)) = (chosen, self.get_mut(id)) {
+            obj.props.insert("custompropertyset".to_string(), chosen);
+        }
+        done
+    }
+
+    /// PRP-16: the same for the properties in a set.
+    pub fn set_prop_set(
+        &mut self,
+        id: ObjId,
+        set: &str,
+        keys: &[String],
+        values: Option<&crate::value::Array>,
+    ) -> Result<(), XtError> {
+        let old = self.prop_set(id, set);
+        let from = values.unwrap_or(&old);
+        let mut new = crate::value::Array::new();
+        for key in keys.iter().map(|k| k.trim()).filter(|k| !k.is_empty()) {
+            new.set(key, from.get(key).cloned().unwrap_or_default());
+        }
+        self.store_set(id, set, new)
     }
 
     /// Replace a field's text and styles at once (STY-4, STY-5).
