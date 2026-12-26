@@ -182,6 +182,11 @@ export class BrowserHost {
     return this.engine.setProperty(ref, name, value);
   }
 
+  /** Stop the running script (INT-2); answers whether it stops. */
+  interrupt() {
+    return this.engine.interrupt();
+  }
+
   /** Run the messages sent `in` some time that are due now (TMR-2). */
   tick() {
     return this.engine.tick(this.handlers());

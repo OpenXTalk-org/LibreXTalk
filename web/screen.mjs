@@ -1394,11 +1394,35 @@ export class Screen {
   }
 
   /**
+   * Command-period, or Control-period and Control-Break off macOS, stops the
+   * running script (INT-2). In a dialog it stays the dialog's, and with
+   * nothing running it is a key like any other.
+   */
+  #stopKey(e) {
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform ?? "");
+    const stop = mac
+      ? e.metaKey && !e.ctrlKey && e.key === "."
+      : e.ctrlKey && !e.metaKey && (e.key === "." || e.key === "Cancel" || e.key === "Pause");
+    if (!stop || e.altKey || e.repeat || !this.host || e.target.closest?.("dialog")) return false;
+    try {
+      if (!this.host.interrupt()) return false;
+    } catch {
+      return false;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    // A script in `wait ... with messages` isn't anyone's job now.
+    this.enqueue(() => this.host.tick());
+    return true;
+  }
+
+  /**
    * Keep the engine told which keys are held (KEY-4). As in LiveCode, the
    * commandKey is Command on macOS and Control elsewhere. `null` (the
    * window lost focus) lets go of everything.
    */
   #trackKeys(e) {
+    if (e?.type === "keydown" && this.#stopKey(e)) return;
     if (e === null) this.#held.clear();
     else if (e.type === "keydown" && e.code) this.#held.add(keyCode(e));
     else if (e.type === "keyup") this.#held.delete(keyCode(e));

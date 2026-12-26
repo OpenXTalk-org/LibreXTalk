@@ -251,6 +251,11 @@ HND-22: `the params` is the handler's name, then its arguments, each in double q
 ### Idle (2026-12-16, field note FN-3)
 
 IDL-1: while no script runs, the engine sends `idle` to the current card every `the idleRate` milliseconds, only when a handler on its message path would receive it, not while `the lockMessages` is true, and only in hosts that ask for it (`Host::sends_idle`: the web page and the native app, not `xt run`, where an `idle` handler would keep the run from finishing).
+INT-1 (maintainer, 2026-12-26): `run` answers `Paused` after `set_turn` instructions without a wait (20,000 in the page), so a host that does one thing at a time gets its turn; the page gives the browser one every 50 ms, and its clock moves, so `repeat until the milliseconds > t` ends.
+  Nothing polls for the key: the browser tells the page of it. No events run and nothing is drawn meanwhile; what is clicked waits its turn, as during a `wait`.
+INT-2: Command-period, or Control-period and Control-Break off macOS, ends every handler running (`Interpreter::interrupt`), without an error that `try` could catch; a sleep ends at once, a dialog or a file is answered first, and messages sent `in` some time still come. A script parked on a modal stack isn't stopped.
+INT-3: `the allowInterrupts` (true at first, and until it is set) and a stack's `cantAbort` (for any handler running in it) keep a script from being stopped; the key then makes `the interrupt` true until every handler has finished.
+  Such a script isn't paused for the browser unless it has read `the interrupt` (maintainer, 2026-12-26).
 IDL-2: `the idleRate` is 200 at first and at least 1; `the idleTicks` is the same in sixtieths of a second (12 at first), and setting either sets both.
 
 **MetaCard IDE forms (2026-12-17, observed in OXT-Beyond; see `docs/oxt-quirks.md`):**

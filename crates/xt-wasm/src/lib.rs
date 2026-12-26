@@ -541,6 +541,7 @@ pub struct Engine {
 impl Default for Engine {
     fn default() -> Self {
         let mut interp = Interpreter::new();
+        interp.set_turn(TURN);
         // Native standard-library modules (LIB-6).
         xt_compress::register(&mut interp);
         xt_image::register(&mut interp);
@@ -562,9 +563,23 @@ impl Default for Engine {
     }
 }
 
+/// How many instructions run between two looks at the clock (INT-1): a few
+/// milliseconds' worth, so the page can give the browser a turn about when
+/// it means to.
+const TURN: u32 = 20_000;
+
 impl Engine {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The person asked to stop the script (INT-2): `stopping` if it will.
+    pub fn interrupt(&mut self) -> String {
+        let status = match self.interp.interrupt() {
+            true => "stopping",
+            false => "kept",
+        };
+        self.answer(status, None)
     }
 
     /// Load a script. Its handlers are remembered; its loose statements run
@@ -584,6 +599,10 @@ impl Engine {
         }
         match self.interp.run(&mut self.host) {
             Ok(Status::Finished) => self.answer("finished", None),
+            Ok(Status::Paused) => {
+                let keys = Json::Raw(self.interp.heeds_interrupts().to_string());
+                self.answer("paused", Some(("keys", keys)))
+            }
             // `wait ... with messages` (CTL-14): as idle, so the page's
             // job ends and events run; the timer carries the script on.
             Ok(Status::Sleeping(duration)) if self.interp.is_waiting_with_messages() => {
@@ -1666,6 +1685,12 @@ pub extern "C" fn xt_event_passed() -> i32 {
 
 /// Drag and drop: the input is `{"op", "ref", "text", "files", "html"}`
 /// (DRG-2).
+/// The person asked to stop the script (INT-2).
+#[no_mangle]
+pub extern "C" fn xt_interrupt() -> i32 {
+    call(|engine, _| engine.interrupt())
+}
+
 /// The program is starting (STU-1).
 #[no_mangle]
 pub extern "C" fn xt_start_up() -> i32 {

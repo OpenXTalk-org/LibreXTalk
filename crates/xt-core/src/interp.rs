@@ -854,6 +854,10 @@ pub enum Status {
     /// Nothing is running, but a message sent `in` some time is due after
     /// this long (TMR-2). Call `run` again then; events may come first.
     Idle(Duration),
+    /// The script goes on, but it has run for a while without waiting
+    /// ([`Interpreter::set_turn`], INT-1). Call `run` again, after
+    /// giving whatever else the program does its turn.
+    Paused,
 }
 
 /// A message to send later (TMR-1).
@@ -1547,6 +1551,20 @@ pub struct Interpreter {
     twelve_hour: bool,
     /// `the idleRate` (IDL-2): milliseconds between `idle` messages.
     idle_rate: u64,
+    /// INT-1: `run` gives the host a turn after this many instructions; 0
+    /// for never. And how many have run since the last one.
+    turn_length: u32,
+    turn_used: u32,
+    /// INT-2: the person asked to stop the script, and it may be stopped:
+    /// it ends when `run` is called next.
+    stop_asked: bool,
+    /// INT-3: they asked, and it may not (`the interrupt`), until every
+    /// handler has finished.
+    interrupted: bool,
+    /// The running script has read `the interrupt`.
+    asks_interrupt: bool,
+    /// `the allowInterrupts`.
+    allow_interrupts: bool,
     /// `the scriptTextFont` and `the scriptTextSize` (IDE-7): how scripts
     /// look wherever they are edited.
     script_text_font: String,
@@ -1823,6 +1841,12 @@ impl Interpreter {
             default_delims: chunk::Delims::default(),
             twelve_hour: true,
             idle_rate: 200,
+            turn_length: 0,
+            turn_used: 0,
+            stop_asked: false,
+            interrupted: false,
+            asks_interrupt: false,
+            allow_interrupts: true,
             script_text_font: "Menlo".to_string(),
             script_text_size: "12".to_string(),
             menu_choice: None,
@@ -1956,6 +1980,52 @@ impl Interpreter {
         outcome
     }
 
+    /// INT-1: have `run` stop with [`Status::Paused`] after this many
+    /// instructions without a wait, so that a host that can do only one
+    /// thing at a time (a web page) sees a key pressed meanwhile. 0, as at
+    /// first, for never.
+    pub fn set_turn(&mut self, instructions: u32) {
+        self.turn_length = instructions;
+    }
+
+    /// The person asked to stop the running script: Command-period, or
+    /// Control-period or Control-Break elsewhere (INT-2). If it may be
+    /// stopped it ends at the next `run`, every handler of it, and no `try`
+    /// catches that; what it asked the host is answered first. Answers
+    /// whether it will. If the allowInterrupts is false, or a stack one of
+    /// its handlers is in has cantAbort true, `the interrupt` becomes true
+    /// instead (INT-3).
+    pub fn interrupt(&mut self) -> bool {
+        // A script parked on a modal stack ends with the stack.
+        if self.frames.is_empty() || self.is_waiting_for_modal() {
+            return false;
+        }
+        if !self.may_stop() {
+            self.interrupted = true;
+            return false;
+        }
+        self.stop_asked = true;
+        true
+    }
+
+    /// May the person stop what is running (INT-3)?
+    fn may_stop(&self) -> bool {
+        let mut stacks = self
+            .frames
+            .iter()
+            .filter(|f| !f.handler.trusted)
+            .filter_map(|f| self.world.stack_of(f.me?));
+        self.allow_interrupts && !stacks.any(|stack| self.is_true_prop(stack, "cantabort"))
+    }
+
+    /// After [`Status::Paused`]: does a key pressed now matter to the
+    /// script? Not when it can't be stopped, unless it has asked for `the
+    /// interrupt` (INT-3, maintainer, 2026-12-26), so such a script needn't
+    /// wait for the host to look.
+    pub fn heeds_interrupts(&self) -> bool {
+        self.asks_interrupt || self.may_stop()
+    }
+
     /// Run until the script finishes, asking the host to sleep during waits.
     /// This suits a host that answers everything at once. A host that
     /// answers `Later` must call `run` and `reply` itself instead.
@@ -1966,6 +2036,7 @@ impl Interpreter {
                 // Messages sent `in` some time keep the run going until
                 // they have all been sent (TMR-2).
                 Status::Sleeping(duration) | Status::Idle(duration) => host.sleep(duration),
+                Status::Paused => {}
                 Status::Waiting => {
                     self.abort();
                     return Err(XtError::new(
@@ -2072,6 +2143,11 @@ impl Interpreter {
     // ----- the run loop ----------------------------------------------------
 
     fn run_inner(&mut self, host: &mut dyn Host) -> Result<Status, XtError> {
+        self.turn_used = 0;
+        if self.stop_asked && !self.is_waiting() {
+            self.stop_asked = false;
+            self.abort();
+        }
         loop {
             if !self.to_place.is_empty() {
                 self.place_new_stacks(host);
@@ -2098,6 +2174,8 @@ impl Interpreter {
                         continue;
                     }
                     self.in_error_dialog = false;
+                    (self.stop_asked, self.interrupted) = (false, false);
+                    self.asks_interrupt = false;
                     // The locks end with the last handler, also while
                     // messages sent `in` some time are still to come.
                     if self.end_locks()? {
@@ -2179,7 +2257,12 @@ impl Interpreter {
             frame.with_messages = false;
             let thrown = matches!(op, Op::Throw);
             match self.step(op, host) {
-                Ok(Flow::Continue) => {}
+                Ok(Flow::Continue) => {
+                    self.turn_used += 1;
+                    if self.turn_used == self.turn_length {
+                        return Ok(Status::Paused);
+                    }
+                }
                 Ok(Flow::Sleep(duration)) => return Ok(Status::Sleeping(duration)),
                 Ok(Flow::Wait) => return Ok(Status::Waiting),
                 Err(err) => {
@@ -2278,6 +2361,12 @@ impl Interpreter {
                 // IDL-2: milliseconds; the idleTicks is the same in ticks
                 // (sixtieths of a second), as in LiveCode.
                 "idlerate" => self.push(self.idle_rate.to_string()),
+                // INT-3
+                "allowinterrupts" => self.push(bool_text(self.allow_interrupts)),
+                "interrupt" => {
+                    self.asks_interrupt = true;
+                    self.push(bool_text(self.interrupted));
+                }
                 "centurycutoff" => self.push(self.century_cutoff.to_string()),
                 // RND-3: where the random numbers have got to, as a 32-bit
                 // number, as OpenXTalk's is.
@@ -3289,6 +3378,16 @@ impl Interpreter {
                     };
                     // At least 1 ms between idles, so they can't take every turn.
                     self.idle_rate = ms.round().max(1.0) as u64;
+                } else if name == "allowinterrupts" {
+                    self.allow_interrupts = match value.text().trim().to_lowercase().as_str() {
+                        "true" => true,
+                        "false" => false,
+                        other => {
+                            return Err(XtError::new(format!(
+                                "The allowInterrupts is true or false, not \"{other}\""
+                            )))
+                        }
+                    };
                 } else if name == "twelvehourtime" {
                     self.twelve_hour = match value.text().trim().to_lowercase().as_str() {
                         "true" => true,

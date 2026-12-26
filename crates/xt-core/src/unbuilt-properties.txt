@@ -15,7 +15,6 @@ allowabledragactions
 allowdatagrambroadcasts
 allowfieldredraw
 allowinlineinput
-allowinterrupts
 allowkeyinfield
 alwaysbuffer
 antialiased
@@ -39,7 +38,6 @@ brushpattern
 bufferhiddenimages
 buffermode
 callbacks
-cantabort
 cardids
 cardnames
 casesensitive

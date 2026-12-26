@@ -18,6 +18,22 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+/** How long a script runs before the browser gets a turn (INT-1). */
+const TURN_MS = 50;
+
+/** After whatever the browser has waiting. A message, as a timer waits
+ *  several milliseconds once a few have followed each other. */
+function nextTurn() {
+  return new Promise((done) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      done();
+    };
+    port2.postMessage(null);
+  });
+}
+
 export class XtEngine {
   /** Load the engine from the bytes of `xt_wasm.wasm`. */
   static async instantiate(wasmBytes) {
@@ -429,7 +445,22 @@ export class XtEngine {
     return this.#runLoaded(handlers);
   }
 
+  /** Lets a sleeping script go on at once. */
+  #wake = null;
+
+  /**
+   * Stop the script that is running (INT-2), as Command-period does.
+   * Answers whether it stops; if its stack or the allowInterrupts says it
+   * may not be, `the interrupt` is true for it instead.
+   */
+  interrupt() {
+    const stopping = this.#call("xt_interrupt").status === "stopping";
+    if (stopping) this.#wake?.();
+    return stopping;
+  }
+
   async #runLoaded(handlers) {
+    let turn = performance.now();
     for (;;) {
       const answer = this.#check(this.run(), handlers);
       this.idleMs = answer.status === "idle" ? answer.ms : null;
@@ -438,7 +469,16 @@ export class XtEngine {
       if (answer.status === "finished" || answer.status === "modal") return answer.status;
       if (answer.status === "sleeping") {
         const sleep = handlers.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
-        await sleep(answer.ms);
+        await Promise.race([sleep(answer.ms), new Promise((r) => (this.#wake = r))]);
+        this.#wake = null;
+        turn = performance.now();
+      } else if (answer.status === "paused") {
+        // INT-1: a long script lets the browser handle keys now and then,
+        // but not one that no key can stop (INT-3).
+        if (answer.keys && performance.now() - turn > TURN_MS) {
+          await nextTurn();
+          turn = performance.now();
+        }
       } else if (answer.status === "waiting") {
         this.#check(await this.#serve(answer.request, handlers), handlers);
       }
