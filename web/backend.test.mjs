@@ -872,6 +872,29 @@ set the listDepth of line 2 of field "F" to 2`, { message() {} });
   assert.equal(plain.lineCss, undefined);
 });
 
+test("a line's own border, colors, and alignment are its block's (PAR-12)", async () => {
+  const { e } = await engineWith(`
+create field "F"
+put "a" & return & "b" & return & "c" into field "F"
+set the backgroundColor of line 1 to 2 of field "F" to "yellow"
+set the spaceBelow of line 1 of field "F" to 10
+set the spaceAbove of line 2 of field "F" to 6
+set the borderWidth of line 2 of field "F" to 2
+set the borderColor of line 2 of field "F" to "red"
+set the padding of line 2 of field "F" to 3
+set the textAlign of line 3 of field "F" to "right"
+set the dontWrap of line 3 of field "F" to true
+set the tabStops of line 3 of field "F" to "30,90"
+set the hidden of line 3 of field "F" to true
+`);
+  const f = describeView(e.view()).parts.find((p) => p.name === "F");
+  // Two margins that meet give the larger: 16 is the 10 below and 6 above.
+  const two = f.lineCss(2);
+  assert.deepEqual([f.lineCss(1).marginBottom, two.marginTop], ["10px", "16px"]);
+  assert.deepEqual([two.border, two.padding, two.backgroundColor], ["2px solid #FF0000", "3px", "#FFFF00"]);
+  assert.deepEqual(f.lineCss(3), { textAlign: "right", whiteSpace: "pre", tabSize: "30px", display: "none" });
+});
+
 test("text zoomed alone is measured and undone (FNT-6)", () => {
   // A stand-in page that draws text `zoom` times as wide as a canvas does,
   // and no smaller than `min` pixels, as Firefox's settings do.

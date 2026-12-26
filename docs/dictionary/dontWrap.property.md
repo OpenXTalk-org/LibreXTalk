@@ -20,6 +20,10 @@ the dontWrap of <object>
 set the dontWrap of <object> to <value>
 ```
 
+## Description
+
+A line of a field may have its own (PAR-12): `set the dontWrap of line 2 of field "F" to true` keeps that line on one row, and false wraps it in a field that doesn't wrap. It is empty until set.
+
 ## Examples
 
 ```xtalk

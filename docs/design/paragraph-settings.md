@@ -81,7 +81,17 @@ Assumed, not seen: files older than format 7000 order them the same way.
   over the other.
 - RTFText loses a listIndex of 1 that starts a list again.
 
+## How single lines look (PAR-12 to PAR-15, observed 2026-12-26)
+
+- The shared word holds the alignment in bits 0 and 1 (left, center, right,
+  justify) and dontWrap in bit 12. Colors are 255, blue, green, red.
+- The word of flags after the rest has hidden in bit 0, listIndex in bit 2,
+  and tabAlign in bit 3.
+- A line's background color is kept as `bgcolor`, its characters' as
+  `backcolor`: OpenXTalk holds both at once.
+- OpenXTalk's own RTFText leaves out justify and tab stops; ours has them.
+
 ## Left out
 
-Alignment, borders, colors, tab stops, and `hidden` of single lines are
-separate work. Importing them leaves a note.
+hGrid, vGrid, and tabAlign of single lines; importing them leaves a note.
+Each of a line's tab stops: the page spaces every tab by the first.

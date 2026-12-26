@@ -301,7 +301,7 @@ function describePart(part, originLeft, originTop) {
           // Settings for lines 1 to n with none left out come as a list,
           // which JavaScript counts from 0.
           const settings = (n) => (Array.isArray(part.lines) ? part.lines[n - 1] : part.lines?.[n]);
-          d.lineCss = (n) => lineCss({ firstindent: first, ...settings(n) });
+          d.lineCss = (n) => lineCss({ firstindent: first, ...settings(n) }, settings(n - 1) ?? {});
           d.lineMark = (n) => settings(n)?.marker;
         }
       }
@@ -3339,7 +3339,7 @@ export function runCss(style) {
  * be negative, and the space above and below it, which adds up between two
  * lines (as OXT-Beyond gives it: 10 below and 6 above leave 16).
  */
-export function lineCss(settings) {
+export function lineCss(settings, before = {}) {
   const css = {};
   for (const [key, name] of [
     ["firstindent", "textIndent"],
@@ -3351,7 +3351,37 @@ export function lineCss(settings) {
     const pixels = Number(settings[key]);
     if (pixels) css[name] = `${pixels}px`;
   }
-  return { ...css, ...listCss(settings) };
+  return { ...css, ...listCss(settings), ...lineLook(settings, before) };
+}
+
+/**
+ * PAR-12: a line's own alignment, wrapping, border, colors, and padding, as
+ * OXT-Beyond draws them: the border and the color start at the line's
+ * indents and leave out the space above and below it, which are margins
+ * then. Margins that meet give the larger, not both, so this line's adds
+ * the space below the line `before`. A line's first tab stop spaces all its
+ * tabs, as an unlocked field's does.
+ */
+function lineLook(settings, before) {
+  const css = {};
+  const boxed = (s) => Number(s.borderwidth) > 0 || Number(s.padding) > 0 || !!s.bgcolor;
+  if (settings.textalign) css.textAlign = settings.textalign;
+  if (settings.dontwrap !== undefined) css.whiteSpace = isTrue(settings.dontwrap) ? "pre" : "pre-wrap";
+  const stop = tabStops(settings.tabstops)[0];
+  if (stop) css.tabSize = `${stop}px`;
+  if (boxed(settings)) {
+    const above = (Number(settings.spaceabove) || 0) + (boxed(before) ? Number(before.spacebelow) || 0 : 0);
+    const width = Number(settings.borderwidth) || 0;
+    Object.assign(css, {
+      marginTop: `${above}px`,
+      marginBottom: `${Number(settings.spacebelow) || 0}px`,
+      padding: `${Number(settings.padding) || 0}px`,
+      border: width ? `${width}px solid ${settings.bordercolor || "currentColor"}` : "none",
+      backgroundColor: settings.bgcolor ?? "",
+    });
+  }
+  if (isTrue(settings.hidden)) css.display = "none";
+  return css;
 }
 
 /**

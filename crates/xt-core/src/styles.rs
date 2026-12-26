@@ -51,10 +51,26 @@ pub const LINE_ATTRIBUTES: &[(&str, &str)] = &[
     ("listdepth", "listDepth"),
     ("listindent", "listIndent"),
     ("listindex", "listIndex"),
+    // How the whole line looks (PAR-12).
+    ("textalign", "textAlign"),
+    ("borderwidth", "borderWidth"),
+    ("bordercolor", "borderColor"),
+    // Not `backcolor`, which is its characters' own (PAR-13).
+    (LINE_COLOR, "backgroundColor"),
+    ("padding", "padding"),
+    ("tabstops", "tabStops"),
+    ("dontwrap", "dontWrap"),
+    ("hidden", "hidden"),
 ];
+
+/// A whole line's background color, behind its characters' own (PAR-13).
+pub const LINE_COLOR: &str = "bgcolor";
 
 /// The first of them, which are lengths any line can have.
 pub const LINE_LENGTHS: usize = 5;
+
+/// Those after them that make a line part of a list.
+const LINE_LISTS: std::ops::Range<usize> = 5..9;
 
 /// The styles a line of a list can have (PAR-7), in the order OpenXTalk's
 /// stack format numbers them, from 1. `skip` is a line without a marker that
@@ -77,7 +93,7 @@ pub const LIST_INDENT: i64 = 24;
 
 /// Is this one of the settings that make a line part of a list (PAR-7)?
 pub fn is_list_attribute(name: &str) -> bool {
-    LINE_ATTRIBUTES[LINE_LENGTHS..]
+    LINE_ATTRIBUTES[LINE_LISTS]
         .iter()
         .any(|(key, _)| *key == name)
 }
@@ -90,6 +106,58 @@ pub fn is_attribute(name: &str) -> bool {
 /// Is this a setting of whole lines (PAR-1)?
 pub fn is_line_attribute(name: &str) -> bool {
     LINE_ATTRIBUTES.iter().any(|(key, _)| *key == name)
+}
+
+/// The settings of a line that its whole field has too, for the lines that
+/// don't set them (PAR-12).
+pub fn is_field_setting(name: &str) -> bool {
+    matches!(
+        name,
+        "firstindent"
+            | "textalign"
+            | "borderwidth"
+            | "bordercolor"
+            | LINE_COLOR
+            | "tabstops"
+            | "dontwrap"
+            | "hidden"
+    )
+}
+
+/// The attribute of a `<p>` for a line setting (PAR-14), as OpenXTalk names
+/// it: `align="right"`, `nowrap`, and `wrap` where dontWrap is false.
+fn html_attribute(key: &str, value: &str) -> String {
+    let (name, value) = match key {
+        "hidden" => return " hidden".to_string(),
+        "dontwrap" if value == "true" => return " nowrap".to_string(),
+        "dontwrap" => return " wrap".to_string(),
+        "textalign" => ("align", value.to_string()),
+        LINE_COLOR | "bordercolor" => match crate::color::parse(value) {
+            Ok(Some(color)) => (key, color.to_hex()),
+            _ => return String::new(),
+        },
+        _ => (key, value.to_string()),
+    };
+    format!(" {name}=\"{}\"", escape(&value))
+}
+
+/// The line setting an attribute of a `<p>` is, and its value; `hidden`,
+/// `nowrap`, and `wrap` mean the same whatever their value.
+fn setting_of(name: &str, value: &str) -> Option<(String, String)> {
+    let (key, value) = match name {
+        "hidden" => ("hidden", "true"),
+        "nowrap" => ("dontwrap", "true"),
+        "wrap" => ("dontwrap", "false"),
+        "align" => ("textalign", value),
+        _ if is_line_attribute(name) => (name, value),
+        _ => return None,
+    };
+    Some((key.to_string(), value.to_string()))
+}
+
+/// Does this attribute of a `<p>` set something of its line (PAR-4)?
+pub fn is_paragraph_attribute(name: &str) -> bool {
+    setting_of(name, "").is_some()
 }
 
 /// A line setting's value in its usual form (PAR-2): whole pixels, or empty
@@ -110,6 +178,55 @@ pub fn line_value(key: &str, value: &str) -> Result<String, XtError> {
                 )));
             }
             return Ok(value);
+        }
+        "textalign" => {
+            let value = value.to_lowercase();
+            if !matches!(value.as_str(), "left" | "center" | "right" | "justify") {
+                return Err(XtError::new(format!(
+                    "The textAlign of a line is left, center, right, or justify, not \"{value}\""
+                )));
+            }
+            return Ok(value);
+        }
+        "hidden" | "dontwrap" => {
+            let name = if key == "hidden" {
+                "hidden"
+            } else {
+                "dontWrap"
+            };
+            return match value.to_lowercase().as_str() {
+                "true" => Ok("true".to_string()),
+                // A line is shown unless it is hidden, but may wrap in a
+                // field whose dontWrap is true.
+                "false" if key == "hidden" => Ok(String::new()),
+                "false" => Ok("false".to_string()),
+                _ => Err(XtError::new(format!(
+                    "The {name} of a line is true or false, not \"{value}\""
+                ))),
+            };
+        }
+        "bordercolor" | LINE_COLOR => {
+            let color = crate::color::parse(value)?;
+            return Ok(color.map_or(String::new(), |c| c.to_rgb_text()));
+        }
+        "tabstops" => {
+            let stops = crate::objects::tab_stops(value)?;
+            let stops: Vec<String> = stops.iter().map(i64::to_string).collect();
+            return Ok(stops.join(","));
+        }
+        "borderwidth" | "padding" => {
+            // Below 0 is 0, too much an error (observed).
+            let name = if key == "padding" {
+                "padding"
+            } else {
+                "borderWidth"
+            };
+            return match number.filter(|n| *n <= 255.0) {
+                Some(n) => Ok((n.max(0.0) as i64).to_string()),
+                None => Err(XtError::new(format!(
+                    "The {name} of a line is a number of pixels from 0 to 255, not \"{value}\""
+                ))),
+            };
         }
         "listdepth" | "listindex" => {
             // An index below 1 is 1, a depth is an error (observed).
@@ -976,7 +1093,7 @@ fn html_paragraphs(text: &str, runs: &Runs, lists: bool) -> Vec<String> {
                 .line(lines.len())
                 .iter()
                 .filter(|(key, _)| lists || *key == "listindent" || !is_list_attribute(key))
-                .map(|(key, value)| format!(" {key}=\"{}\"", escape(value)))
+                .map(|(key, value)| html_attribute(key, value))
                 .collect();
             lines.push(format!("<p{settings}>{line}</p>"));
             line.clear();
@@ -1180,9 +1297,12 @@ pub fn from_html(html: &str) -> (String, Runs) {
                     _ => list_line(&lists, "skip"),
                 };
                 for (key, value) in attributes(body) {
-                    if is_line_attribute(&key) {
+                    if let Some((key, value)) = setting_of(&key, &value) {
                         // OpenXTalk reads what isn't a number as 0.
-                        let bad = if is_list_attribute(&key) { "" } else { "0" };
+                        let lengths = &LINE_ATTRIBUTES[..LINE_LENGTHS];
+                        let zero = lengths.iter().any(|(k, _)| *k == key)
+                            || matches!(key.as_str(), "borderwidth" | "padding");
+                        let bad = if zero { "0" } else { "" };
                         let value = line_value(&key, &value).unwrap_or_else(|_| bad.into());
                         settings.insert(key, value);
                     }

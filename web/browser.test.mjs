@@ -217,6 +217,43 @@ select after line 3 of field "Notes"
   assert.equal((await lines())[3][0], '"3."');
 });
 
+test("lines are drawn with their own borders, colors, and alignment", { skip }, async () => {
+  // PAR-12: the color and border leave out the space above and below.
+  const page = await pageWith(`
+create field "Notes"
+set the rect of field "Notes" to "20,20,260,220"
+put "one" & return & "two" & return & "three" & return & "four" into field "Notes"
+set the backgroundColor of line 1 to 2 of field "Notes" to "yellow"
+set the spaceBelow of line 1 of field "Notes" to 10
+set the spaceAbove of line 2 of field "Notes" to 6
+set the leftIndent of line 2 of field "Notes" to 20
+set the borderWidth of line 2 of field "Notes" to 3
+set the padding of line 2 of field "Notes" to 5
+set the hidden of line 3 of field "Notes" to true
+set the textAlign of line 4 of field "Notes" to "right"
+`);
+  const boxes = await page
+    .eval(`JSON.stringify([...document.querySelectorAll('[data-name="Notes"] .xt-line')].map((b) => {
+      const box = b.getBoundingClientRect();
+      const r = document.createRange();
+      r.setStart(b.querySelector("span").firstChild, 0);
+      r.setEnd(b.querySelector("span").firstChild, 3);
+      const text = r.getBoundingClientRect();
+      return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, height: box.height, textLeft: text.left, textRight: text.right };
+    }))`)
+    .then(JSON.parse);
+  const [one, two, three, four] = boxes;
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1, `${what}: ${a}, not ${b}`);
+  near(two.top - one.bottom, 16, "the space between the colors");
+  near(two.left - one.left, 20, "the border's place");
+  near(two.textLeft - two.left, 8, "the text inside border and padding");
+  near(two.height - one.height, 16, "the taller line");
+  assert.equal(three.height, 0);
+  near(four.top, two.bottom, "the line after a hidden one");
+  assert.ok(four.right - four.textRight < 25 && four.textLeft - four.left > 100, "right aligned");
+  assert.equal(await page.eval(`document.querySelector('[data-name="Notes"]').value`), "one\ntwo\nthree\nfour");
+});
+
 test("lines are drawn with their indents and space, and typing moves them along", { skip }, async () => {
   // PAR-3, PAR-5.
   const page = await pageWith(`

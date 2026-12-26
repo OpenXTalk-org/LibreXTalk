@@ -987,7 +987,8 @@ impl Writer {
             out.string(line);
             if let Some(settings) = settings {
                 let get = |key: &str| settings.get(key).and_then(|v| v.parse::<i16>().ok());
-                let (mut flags, mut values) = (0, Bytes(Vec::new()));
+                let byte = |key: &str| settings.get(key).and_then(|v| v.parse::<u8>().ok());
+                let (mut flags, mut word) = (0, 0);
                 // PAR-11: a list's style and depth in one word, and its
                 // indent in the firstIndent's place.
                 let style = settings.get("liststyle");
@@ -995,7 +996,26 @@ impl Writer {
                 if let Some(style) = style {
                     flags |= 1 << 1;
                     let depth = get("listdepth").unwrap_or(1).clamp(1, 16) as usize;
-                    values.u16((style + 1) << 2 | (depth - 1) << 6);
+                    word |= (style + 1) << 2 | (depth - 1) << 6;
+                }
+                // PAR-15: the alignment and dontWrap share that word.
+                let align = settings.get("textalign").map(String::as_str);
+                let aligns = ["left", "center", "right", "justify"];
+                if let Some(n) = aligns.iter().position(|a| Some(*a) == align) {
+                    flags |= 1;
+                    word |= n;
+                }
+                if let Some(on) = settings.get("dontwrap") {
+                    flags |= 1 << 14;
+                    word |= if on == "true" { 0x1000 } else { 0 };
+                }
+                let mut values = Bytes(Vec::new());
+                if flags != 0 {
+                    values.u16(word);
+                }
+                if let Some(width) = byte("borderwidth") {
+                    flags |= 1 << 9;
+                    values.u8(width);
                 }
                 let list_indent = get("listindent");
                 if let Some(indent) = list_indent {
@@ -1011,8 +1031,34 @@ impl Writer {
                         }
                     }
                 }
-                if let Some(index) = settings.get("listindex").and_then(|v| v.parse().ok()) {
-                    values.u16(1 << 2);
+                if let Some(stops) = settings.get("tabstops") {
+                    let stops: Vec<u16> = stops.split(',').filter_map(|n| n.parse().ok()).collect();
+                    flags |= 1 << 7;
+                    values.u16(stops.len());
+                    for stop in stops {
+                        values.u16(usize::from(stop));
+                    }
+                }
+                for (n, key) in [(8, styles::LINE_COLOR), (13, "bordercolor")] {
+                    let rgb = settings.get(key).map(|c| c.split(',').collect::<Vec<_>>());
+                    if let Some([r, g, b]) = rgb.as_deref().and_then(|c| c.first_chunk()) {
+                        flags |= 1 << n;
+                        values.u8(255);
+                        for part in [b, g, r] {
+                            values.u8(part.trim().parse().unwrap_or(0));
+                        }
+                    }
+                }
+                if let Some(padding) = byte("padding") {
+                    flags |= 1 << 15;
+                    values.u8(padding);
+                }
+                let index = settings.get("listindex").and_then(|v| v.parse().ok());
+                let hidden = settings.contains_key("hidden");
+                if hidden || index.is_some() {
+                    values.u16(usize::from(hidden) | usize::from(index.is_some()) << 2);
+                }
+                if let Some(index) = index {
                     values.u16(index);
                 }
                 out.u16(2 + values.0.len());

@@ -3427,6 +3427,7 @@ impl Interpreter {
                 self.push(out);
             }
             Op::ChunkProp { name, steps } => {
+                let name = chunk_setting(&steps, name);
                 let value = match (self.field_chunk(&steps, &name)?, name.as_str()) {
                     (None, _) => String::new(),
                     (Some((field, a, b)), form) if crate::styles::is_form(form) => {
@@ -3440,6 +3441,7 @@ impl Interpreter {
                 self.push(value);
             }
             Op::SetChunkProp { name, steps } => {
+                let name = chunk_setting(&steps, name);
                 let chunk = self.field_chunk(&steps, &name)?;
                 let value = self.pop()?;
                 if let Some((field, a, b)) = chunk {
@@ -9314,8 +9316,9 @@ impl Interpreter {
         }
         // Around the text: its margins and border.
         let edges = 8.0;
+        let field_room = (number("width").unwrap_or(0.0) - edges).max(size);
         let room = if is_field && prop("dontwrap") != "true" {
-            (number("width").unwrap_or(0.0) - edges).max(size)
+            field_room
         } else {
             f64::INFINITY
         };
@@ -9325,12 +9328,25 @@ impl Interpreter {
         let (mut widest, mut lines, mut space) = (0.0_f64, 0.0, 0.0);
         for (n, line) in text.split('\n').enumerate() {
             let line_settings = settings.map(|s| s.line(n)).unwrap_or_default();
+            // PAR-12: a hidden line takes no room, one that doesn't wrap has
+            // one row, and a border and padding stand around the text.
+            if line_settings.contains_key("hidden") {
+                continue;
+            }
             let of = |key: &str| line_settings.get(key).and_then(|v| v.parse::<f64>().ok());
             let mut sides = of("leftindent").unwrap_or(0.0) + of("rightindent").unwrap_or(0.0);
             // A list's levels (PAR-9).
             if let Some(depth) = of("listdepth") {
                 sides += depth * of("listindent").unwrap_or(crate::styles::LIST_INDENT as f64);
             }
+            let around = of("borderwidth").unwrap_or(0.0) + of("padding").unwrap_or(0.0);
+            sides += 2.0 * around;
+            space += 2.0 * around;
+            let room = match line_settings.get("dontwrap").map(String::as_str) {
+                Some("true") => f64::INFINITY,
+                Some(_) => field_room,
+                None => room,
+            };
             let room = (room - sides).max(size);
             let long = line.chars().count() as f64 * size / 2.0
                 + of("firstindent").unwrap_or(if is_field { first } else { 0.0 });
@@ -12811,7 +12827,13 @@ impl Interpreter {
                         s.set("marker", Value::from(mark.text.clone()));
                     }
                     for (key, value) in settings {
-                        s.set(key, Value::from(value.clone()));
+                        let color =
+                            matches!(key.as_str(), "bordercolor" | crate::styles::LINE_COLOR);
+                        let value = match crate::color::parse(value) {
+                            Ok(Some(c)) if color => c.to_hex(),
+                            _ => value.clone(),
+                        };
+                        s.set(key, Value::from(value));
                     }
                     lines.set(&(n + 1).to_string(), Value::from(s));
                 }
@@ -13430,7 +13452,7 @@ impl Interpreter {
         let key = name.to_lowercase();
         let field = self.world.get(id).map(|o| o.kind) == Some(ObjKind::Field);
         let mut names = crate::styles::LINE_ATTRIBUTES.iter();
-        let name = names.find(|(k, _)| *k == key && *k != "firstindent");
+        let name = names.find(|(k, _)| *k == key && !crate::styles::is_field_setting(k));
         if let (true, Some((_, name))) = (field, name) {
             return Err(XtError::new(format!(
                 "The {name} belongs to the lines of a field, not to the field: say the {name} of line 1 to -1 of it"
@@ -16865,4 +16887,19 @@ fn is_file_scheme(scheme: &str) -> bool {
 /// A host's "true" or "false" (VFS-1); a failure to answer is no.
 fn answered_yes(said: Result<String, XtError>) -> bool {
     said.is_ok_and(|s| s.trim().eq_ignore_ascii_case("true"))
+}
+
+/// The setting a chunk of a field's text is asked for. The background color
+/// of a line is the whole line's, behind that of its characters, as in
+/// OpenXTalk (PAR-13, observed): `the backColor of char 1 to 5 of line 2` is
+/// theirs, and `of line 2` the line's.
+fn chunk_setting(steps: &[(ChunkKind, SelShape)], name: String) -> String {
+    let whole = matches!(
+        steps.last(),
+        Some((ChunkKind::Line | ChunkKind::Paragraph, _))
+    );
+    match name.strip_suffix("backcolor") {
+        Some(before) if whole => format!("{before}{}", crate::styles::LINE_COLOR),
+        _ => name,
+    }
 }

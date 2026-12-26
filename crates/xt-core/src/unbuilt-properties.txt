@@ -154,7 +154,6 @@ grid
 gridsize
 hcimportstat
 hcstack
-hidden
 hidebackdrop
 hideconsolewindows
 hidepalettes
@@ -224,7 +223,6 @@ networkinterfaces
 nodes
 outputlineendings
 outputtextencoding
-padding
 pagecount
 pageheights
 pageranges

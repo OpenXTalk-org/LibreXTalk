@@ -2767,11 +2767,11 @@ fn a_field_s_line_settings_come_from_openxtalk_and_go_back() {
     // The other field's lines have every other setting, one each, then all.
     let others = get(&read[1], "htmltext");
     let others: Vec<&str> = others.lines().collect();
-    assert_eq!(others[0], "<p>textAlign center</p>");
+    assert_eq!(others[0], "<p align=\"center\">textAlign center</p>");
     assert_eq!(others[12], "<p>tabAlign right</p>");
-    assert_eq!(others[13], "<p firstindent=\"1\" leftindent=\"2\" listdepth=\"1\" listindent=\"1\" liststyle=\"disc\" rightindent=\"3\" spaceabove=\"4\" spacebelow=\"5\">everything</p>");
-    assert_eq!(others[14], "<p firstindent=\"1\" leftindent=\"2\" listdepth=\"3\" listindent=\"1\" liststyle=\"decimal\">some</p>");
-    let note = "Some settings of single lines";
+    assert_eq!(others[13], "<p bgcolor=\"#FF0000\" bordercolor=\"#0000FF\" borderwidth=\"2\" nowrap firstindent=\"1\" hidden leftindent=\"2\" listdepth=\"1\" listindent=\"1\" liststyle=\"disc\" padding=\"6\" rightindent=\"3\" spaceabove=\"4\" spacebelow=\"5\" tabstops=\"33\" align=\"center\">everything</p>");
+    assert_eq!(others[14], "<p firstindent=\"1\" hidden leftindent=\"2\" listdepth=\"3\" listindent=\"1\" liststyle=\"decimal\">some</p>");
+    let note = "The hGrid, vGrid, and tabAlign of single lines";
     assert!(tree.notes.iter().any(|n| n.starts_with(note)));
     // libreXTalk's own file (SFH-11), then OpenXTalk's format.
     let ours = html::read(&html::write(&tree)).unwrap();
@@ -2783,6 +2783,56 @@ fn a_field_s_line_settings_come_from_openxtalk_and_go_back() {
     let settings = b"g\x00\x0c\x00\x7c\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x0d";
     for bytes in [&file[..], &written] {
         assert!(bytes.windows(settings.len()).any(|w| w == settings));
+    }
+}
+
+/// PAR-15: how single lines look comes from OpenXTalk's stacks and goes
+/// back byte for byte: each alignment, dontWrap false, colors, a border of
+/// 0, tab stops, and a hidden line in a list.
+#[test]
+fn a_field_s_line_looks_come_from_openxtalk_and_go_back() {
+    let file = include_bytes!("../tests/oxt2/field-line-looks.oxtstack");
+    let html = |tree: &PartNode| -> String {
+        let card = tree.children.iter().find(|c| c.kind == "card").unwrap();
+        let mut props = card.children[0].props.iter();
+        let html = props.find(|(k, _)| k == "htmltext").unwrap().1.text();
+        xt_core::styles::one_paragraph_a_line(html).to_string()
+    };
+    let tree = decode(file).unwrap();
+    let read = html(&tree);
+    assert_eq!(
+        read.lines().collect::<Vec<_>>(),
+        [
+            "<p>plain</p>",
+            "<p align=\"left\">left</p>",
+            "<p align=\"center\">center</p>",
+            "<p align=\"right\">right</p>",
+            "<p align=\"justify\">justify</p>",
+            "<p wrap>wraps</p>",
+            "<p bgcolor=\"#0A141E\" bordercolor=\"#28323C\" borderwidth=\"0\">green</p>",
+            "<p hidden listdepth=\"1\" listindex=\"5\" liststyle=\"decimal\">hidden list</p>",
+            "<p tabstops=\"40,90,300\">two tabs</p>",
+        ]
+    );
+    let ours = html::read(&html::write(&tree)).unwrap();
+    assert_eq!(html(&ours), read);
+    let (written, _) = crate::oxt_write::write_stack(&ours, 7000).unwrap();
+    assert_eq!(html(&decode(&written).unwrap()), read);
+    // What follows each line's text, as OpenXTalk wrote it.
+    let settings: [&[u8]; 8] = [
+        b"left\0\x04\0\x01\0\0",
+        b"center\0\x04\0\x01\0\x01",
+        b"right\0\x04\0\x01\0\x02",
+        b"justify\0\x04\0\x01\0\x03",
+        b"wraps\0\x04\x40\0\0\0",
+        b"green\0\x0b\x23\0\0\xff\x1e\x14\x0a\xff\x3c\x32\x28",
+        b"hidden list\0\x08\0\x02\0\x10\0\x05\0\x05",
+        b"two tabs\0\x0a\0\x80\0\x03\0\x28\0\x5a\x01\x2c",
+    ];
+    for bytes in [&file[..], &written] {
+        for line in settings {
+            assert!(bytes.windows(line.len()).any(|w| w == line), "{line:?}");
+        }
     }
 }
 

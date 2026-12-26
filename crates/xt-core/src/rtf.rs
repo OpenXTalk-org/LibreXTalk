@@ -28,6 +28,16 @@ pub fn to_rtf(text: &str, runs: &Runs) -> String {
             }
         }
     }
+    // PAR-14: those of its lines.
+    for line in &runs.lines {
+        for key in [styles::LINE_COLOR, "bordercolor"] {
+            if let Some(c) = line.get(key).and_then(|c| rgb(c)) {
+                if !colors.contains(&c) {
+                    colors.push(c);
+                }
+            }
+        }
+    }
     let mut out = String::from("{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1{\\fonttbl");
     for (i, font) in fonts.iter().enumerate() {
         let name: String = font.chars().filter(|c| *c != ';').collect();
@@ -41,14 +51,16 @@ pub fn to_rtf(text: &str, runs: &Runs) -> String {
     out.push_str("}\n");
     let marks = styles::list_marks(&runs.lines);
     out.push_str(&list_tables(&marks));
-    let line_codes = |n: usize| {
-        let mark = marks.get(n).and_then(Option::as_ref);
-        line_codes(&runs.line(n), mark)
-    };
     let color_index = |c: &str| {
         rgb(c)
             .and_then(|c| colors.iter().position(|x| *x == c))
             .map(|i| i + 1)
+    };
+    let line_codes = |n: usize| {
+        let mark = marks.get(n).and_then(Option::as_ref);
+        let line = runs.line(n);
+        let looks = look_codes(&line, &color_index);
+        line_codes(&line, mark).replacen("\\pard", &format!("\\pard{looks}"), 1)
     };
     let mut chars = text.chars();
     let mut pieces: Vec<(String, Style)> = runs
@@ -151,6 +163,46 @@ const LINE_CODES: &[(&str, &str)] = &[
     ("sb", "spaceabove"),
     ("sa", "spacebelow"),
 ];
+
+/// RTF's names for a line's alignment.
+const ALIGN_CODES: &[(&str, &str)] = &[
+    ("ql", "left"),
+    ("qc", "center"),
+    ("qr", "right"),
+    ("qj", "justify"),
+];
+
+/// How a whole line looks (PAR-14), as OpenXTalk writes it. It leaves out
+/// justify and the tab stops, which RTF has. RTF has nothing for dontWrap or
+/// hidden of a line.
+fn look_codes(line: &Style, color_index: &dyn Fn(&str) -> Option<usize>) -> String {
+    let mut out = String::new();
+    let color = |key: &str| line.get(key).and_then(|c| color_index(c));
+    if let Some(n) = color(styles::LINE_COLOR) {
+        out.push_str(&format!("\\cbpat{n}"));
+    }
+    if let Some(width) = number(line, "borderwidth") {
+        let color = color("bordercolor").unwrap_or(0);
+        let space = number(line, "padding").unwrap_or(0.0) * 20.0;
+        out.push_str(&format!(
+            "\\box\\brdrs\\brdrw{}\\brdrcf{color}\\brsp{space}",
+            width * 20.0
+        ));
+    }
+    let align = line.get("textalign");
+    if let Some((code, _)) = ALIGN_CODES
+        .iter()
+        .find(|(_, a)| Some(*a) == align.map(String::as_str))
+    {
+        out.push_str(&format!("\\{code}"));
+    }
+    for stop in line.get("tabstops").into_iter().flat_map(|t| t.split(',')) {
+        if let Ok(stop) = stop.trim().parse::<i64>() {
+            out.push_str(&format!("\\tx{}", stop * 20));
+        }
+    }
+    out
+}
 
 /// RTF's numbers for the kinds of list (PAR-10), and for `skip`, "no
 /// number".
@@ -320,6 +372,9 @@ struct State {
     /// The list it is in (`\\ls`), and its level from 0.
     list: Option<i64>,
     level: i64,
+    /// Are the border codes that come next a line's (`\\box`), not some
+    /// characters' (`\\chbrdr`)?
+    line_border: bool,
     dest: Dest,
     /// How many characters stand in for one `\u` (for old readers).
     uc: usize,
@@ -433,6 +488,14 @@ impl Reader {
     }
 }
 
+impl Reader {
+    /// A color of the table as a line keeps it, `r,g,b`.
+    fn line_color(&self, n: Option<i64>) -> Option<String> {
+        let color = self.color(n.unwrap_or(0))?;
+        crate::styles::line_value("bordercolor", &color).ok()
+    }
+}
+
 fn put(style: &mut Style, key: &str, value: Option<String>) {
     match value {
         Some(v) => style.insert(key.to_string(), v),
@@ -477,6 +540,7 @@ pub fn from_rtf(rtf: &str) -> Result<(String, Runs), XtError> {
         line: Style::new(),
         list: None,
         level: 0,
+        line_border: false,
         dest: Dest::Text,
         uc: 1,
         font: 0,
@@ -678,6 +742,7 @@ pub fn from_rtf(rtf: &str) -> Result<(String, Runs), XtError> {
             "ilvl" => state.level = n.unwrap_or(0),
             "pard" => {
                 state.line.clear();
+                state.line_border = false;
                 (state.list, state.level) = (None, 0);
             }
             "fi" | "li" | "ri" | "sb" | "sa" => {
@@ -688,14 +753,52 @@ pub fn from_rtf(rtf: &str) -> Result<(String, Runs), XtError> {
                     put(&mut state.line, key, value.filter(|v| v != "0"));
                 }
             }
+            "ql" | "qc" | "qr" | "qj" => {
+                let align = ALIGN_CODES.iter().find(|(code, _)| *code == word);
+                put(
+                    &mut state.line,
+                    "textalign",
+                    align.map(|(_, a)| a.to_string()),
+                );
+            }
+            "box" => {
+                state.line_border = true;
+                put(&mut state.line, "borderwidth", Some("1".to_string()));
+            }
+            // PAR-14: OpenXTalk writes `brdsp` for the padding.
+            "brdrw" | "brsp" | "brdsp" if state.line_border => {
+                let key = if word == "brdrw" {
+                    "borderwidth"
+                } else {
+                    "padding"
+                };
+                let pixels = (n.unwrap_or(0) as f64 / 20.0).ceil().to_string();
+                let value = crate::styles::line_value(key, &pixels).ok();
+                put(&mut state.line, key, value.filter(|v| v != "0"));
+            }
+            "brdrcf" if state.line_border => {
+                put(&mut state.line, "bordercolor", r.line_color(n));
+            }
+            "cbpat" => put(&mut state.line, styles::LINE_COLOR, r.line_color(n)),
+            "tx" => {
+                let stop = (n.unwrap_or(0) as f64 / 20.0).round() as i64;
+                if stop > 0 {
+                    let before = state.line.get("tabstops").map(|t| format!("{t},"));
+                    let stops = format!("{}{stop}", before.unwrap_or_default());
+                    put(&mut state.line, "tabstops", Some(stops));
+                }
+            }
             "plain" => style.retain(|k, _| k == "linktext"),
             "b" => switch(style, "bold", on),
             "i" => switch(style, "italic", on),
             "ul" | "uld" | "uldb" | "ulw" | "ulth" | "ulwave" => switch(style, "underline", on),
             "ulnone" => switch(style, "underline", false),
             "strike" | "striked" => switch(style, "strikeout", on),
-            "chbrdr" => switch(style, "box", true),
-            "brdroutset" => {
+            "chbrdr" => {
+                switch(style, "box", true);
+                state.line_border = false;
+            }
+            "brdroutset" if !state.line_border => {
                 switch(style, "box", false);
                 switch(style, "threeDBox", true);
             }

@@ -2781,10 +2781,11 @@ fn font_style(word: u16) -> String {
 /// `tests/oxt2/field-paragraphs.oxtstack`): a word for the alignment, list
 /// style, grids, and dontWrap together; the borderWidth, a byte; the
 /// firstIndent (a listIndent takes its place); the leftIndent, rightIndent,
-/// spaceAbove, and spaceBelow. What comes after those isn't kept, nor are
-/// the others, which a note says.
+/// spaceAbove, and spaceBelow; the tabStops, counted; the two colors, blue
+/// first; the padding, a byte; and a word of flags for the rest: hidden, the
+/// listIndex, the tabAlign. Grids and tabAlign of single lines aren't kept,
+/// which a note says.
 fn paragraph_settings(bytes: &[u8], cx: &mut Cx) -> Result<Style, XtError> {
-    const INDENTS: u32 = 0b100_0111_1110;
     let mut out = Style::new();
     let mut r = Reader::new(bytes);
     if bytes.is_empty() {
@@ -2806,8 +2807,16 @@ fn paragraph_settings(bytes: &[u8], cx: &mut Cx) -> Result<Style, XtError> {
             out.insert("listdepth".into(), ((word >> 6 & 15) + 1).to_string());
         }
     }
+    if bit(flags, 0) {
+        let align = ["left", "center", "right", "justify"][usize::from(word & 3)];
+        out.insert("textalign".into(), align.into());
+    }
+    if bit(flags, 14) {
+        let on = word & 0x1000 != 0;
+        out.insert("dontwrap".into(), on.to_string());
+    }
     if bit(flags, 9) {
-        r.u8()?;
+        out.insert("borderwidth".into(), r.u8()?.to_string());
     }
     if bit(flags, 10) {
         // One place for both, when both are set.
@@ -2825,17 +2834,39 @@ fn paragraph_settings(bytes: &[u8], cx: &mut Cx) -> Result<Style, XtError> {
             out.insert(key.to_string(), (r.u16()? as i16).to_string());
         }
     }
-    // Some settings are flagged only by what follows the rest: a word of
-    // flags, whose third is the listIndex.
-    if flags & !INDENTS == 0 && bytes[r.pos..].starts_with(&[0, 4]) && bytes.len() == r.pos + 4 {
-        r.u16()?;
+    if bit(flags, 7) {
+        let count = r.u16()?;
+        let mut stops = Vec::new();
+        for _ in 0..count {
+            stops.push(r.u16()?.to_string());
+        }
+        out.insert("tabstops".into(), stops.join(","));
+    }
+    for (n, key) in [(8, styles::LINE_COLOR), (13, "bordercolor")] {
+        if bit(flags, n) {
+            let color = r.take(4)?;
+            let color = format!("{},{},{}", color[3], color[2], color[1]);
+            out.insert(key.into(), color);
+        }
+    }
+    if bit(flags, 15) {
+        out.insert("padding".into(), r.u8()?.to_string());
+    }
+    // Some settings are flagged only by a word that follows the rest.
+    let more = if r.pos < bytes.len() {
+        u32::from(r.u16()?)
+    } else {
+        0
+    };
+    if bit(more, 0) {
+        out.insert("hidden".into(), "true".into());
+    }
+    if bit(more, 2) {
         out.insert("listindex".into(), r.u16()?.to_string());
     }
-    if flags & !INDENTS != 0 || r.pos < bytes.len() {
-        cx.notes.push(
-            "Some settings of single lines (alignment, tab stops, borders, colors, hidden) aren't kept yet"
-                .to_string(),
-        );
+    if bit(flags, 11) || bit(flags, 12) || r.pos < bytes.len() {
+        cx.notes
+            .push("The hGrid, vGrid, and tabAlign of single lines aren't kept yet".to_string());
     }
     Ok(out)
 }

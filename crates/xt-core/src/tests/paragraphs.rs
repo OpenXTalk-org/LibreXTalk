@@ -436,3 +436,117 @@ put the listStyle of line 2 of field "f" & "," & the listIndex of line 2 of fiel
         ]
     );
 }
+
+// How whole lines look (PAR-12 to PAR-14), observed 2026-12-26.
+
+#[test]
+fn a_line_has_looks_of_its_own() {
+    // PAR-12: values as OXT-Beyond gives them back, and what it refuses.
+    let out = field(
+        r#"repeat for each line p in "textAlign:LEFT" & return & "borderWidth:-1" & return & "borderWidth:2.6" & return & "padding:300" & return & "padding:4" & return & "borderColor:red" & return & "borderColor:zork" & return & "tabStops:40,30" & return & "dontWrap:false" & return & "dontWrap:x" & return & "hidden:true" & return & "textAlign:middle"
+  set the itemDelimiter to ":"
+  put item 1 of p into prop
+  put item 2 of p into v
+  try
+    do "set the" && prop && "of line 2 of field 1 to v"
+    do "put the" && prop && "of line 2 of field 1 into got"
+    put prop && got
+  catch e
+    put prop && v && "refused"
+  end try
+end repeat
+put the hidden of line 1 of field "f" && the hidden of line 1 to 2 of field "f"
+put "[" & the padding of line 1 of field "f" & "]" && the effective padding of line 1 of field "f"
+set the textAlign of field "f" to "center"
+put the effective textAlign of line 1 of field "f" && the effective textAlign of line 2 of field "f""#,
+    );
+    assert_eq!(
+        out,
+        [
+            "textAlign left",
+            "borderWidth 0",
+            "borderWidth 3",
+            "padding 300 refused",
+            "padding 4",
+            "borderColor 255,0,0",
+            "borderColor zork refused",
+            "tabStops 40,70",
+            "dontWrap false",
+            "dontWrap x refused",
+            "hidden true",
+            "textAlign middle refused",
+            "false mixed",
+            "[] 0",
+            "center left",
+        ]
+    );
+}
+
+#[test]
+fn a_line_s_color_is_not_its_characters() {
+    // PAR-13.
+    let out = field(
+        r#"set the backgroundColor of char 2 of line 3 of field "f" to "red"
+put "[" & the backgroundColor of line 3 of field "f" & "]"
+set the backgroundColor of line 3 of field "f" to "blue"
+put the backgroundColor of line 3 of field "f" && "[" & the backgroundColor of char 1 of line 3 of field "f" & "]"
+put the htmlText of line 3 of field "f"
+set the backgroundColor of line 3 of field "f" to empty
+put the htmlText of line 3 of field "f""#,
+    );
+    assert_eq!(
+        out,
+        [
+            "[]",
+            "0,0,255 []",
+            "<p bgcolor=\"#0000FF\">t<font bgcolor=\"red\">h</font>ree</p>",
+            "<p>t<font bgcolor=\"red\">h</font>ree</p>",
+        ]
+    );
+}
+
+#[test]
+fn line_looks_go_through_every_form() {
+    // PAR-14: htmlText's attributes are OpenXTalk's; RTFText has nothing for
+    // dontWrap and hidden.
+    let out = field(
+        r#"set the textAlign of line 1 of field "f" to "right"
+set the borderWidth of line 2 of field "f" to 2
+set the borderColor of line 2 of field "f" to "red"
+set the padding of line 2 of field "f" to 3
+set the backgroundColor of line 2 of field "f" to "yellow"
+set the tabStops of line 3 of field "f" to "40,90"
+set the dontWrap of line 3 of field "f" to true
+set the dontWrap of line 4 of field "f" to false
+set the hidden of line 4 of field "f" to true
+put the htmlText of field "f" into h
+put h
+create field "g"
+set the htmlText of field "g" to h
+put the htmlText of field "g" is h
+set the styledText of field "g" to the styledText of field "f"
+put the htmlText of field "g" is h
+set the hidden of line 4 of field "f" to false
+set the dontWrap of line 3 to 4 of field "f" to empty
+set the RTFText of field "g" to the RTFText of field "f"
+put the htmlText of field "g" is the htmlText of field "f"
+set the htmlText of field "g" to "<p align='zork' hidden='false' borderwidth='x'>a</p>"
+put the htmlText of field "g""#,
+    );
+    let html = "<p align=\"right\">one</p>\n<p bgcolor=\"#FFFF00\" bordercolor=\"#FF0000\" borderwidth=\"2\" padding=\"3\">two</p>\n<p nowrap tabstops=\"40,90\">three</p>\n<p wrap hidden>four</p>";
+    let end = "<p borderwidth=\"0\" hidden>a</p>";
+    assert_eq!(out, [html, "true", "true", "true", end]);
+}
+
+#[test]
+fn borders_and_hidden_lines_change_a_field_s_height() {
+    let out = field(
+        r#"put the formattedHeight of field "f" into h
+set the borderWidth of line 2 of field "f" to 5
+set the padding of line 2 of field "f" to 7
+put (the formattedHeight of field "f") - h
+set the hidden of line 2 of field "f" to true
+put (the formattedHeight of field "f") - h"#,
+    );
+    assert_eq!(out, ["24", "-16"]);
+}
