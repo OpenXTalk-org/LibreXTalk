@@ -1765,6 +1765,26 @@ fn effects_are_worked_out_and_queued() {
     );
 }
 
+// VFX-14: the effect goes on the line before `go`, its name quoted, as
+// OpenXTalk compiles it; the Tour must import there, so it never uses our
+// own `go ... with visual effect`.
+#[test]
+fn vfx_14_the_tour_puts_effects_before_go() {
+    let tour = include_str!("../../../../web/tour.xtstack.html");
+    let mut effects = 0;
+    for line in tour.lines().map(str::trim) {
+        assert!(
+            !(line.starts_with("go ") && line.contains(" with ")),
+            "{line}"
+        );
+        if let Some(effect) = line.strip_prefix("visual effect ") {
+            assert!(effect.starts_with('"'), "{line}");
+            effects += 1;
+        }
+    }
+    assert!(effects > 0);
+}
+
 #[test]
 fn an_unused_effect_is_dropped_when_the_script_ends() {
     let mut interp = Interpreter::new();

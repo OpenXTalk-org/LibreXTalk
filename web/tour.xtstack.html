@@ -31,19 +31,25 @@ end part
 on mouseUp
   switch the short name of the target
     case "Next"
-      go next card with visual effect push left fast
+      visual effect "push left" fast
+      go next card
       break
     case "Back"
-      go previous card with visual effect push right fast
+      visual effect "push right" fast
+      go previous card
       break
     case "Effects"
-      go card "Parts" with visual effect dissolve
+      visual effect "dissolve"
+      go card "Parts"
       wait 1 second
-      go card "Colors" with visual effect iris open
+      visual effect "iris open"
+      go card "Colors"
       wait 1 second
-      go card "More" with visual effect barn door open
+      visual effect "barn door open"
+      go card "More"
       wait 1 second
-      go card "Welcome" with visual effect zoom close
+      visual effect "zoom close"
+      go card "Welcome"
       break
     case "JSON"
       put the prettified JSON of the properties of Counter "Apples" into field "Output"
@@ -206,7 +212,8 @@ end noteOn
 
 -- The links on the Welcome card name the cards.
 on linkClicked pCard
-  go card pCard with visual effect push left fast
+  visual effect "push left" fast
+  go card pCard
 end linkClicked
 
 on useColor pColor

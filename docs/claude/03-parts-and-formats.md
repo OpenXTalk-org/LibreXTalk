@@ -260,7 +260,7 @@ Needs binary values (clip data) and the generic `the NAME` resolution (5.3) firs
 
 **Visual effects (maintainer's direction, 2026-11-27; not built):**
 `answer effect` shows the available card-transition effects, lets the person preview them, and returns the chosen setting in `it` (empty and `Cancel` if cancelled).
-The setting is meant to be used by a transition, so it should be text that the visual-effect syntax accepts as it is, for example `visual effect it` followed by `go next card`, or `go next card with visual effect it`.
+The setting is meant to be used by a transition, so it should be text that the visual-effect syntax accepts as it is, for example `visual effect it` followed by `go next card`.
 Proposed: a setting is the effect name plus its options (speed, direction, and so on) in the same words a script would write (`dissolve fast`, `push left slowly`).
 Effects are drawn by the toolkit backend; a headless host has no previews, and the terminal host takes a typed name.
 (The `visual effect` command and the page's animations are built: VFX-1 to VFX-3, section 5.18.)
