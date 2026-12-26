@@ -13,6 +13,8 @@ publish = false
 [dependencies]
 # The engine's own JSON and base64, for talking to the page.
 xt-core = { path = "../../crates/xt-core" }
+# Databases for scripts (DB-1): SQLite, which is C and needs a C compiler.
+xt-database = { path = "../../crates/xt-database" }
 # MAF-18: StuffIt archives the engine can't read open with the user's unar.
 xt-stackfile = { path = "../../crates/xt-stackfile", features = ["outside-tool"] }
 

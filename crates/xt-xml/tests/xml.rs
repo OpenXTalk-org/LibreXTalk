@@ -443,3 +443,17 @@ fn xml_1_reading_a_file() {
     let why = "xmlerr, can't parse xml\nfailed to load \"/none.xml\":";
     assert!(said[2].starts_with(why), "{}", said[2]);
 }
+
+/// Our own names (maintainer, 2026-12-26); the rest of these tests use
+/// OpenXTalk's, which are synonyms.
+#[test]
+fn xml_1_our_names() {
+    let said = run(
+        "put XMLCreateTreeFromFile(\"/books.xml\",true,true,false) into t\n\
+         XMLAddNode t, \"/a\", \"c\", \"1\"\n\
+         put the result && revXMLNodeContents(t, \"/a/c\")\n\
+         XMLDeleteTree t\n\
+         put XMLTrees() is empty",
+    );
+    assert_eq!(said.unwrap(), ["/a/c 1", "true"]);
+}

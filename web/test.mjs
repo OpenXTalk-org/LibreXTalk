@@ -1246,6 +1246,24 @@ test("in a native app, shell commands run in the app while allowed (SHL-1, SHL-2
   assert.equal(page.asked.at(-1).shell, "bash");
 });
 
+test("in a native app, databases are the app's (FGN-1, DB-1)", async () => {
+  // The values cross in base64; 1 is `tMQ==`.
+  const answers = { openDatabase: "tMQ==", dataFromQuery: "tQWRh", closeDatabase: `e${btoa("revdberr,no")}` };
+  const page = fakeProgram({ foreign: (r) => answers[r.name] });
+  const { h, ui } = await host();
+  await assert.rejects(h.run('put revOpenDatabase("sqlite", "a.db")'), /a web page has no database library yet/);
+  h.native = NativeApp.find(page);
+  await h.run('put openDatabase("sqlite", ":memory:") into d\nput "x" into v\nput d && dataFromQuery(,,d,"select :1", "v")');
+  assert.deepEqual(ui.out, ["1 Ada"]);
+  // The variable's value goes, not its name; nothing but text.
+  const { op, library, name, args } = page.asked.at(-1);
+  assert.deepEqual([op, library, name], ["foreign", "database", "dataFromQuery"]);
+  assert.equal(args.split(",").at(-1), `t${btoa("x")}`);
+  // An error stops the script, and `try` catches it.
+  await h.run("try\ncloseDatabase 9\ncatch e\nput e\nend try");
+  assert.equal(ui.out.at(-1), "revdberr,no");
+});
+
 test("in a native app on macOS, answer and ask are the system's alerts (STA-20)", async () => {
   const page = fakeProgram({ alert: (r) => (r.field === undefined ? 1 : `${r.field}!`) });
   page.xtNativeApp.alerts = true;

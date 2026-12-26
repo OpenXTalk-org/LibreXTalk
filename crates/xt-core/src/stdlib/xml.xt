@@ -1,19 +1,19 @@
--- XML documents from files (XML-1). The rest of the revXML functions are
+-- XML documents from files (XML-1). The other XML functions are
 -- native ones, in the xt-xml module, which can't read files itself.
 
-function revXMLCreateTreeFromFile pFile, pStrict, pTree, pMessages
+function XMLCreateTreeFromFile pFile, pStrict, pTree, pMessages
   local tData
   put xtReadXML(pFile) into tData
   if tData begins with "xmlerr" then return tData
-  return revXMLCreateTree(tData, pStrict, pTree, pMessages)
-end revXMLCreateTreeFromFile
+  return XMLCreateTree(tData, pStrict, pTree, pMessages)
+end XMLCreateTreeFromFile
 
-function revXMLCreateTreeFromFileWithNamespaces pFile, pStrict, pTree, pMessages
+function XMLCreateTreeFromFileWithNamespaces pFile, pStrict, pTree, pMessages
   local tData
   put xtReadXML(pFile) into tData
   if tData begins with "xmlerr" then return tData
-  return revXMLCreateTreeWithNamespaces(tData, pStrict, pTree, pMessages)
-end revXMLCreateTreeFromFileWithNamespaces
+  return XMLCreateTreeWithNamespaces(tData, pStrict, pTree, pMessages)
+end XMLCreateTreeFromFileWithNamespaces
 
 -- A file's bytes, as its first line says how they are encoded; or the
 -- error, worded as OpenXTalk words it.
@@ -25,3 +25,12 @@ private function xtReadXML pFile
   end if
   return tData
 end xtReadXML
+
+-- OpenXTalk's names for them.
+function revXMLCreateTreeFromFile pFile, pStrict, pTree, pMessages
+  return XMLCreateTreeFromFile(pFile, pStrict, pTree, pMessages)
+end revXMLCreateTreeFromFile
+
+function revXMLCreateTreeFromFileWithNamespaces pFile, pStrict, pTree, pMessages
+  return XMLCreateTreeFromFileWithNamespaces(pFile, pStrict, pTree, pMessages)
+end revXMLCreateTreeFromFileWithNamespaces

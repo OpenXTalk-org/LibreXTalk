@@ -94,3 +94,14 @@ One table in code (a `const` list or a small data file next to the writer), per 
 - No new dependencies. `cargo test`, `cargo clippy`, and `cargo deny check` stay clean.
 - New observations about the format go into `docs/design/oxt-import.md`, with the sample files that show them.
 - If the layout of a record cannot be known from the samples, say so in the report and the docs rather than guessing. Ask the maintainer for a new sample made in OpenXTalk Beyond (change one property at a time, like `tools/oxt-samples.livecodescript`).
+
+## Our library names in exported scripts (maintainer, 2026-12-26)
+
+Not built.
+Our libraries' names are OpenXTalk's without `rev` (`openDatabase`, `XMLCreateTree`), and OpenXTalk knows only its own, so saving in its format should write those in the scripts.
+
+- Import changes nothing: a script keeps the `rev` names it came with, which are synonyms here.
+- Export changes only calls, found by the parser: never text in quotes, comments, or a variable's name.
+- A name the stack has its own handler for is left alone, since that handler is what runs.
+- The names come from the same tables that register the synonyms, so there is one list.
+- The report says which scripts were changed.

@@ -1,6 +1,6 @@
 # Foreign code: FFI, externals, and callbacks (design)
 
-Status: **proposed, 2026-12-15.** Nothing here is built.
+Status: **proposed, 2026-12-15.** Built so far: how calls travel (section 9), with SQLite as the first library.
 Gathered from the maintainer's research notes (AI summaries, a 2005 Revolution mailing-list post on externals, and Rust sketches), kept where they fit libreXTalk's plans; their unchecked claims are marked.
 Where foreign functions sit in the message path is already in `message-path.md` section 5.
 
@@ -106,3 +106,19 @@ This is the native-code half of the audit's S-1 (`docs/audits/README.md`), and i
 2. The trust model (S-1 with section 5).
 3. The English declaration syntax in detail (section 2a is a sketch); LCB's binding strings for compatibility only (decided).
 4. Whether foreign functions come before natives (`message-path.md` 5).
+
+## 9. What the database library settled (built 2026-12-26)
+
+Maintainer, 2026-12-26: use SQLite as an experiment for broader FFI bindings.
+The code is `crates/xt-core/src/foreign.rs`, `Host::call_foreign`, and `crates/xt-database`.
+
+- **FGN-1: a foreign call is a request to the host, never a direct call.** In the native app the engine is WebAssembly, and C code can only run in the app around it; so the script waits for an answer that may come at once (`xt`) or later (the app). `xt-ffi` must be a host-side library for the same reason.
+- **FGN-2: numbers, never addresses.** What a library opens stays on its side in `Handles`; a number is never used again, so a stale or wrong one is an ordinary error. This is section 3's "handles the engine owns", with the host as the owner.
+- **FGN-3: only values cross.** Where OpenXTalk passes variables by name, the engine looks them up first. Out-parameters (`sqlite3**`) will need the answer to carry several values.
+- **FGN-4: values as text between programs:** a letter for the type and base64. Records, lists, and numbers with a C type need more letters.
+- **Our names and synonyms** are registered together from one table, which the web engine has without the library itself.
+- **Trust:** a library declares that it needs files, and the engine checks before the host hears of it. SQL shows why permission is by what a library *can* do, not by the arguments given.
+
+Not tried yet, since the `rusqlite` crate makes the C calls: declaring a C function from xTalk (section 2a), libffi, and callbacks (section 4).
+**The next experiment:** when `xt-ffi` exists, declare SQLite in a `foreign library` block and run the same tests (`crates/xt-database/tests/database.rs`) against it.
+Also open: a page that reloads in the native app leaves its databases open until the app quits; handles should belong to a page.

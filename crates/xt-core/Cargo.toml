@@ -11,3 +11,10 @@ xt-compress = { path = "../xt-compress" }
 xt-image = { path = "../xt-image" }
 xt-xml = { path = "../xt-xml" }
 xt-outline = { path = "../xt-outline" }
+
+# Databases for the dictionary's examples (DB-1): SQLite itself where its C
+# builds; the WebAssembly tests have only the list of functions.
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+xt-database = { path = "../xt-database" }
+[target.'cfg(target_family = "wasm")'.dev-dependencies]
+xt-database = { path = "../xt-database", default-features = false }

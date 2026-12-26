@@ -189,6 +189,20 @@ allow = [
     "stable_deref_trait@1.2.1",
     "yoke@0.8.4",
     "zerofrom@0.1.8",
+    # Databases (xt-database): rusqlite and libsqlite3-sys are MIT, and the
+    # SQLite in libsqlite3-sys is public domain; fallible-iterator and
+    # fallible-streaming-iterator MIT OR Apache-2.0. Used only while building
+    # them: cc, find-msvc-tools, shlex, pkg-config, and vcpkg, all MIT OR
+    # Apache-2.0.
+    "cc@1.16.0",
+    "fallible-iterator@0.3.0",
+    "fallible-streaming-iterator@0.1.9",
+    "find-msvc-tools@0.1.18",
+    "libsqlite3-sys@0.41.0",
+    "pkg-config@0.3.34",
+    "rusqlite@0.44.0",
+    "shlex@2.0.1",
+    "vcpkg@0.2.15",
     # Used only while building those: MIT OR Apache-2.0, but synstructure is
     # MIT, unicode-ident also Unicode-3.0, and yoke-derive and
     # zerofrom-derive Unicode-3.0.

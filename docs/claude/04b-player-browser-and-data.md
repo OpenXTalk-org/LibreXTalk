@@ -318,7 +318,16 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   XML-5: paths, names without prefixes, and the depths, as observed: 0 is the children, not the node itself.
   XML-6: text outside ASCII comes back as UTF-8 data, as in OXT (`docs/oxt-quirks.md`).
   XML-7: the commands that change a tree; their result is the new node's path. A name XML can't have is refused, and `revXMLAppend` adds every element (OXT only the first).
+  **Names (maintainer, 2026-12-26):** a library's own names are OpenXTalk's without `rev` (`XMLCreateTree`), and OpenXTalk's are synonyms, so imported scripts stay as they are; for every library, and later `speak` (`revSpeak`).
   Not built: messages while reading (`sendMessages`), DTD checking (`revXMLValidateDTD`, `revXMLAddDTD`), XPath, and `revXMLSetMaxEntityAmplification`.
+- **SQLite databases built (2026-12-26, DB-1 to DB-5), in the crate `xt-database`**, as the first library outside the engine (FGN-1, `docs/design/foreign-code.md` section 9; maintainer: real SQLite, C included, and a trial for FFI). In `xt` and the native app; the web page has none yet, and says so.
+  DB-1: `openDatabase("sqlite", file, options)`; the options `binary` (always so here) and `uri`; extensions can't be loaded. It needs leave to use files (level 6) whatever the file, since SQL can open others (`ATTACH`).
+  DB-2: `executeSQL` gives the number of records changed, or SQLite's message; several statements may follow each other; `commitDatabase` and `rollBackDatabase`.
+  DB-3: `:1`, `:2` take values from variables: text as text, `*b` as a blob, one never set as NULL.
+  DB-4: cursors read everything at once; `queryIsAtEnd` turns `True` when `moveToNextRecord` finds no more, not on reaching the last record.
+  DB-5: text outside ASCII comes back as UTF-8 data, as for XML (XML-6).
+  Matched from the Dictionary and OXT-Beyond 9.7.1's results; one difference: text not encoded by the script is stored as UTF-8, where OXT stores the system's own encoding (MacRoman on a Mac), which other programs misread.
+  Not built: other database servers, `revdb_...` names, `revDatabaseColumnLengths`, `revDatabaseConnectResult`, `revQueryResult`, and a third parameter for the column functions; the web page's databases (planned as a separate download).
 - XML is also proposed as a second readable form of objects, next to JSON: `the XML of the properties of <part>`. Its exact schema is open.
 
 **Styled text (step 1 built 2026-12-02, STY-1 to STY-5; design in `docs/design/styled-text.md`)**

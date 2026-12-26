@@ -16,6 +16,8 @@ xt-stackfile = { path = "../xt-stackfile" }
 xt-compress = { path = "../xt-compress" }
 xt-image = { path = "../xt-image" }
 xt-xml = { path = "../xt-xml" }
+# Only the list of functions (DB-1): the native app has the databases.
+xt-database = { path = "../xt-database", default-features = false }
 # Optional (OUT-5): text outlines bring the font reader skrifa, about
 # 120 KB gzipped in the web engine; build with --no-default-features to
 # leave it out.
