@@ -975,12 +975,25 @@ impl Writer {
     /// A field's text: a record for each line, and one for each run of one
     /// style in it, which says what isn't the field's own.
     fn text(&mut self, out: &mut Bytes, text: &str, runs: &Runs) {
-        let mut runs: Vec<(usize, Style)> = runs.0.clone();
+        let lines = runs.lines.clone();
+        let mut runs: Vec<(usize, Style)> = runs.chars.clone();
         runs.reverse();
         let mut now = runs.pop().unwrap_or((usize::MAX, Style::new()));
-        for line in text.split('\n') {
-            out.u8(12);
+        for (n, line) in text.split('\n').enumerate() {
+            // PAR-6: a line with settings has a tag of its own, and they
+            // follow its text: their length, which are set, and each one.
+            let settings = lines.get(n).filter(|s| !s.is_empty());
+            out.u8(if settings.is_some() { 26 } else { 12 });
             out.string(line);
+            if let Some(settings) = settings {
+                let set = || styles::LINE_ATTRIBUTES.iter().enumerate();
+                let set = || set().filter_map(|(bit, (key, _))| Some((bit, settings.get(*key)?)));
+                out.u16(2 + 2 * set().count());
+                out.u16(set().map(|(bit, _)| 4 << bit).sum());
+                for (_, value) in set() {
+                    out.i16(value.parse().unwrap_or(0.0));
+                }
+            }
             let (mut at, mut from) = (0u32, 0u32);
             let mut chars = line.chars().peekable();
             loop {

@@ -316,6 +316,9 @@ Details that are now fixed in code and tests:
 - **Scrollbars and stackFiles (OXT-30, 2026-12-25):** after a scrollbar's thumb place come its thumbSize, line step, and page step, all of 65535; flag bits 15 and 18 are the styles `scale` and `progress`, which the reader had left out, so sliders came in as scrollbars; bit 17 is `showValue`; a new scrollbar's own three numbers are left out, so it draws as before.
   A stack's `stackFiles` (flag bit 31) follow its fonts, and are kept both ways.
   The file is `crates/xt-stackfile/tests/oxt2/scrollbars-stackfiles.oxtstack`.
+- **Line settings (PAR-6, 2026-12-25):** a paragraph with settings has tag 26: its text, then their length, a word of flags, and the values in the order `docs/design/paragraph-settings.md` gives; the reader took the settings before the text, so such a line lost its text.
+  A field's `firstIndent`, after its margins, was skipped by the reader, though the writer wrote it.
+  The file is `crates/xt-stackfile/tests/oxt2/field-paragraphs.oxtstack`.
 - **Behaviors in OpenXTalk's format (OXT-25, 2026-12-24, found in the maintainer's sprite stack, eight buttons sharing one behavior button, and checked against `effects-behavior.oxtstack`):** an object whose object section has flag bit 1 starts that section with two bytes (1, then 0x80), the behavior's id in four bytes, then the name of the stack it is in and the name of its file, each after a four-byte length (the file's is empty when it is the same file).
   The reader keeps it as the object's behavior, `button id <id> of stack "<name>"`, which the engine looks up when a message comes (BHV-2); a section too short for its names is noted.
   The writer saves format 7.0, which has no object sections; it leaves behaviors out and says how many objects had one, until a behavior saved by OXT-Beyond in that format has been looked at.

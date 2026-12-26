@@ -40,7 +40,7 @@ Each entry says what is missing.
 ## Planned in `docs/syntax-origins.md`
 
 - Buttons: `labelWidth`, `titleWidth`, `menuMouseButton`, `showHilite`, `hiliteBorder`, `hiliteFill`, `tabGroupBehavior`.
-- Fields: `firstIndent`, `cursorMovement`, `threeDHilite`.
+- Fields: `cursorMovement`, `threeDHilite`; for single lines, `listStyle`, `listDepth`, `listIndent`, and the borders, colors, `textAlign`, `tabStops`, and `hidden` (the indents and space above and below are built, PAR-1).
 - Groups: `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll`; `scrollbarWidth` and `dontSearch` for groups (built for fields).
 - Players: `play pause`, `play resume`, `play step forward`, `play step back`; `startTime`, `endTime`, `playSelection`, `showSelection`, `showBadge` (the player entry says which are kept).
 - Stacks and windows: `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `cantAbort`, `cascade stack`.

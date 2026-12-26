@@ -290,6 +290,17 @@ function describePart(part, originLeft, originTop) {
           return { text, css: runCss(style), link: isLink ? String(style.linktext || text) : null };
         });
       }
+      // PAR-5: the settings of its lines, by number, over the field's own
+      // firstIndent. A textarea can't indent one line, so a field with any
+      // is drawn as a styled one, a block for each line.
+      {
+        const first = Number(props.firstindent) || 0;
+        if (part.lines || (first && !part.scriptColors)) {
+          d.tag = "div";
+          d.runs ??= [{ text: d.text, css: {}, link: null }];
+          d.lineCss = (n) => lineCss({ firstindent: first, ...part.lines?.[n] });
+        }
+      }
       // A script, drawn in colors (IDE-8): the color of each kind of word.
       d.scriptColors = d.tag === "textarea" ? (part.scriptColors ?? null) : null;
       // Words and snippets are offered as it is typed (IDE-9); the colored
@@ -2732,11 +2743,15 @@ function drawnBeside(container, last, now, events) {
     drawn.inert = old.inert;
     // The keyboard stays with a part drawn again (EVT-3), so a held arrow
     // key goes on moving a slider; the person never left it.
+    // So does the caret or selection of a styled field, whose text was the
+    // same or typed into.
     const focused = old === doc.activeElement;
+    const selection = focused && old.insertTyped ? [old.selectionStart, old.selectionEnd] : null;
     old.replaceWith(drawn);
     if (focused) {
       restoring = true;
       drawn.focus();
+      if (selection) drawn.setSelectionRange?.(...selection);
       restoring = false;
     }
     if (drawn.classList.contains("xt-field") || drawn.classList.contains("xt-scrolls")) placeScroll(drawn, events);
@@ -3316,19 +3331,55 @@ export function runCss(style) {
 }
 
 /**
+ * How a line with settings of its own looks (PAR-5): its indents, which may
+ * be negative, and the space above and below it, which adds up between two
+ * lines (as OXT-Beyond gives it: 10 below and 6 above leave 16).
+ */
+export function lineCss(settings) {
+  const css = {};
+  for (const [key, name] of [
+    ["firstindent", "textIndent"],
+    ["leftindent", "marginLeft"],
+    ["rightindent", "marginRight"],
+    ["spaceabove", "paddingTop"],
+    ["spacebelow", "paddingBottom"],
+  ]) {
+    const pixels = Number(settings[key]);
+    if (pixels) css[name] = `${pixels}px`;
+  }
+  return css;
+}
+
+/** Cut runs into lines, each run with the return that ends its line. */
+function linesOf(runs) {
+  const lines = [[]];
+  for (const run of runs) {
+    for (const text of run.text.split(/(?<=\n)/)) {
+      if (text) lines.at(-1).push({ ...run, text });
+      if (text.endsWith("\n")) lines.push([]);
+    }
+  }
+  return lines;
+}
+
+/**
  * Fill an editable block with a styled field's runs (STY-8), and give it a
  * textarea's `value`, `selectionStart`, `selectionEnd`,
  * `setSelectionRange`, `readOnly`, and `disabled`, so the field code works
  * on it unchanged. Its text is plain text nodes in spans (white-space:
  * pre-wrap keeps line breaks), so `value` is its textContent; nothing from
  * the stack is ever read as HTML.
+ *
+ * With `lineCss` (PAR-5), each line is a block of its own that holds its
+ * return too, so the text is the same; a block shows no empty line for the
+ * return at its end.
  */
-function styledField(doc, el, runs) {
+function styledField(doc, el, runs, lineCss = null) {
   el.classList.add("xt-styled");
   el.setAttribute("role", "textbox");
   el.setAttribute("aria-multiline", "true");
   el.tabIndex = 0;
-  for (const run of runs) {
+  const addRun = (parent, run) => {
     const span = doc.createElement("span");
     span.textContent = run.text;
     Object.assign(span.style, run.css);
@@ -3337,10 +3388,23 @@ function styledField(doc, el, runs) {
       // STY-10: drawn in the visited color once clicked.
       if (visitedLinks.has(`${el.dataset.ref}\n${run.link}`)) span.classList.add("xt-visited");
     }
-    el.append(span);
+    parent.append(span);
+  };
+  if (lineCss) {
+    for (const [i, line] of linesOf(runs).entries()) {
+      const block = doc.createElement("div");
+      block.className = "xt-line";
+      Object.assign(block.style, lineCss(i + 1));
+      for (const run of line) addRun(block, run);
+      // The caret needs a place in an empty last line, and the line a height.
+      if (!line.length) block.append(doc.createTextNode(""), doc.createElement("br"));
+      el.append(block);
+    }
+  } else {
+    for (const run of runs) addRun(el, run);
+    // A last empty line shows only with something after it.
+    if (runs.at(-1)?.text.endsWith("\n")) el.append(doc.createElement("br"));
   }
-  // A last empty line shows only with something after it.
-  if (runs.at(-1)?.text.endsWith("\n")) el.append(doc.createElement("br"));
   const texts = () => {
     const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const out = [];
@@ -3370,8 +3434,10 @@ function styledField(doc, el, runs) {
   const positionOf = (offset) => {
     let left = offset;
     const all = texts();
-    for (const n of all) {
-      if (left <= n.data.length) return [n, left];
+    for (const [i, n] of all.entries()) {
+      // After a line's return is the next line's block, not the end of its own.
+      const nextLine = lineCss && left === n.data.length && n.data.endsWith("\n") && i + 1 < all.length;
+      if (left <= n.data.length && !nextLine) return [n, left];
       left -= n.data.length;
     }
     const last = all.at(-1);
@@ -3436,6 +3502,28 @@ function styledField(doc, el, runs) {
   // browser's own bold and italic shortcuts do nothing.
   el.addEventListener("beforeinput", (e) => {
     if (e.inputType.startsWith("format") || e.inputType === "insertFromDrop") e.preventDefault();
+    // PAR-5: a deletion that takes a return joins two lines' blocks, which a
+    // browser does its own way, keeping the return; so it is done here. The
+    // field is drawn again afterwards, with the settings the engine gives
+    // the joined line (PAR-3).
+    if (!lineCss || el.readOnly || !e.inputType.startsWith("delete")) return;
+    let [a, b] = range() ?? [0, 0];
+    if (a === b) {
+      const target = e.getTargetRanges?.()[0];
+      if (target) {
+        a = offsetOf(target.startContainer, target.startOffset) ?? a;
+        b = offsetOf(target.endContainer, target.endOffset) ?? b;
+      }
+      if (a === b) {
+        if (e.inputType.endsWith("Forward")) b += 1;
+        else a = Math.max(0, a - 1);
+      }
+    }
+    if (!el.textContent.slice(a, b).includes("\n")) return;
+    e.preventDefault();
+    el.setSelectionRange(a, b);
+    el.insertTyped("");
+    el.dispatchEvent(new Event("input"));
   });
   el.addEventListener("paste", (e) => {
     e.preventDefault();
@@ -4313,6 +4401,7 @@ function listField(doc, el, d, events) {
     row.setAttribute("role", isList ? "option" : "row");
     if (isList) row.setAttribute("aria-selected", String(line.hilited));
     if (line.hilited) row.classList.add("xt-hilited");
+    if (d.lineCss) Object.assign(row.style, d.lineCss(i + 1));
     fill(row, line.text);
     el.append(row);
   }
@@ -4615,6 +4704,8 @@ function fieldMessages(el, ref, events) {
       field.setSelectionRange(a + typed.length, a + typed.length);
     }
     events.set(ref, "text", field.value);
+    // PAR-5: the two lines look as the engine now says they do.
+    if (typed === "\n" && field.querySelector(".xt-line")) events.redraw?.();
   }
 }
 
@@ -6324,7 +6415,7 @@ function build(doc, d, events) {
         break;
       }
       if (d.runs) {
-        styledField(doc, el, d.runs);
+        styledField(doc, el, d.runs, d.lineCss);
         // Clicking link text in a locked field sends linkClicked with the
         // link (STY-8), as LiveCode does: on the release, after a press on
         // the same link (remembered apart from the element, which a redraw
@@ -6352,6 +6443,8 @@ function build(doc, d, events) {
       el.addEventListener("input", () => {
         typedInto(el, d.ref);
         events.set(d.ref, "text", el.value);
+        // PAR-5: a line more or less looks as the engine now says it does.
+        if (d.lineCss && el.value.split("\n").length !== el.querySelectorAll(".xt-line").length) events.redraw?.();
       });
       if (d.completes) completionKeys(el, d.ref, events);
       fieldMessages(el, d.ref, events);

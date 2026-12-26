@@ -4623,11 +4623,31 @@ impl World {
         key: &str,
     ) -> Result<String, XtError> {
         let obj = self.get(id).ok_or_else(gone)?;
-        let len = obj
-            .props
-            .get("text")
-            .map_or(0, |t| t.text().chars().count());
-        Ok(obj.styles.get(len, start, end, key))
+        let text = obj.props.get("text").map_or("", |t| t.text());
+        // A line's setting is one for every character in it (PAR-2).
+        if crate::styles::is_line_attribute(key) {
+            return Ok(obj.styles.get_line(text, start, end, key, ""));
+        }
+        Ok(obj.styles.get(text.chars().count(), start, end, key))
+    }
+
+    /// `the effective <setting>` of the lines characters `start..end` of a
+    /// field are in (PAR-2): what a line doesn't set is the field's
+    /// firstIndent, or 0.
+    pub fn effective_line_setting(
+        &self,
+        id: ObjId,
+        start: usize,
+        end: usize,
+        key: &str,
+    ) -> Result<String, XtError> {
+        let obj = self.get(id).ok_or_else(gone)?;
+        let text = obj.props.get("text").map_or("", |t| t.text());
+        let unset = match key {
+            "firstindent" => self.get_prop(id, key)?,
+            _ => "0".to_string(),
+        };
+        Ok(obj.styles.get_line(text, start, end, key, &unset))
     }
 
     /// Set a field's style attribute over characters `start..end` (STY-3).
@@ -4641,6 +4661,8 @@ impl World {
     ) -> Result<(), XtError> {
         let value = if key == "textstyle" {
             crate::styles::normalize_style(value)?
+        } else if crate::styles::is_line_attribute(key) {
+            crate::styles::line_value(key, value)?
         } else if key == "forecolor" || key == "backcolor" {
             crate::color::parse(value.trim())?;
             value.trim().to_string()
@@ -4648,11 +4670,13 @@ impl World {
             value.trim().to_string()
         };
         let obj = self.get_mut(id).ok_or_else(gone)?;
-        let len = obj
-            .props
-            .get("text")
-            .map_or(0, |t| t.text().chars().count());
-        obj.styles = obj.styles.set(len, start, end, key, &value);
+        let text = obj.props.get("text").map_or("", |t| t.text());
+        obj.styles = if crate::styles::is_line_attribute(key) {
+            obj.styles.set_line(text, start, end, key, &value)
+        } else {
+            let len = text.chars().count();
+            obj.styles.set(len, start, end, key, &value)
+        };
         Ok(())
     }
 
@@ -4680,7 +4704,7 @@ impl World {
         Ok(crate::styles::to_form(
             form,
             &piece,
-            &obj.styles.slice(len, start, end),
+            &obj.styles.slice(&text, start, end),
         ))
     }
 
@@ -5367,6 +5391,17 @@ impl World {
             return Err(XtError::new(
                 "The styledText of a field is an array; set it to one",
             ));
+        }
+        // The firstIndent of the lines that set none (PAR-2).
+        if key == "firstindent" && kind == ObjKind::Field {
+            let mut v = crate::styles::line_value(&key, value)?;
+            if v.is_empty() {
+                v = "0".to_string();
+            }
+            if let Some(obj) = self.get_mut(id) {
+                obj.props.insert(key, Value::from(v));
+            }
+            return Ok(());
         }
         // A field's own textStyle, in its usual form (STY-1).
         if key == "textstyle" && kind == ObjKind::Field {

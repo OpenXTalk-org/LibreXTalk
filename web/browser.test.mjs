@@ -168,6 +168,66 @@ select after char 6 of field "Notes"
   await waitForMessage(page, "<p>a <b>bolder</b> word</p>");
 });
 
+test("lines are drawn with their indents and space, and typing moves them along", { skip }, async () => {
+  // PAR-3, PAR-5.
+  const page = await pageWith(`
+create field "Notes"
+set the rect of field "Notes" to "20,20,260,220"
+put "one" & return & "two" & return & "three" into field "Notes"
+set the firstIndent of field "Notes" to 7
+set the leftIndent of line 2 of field "Notes" to 20
+set the firstIndent of line 2 of field "Notes" to 5
+set the spaceBelow of line 2 of field "Notes" to 10
+set the spaceAbove of line 3 of field "Notes" to 6
+create button "Read"
+set the rect of button "Read" to "280,20,360,48"
+set the script of button "Read" to "on mouseUp; put the htmlText of field 1; end mouseUp"
+select before line 3 of field "Notes"
+`);
+  // Where each line's first character is, from the first line's.
+  const places = `(() => {
+    const at = [...document.querySelectorAll('[data-name="Notes"] .xt-line')].map((b) => {
+      const r = document.createRange();
+      r.setStart(b.querySelector("span").firstChild, 0);
+      r.setEnd(b.querySelector("span").firstChild, 1);
+      return r.getBoundingClientRect();
+    });
+    return JSON.stringify(at.map((r) => [Math.round(r.left - at[0].left), Math.round(r.top - at[0].top)]));
+  })()`;
+  const [, two, three] = JSON.parse(await page.eval(places));
+  assert.deepEqual([two[0], three[0]], [18, 0]);
+  // The space between lines adds up: 10 below and 6 above.
+  assert.equal(three[1] - two[1], two[1] + 16);
+  // A Return splits line 2, and both halves keep its settings; Backspace at
+  // the start of a line joins it to the one before.
+  const second = (text) => `<p firstindent="5" leftindent="20" spacebelow="10">${text}</p>`;
+  const read = async (html) => {
+    await page.click('[data-name="Read"]');
+    await waitForMessage(page, html);
+  };
+  const caret = (n) =>
+    page.eval(`(() => { const f = document.querySelector('[data-name="Notes"]'); f.focus(); f.setSelectionRange(${n}, ${n}); return f.selectionStart; })()`);
+  // Backspace as a person's key press, which Chrome edits with.
+  const backspace = async () => {
+    for (const type of ["keyDown", "keyUp"]) {
+      await page.send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+    }
+  };
+  assert.equal(await caret(5), 5);
+  await page.key("Enter");
+  await page.waitFor(`document.querySelectorAll('[data-name="Notes"] .xt-line').length === 4`, { what: "a block for each half" });
+  await read(`<p>one</p>\n${second("t")}\n${second("wo")}\n<p spaceabove="6">three</p>`);
+  assert.equal(await caret(6), 6);
+  await backspace();
+  await read(`<p>one</p>\n${second("two")}\n<p spaceabove="6">three</p>`);
+  assert.equal(await caret(4), 4);
+  await backspace();
+  await page.waitFor(`document.querySelectorAll('[data-name="Notes"] .xt-line').length === 2`, { what: "the joined line's block" });
+  // The caret stays where the lines met, for each key.
+  await page.press("!?");
+  await read(`<p>one!?two</p>\n<p spaceabove="6">three</p>`);
+});
+
 test("clicking link text in a locked field sends linkClicked", { skip }, async () => {
   const page = await pageWith(`
 create field "Help"

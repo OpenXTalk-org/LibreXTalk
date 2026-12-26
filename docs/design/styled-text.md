@@ -58,8 +58,7 @@ put the textFont of char 5 of field 1
   its `text` and its `style`, an array of the attributes the run sets
   (`textFont`, `textSize`, `textColor`, `backgroundColor`, `linkText`,
   `textShift`, and `textStyle` as an array of style names, each `true`).
-  Paragraph styles (`textAlign` per line and the like) come later, in the
-  paragraph's own `style`.
+  A paragraph's own `style` holds its line settings (`paragraph-settings.md`).
 - `the RTFText` (STY-6) and `the markdownText`, GitHub-flavored Markdown
   (STY-7).
 

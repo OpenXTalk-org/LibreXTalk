@@ -134,7 +134,6 @@ filetype
 fillback
 fillfore
 firstcolor
-firstindent
 flagged
 flaggedranges
 folder
@@ -188,7 +187,6 @@ labelwidth
 layercliprect
 layermode
 leftbalance
-leftindent
 leftmargin
 libraries
 linedel
@@ -336,7 +334,6 @@ revruntimebehaviour
 revscriptdescription
 revunplacedgroupids
 rightbalance
-rightindent
 rightmargin
 roundheight
 roundwidth
@@ -389,8 +386,6 @@ size
 slices
 sockettimeoutinterval
 soundchannel
-spaceabove
-spacebelow
 spray
 sslcertificates
 stackfiletype
