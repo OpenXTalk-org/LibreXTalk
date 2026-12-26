@@ -77,6 +77,10 @@ Typing shows the items that contain what was typed (our own addition); the arrow
 The button gets a field's messages (`openField`, `closeField`, `exitField`, `keyDown`, `returnInField`, `textChanged`), as OpenXTalk's dictionary says.
 Provisional: what OXT itself sends for Return and for typed text that is no item isn't observed yet.
 **Return chooses the item with the focus (MNU-44, 2026-12-26):** in any open menu; the card's `returnKey` used to take the key.
+**Option menus open over their setting (MNU-45, maintainer, 2026-12-26):** an `option` button shows its choice with small arrows up and down at its end, and its menu opens over it with the `menuHistory`'s item under the pointer, so the person goes up or down from there.
+OpenXTalk's dictionary says both: an option menu designates a state, and the menuHistory "determines which menu item is under the mouse pointer".
+Near an edge of the window the menu goes as far as it can; one that scrolls (`menuLines`) is scrolled to the item.
+In the Mac app the system's own menu does it (`over` in `popupMenu`).
 
 **LiveCode's model: menus are buttons**
 

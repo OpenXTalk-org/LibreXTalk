@@ -274,9 +274,10 @@ export class NativeApp {
 
   /** Open a menu at a point of a window's content (MNU-32): the page's
    *  number for a stack's window, or undefined for the app's own. A choice
-   *  comes as one from the menu bar does (`onMenu`). */
-  popupMenu(seq, x, y, ref, items) {
-    this.#send({ op: "popupMenu", seq, x, y, menus: [{ ref, title: "", enabled: true, items }] });
+   *  comes as one from the menu bar does (`onMenu`). With `over`, the place
+   *  of an item, counted from 1, that item is at the point (MNU-45). */
+  popupMenu(seq, x, y, ref, items, over) {
+    this.#send({ op: "popupMenu", seq, x, y, menus: [{ ref, title: "", enabled: true, items, over }] });
   }
 
   /** Show the menus for this view, if they changed. */

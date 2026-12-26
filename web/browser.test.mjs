@@ -2401,6 +2401,56 @@ set the rect of field "State" to "20,130,160,154"
   assert.equal(await page.eval(`${combo}.querySelector("input").value + ${field("Picked")}`), "figCherry");
 });
 
+test("an option menu has arrows up and down, and opens at the item it is set to", { skip }, async () => {
+  // MNU-45.
+  const page = await pageWith(`
+create button "Opt"
+set the style of button "Opt" to "menu"
+set the menuMode of button "Opt" to "option"
+repeat with i = 1 to 20
+  put "Item" && i & return after tItems
+end repeat
+delete the last char of tItems
+set the text of button "Opt" to tItems
+set the rect of button "Opt" to "20,150,160,174"
+lock messages
+set the menuHistory of button "Opt" to 3
+unlock messages
+`);
+  const opt = `document.querySelector('[data-name="Opt"]')`;
+  assert.equal(await page.eval(`${opt}.textContent`), "Item 3");
+  assert.ok(await page.eval(`${opt}.querySelector(".xt-option-arrows").getBoundingClientRect().height > 6`));
+  // The item with the focus is over the button, whichever is chosen.
+  const over = `(() => {
+    const mid = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+    const item = document.activeElement;
+    return item.classList.contains("xt-menu-item") ? [item.querySelector(".xt-menu-label").textContent, Math.abs(mid(item) - mid(${opt})) < 2] : null;
+  })()`;
+  await page.click('[data-name="Opt"]');
+  await page.waitFor(over, { what: "the menu" });
+  assert.deepEqual(await page.eval(over), ["Item 3", true]);
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-option.png`, Buffer.from(data, "base64"));
+  }
+  // The arrow keys go both ways from there.
+  await page.key("ArrowUp");
+  await page.press("\n");
+  await page.waitFor(`${opt}.textContent === "Item 2"`, { what: "the item above" });
+  await page.eval(`${opt}.click()`);
+  await page.waitFor(over, { what: "the menu again" });
+  assert.deepEqual(await page.eval(over), ["Item 2", true]);
+  await page.key("Escape");
+  // One in the middle of a list that scrolls (menuLines is 5).
+  await page.eval(`${opt}.click()`);
+  for (let i = 0; i < 10; i++) await page.key("ArrowDown");
+  await page.press("\n");
+  await page.waitFor(`${opt}.textContent === "Item 12"`, { what: "an item further down" });
+  await page.eval(`${opt}.click()`);
+  await page.waitFor(over, { what: "the menu once more" });
+  assert.deepEqual(await page.eval(over), ["Item 12", true]);
+});
+
 test("moving cards stay inside the stack's window", { skip }, async () => {
   // VFX-12: push up brings the new card in from below the window. Without a
   // clip, a point just under the window would be on it.
@@ -3945,7 +3995,8 @@ put "set up"`);
   const asked = `sent.find((m) => m.op === "popupMenu")`;
   await page.waitFor(asked, { what: "the app to be asked for the menu" });
   const { x, y, menus } = await page.eval(asked);
-  assert.deepEqual([x, y, menus[0].items.map((i) => i.label)], [20, 46, ["Small", "Large", "More", "Huge"]]);
+  // MNU-45: an option menu's opens over it, at the item it is set to.
+  assert.deepEqual([x, y, menus[0].over, menus[0].items.map((i) => i.label)], [20, 21, 1, ["Small", "Large", "More", "Huge"]]);
   assert.deepEqual(menus[0].items.map((i) => i.depth), [0, 0, 0, 1]);
   await page.eval(`xtNative.menu(${JSON.stringify(menus[0].ref)}, "2")`);
   await page.waitFor(`${button}.textContent.startsWith("Large")`, { what: "the choice as its label" });

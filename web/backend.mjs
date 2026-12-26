@@ -5120,9 +5120,20 @@ function buildMenuButton(doc, el, d, events) {
   el.setAttribute("aria-haspopup", "menu");
   // A popup shows no arrow and opens where it was clicked; a cascade
   // points and opens to its right; a pulldown is a menubar's title, with
-  // none (MNU-21); the others open below with one (MNU-15).
-  const arrow = { popup: "", pulldown: "", cascade: " \u25b8" }[d.menuMode] ?? " \u25be";
-  el.textContent = `${d.label}${arrow}`;
+  // none (MNU-21).
+  // An option menu shows its setting, with arrows up and down (MNU-45).
+  const option = d.menuMode === "option";
+  if (option) {
+    const label = doc.createElement("span");
+    label.className = "xt-option-label";
+    label.textContent = d.label;
+    const arrows = doc.createElement("span");
+    arrows.className = "xt-option-arrows";
+    arrows.setAttribute("aria-hidden", "true");
+    el.append(label, arrows);
+  } else {
+    el.textContent = `${d.label}${d.menuMode === "cascade" ? " \u25b8" : ""}`;
+  }
   // Leaving a field that was typed in can redraw the card between the
   // press and the release, and a browser sends "click" only when both land
   // on the same element. The press is remembered by reference, as for a
@@ -5143,15 +5154,44 @@ function buildMenuButton(doc, el, d, events) {
     const r = el.getBoundingClientRect();
     const [x, y] =
       d.menuMode === "cascade" ? [r.right, r.top] : d.menuMode === "popup" && byMouse ? [e.clientX, e.clientY] : [r.left, r.bottom + 2];
-    if (events.systemPopup?.(doc, x, y, d.ref, d.menu)) return;
+    // MNU-45: the item an option menu is set to, or the one
+    // whose submenu holds it; else its first.
+    const nodes = menuTree(d.menu);
+    const at = option ? Math.max(0, nodes.findLastIndex((n) => !n.separator && n.line <= d.menuHistory)) : -1;
+    if (option && events.systemPopup) {
+      // A system menu's items are about 22 pixels high.
+      if (events.systemPopup(doc, r.left, r.top + (r.height - 22) / 2, d.ref, d.menu, at + 1)) return;
+    } else if (events.systemPopup?.(doc, x, y, d.ref, d.menu)) return;
     const place =
       d.menuMode === "cascade"
         ? "right"
         : d.menuMode === "popup" && byMouse
           ? { x: e.clientX, y: e.clientY }
           : null;
-    limitLines(openMenu(doc, el, menuTree(d.menu), pick, false, place), d.menuLines);
+    const list = openMenu(doc, el, nodes, pick, false, place);
+    limitLines(list, d.menuLines);
+    if (option) placeOver(list, r, nodes[at]?.line);
   }
+}
+
+/**
+ * MNU-45: an option menu opens over its button, with the item it is set to
+ * where the button shows it, so that item is under the pointer, as
+ * OpenXTalk's dictionary says of the menuHistory. Near an edge of the
+ * window it goes as far as it can.
+ */
+function placeOver(list, button, line) {
+  const view = list.ownerDocument.defaultView;
+  const item = list.querySelector(`:scope > .xt-menu-item[data-line="${line}"]`);
+  if (!view || !item) return;
+  list.style.minWidth = `${button.width}px`;
+  // Among many it is scrolled to the middle of those shown.
+  list.scrollTop = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
+  const box = list.getBoundingClientRect();
+  const row = item.getBoundingClientRect();
+  const top = box.top + (button.top + button.height / 2) - (row.top + row.height / 2);
+  list.style.top = `${Math.max(4, Math.min(top, view.innerHeight - 4 - box.height))}px`;
+  if (!item.disabled) item.focus({ preventScroll: true });
 }
 
 /** BTN-13: a list shows as many items as menuLines, then it scrolls. */
@@ -6366,6 +6406,7 @@ function buildMenuList(doc, nodes, onPick) {
     const item = doc.createElement("button");
     item.type = "button";
     item.className = "xt-menu-item";
+    item.dataset.line = node.line;
     item.setAttribute("role", node.checked === null ? "menuitem" : node.radio ? "menuitemradio" : "menuitemcheckbox");
     if (node.checked !== null) item.setAttribute("aria-checked", String(node.checked));
     const mark = doc.createElement("span");
