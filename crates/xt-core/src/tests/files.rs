@@ -2785,6 +2785,29 @@ fn wid_4_stand_ins_save_as_their_widgets() {
     assert_eq!(card.children[2].kind, "button");
 }
 
+/// OXT-33: a part only libreXTalk has is saved in OpenXTalk's format as the
+/// control it extends; web/test.mjs opens one again.
+#[test]
+fn oxt_33_our_own_parts_save_as_the_control_they_extend() {
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(
+            "create stack \"S\"\nset the defaultStack to \"S\"\ncreate searchField \"Find\"\nset the text of button 1 to \"Apple\"\nset the iconPath of button 1 to \"M0,0 L10,5 L0,10 Z\"\nset the cMine of button 1 to 7\nsave stack \"S\" as \"s.oxtstack\"",
+            &mut host,
+        )
+        .expect("script should run");
+    let find = &host.files["s.oxtstack"].children[0].children[0];
+    assert_eq!((find.kind.as_str(), find.part.as_deref()), ("button", None));
+    let prop = |name: &str| find.props.iter().find(|(k, _)| k == name).map(|(_, v)| v);
+    assert!(prop("widgetkind").is_none());
+    let own = prop("").and_then(|v| v.as_array()).expect("custom ones");
+    let own = |name: &str| own.get(name).map(|v| v.text().to_string());
+    assert_eq!(own("text").as_deref(), Some("Apple"));
+    assert_eq!(own("iconpath").as_deref(), Some("M0,0 L10,5 L0,10 Z"));
+    assert_eq!(own("xtpartkind").as_deref(), Some("searchField"));
+    assert_eq!(own("cmine").as_deref(), Some("7"));
+}
+
 /// WID-4: a save in libreXTalk's own format keeps the stand-in as it is.
 #[test]
 fn wid_4_own_format_keeps_stand_ins() {

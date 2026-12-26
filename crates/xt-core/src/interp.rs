@@ -175,6 +175,16 @@ fn not_in_oxt(node: &PartNode) -> Vec<String> {
     notes
 }
 
+/// OXT-33: the custom property naming the part a control saved in
+/// OpenXTalk's format was.
+const OUR_PART: &str = "xtpartkind";
+
+/// OXT-33: a kind only libreXTalk has, by its identifier, so OpenXTalk has
+/// no widget for it.
+fn is_our_kind(kind: &str) -> bool {
+    kind.to_lowercase().starts_with("org.librextalk.")
+}
+
 /// OXT-20: a file name that asks for OpenXTalk's stack format, by its
 /// extension, ignoring case.
 pub fn is_oxt_name(path: &str) -> bool {
@@ -7992,7 +8002,23 @@ impl Interpreter {
         let mut notes = Vec::new();
         let id_of = |obj: ObjId| self.world.get(obj).map(|o| o.id).unwrap_or(0);
         let mut by_id: HashMap<(i64, i64), (String, Value, Vec<String>)> = HashMap::new();
+        // OXT-33: libreXTalk's own parts, by their ids as above.
+        let mut ours: HashSet<(i64, i64)> = HashSet::new();
         for (obj, kind) in self.stand_ins_in(stack) {
+            let Some(o) = self.world.get(obj) else {
+                continue;
+            };
+            // A bare `part` has no control in OXT to be saved as.
+            if is_our_kind(&kind) && o.kind != ObjKind::Part {
+                notes.push(format!(
+                    "The {} \"{}\" is saved as a {}, as OpenXTalk has no such part; opened in libreXTalk it is one again",
+                    o.part.clone().unwrap_or_default(),
+                    self.world.get_prop(obj, "name").unwrap_or_default(),
+                    crate::objects::kind_name(o.kind)
+                ));
+                ours.insert((self.world.stack_of(obj).map(id_of).unwrap_or(0), o.id));
+                continue;
+            }
             // The SVG icon's widget is made by the stack file's writer from
             // its path, as a copy's is (CPY-11), unless an OnSave says.
             if kind.eq_ignore_ascii_case("com.livecode.widget.svgpath")
@@ -8027,8 +8053,17 @@ impl Interpreter {
             node: &mut PartNode,
             home: i64,
             by_id: &HashMap<(i64, i64), (String, Value, Vec<String>)>,
+            ours: &HashSet<(i64, i64)>,
         ) {
             let home = if node.kind == "stack" { node.id } else { home };
+            if ours.contains(&(home, node.id)) {
+                // Its settings, and which part it is, are kept as custom
+                // properties (`custom_apart`), which OXT keeps too.
+                node.props
+                    .retain(|(k, _)| k != "widgetkind" && k != "widgetstate");
+                let part = node.part.take().unwrap_or_default();
+                node.props.push((OUR_PART.to_string(), Value::from(part)));
+            }
             if let Some((kind, state, declared)) = by_id.get(&(home, node.id)) {
                 node.kind = "part".to_string();
                 node.part = None;
@@ -8041,10 +8076,10 @@ impl Interpreter {
                 return;
             }
             for child in &mut node.children {
-                walk(child, home, by_id);
+                walk(child, home, by_id, ours);
             }
         }
-        walk(tree, tree.id, &by_id);
+        walk(tree, tree.id, &by_id, &ours);
         notes
     }
 
@@ -9968,6 +10003,18 @@ impl Interpreter {
         loads: &mut Vec<(i64, Value)>,
         notes: &mut Vec<String>,
     ) {
+        // OXT-33: one of libreXTalk's own parts, saved as the control it
+        // extends. Left alone if there is no such part here.
+        if node.part.is_none() {
+            if let Some(at) = node.props.iter().position(|(k, _)| k == OUR_PART) {
+                let name = node.props[at].1.text().to_lowercase();
+                let base = |d: &PartDef| crate::objects::kind_name(d.base) == node.kind;
+                if let Some(def) = self.world.parts.get(&name).filter(|d| base(d)) {
+                    node.part = Some(def.name.clone());
+                    node.props.remove(at);
+                }
+            }
+        }
         if node.kind == "part" && node.part.is_none() {
             let kind = node
                 .props
