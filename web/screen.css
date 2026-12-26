@@ -300,8 +300,9 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
    and macOS mark it. The engine's colors are inline (THM-5), so this needs
    !important; a button that sets its own backColor isn't given this. */
 .xt-button.xt-default-fill:not(.xt-hilite) { background: var(--accent) !important; color: var(--accent-text) !important; border-color: var(--accent) !important; }
-/* Menu buttons are rectangles (BTN-15, maintainer 2026-12-19). */
-.xt-button:is(.xt-menumode-option, .xt-menumode-popup, .xt-menumode-combobox, .xt-menumode-cascade) { border-radius: 0; }
+/* Menu buttons are rectangles (BTN-15, maintainer 2026-12-19), but an option
+   menu's corners are rounded as an ordinary button's are (MNU-48). */
+.xt-button:is(.xt-menumode-popup, .xt-menumode-combobox, .xt-menumode-cascade) { border-radius: 0; }
 /* An option menu shows its setting, with arrows up and down at its end, as
    its menu opens over it and goes both ways (MNU-45). */
 .xt-button.xt-menumode-option { display: flex; align-items: center; gap: 4px; }

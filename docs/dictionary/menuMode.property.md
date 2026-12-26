@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: MNU-1, MNU-2, MNU-21, MNU-36, MNU-41, MNU-42, MNU-43, MNU-45, MNU-46
+rules: MNU-1, MNU-2, MNU-21, MNU-36, MNU-41, MNU-42, MNU-43, MNU-45, MNU-46, MNU-48
 compat: LiveCode
 platforms: all
 ---
@@ -15,7 +15,7 @@ How a menu button shows its menu: pulldown, popup, option, comboBox, tabbed, or 
 
 In a web page a pulldown or comboBox menu opens below the button; a popup opens where it was clicked; a cascade shows ▸ and opens to its right; tabbed shows its items as tabs.
 
-An `option` menu is for a setting: the button shows the item chosen last, with small arrows up and down, and its menu opens over the button with that item (the [`menuHistory`](menuHistory.property.md)) under the pointer (MNU-45).
+An `option` menu is for a setting: the button, a rounded rectangle, shows the item chosen last, with small arrows up and down, and its menu opens over the button with that item (the [`menuHistory`](menuHistory.property.md)) under the pointer (MNU-45).
 
 A `comboBox` is a text field with an arrow button at its end (MNU-43). What is typed or chosen is the button's [`label`](label.property.md). What typing does is its [`autoComplete`](autoComplete.property.md): at first it shows the items that contain the text; the arrow, or the Down arrow key, shows them all. The best match is highlighted, one that starts with the text first, and Return chooses it (MNU-46). To keep other text, press Escape before Return, or just leave the field. Choosing an item sends `menuPick`. The button also gets a field's messages, such as `openField` and `closeField`, as in OpenXTalk.
 
