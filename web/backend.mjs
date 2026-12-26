@@ -208,6 +208,8 @@ function describePart(part, originLeft, originTop) {
         // A menu button (CLAUDE.md 5.24): its items come parsed from the engine.
         d.menu = menuItems(part.menu);
         d.menuMode = String(props.menumode ?? "pulldown").toLowerCase();
+        // MNU-49: a pulldown without a border is flat, a menubar's title.
+        d.flatMenu = d.menuMode === "pulldown" && ((props.showborder !== undefined && !isTrue(props.showborder)) || (props.borderwidth !== undefined && Number(props.borderwidth) === 0));
         // Its menu is a stack (MNU-28), which the library opens.
         d.stackMenu = d.menuMode !== "tabbed" && Boolean(props.menuname);
         d.menuHistory = Number(props.menuhistory ?? 0);
@@ -721,8 +723,8 @@ function applyColors(d, part) {
         if (d.menuMode === "combobox") {
           d.vars["--xt-combo-ground"] = props.backcolor ? c.backcolor : part.appearance === "dark" ? `color-mix(in srgb, ${c.backcolor} 55%, #000000)` : "#ffffff";
         }
-        // A pulldown is a menubar's title (MNU-21): flat, nothing behind it.
-        if (d.menuMode === "pulldown") {
+        // Like a menubar's title (MNU-21): flat, nothing behind it.
+        if (d.flatMenu) {
           d.style.borderColor = "transparent";
           if (!d.filled) d.style.background = "transparent";
         }
@@ -5147,14 +5149,14 @@ function buildMenuButton(doc, el, d, events) {
     return;
   }
   el.classList.add(`xt-menumode-${d.menuMode}`);
+  if (d.flatMenu) el.classList.add("xt-flat-menu");
   if (d.menuMode === "combobox") return buildComboBox(doc, el, d, events);
   el.type = "button";
   el.disabled = !d.enabled;
   el.setAttribute("aria-haspopup", "menu");
   // A popup shows no arrow and opens where it was clicked; a cascade
-  // points and opens to its right; a pulldown is flat like a menubar's title
-  // (MNU-21), with a triangle pointing down at its end (MNU-49). A window's
-  // own menubar isn't drawn here, so its titles have none.
+  // points and opens to its right; a pulldown has a triangle pointing down
+  // at its end, unless it is flat, like a menubar's title (MNU-49).
   // An option menu shows its setting, with arrows up and down (MNU-45).
   const option = d.menuMode === "option";
   if (option) {
@@ -5165,7 +5167,7 @@ function buildMenuButton(doc, el, d, events) {
     arrows.className = "xt-option-arrows";
     arrows.setAttribute("aria-hidden", "true");
     el.append(label, arrows);
-  } else if (d.menuMode === "pulldown") {
+  } else if (d.menuMode === "pulldown" && !d.flatMenu) {
     const label = doc.createElement("span");
     label.className = "xt-pulldown-label";
     label.textContent = d.label;

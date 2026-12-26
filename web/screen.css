@@ -321,16 +321,19 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
   border-left: 1px solid var(--xt-border, #b8b8be); font: inherit; color: inherit; background: transparent; }
 .xt-combo-arrow:active:not(:disabled) { background: var(--accent); color: var(--accent-text); }
 .xt-editing :is(.xt-combo-text, .xt-combo-arrow) { pointer-events: none; }
-/* A pulldown menu button on a card looks like a menubar's title (MNU-21):
-   flat and rectangular, highlighted under the pointer. A triangle at its end
-   points down, where its menu opens (MNU-49). In a button too narrow for
-   both, the label keeps its room and the triangle is cut off. */
-.xt-button.xt-menumode-pulldown { border-color: transparent; background: transparent; border-radius: 0; padding: 0 8px;
-  display: flex; align-items: center; gap: 5px; overflow: hidden; }
+/* A pulldown menu button is a button, rounded as others are, with a triangle
+   at its end that points down, where its menu opens (MNU-49). In a button too
+   narrow for both, the label keeps its room and the triangle is cut off. */
+.xt-button.xt-menumode-pulldown:not(.xt-flat-menu) { display: flex; align-items: center; gap: 6px; padding: 0 0 0 8px; overflow: hidden; text-align: left; }
 .xt-pulldown-label { flex: 1 0 auto; white-space: nowrap; }
-.xt-pulldown-arrow { flex: none; border: 4px solid transparent; border-top: 6px solid currentColor; border-bottom-width: 0; }
+.xt-pulldown-arrow { flex: none; align-self: stretch; display: grid; place-items: center; width: 20px; box-sizing: border-box; border-left: 1px solid var(--xt-border, #b8b8be); }
+.xt-pulldown-arrow::before { content: ""; border: 4px solid transparent; border-top: 6px solid currentColor; border-bottom-width: 0; }
+/* Without its border it looks like a menubar's title (MNU-21): flat and
+   rectangular, highlighted under the pointer, so a row of them reads as a
+   desktop menubar. */
+.xt-button.xt-flat-menu { border-color: transparent; background: transparent; border-radius: 0; padding: 0 8px; }
 /* The engine's colors are inline (THM-5), so the highlight needs !important. */
-.xt-button.xt-menumode-pulldown:hover:not(:disabled), .xt-button.xt-menumode-pulldown:active:not(:disabled) {
+.xt-button.xt-flat-menu:hover:not(:disabled), .xt-button.xt-menumode-pulldown:active:not(:disabled) {
   background: var(--xt-pressed, var(--accent)) !important; color: var(--accent-text) !important; }
 .xt-field { border: 1px solid #b8b8be; border-radius: 3px; background: #ffffff; color: #1d1d1f; padding: 3px; resize: none; }
 .xt-field::selection { background: var(--xt-selection, Highlight); }
