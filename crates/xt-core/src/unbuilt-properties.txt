@@ -218,7 +218,6 @@ locked
 lockmessages
 lockscreen
 lockupdates
-logmessage
 long
 longwindowtitles
 lookandfeel

@@ -163,6 +163,8 @@ save this stack as "My Stack.livecode"
 
 What OpenXTalk can't hold, such as libreXTalk's own kinds of part, is left out, with a warning for each.
 
+[`revert`](../dictionary/revert.command.md) goes the other way: it drops every change since the last save and shows the stack as its file has it.
+
 ## More than one stack
 
 [`create stack`](../dictionary/create.command.md) makes a new stack; [`go`](../dictionary/go.command.md) to it or `open` it to show it in a window. A stack that belongs to another is a **substack**, saved in the same file.

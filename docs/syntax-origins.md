@@ -136,6 +136,9 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `vScrollbar`, `hScrollbar`, `vScroll`, `hScroll` on groups | MC, LC, OXT | A scrolling group | built | SCL-3 |
 | `tabGroupBehavior`, `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll` | LC, OXT | Groups | planned | |
 | `lineInc`, `pageInc`, `thumbSize`, `showValue` | MC, LC, OXT | A scrollbar's steps, how much its thumb covers, and a scale's value in view | built | SCB-3 to SCB-5 |
+| `revert`, `clear`, `seek`, `compact`, `breakpoint` | MC, LC, OXT (`compact` HC) | Go back to the saved stack; delete what is selected; move in an open file; the last two have nothing to do here | built | RVT-1, SEL-20, STR-9, CMP-2, DBG-1 |
+| `sheet`, `drawer` | MC 2.x, LC, OXT | A stack as a modal dialog, and as a palette | built | WIN-48 |
+| `log`, `logMessage` | LC 9.5, OXT | Call the handler for notes, or none | built | LOG-1 |
 | `stackFiles` | MC, LC, OXT | The files of stacks a stack's scripts name | built | STF-1 |
 | `the stacks`, `the directories`, `fontSizes`, `fontStyles` | MC, LC, OXT | Files of the stacks in memory; the folders; a font's sizes and styles | built | LST-3, FLD-5, FNT-7 |
 | `eventShiftKey` and the other `event...Key` functions | LC 8.1, OXT | The modifier keys when the message came | built | KEY-13 |

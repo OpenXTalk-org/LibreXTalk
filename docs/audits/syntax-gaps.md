@@ -9,7 +9,7 @@ On 2026-12-14 it had 522: 496 built, 25 partial, 1 planned.
 ## Done since the first pass
 
 These were listed as missing on 2026-12-14 and are built now: `the behavior`; animated GIFs (`currentFrame`, `frameCount`, `repeatCount`); `rawKeyDown`, `rawKeyUp`, `escapeKey`, `functionKey`, `enterKey`, `enterInField`; `idle`, `idleRate`, `idleTicks`; the chunks `sentence`, `paragraph`, `segment`, `codepoint`; `rawClipboardData`, `fullClipboardData`; `kill`; Shift and the other modifiers in menu shortcuts (MNU-41); `mouseWithin`, `controlAtLoc`, `controlAtScreenLoc`; `radioBehavior`, `hilitedButton`, `autoTab`; link colors; `ink`, `blendLevel`, the graphic effects, `capStyle`, `joinStyle`, `miterLimit`, `hotSpot`, `altId`; `trueWord`; `destroyStack`.
-On 2026-12-25: `thumbSize`, `lineIncrement`, `pageIncrement`, `showValue`, `stackFiles`, `the stacks`, `the directories`, `fontSizes`, `fontStyles`, and the `event...Key` functions.
+On 2026-12-25: `thumbSize`, `lineIncrement`, `pageIncrement`, `showValue`, `stackFiles`, `the stacks`, `the directories`, `fontSizes`, `fontStyles`, the `event...Key` functions, and the commands `breakpoint`, `clear`, `compact`, `drawer`, `log`, `revert`, `seek`, and `sheet`.
 
 ## Partial in the dictionary
 
@@ -24,7 +24,7 @@ Each entry says what is missing.
 ## Missing, noted during work
 
 - From OXT-Beyond's own lists (compared 2026-12-25), not built:
-  commands `assert`, `breakpoint`, `clear`, `compact`, `define`, `drawer`, `encrypt`, `decrypt`, `record`, `reply`, `request`, `require`, `revert`, `secure`, `seek`, `sheet`;
+  commands `define`, `encrypt`, `decrypt`, `record`, `reply`, `request`, `require`, `secure`, and `assert`, which has no entry in its dictionary and did nothing that could be seen (2026-12-25);
   functions `normalizeText`, `urlStatus`, `cachedURLs`;
   `mouseColor`, `selectedLoc`, and `foundLoc`, which need the page to read a pixel or measure text.
 - Data put after data in a variable becomes text (BIN-12), so `arrayEncode` writes it as text.
@@ -34,7 +34,7 @@ Each entry says what is missing.
 - Saving in OpenXTalk's format: behaviors and graphic effects aren't written (format 7.0 has no object sections), with a note.
 - `show`/`hide scroll window`: compile and warn until there is a navigator palette, based on MetaCard's Card Navigator (maintainer, 2026-12-05 and 2026-12-14).
 - Paint tools: the text tool.
-- OXT's standard properties: names that would only be custom properties on an object are listed in `crates/xt-core/src/unbuilt-properties.txt` (501 today, from OXT-Beyond's `the propertyNames`, 2026-12-16), and setting one warns (WRN-2).
+- OXT's standard properties: names that would only be custom properties on an object are listed in `crates/xt-core/src/unbuilt-properties.txt` (500 today, from OXT-Beyond's `the propertyNames`, 2026-12-16), and setting one warns (WRN-2).
   Many of them are global properties libreXTalk has built, such as `lockScreen`; they are listed because, set on an object, they are custom properties there. So the list's length overstates what is missing.
 
 ## Planned in `docs/syntax-origins.md`

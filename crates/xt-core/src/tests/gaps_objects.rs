@@ -748,3 +748,178 @@ put "templateAudioClip" is among the lines of the functionNames
 "#);
     assert_eq!(out, ["up up up up", "true", "0 bold-italic", "[]", "true"]);
 }
+
+#[test]
+fn clear_deletes_what_is_selected() {
+    // SEL-20: observed.
+    let out = run(r#"
+create button "b1"
+create button "b2"
+create field "f"
+put "hello world" into field "f"
+select button "b1"
+clear
+put there is a button "b1", there is a button "b2"
+select empty
+select char 1 to 6 of field "f"
+clear
+put field "f"
+clear button "b2"
+put there is a button "b2"
+"#);
+    assert_eq!(out, ["false,true", "world", "false"]);
+    // A handler of that name still works.
+    let out = run("on clear pWhat\nput \"mine\" && pWhat\nend clear\nclear \"x\"");
+    assert_eq!(out, ["mine x"]);
+}
+
+#[test]
+fn log_calls_the_handler_the_logmessage_names() {
+    // LOG-1: observed.
+    let out = run(r#"
+on log a, b
+  put "log" && a && b
+end log
+on otherLog a
+  put "other" && a
+end otherLog
+function costly
+  put "worked it out"
+  return 1
+end costly
+put the logMessage
+log "one", 2
+set the logMessage to "otherLog"
+log "three"
+set the logMessage to empty
+log costly()
+set the logMessage to "noSuchHandler"
+try
+  log "five"
+catch e
+  put "caught"
+end try
+"#);
+    assert_eq!(out, ["log", "log one 2", "other three", "caught"]);
+}
+
+#[test]
+fn seek_moves_the_place_in_an_open_file() {
+    // STR-9: observed, but for the relative steps' limits.
+    let out = run(r#"
+open file "s.txt" for update
+write "123456789--" to file "s.txt"
+seek to 9 in file "s.txt"
+write "10" to file "s.txt"
+seek to 0 in file "s.txt"
+read from file "s.txt" for 3
+put it
+read from file "s.txt" for 2
+seek relative -4 in file "s.txt"
+read from file "s.txt" for 2
+put it
+seek rel 1 in file "s.txt"
+read from file "s.txt" for 1
+put it
+seek to -3 in file "s.txt"
+read from file "s.txt" for 1
+put it
+seek to 100 in file "s.txt"
+read from file "s.txt" for 1
+put "[" & it & "]" && the result
+close file "s.txt"
+try
+  seek to 1 in file "s.txt"
+catch e
+  put e
+end try
+"#);
+    assert_eq!(
+        out,
+        [
+            "123",
+            "23",
+            "5",
+            "9",
+            "[] eof",
+            "The file \"s.txt\" isn't open"
+        ]
+    );
+}
+
+#[test]
+fn revert_goes_back_to_the_file() {
+    // RVT-1: observed, but that a stack never saved stays.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"set the name of this stack to "Work"
+create card "second"
+create button "one"
+go card 1
+set the script of this stack to "on closeStack;put quote;end closeStack"
+set the script of this stack to "on closeStack" & return & "put 1" & return & "end closeStack" & return & "on openStack" & return & "put 2" & return & "end openStack""#,
+            &mut host,
+        )
+        .expect("made");
+    let tree = interp.export_stack("stack \"Work\"").expect("exported");
+    host.files.insert("/work.xt".to_string(), tree);
+    interp
+        .run_source(
+            r#"set the filename of this stack to "/work.xt"
+set the uMark of this stack to "changed"
+go card 2
+delete button "one"
+revert
+put the uMark of stack "Work" & "|" & the number of stacks && the number of this card
+put there is a button "one" of card 2, the xtChanged of this stack
+create stack "Other"
+revert stack "Other"
+put the result, there is a stack "Other"
+set the filename of stack "Other" to "/gone.xt"
+revert stack "Other"
+put there is a stack "Other"
+go stack "Other"
+set the uMark of stack "Work" to "again"
+close stack "Work"
+revert stack "Work"
+put the uMark of stack "Work" & "|" & the openStacks"#,
+            &mut host,
+        )
+        .expect("reverted");
+    assert_eq!(
+        host.out,
+        [
+            "1",
+            "2",
+            "|1 1",
+            "true,false",
+            "The stack has never been saved,true",
+            "true",
+            "1",
+            "|Other"
+        ]
+    );
+}
+
+#[test]
+fn sheets_drawers_compact_and_breakpoint() {
+    // WIN-48, CMP-2, DBG-1: from OpenXTalk's dictionary.
+    let out = run(r#"
+create stack "Tips"
+create stack "Main"
+drawer stack "Tips" at left of stack "Main" aligned to top
+put the mode of stack "Tips"
+go stack "Tips" as drawer
+put the mode of stack "Tips"
+compact stack "Main"
+breakpoint
+if true then breakpoint
+put "on"
+"#);
+    assert_eq!(out, ["4", "4", "on"]);
+    assert!(run_err("compact stack \"None\"").message.contains("None"));
+    let out = run("create stack \"S\"\nset the script of stack \"S\" to \"on openCard\" & return & \"put the mode of stack \" & quote & \"S\" & quote & return & \"close stack \" & quote & \"S\" & quote & return & \"end openCard\"\nclose stack \"S\"\nsheet stack \"S\" in stack \"Untitled\"\nput \"done\"");
+    assert_eq!(out, ["5", "done"]);
+}
