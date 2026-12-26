@@ -14,10 +14,11 @@
 use std::hash::{BuildHasher, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
 use xt_core::Value;
+use xt_database::Databases;
 
 use crate::json::{field, js_array, js_string, list};
 use crate::toolkit::{
@@ -204,6 +205,9 @@ pub struct App {
     /// several threads own together) holding an `AtomicBool` (a bool they
     /// can all read and set safely).
     pub shell: Arc<AtomicBool>,
+    /// DB-1: the databases scripts have open. A `Mutex` lets one thread at a
+    /// time use them.
+    pub databases: Arc<Mutex<Databases>>,
 }
 
 /// SHL-2: a standalone built with `--allow-shell` starts with this. Only at
@@ -343,6 +347,28 @@ impl App {
                         page(reply(id, answer));
                     });
                 }
+            }
+            // FGN-1: a call to a library outside the engine, on another
+            // thread, since a query can take a while.
+            "foreign" => {
+                let [library, name, args] =
+                    ["library", "name", "args"].map(|f| field(&request, f).to_string());
+                let databases = self.databases.clone();
+                thread::spawn(move || {
+                    // A lock is "poisoned" when a thread failed while it had
+                    // it; the databases are still good to use.
+                    let mut open = databases.lock().unwrap_or_else(PoisonError::into_inner);
+                    let answer = match library.as_str() {
+                        xt_database::LIBRARY => open.call_by_wire(&name, &args),
+                        _ => Err(xt_core::XtError::new(format!(
+                            "{name}: this app has no {library} library"
+                        ))),
+                    };
+                    page(reply(
+                        id,
+                        answer.map(|a| js_string(&a)).map_err(|e| e.message),
+                    ));
+                });
             }
             // On another thread, so a slow disk doesn't hold up the window.
             // The engine's values can't move between threads, so that thread
@@ -514,6 +540,7 @@ mod tests {
         App {
             key: "k".into(),
             shell: Arc::new(AtomicBool::new(false)),
+            databases: Default::default(),
         }
         .message(body, &mut fake, &page);
         let scripts = scripts.lock().unwrap().clone();
@@ -699,6 +726,46 @@ mod tests {
         let (asked, scripts) = send(r#"{"key":"k","id":6,"op":"allowShell","on":"false"}"#);
         assert!(asked.is_empty());
         assert_eq!(scripts, ["window.xtNative?.reply(6,{ok:true,value:false})"]);
+    }
+
+    #[test]
+    fn databases_answer_the_page() {
+        // FGN-1: the answer comes from another thread. The arguments are
+        // `sqlite` and `:memory:`, as the engine writes them.
+        let page_got = Arc::new(Mutex::new(Vec::new()));
+        let seen = page_got.clone();
+        let page: Page = Arc::new(move |s| seen.lock().unwrap().push(s));
+        let mut app = App {
+            key: "k".into(),
+            shell: Arc::new(AtomicBool::new(false)),
+            databases: Default::default(),
+        };
+        let mut ask = |body: &str| {
+            app.message(body, &mut Fake::default(), &page);
+            for _ in 0..500 {
+                if let Some(got) = page_got.lock().unwrap().pop() {
+                    return got;
+                }
+                thread::sleep(std::time::Duration::from_millis(10));
+            }
+            panic!("no answer to {body}");
+        };
+        let got = ask(
+            r#"{"key":"k","id":1,"op":"foreign","library":"database","name":"openDatabase","args":"tc3FsaXRl,tOm1lbW9yeTo="}"#,
+        );
+        assert_eq!(got, "window.xtNative?.reply(1,{ok:true,value:\"tMQ==\"})");
+        // The same databases the next time; a wrong number is an error the
+        // engine reads, not a failure of the call.
+        let got = ask(
+            r#"{"key":"k","id":2,"op":"foreign","library":"database","name":"databaseType","args":"tMQ=="}"#,
+        );
+        assert!(got.contains("value:\"tU1FMSVRF\""), "{got}");
+        let got = ask(
+            r#"{"key":"k","id":3,"op":"foreign","library":"database","name":"databaseType","args":"tOQ=="}"#,
+        );
+        assert!(got.contains("{ok:true,value:\"e"), "{got}");
+        let got = ask(r#"{"key":"k","id":4,"op":"foreign","library":"nope","name":"x","args":""}"#);
+        assert!(got.contains("{ok:false"), "{got}");
     }
 
     #[test]

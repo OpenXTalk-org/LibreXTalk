@@ -24,7 +24,7 @@ const MAX_NESTING: usize = 1000;
 
 struct Tree {
     doc: Doc,
-    /// Whether names have their prefix (`revXMLCreateTreeWithNamespaces`).
+    /// Whether names have their prefix (`XMLCreateTreeWithNamespaces`).
     namespaces: bool,
 }
 
@@ -202,7 +202,7 @@ impl Tree {
         }
     }
 
-    /// What `revXMLNodeContents` gives: the first text directly in it.
+    /// What `XMLNodeContents` gives: the first text directly in it.
     fn contents(&self, id: Id) -> String {
         let own = |id: Id| match &self.doc.nodes[id].kind {
             Kind::Text(t) | Kind::CData(t) | Kind::Entity { text: t, .. } => Some(t.clone()),
@@ -330,13 +330,13 @@ fn create(trees: &mut Trees, args: &[Value], namespaces: bool) -> Done {
 type OnTree = (&'static str, usize, usize, fn(&mut Tree, &[String]) -> Done);
 
 const ON_TREE: &[OnTree] = &[
-    ("revXMLRootNode", 0, 0, |t, _| {
+    ("XMLRootNode", 0, 0, |t, _| {
         Ok(t.doc.root.map(|r| t.name(r)).unwrap_or_default())
     }),
-    ("revXMLNodeContents", 1, 1, |t, a| {
+    ("XMLNodeContents", 1, 1, |t, a| {
         Ok(t.contents(t.find(&a[0])?))
     }),
-    ("revXMLText", 0, 2, |t, a| {
+    ("XMLText", 0, 2, |t, a| {
         let pretty = a.get(1).is_some_and(|p| is_true(p));
         let from = match a.first().map(|p| p.trim()) {
             None | Some("" | "/") => None,
@@ -345,7 +345,7 @@ const ON_TREE: &[OnTree] = &[
         Ok(t.doc.write(from, pretty))
     }),
     // node, delimiter, name, numbers, texts too
-    ("revXMLChildNames", 4, 5, |t, a| {
+    ("XMLChildNames", 4, 5, |t, a| {
         let id = t.element(&a[0])?;
         let name = a[2].to_lowercase();
         let texts = a.get(4).is_some_and(|x| is_true(x));
@@ -361,7 +361,7 @@ const ON_TREE: &[OnTree] = &[
         Ok(names.collect::<Vec<_>>().join(&a[1]))
     }),
     // node, after a name, after a node, paths, depth
-    ("revXMLChildContents", 5, 5, |t, a| {
+    ("XMLChildContents", 5, 5, |t, a| {
         let id = t.element(&a[0])?;
         let how = a[3].trim().to_lowercase();
         let list = t.below(id, depth_of(&a[4])).into_iter().map(|(c, _)| {
@@ -376,32 +376,32 @@ const ON_TREE: &[OnTree] = &[
         Ok(list.collect::<Vec<_>>().join(&a[2]))
     }),
     // node, name, depth
-    ("revXMLNumberOfChildren", 3, 3, |t, a| {
+    ("XMLNumberOfChildren", 3, 3, |t, a| {
         let id = t.element(&a[0])?;
         Ok(t.named(id, &a[1], depth_of(&a[2])).len().to_string())
     }),
-    ("revXMLFirstChild", 1, 2, |t, a| {
+    ("XMLFirstChild", 1, 2, |t, a| {
         let id = t.element(&a[0])?;
         let texts = a.get(1).is_some_and(|x| is_true(x));
         let mut children = t.doc.nodes[id].children.iter().copied();
         let found = children.find(|&c| t.doc.is_element(c) || (texts && t.is_text(c)));
         Ok(found.map(|c| t.path(c)).unwrap_or_default())
     }),
-    ("revXMLNextSibling", 1, 2, |t, a| sibling(t, a, true)),
-    ("revXMLPreviousSibling", 1, 2, |t, a| sibling(t, a, false)),
-    ("revXMLParent", 1, 1, |t, a| {
+    ("XMLNextSibling", 1, 2, |t, a| sibling(t, a, true)),
+    ("XMLPreviousSibling", 1, 2, |t, a| sibling(t, a, false)),
+    ("XMLParent", 1, 1, |t, a| {
         let id = t.find(&a[0])?;
         Ok(t.doc.nodes[id]
             .parent
             .map_or("/".to_string(), |p| t.path(p)))
     }),
-    ("revXMLAttribute", 2, 2, |t, a| {
+    ("XMLAttribute", 2, 2, |t, a| {
         let id = t.element(&a[0])?;
         t.attr(id, a[1].trim())
             .ok_or_else(|| "xmlerr, can't find attribute".into())
     }),
     // node, after a name, after a value
-    ("revXMLAttributes", 3, 3, |t, a| {
+    ("XMLAttributes", 3, 3, |t, a| {
         let id = t.element(&a[0])?;
         let mut attrs: Vec<_> = t.doc.attrs(id).iter().collect();
         // What prefixes mean comes last, or first when names have them.
@@ -412,14 +412,14 @@ const ON_TREE: &[OnTree] = &[
         Ok(list.collect::<Vec<_>>().join(&a[2]))
     }),
     // node, name, attribute, delimiter, depth
-    ("revXMLAttributeValues", 5, 5, |t, a| {
+    ("XMLAttributeValues", 5, 5, |t, a| {
         let id = t.element(&a[0])?;
         let nodes = t.named(id, &a[1], depth_of(&a[4])).into_iter();
         let values = nodes.map(|c| t.attr(c, a[2].trim()).unwrap_or_default());
         Ok(values.collect::<Vec<_>>().join(&a[3]))
     }),
     // node, name, attribute, value, depth, case counts
-    ("revXMLMatchingNode", 5, 6, |t, a| {
+    ("XMLMatchingNode", 5, 6, |t, a| {
         let id = t.element(&a[0])?;
         let exact = a.get(5).is_some_and(|x| is_true(x));
         let mut nodes = t.named(id, &a[1], depth_of(&a[4])).into_iter();
@@ -432,7 +432,7 @@ const ON_TREE: &[OnTree] = &[
         Ok(found.map(|c| t.path(c)).unwrap_or_default())
     }),
     // node, between nodes, for each generation, numbers, depth
-    ("revXMLTree", 5, 5, |t, a| {
+    ("XMLTree", 5, 5, |t, a| {
         let id = t.element(&a[0])?;
         let name = |id: Id| match is_true(&a[3]) {
             true => t.step(id, true),
@@ -445,21 +445,21 @@ const ON_TREE: &[OnTree] = &[
         Ok(list.join(&a[1]))
     }),
     // Commands: what they give is `the result`.
-    ("revXMLAddNode", 3, 4, |t, a| {
+    ("XMLAddNode", 3, 4, |t, a| {
         let to = t.element(&a[0])?;
         let id = t.new_element(a[1].trim(), &a[2])?;
         t.place(id, to, is_word(a, 3, "before"), false)
     }),
-    ("revXMLInsertNode", 3, 4, |t, a| {
+    ("XMLInsertNode", 3, 4, |t, a| {
         let to = t.find(&a[0])?;
         let id = t.new_element(a[1].trim(), &a[2])?;
         t.place(id, to, is_word(a, 3, "before"), true)
     }),
-    ("revXMLAppend", 2, 2, |t, a| {
+    ("XMLAppend", 2, 2, |t, a| {
         let to = t.element(&a[0])?;
         append(t, to, &a[1])
     }),
-    ("revXMLPutIntoNode", 2, 3, |t, a| {
+    ("XMLPutIntoNode", 2, 3, |t, a| {
         let id = t.find(&a[0])?;
         let new = a[1].clone();
         if let Kind::Text(text) | Kind::CData(text) = &mut t.doc.nodes[id].kind {
@@ -477,7 +477,7 @@ const ON_TREE: &[OnTree] = &[
         t.doc.attach(text, id, 0);
         Ok(String::new())
     }),
-    ("revXMLSetAttribute", 3, 3, |t, a| {
+    ("XMLSetAttribute", 3, 3, |t, a| {
         let id = t.element(&a[0])?;
         let name = checked_name(a[1].trim())?.to_string();
         let at = t.doc.attrs(id).iter().position(|x| t.attr_name(x) == name);
@@ -497,18 +497,18 @@ const ON_TREE: &[OnTree] = &[
         }
         Ok(String::new())
     }),
-    ("revXMLDeleteNode", 1, 1, |t, a| {
+    ("XMLDeleteNode", 1, 1, |t, a| {
         let id = t.find(&a[0])?;
         t.doc.detach(id);
         Ok(String::new())
     }),
     // node, where to, before or after, sibling or child
-    ("revXMLCopyNode", 2, 4, |t, a| {
+    ("XMLCopyNode", 2, 4, |t, a| {
         let (from, to) = (t.find(&a[0])?, t.find(&a[1])?);
         let copy = t.doc.copy(None, from);
         t.place(copy, to, is_word(a, 2, "before"), is_word(a, 3, "sibling"))
     }),
-    ("revXMLMoveNode", 2, 4, |t, a| {
+    ("XMLMoveNode", 2, 4, |t, a| {
         let (id, to) = (t.find(&a[0])?, t.find(&a[1])?);
         let above = std::iter::successors(Some(to), |&i| t.doc.nodes[i].parent);
         if above.into_iter().any(|i| i == id) {
@@ -544,7 +544,7 @@ fn sibling(t: &mut Tree, a: &[String], next: bool) -> Done {
     Ok(found.map(|&c| t.path(c)).unwrap_or_default())
 }
 
-/// `revXMLAppend`: every element of the new text, as the Dictionary says;
+/// `XMLAppend`: every element of the new text, as the Dictionary says;
 /// OXT-Beyond adds only the first. The result is the first one's path.
 fn append(t: &mut Tree, to: Id, text: &str) -> Done {
     let bad = |e: String| format!("xmlerr, can't parse xml\n{e}\n");
@@ -569,7 +569,7 @@ fn append(t: &mut Tree, to: Id, text: &str) -> Done {
     Ok(first.map(|(id, _)| t.path(id)).unwrap_or_default())
 }
 
-/// Add the `revXML` functions and commands to an engine's standard library.
+/// Add the `XML` functions and commands to an engine's standard library.
 pub fn register(interp: &mut Interpreter) {
     let trees = Rc::new(RefCell::new(Trees::default()));
     // As OpenXTalk does, a wrong number of arguments stops the script.
@@ -580,8 +580,8 @@ pub fn register(interp: &mut Interpreter) {
     let answer = |done: Done| given(done.unwrap_or_else(|e| e));
 
     for (name, namespaces) in [
-        ("revXMLCreateTree", false),
-        ("revXMLCreateTreeWithNamespaces", true),
+        ("XMLCreateTree", false),
+        ("XMLCreateTreeWithNamespaces", true),
     ] {
         let trees = Rc::clone(&trees);
         interp.register_native(name, move |args| {
@@ -603,14 +603,14 @@ pub fn register(interp: &mut Interpreter) {
         });
     }
     let all = Rc::clone(&trees);
-    interp.register_native("revXMLTrees", move |args| {
+    interp.register_native("XMLTrees", move |args| {
         counted(args.is_empty())?;
         let trees = all.borrow();
         let numbers: Vec<String> = trees.trees.keys().map(usize::to_string).collect();
         Ok(Value::from(numbers.join("\n")))
     });
     let all = Rc::clone(&trees);
-    interp.register_native("revXMLDeleteTree", move |args| {
+    interp.register_native("XMLDeleteTree", move |args| {
         counted(args.len() == 1)?;
         let number = args[0].text().trim().parse().ok();
         let gone = number.and_then(|n: usize| all.borrow_mut().trees.remove(&n));
@@ -619,9 +619,16 @@ pub fn register(interp: &mut Interpreter) {
             None => Err("xmlerr, bad document id".into()),
         }))
     });
-    interp.register_native("revXMLDeleteAllTrees", move |args| {
+    interp.register_native("XMLDeleteAllTrees", move |args| {
         counted(args.is_empty())?;
         trees.borrow_mut().trees.clear();
         Ok(Value::default())
     });
+    // OpenXTalk's names, for scripts that come from there (maintainer,
+    // 2026-12-26).
+    let ours = ["XMLCreateTree", "XMLCreateTreeWithNamespaces", "XMLTrees"];
+    let ours = ours.iter().chain(&["XMLDeleteTree", "XMLDeleteAllTrees"]);
+    for name in ours.copied().chain(ON_TREE.iter().map(|f| f.0)) {
+        interp.register_native_synonym(&format!("rev{name}"), name);
+    }
 }

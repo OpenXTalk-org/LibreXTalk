@@ -532,6 +532,16 @@ export class XtEngine {
           return this.replyFailed(`JavaScript error: ${e?.message ?? String(e)}`);
         }
       }
+      // FGN-1: a library outside the engine, such as a database's; both
+      // ways the values are a line of text only the engine and it read.
+      case "foreign": {
+        if (!handler) return this.replyFailed(`${req.name}: this page has no ${req.library} library`);
+        try {
+          return this.replyScript(String(await handler(req)));
+        } catch (e) {
+          return this.replyFailed(e?.message ?? String(e));
+        }
+      }
       // SHL-1: the app ran the command: its status, a line break, and output.
       case "shell": {
         if (!handler) return this.replyFailed("Shell commands aren't available here");

@@ -183,13 +183,13 @@ Stacks that libreXTalk imports from HyperCard are converted for you.
 
 ## Reading XML
 
-[`revXMLCreateTree`](../dictionary/revXMLCreateTree.function.md) reads XML text and gives you a number for it. With that number and a path, you can ask for what is in it:
+[`XMLCreateTree`](../dictionary/XMLCreateTree.function.md) reads XML text and gives you a number for it. With that number and a path, you can ask for what is in it:
 
 ```xtalk
 put "<list><i>One</i><i>Two</i></list>" into tText
-put revXMLCreateTree(tText, true, true, false) into tTree
-put revXMLNodeContents(tTree, "/list/i[2]")
-revXMLDeleteTree tTree
+put XMLCreateTree(tText, true, true, false) into tTree
+put XMLNodeContents(tTree, "/list/i[2]")
+XMLDeleteTree tTree
 ```
 
 ```output
@@ -197,3 +197,24 @@ Two
 ```
 
 If the text can't be read, you get a line that begins with `xmlerr` instead of a number.
+
+## Keeping records in a database
+
+For more than a few hundred records, an SQLite database is faster than a text file, and other programs can read it too. [`openDatabase`](../dictionary/openDatabase.function.md) opens a file, making it if needed, and gives you a number for it:
+
+```xtalk
+put openDatabase("sqlite", ":memory:") into tDB
+executeSQL tDB, "create table pets (name text, age integer)"
+put "Rex" into tName
+executeSQL tDB, "insert into pets values (:1, 4)", "tName"
+put dataFromQuery(tab, return, tDB, "select name from pets where age < 10")
+closeDatabase tDB
+```
+
+```output
+Rex
+```
+
+Use a file such as `"~/Documents/pets.db"` where the example has `":memory:"`, which keeps nothing. Give values by the names of variables, as with `"tName"` here, rather than joining them into the SQL: then a quote in someone's name can't break it.
+
+Databases work in `xt` and the native apps, not yet in a web page.

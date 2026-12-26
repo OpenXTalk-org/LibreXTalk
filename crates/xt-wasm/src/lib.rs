@@ -30,6 +30,7 @@
 
 use std::cell::RefCell;
 
+use xt_core::foreign::{self, ForeignCall};
 use xt_core::{
     DialogForm, DialogRequest, Host, HostReply, Interpreter, PartNode, Pending, PickRequest,
     Status, Value, XtError,
@@ -388,6 +389,19 @@ impl Host for WebHost {
         ])))
     }
 
+    /// FGN-1: the page asks the native app: `{"kind": "foreign", "library",
+    /// "name", "args"}`, `args` as `foreign::to_wire` writes them, answered
+    /// with `xt_reply_script` (`foreign::answer_to_wire`) or
+    /// `xt_reply_failed`.
+    fn call_foreign(&mut self, call: &ForeignCall) -> Pending<Result<Value, XtError>> {
+        self.later(Json::object([
+            ("kind", Json::from("foreign")),
+            ("library", Json::from(call.library)),
+            ("name", Json::from(call.name)),
+            ("args", Json::from(foreign::to_wire(&call.args).as_str())),
+        ]))
+    }
+
     /// The page runs JavaScript (JS-1): `{"kind": "javascript", "code"}`,
     /// answered with `xt_reply_script` (the value as text) or
     /// `xt_reply_failed`.
@@ -556,6 +570,7 @@ impl Default for Engine {
         xt_compress::register(&mut interp);
         xt_image::register(&mut interp);
         xt_xml::register(&mut interp);
+        xt_database::register(&mut interp);
         // OUT-5: text outlines are an add-in a build may leave out (the
         // `outlines` feature); without it, `textOutlines` says so.
         #[cfg(feature = "outlines")]
@@ -657,6 +672,9 @@ impl Engine {
     /// the script can catch.
     /// The value of JavaScript the page ran, as text (JS-1).
     pub fn reply_script(&mut self, value: &str) -> String {
+        if self.waiting_for("foreign") {
+            return self.reply(HostReply::Foreign(foreign::answer_from_wire(value)));
+        }
         self.reply(HostReply::Script(Ok(value.to_string())))
     }
 
@@ -1881,6 +1899,8 @@ pub extern "C" fn xt_reply_failed() -> i32 {
             .any(|kind| engine.waiting_for(kind))
         {
             HostReply::Read(Err(error))
+        } else if engine.waiting_for("foreign") {
+            HostReply::Foreign(Err(error))
         } else if engine.waiting_for("javascript")
             || engine.waiting_for("shell")
             || engine.waiting_for("exists")

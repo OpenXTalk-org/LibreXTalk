@@ -143,3 +143,4 @@ Observed 2026-12-26.
 - **`revert` keeps a stack that was never saved** (RVT-1, 2026-12-25): OXT-Beyond deletes it, and `the result` is empty; here it stays, and the result says why.
 - **`revXMLAppend` adds every element** of the new text (XML-7, 2026-12-26), as the Dictionary says; OXT adds only the first. A node or attribute name that XML can't have is an error; OXT takes it, and then writes a document nothing can read.
 - **Paths of a document with a DOCTYPE** begin `/r` here (2026-12-26); OXT gives `/r[2]`.
+- **Database text** a script didn't encode itself is stored as UTF-8 here (DB-3, 2026-12-26); OXT stores the system's own encoding (`é` as `8E` on a Mac), which other programs read wrongly.

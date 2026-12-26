@@ -24,6 +24,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use xt_core::{Host, Interpreter};
+#[cfg(not(target_family = "wasm"))]
+use xt_core::{Pending, XtError};
 
 const TYPES: &[&str] = &[
     "command", "function", "property", "message", "keyword", "control", "operator", "constant",
@@ -205,6 +207,7 @@ fn engine_with_modules() -> Interpreter {
     xt_image::register(&mut engine);
     xt_xml::register(&mut engine);
     xt_outline::register(&mut engine);
+    xt_database::register(&mut engine);
     engine
 }
 
@@ -346,12 +349,22 @@ fn the_ide_s_handlers_are_in_the_ide_category() {
 #[derive(Default)]
 struct Examples {
     out: Vec<String>,
+    /// DB-1; the WebAssembly tests have none.
+    #[cfg(not(target_family = "wasm"))]
+    databases: xt_database::Databases,
     slept: Duration,
 }
 
 impl Host for Examples {
     fn message(&mut self, text: &str) {
         self.out.push(text.to_string());
+    }
+    #[cfg(not(target_family = "wasm"))]
+    fn call_foreign(
+        &mut self,
+        call: &xt_core::foreign::ForeignCall,
+    ) -> Pending<Result<xt_core::Value, XtError>> {
+        Pending::Ready(self.databases.call(call))
     }
     fn sleep(&mut self, d: Duration) {
         self.slept += d;
@@ -394,6 +407,9 @@ fn every_example_runs_and_shows_what_it_says() {
             let mut interp = engine_with_modules();
             let mut host = Examples::default();
             if let Err(err) = interp.run_source(script, &mut host) {
+                if cfg!(target_family = "wasm") && err.message.contains("no database library") {
+                    continue;
+                }
                 failures.push(format!("{}: example failed: {}", e.file, err.message));
                 continue;
             }
@@ -458,6 +474,9 @@ fn the_guide_s_examples_run_and_its_links_work() {
             let mut interp = engine_with_modules();
             let mut host = Examples::default();
             if let Err(err) = interp.run_source(script, &mut host) {
+                if cfg!(target_family = "wasm") && err.message.contains("no database library") {
+                    continue;
+                }
                 failures.push(format!("{file}: example failed: {}", err.message));
                 continue;
             }

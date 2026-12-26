@@ -28,6 +28,9 @@ use xt_core::{
 /// The host for a terminal: the message box is standard output, and a wait
 /// really sleeps (the default `sleep` in the `Host` trait).
 struct StdoutHost {
+    /// Open databases (DB-1).
+    #[cfg(feature = "databases")]
+    databases: xt_database::Databases,
     /// May scripts run shell commands? See `Host::allow_shell`.
     allow_shell: bool,
     /// The highest user level, 6 unless `--max-user-level` lowers it, as
@@ -420,6 +423,15 @@ impl Host for StdoutHost {
                 .map_err(|e| XtError::new(format!("Can't read \"{path}\": {}", plain(&e))))
         });
         result.into()
+    }
+
+    /// Databases (FGN-1, DB-1): the only library outside the engine so far.
+    #[cfg(feature = "databases")]
+    fn call_foreign(
+        &mut self,
+        call: &xt_core::foreign::ForeignCall,
+    ) -> Pending<Result<xt_core::Value, XtError>> {
+        Pending::Ready(self.databases.call(call))
     }
 
     /// Where `xt` was started: the default folder until a script sets
@@ -878,6 +890,8 @@ fn run_file(path: &str, arguments: Vec<String>, allow_shell: bool, warnings: boo
     };
     register_modules(&mut interp);
     let mut host = StdoutHost {
+        #[cfg(feature = "databases")]
+        databases: Default::default(),
         arguments,
         allow_shell,
         max_level,
@@ -984,6 +998,8 @@ fn repl(max_level: u8) {
     register_modules(&mut interp);
     // At the prompt you are the one typing, so shell commands are allowed.
     let mut host = StdoutHost {
+        #[cfg(feature = "databases")]
+        databases: Default::default(),
         arguments: Vec::new(),
         allow_shell: true,
         max_level,
@@ -1211,6 +1227,8 @@ fn register_modules(interp: &mut Interpreter) {
     xt_compress::register(interp);
     xt_image::register(interp);
     xt_xml::register(interp);
+    #[cfg(feature = "databases")]
+    xt_database::register(interp);
     // OUT-5: text outlines are an add-in a build may leave out (the
     // `outlines` feature); without it, `textOutlines` says so.
     #[cfg(feature = "outlines")]
@@ -1237,6 +1255,8 @@ mod tests {
 
     fn test_host() -> StdoutHost {
         StdoutHost {
+            #[cfg(feature = "databases")]
+            databases: Default::default(),
             arguments: Vec::new(),
             allow_shell: false,
             max_level: 6,

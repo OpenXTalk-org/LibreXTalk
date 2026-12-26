@@ -69,6 +69,7 @@ fn main() {
         // the stack with it on.
         let shell = settings::shell_allowed() || app::page_allows_shell(&page);
         let app = app::App {
+            databases: Default::default(),
             key: key.clone(),
             shell: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(shell)),
         };

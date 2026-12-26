@@ -157,6 +157,11 @@ export class NativeApp {
     return this.#ask("shell", { command, shell });
   }
 
+  /** FGN-1: call a library in the app, such as the database's. */
+  foreign(library, name, args) {
+    return this.#ask("foreign", { library, name, args });
+  }
+
   /** SHL-2: turn shell commands on (the app asks the person in the
    *  system's own dialog) or off; answers whether they are on. */
   async allowShell(on) {

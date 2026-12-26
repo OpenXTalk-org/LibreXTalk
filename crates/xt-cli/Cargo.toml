@@ -14,6 +14,9 @@ xt-stackfile = { path = "../xt-stackfile", features = ["outside-tool"] }
 xt-compress = { path = "../xt-compress" }
 xt-image = { path = "../xt-image" }
 xt-xml = { path = "../xt-xml" }
+# Optional (DB-1): SQLite is C, so this needs a C compiler; build with
+# --no-default-features to do without it.
+xt-database = { path = "../xt-database", optional = true }
 # Optional (OUT-5): text outlines bring the font reader skrifa, about
 # 120 KB gzipped in the web engine; build with --no-default-features to
 # leave it out.
@@ -22,5 +25,6 @@ rustyline = "18"
 
 # Add-in modules a build may leave out (OUT-5). On by default.
 [features]
-default = ["outlines"]
+default = ["outlines", "databases"]
 outlines = ["dep:xt-outline"]
+databases = ["dep:xt-database"]

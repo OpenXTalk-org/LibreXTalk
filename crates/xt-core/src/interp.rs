@@ -14,6 +14,7 @@ mod paint;
 mod picture;
 mod print;
 
+use crate::foreign::{ForeignCall, ForeignFn};
 use crate::pictures::PictureKind;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -506,6 +507,15 @@ pub trait Host {
         _command: &str,
     ) -> Option<Pending<Result<String, XtError>>> {
         None
+    }
+
+    /// Call code outside the engine (FGN-1), such as a database's. The
+    /// engine has checked permission. The default has none.
+    fn call_foreign(&mut self, call: &ForeignCall) -> Pending<Result<Value, XtError>> {
+        Pending::Ready(Err(XtError::new(format!(
+            "{}: this program has no {} library",
+            call.name, call.library
+        ))))
     }
 
     /// Read a url (URL-1): `file:` and `binfile:` files, or a web address.
@@ -1116,6 +1126,8 @@ pub enum HostReply {
     Read(Result<Vec<u8>, XtError>),
     /// For `do ... as javascript`: the value, as text, or the error (JS-1).
     Script(Result<String, XtError>),
+    /// For a call to code outside the engine (FGN-1): what it gave.
+    Foreign(Result<Value, XtError>),
 }
 
 /// What the VM is waiting for, with what it needs to finish the job.
@@ -1193,6 +1205,11 @@ enum Waiting {
     JavaScript,
     /// A shell command the host runs (SHL-1).
     Shell,
+    /// A call to code outside the engine (FGN-1); a function's value goes
+    /// into the expression, a command's into `the result`.
+    Foreign {
+        wants_value: bool,
+    },
     /// `do ... as shell` the host runs (SHL-3): the output goes in `it`.
     DoShell,
     /// Measuring a control's text (MSR-1): its width, or its height.
@@ -1252,6 +1269,7 @@ impl Waiting {
             Waiting::PlayFile { .. } => "the sound file (HostReply::Read)",
             Waiting::UsingFile { .. } => "the part file (HostReply::Read)",
             Waiting::JavaScript => "the script's value (HostReply::Script)",
+            Waiting::Foreign { .. } => "what the call gave (HostReply::Foreign)",
             Waiting::Shell | Waiting::DoShell => {
                 "the command's status and output (HostReply::Script)"
             }
@@ -1290,6 +1308,7 @@ impl Waiting {
                 | (Waiting::UsingFile { .. }, HostReply::Read(_))
                 | (Waiting::JavaScript, HostReply::Script(_))
                 | (Waiting::Shell, HostReply::Script(_))
+                | (Waiting::Foreign { .. }, HostReply::Foreign(_))
                 | (Waiting::DoShell, HostReply::Script(_))
                 | (Waiting::Save { .. }, HostReply::Saved(_))
                 | (Waiting::Open { .. }, HostReply::Opened(_))
@@ -1538,6 +1557,9 @@ pub struct Interpreter {
     /// Native functions added to the standard library by Rust modules
     /// (LIB-6), by lowercase name, with the name as registered.
     natives: HashMap<String, (String, NativeFn)>,
+    /// Functions of libraries outside the engine (FGN-1), by lowercase name,
+    /// synonyms included: the library, and the function.
+    foreign: HashMap<String, (&'static str, ForeignFn)>,
     /// Reads and writes picture files (IMG-1), when a program gives one.
     codec: Option<Box<dyn crate::paint::ImageCodec>>,
     /// The cards printed since `open printing` (PRN-2).
@@ -1857,6 +1879,7 @@ impl Interpreter {
             handlers: HashMap::new(),
             library,
             natives: HashMap::new(),
+            foreign: HashMap::new(),
             codec: None,
             print_job: None,
             pictures: Default::default(),
@@ -7106,6 +7129,11 @@ impl Interpreter {
                     }
                     return Ok(());
                 }
+                // A library outside the engine (FGN-1).
+                if let Some((library, function)) = self.foreign.get(&name.to_lowercase()) {
+                    let (library, function) = (*library, *function);
+                    return self.call_foreign(library, function, args, wants_value, host);
+                }
                 if wants_value {
                     if let Some(value) = json_function(name, &args)? {
                         self.push(value);
@@ -8357,10 +8385,139 @@ impl Interpreter {
             .insert(name.to_lowercase(), (name.to_string(), Rc::new(function)));
     }
 
-    /// The names of the registered native functions, sorted (LIB-6).
+    /// Another name for a native function (LIB-6), such as the one another
+    /// xTalk has for it. Nothing happens when there is no such function.
+    pub fn register_native_synonym(&mut self, synonym: &str, name: &str) {
+        if let Some((_, function)) = self.natives.get(&name.to_lowercase()) {
+            let function = Rc::clone(function);
+            self.natives
+                .insert(synonym.to_lowercase(), (synonym.to_string(), function));
+        }
+    }
+
+    /// Add a library outside the engine (FGN-1), which the host answers
+    /// for (`Host::call_foreign`). Its functions are found where the native
+    /// ones are, so a script's own handler of the same name still wins.
+    pub fn register_foreign(&mut self, library: &'static str, functions: &[ForeignFn]) {
+        for function in functions {
+            for name in [function.name, function.synonym] {
+                self.foreign
+                    .insert(name.to_lowercase(), (library, *function));
+            }
+        }
+    }
+
+    /// Hand a call to the host with all it needs, as values (FGN-1).
+    fn call_foreign(
+        &mut self,
+        library: &'static str,
+        function: ForeignFn,
+        mut args: Vec<Value>,
+        wants_value: bool,
+        host: &mut dyn Host,
+    ) -> Result<(), XtError> {
+        if function.files {
+            self.require(Capability::Files, host)?;
+        }
+        if let Some(path) = function.path.and_then(|n| args.get_mut(n)) {
+            // `:memory:` and `file:...` aren't plain paths.
+            let given = path.text().to_string();
+            if !given.is_empty() && !given.starts_with(':') && !given.starts_with("file:") {
+                *path = self.resolve_path(&given, host).into();
+            }
+        }
+        if let Some(first) = function.variables.filter(|n| *n < args.len()) {
+            let names = args.split_off(first);
+            args.extend(self.named_values(&names));
+        }
+        let call = ForeignCall {
+            library,
+            name: function.name,
+            args,
+        };
+        match host.call_foreign(&call) {
+            Pending::Ready(done) => self.finish_foreign(done, wants_value)?,
+            Pending::Later => {
+                self.call_wait = Some(self.wait_for(Waiting::Foreign { wants_value }));
+            }
+        }
+        Ok(())
+    }
+
+    fn finish_foreign(
+        &mut self,
+        done: Result<Value, XtError>,
+        wants_value: bool,
+    ) -> Result<(), XtError> {
+        let value = done?;
+        if wants_value {
+            self.push(value);
+        } else {
+            self.result = value;
+        }
+        Ok(())
+    }
+
+    /// The values of variables given by name (FGN-3), as OpenXTalk's
+    /// database commands take them: `"tName"`, an element `"tData[id]"`, or
+    /// one array whose elements 1, 2, 3... are the values. `*b` before a
+    /// name, or before an element's key, gives its bytes as binary data;
+    /// without it, data that is UTF-8 (from `textEncode`) is text.
+    fn named_values(&self, names: &[Value]) -> Vec<Value> {
+        let as_data = |value: Value| Value::Data(Rc::new(Bytes::new(value.bytes().into_owned())));
+        let as_text = |value: Value| match &value {
+            Value::Data(bytes) => match std::str::from_utf8(bytes.as_bytes()) {
+                Ok(text) => Value::from(text),
+                Err(_) => value,
+            },
+            _ => value,
+        };
+        let mut values = Vec::new();
+        for given in names {
+            let given = given.text().trim();
+            let (binary, name) = match given.strip_prefix("*b") {
+                Some(name) => (true, name),
+                None => (false, given),
+            };
+            let (variable, key) = match name.strip_suffix(']').and_then(|n| n.split_once('[')) {
+                Some((variable, key)) => (variable, Some(key.trim_matches('"'))),
+                None => (name, None),
+            };
+            let whole = self.lookup_var(&variable.trim().to_lowercase());
+            let value = match (whole, key) {
+                (Some(value), Some(key)) => value.as_array().and_then(|a| a.get(key)).cloned(),
+                (Some(value), None) if names.len() == 1 && value.is_array() => {
+                    let array = value.as_array().cloned().unwrap_or_default();
+                    for n in 1..=array.len() {
+                        let plain = array.get(&n.to_string()).cloned().map(as_text);
+                        let marked = array.get(&format!("*b{n}")).cloned().map(as_data);
+                        values.push(marked.or(plain).unwrap_or_else(Value::nothing));
+                    }
+                    continue;
+                }
+                (value, _) => value,
+            };
+            values.push(match value {
+                Some(value) if binary => as_data(value),
+                Some(value) => as_text(value),
+                None => Value::nothing(),
+            });
+        }
+        values
+    }
+
+    /// The names of the registered native functions, and of those outside
+    /// the engine, sorted (LIB-6, FGN-1).
     pub fn native_functions(&self) -> Vec<String> {
         let mut names: Vec<String> = self.natives.values().map(|(n, _)| n.clone()).collect();
+        names.extend(
+            self.foreign
+                .values()
+                .flat_map(|(_, f)| [f.name, f.synonym])
+                .map(String::from),
+        );
         names.sort_by_key(|n| n.to_lowercase());
+        names.dedup();
         names
     }
 
@@ -9606,6 +9763,9 @@ impl Interpreter {
                 self.frame_mut().pc -= 1;
             }
             (Waiting::Shell, HostReply::Script(done)) => self.finish_shell(done),
+            (Waiting::Foreign { wants_value }, HostReply::Foreign(done)) => {
+                self.finish_foreign(done, wants_value)?;
+            }
             (Waiting::DoShell, HostReply::Script(done)) => self.finish_do_shell(done)?,
             (Waiting::PlayFile { name, looping }, HostReply::Read(read)) => match read {
                 Ok(data) => self.start_sound(

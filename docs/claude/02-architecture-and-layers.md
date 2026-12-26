@@ -326,6 +326,9 @@ end syntax
 
 A declaration maps a pattern of literal words and typed slots to a handler call. It is compiled into the parser's tables when the library loads. It is scoped to the layer that declares it. A dialect profile (5.12) is a bundle of such declarations, aliases, and library modules.
 
+**`speak` uses the platform's own text to speech** (maintainer, 2026-12-26; not built): whatever each system has, asked for through the `Host` trait, such as the browser's speech synthesis in the web page and the system's voices in `xt` and the native app; nothing is bundled, and a system with none says so in `the result`.
+  `speak` is our name and `revSpeak` its synonym, as for every library.
+
 **Motivating example: `speak` (`XTStdLibrary_mac.xt`).**
 The maintainer wrote this handler to show that "natural language" syntax can already be added with plain xTalk and a shell call, with no engine change.
 It is a demonstration, not a finished library module.

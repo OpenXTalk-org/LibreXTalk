@@ -21,6 +21,7 @@ mod digest;
 pub mod drawing;
 pub mod effects;
 mod error;
+pub mod foreign;
 mod functions;
 pub mod gradients;
 pub mod graphic_effects;

@@ -347,6 +347,12 @@ export class BrowserHost {
         }
         return await (0, eval)(req.code);
       },
+      // FGN-1, DB-1: a library outside the engine, which only the native app
+      // has so far.
+      foreign: async (req) => {
+        if (!this.native) throw new Error(`${req.name}: a web page has no ${req.library} library yet; the libreXTalk app and xt do`);
+        return this.native.foreign(req.library, req.name, req.args);
+      },
       // SHL-1: a shell command, run by the native app, which checks it
       // is allowed: its status, a line break, and its output.
       shell: async (req) => {
