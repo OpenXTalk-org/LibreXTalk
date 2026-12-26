@@ -1884,6 +1884,49 @@ choose graphic tool
   assert.ok(Math.abs(l - 50) <= 2 && Math.abs(t - 40) <= 3 && Math.abs(w - 101) <= 4 && Math.abs(h - 61) <= 5, `${[l, t, w, h]}`);
 });
 
+test("Command, Control, or Option alone goes from drawing to the pointer tool", { skip }, async () => {
+  // TL-28.
+  const page = await pageWith(`
+choose button tool
+`);
+  const drawing = `!!document.querySelector(".xt-top .xt-creating")`;
+  const cursor = () => page.eval(`getComputedStyle(document.querySelector(".xt-top .xt-card")).cursor`);
+  const key = (type, name, modifiers = 0) => page.send("Input.dispatchKeyEvent", { type, key: name, code: name.length > 1 ? `${name}Left` : `Key${name.toUpperCase()}`, modifiers });
+  await page.waitFor(drawing, { what: "drawing mode" });
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const mouse = (type, x, y, buttons) => page.send("Input.dispatchMouseEvent", { type, x: box.x + x, y: box.y + y, button: "left", buttons, clickCount: 1 });
+  assert.equal(await cursor(), "crosshair");
+  // With another key, or while a control is dragged out, the tool stays.
+  await key("rawKeyDown", "Alt", 1);
+  assert.equal(await cursor(), "default");
+  await key("rawKeyDown", "b", 1);
+  assert.equal(await cursor(), "crosshair");
+  await key("keyUp", "b", 1);
+  await key("keyUp", "Alt");
+  await mouse("mousePressed", 20, 20, 1);
+  await mouse("mouseMoved", 100, 50, 1);
+  await key("rawKeyDown", "Alt", 1);
+  await key("keyUp", "Alt");
+  await mouse("mouseReleased", 100, 50, 0);
+  await page.waitFor(`document.querySelectorAll(".xt-top .xt-button[data-ref]").length === 1`, { what: "the button drawn" });
+  assert.equal(await page.eval(drawing), true, "still the button tool");
+  // Alone, each goes to the pointer tool, with the new button selected.
+  const tap = async (on, name, bit) => {
+    const send = (type, modifiers) => on.send("Input.dispatchKeyEvent", { type, key: name, code: `${name}Left`, modifiers });
+    await send("rawKeyDown", bit);
+    await send("keyUp", 0);
+    await on.waitFor(`!${drawing} && !!document.querySelector(".xt-top .xt-editing")`, { what: `${name} to choose the pointer tool` });
+    assert.equal(await on.eval(`document.documentElement.classList.contains("xt-to-pointer")`), false);
+  };
+  await tap(page, "Alt", 1);
+  assert.equal(await page.eval(`!!document.querySelector(".xt-top .xt-selected")`), true, "the new button selected");
+  for (const [name, bit] of [["Control", 2], ["Meta", 4]]) {
+    const other = await pageWith("choose field tool");
+    await other.waitFor(drawing, { what: "drawing mode" });
+    await tap(other, name, bit);
+  }
+});
+
 test("Delete removes a shape just drawn, even after typing in the Message Box", { skip }, async () => {
   // TL-9: it is selected, and the tool stays.
   const page = await pageWith(`
