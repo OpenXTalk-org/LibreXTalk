@@ -158,6 +158,17 @@ put the uScore of this card
 5
 ```
 
+## Filling the screen
+
+For a presentation, a game, or a kiosk, a stack can cover the whole screen, without a title bar. The [`fullscreenMode`](../dictionary/fullscreenMode.property.md) says how: `"letterbox"` draws the card as large as fits, in its own proportions, and empty makes the stack the size of the screen.
+
+```xtalk norun
+set the fullscreenMode of this stack to "letterbox"
+set the fullscreen of this stack to true
+```
+
+Escape goes back to the window, unless a script handles `escapeKey`; so does setting [`the fullscreen`](../dictionary/fullscreen.property.md) to false.
+
 ## Closing and memory
 
 Closing a stack hides its window, but it stays in memory, so it opens again as it was. File > Close and Remove from Memory also takes the front stack's file (its mainstack and substacks) out of memory; File > Close Stack only closes it. A stack whose [`destroyStack`](../dictionary/destroyStack.property.md) is true leaves memory by itself when it and the other stacks of its file are closed:

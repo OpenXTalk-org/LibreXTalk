@@ -232,6 +232,11 @@ export class BrowserHost {
     return this.engine.windowAction({ action: "resize", ref, rect }, this.handlers());
   }
 
+  /** A stack stops covering the screen, as after Escape (WIN-52). */
+  leaveFullscreen(ref) {
+    return this.engine.windowAction({ action: "leaveFullscreen", ref }, this.handlers());
+  }
+
   /** Minimize a stack's window to the taskbar, or bring it back. */
   minimizeWindow(ref) {
     return this.engine.windowAction({ action: "minimize", ref }, this.handlers());

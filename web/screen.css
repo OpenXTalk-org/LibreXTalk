@@ -119,6 +119,10 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-wbtn:hover { background: var(--win-button-hover); }
 .xt-mode-palette .xt-buttons { right: 4px; }
 .xt-mode-palette .xt-wbtn { width: 14px; height: 14px; font-size: calc(11px * var(--xt-text-scale, 1)); line-height: 14px; }
+/* WIN-50: a stack over the whole screen. */
+.xt-window.xt-fullscreen { border: 0; border-radius: 0; box-shadow: none; overflow: hidden; }
+.xt-full-room { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000000; }
+.xt-window.xt-full-showall .xt-card { overflow: visible; }
 .xt-frameless, .xt-frameless > .xt-titlebar { border: 0; border-radius: 0; }
 /* Resizing (WIN-17): edges and corners that reach a little past the window,
    with the system's cursors, and a grip that shows the window resizes. */

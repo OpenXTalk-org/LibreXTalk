@@ -1128,6 +1128,12 @@ function buildCard(doc, card, parts, events, editing = false, creating = "", pai
     cardEl.style.zoom = String(card.scale);
     cardEl.dataset.scale = String(card.scale);
   }
+  // WIN-51: exactFit draws it taller or shorter than it is wide.
+  if (card.stretch) {
+    cardEl.style.transform = `scaleY(${card.stretch})`;
+    cardEl.style.transformOrigin = "0 0";
+    cardEl.dataset.stretch = String(card.stretch);
+  }
   if (card.background) cardEl.style.background = card.background;
   if (card.pattern) cardEl.style.background = `${tiled(card.pattern)}, ${card.background || "transparent"}`;
   if (card.gradient) {
@@ -2516,7 +2522,9 @@ export function describeWindows(view) {
     .map((w) => {
       const content = parseRect(w.rect);
       const mode = String(w.mode ?? "toplevel").toLowerCase();
-      const decorations = parseDecorations(w.decorations, mode);
+      // WIN-50: a fullscreen stack has no frame, whatever its decorations.
+      const full = isTrue(w.fullscreen);
+      const decorations = parseDecorations(full ? "" : w.decorations, mode);
       // A menu that can be torn off has a strip in place of a title
       // (MNU-29).
       const tearOff = isMenuMode(mode) && isTrue(w.tearOff);
@@ -2538,7 +2546,8 @@ export function describeWindows(view) {
         ref: w.ref,
         mode,
         decorations,
-        resizable: isTrue(w.resizable) && mode !== "modal" && !isMenuMode(mode),
+        ...(full ? { fullscreen: String(w.fullscreenMode ?? "").toLowerCase() || "resize" } : {}),
+        resizable: !full && isTrue(w.resizable) && mode !== "modal" && !isMenuMode(mode),
         ...(tearOff ? { tearOff } : {}),
         // How small and large the person may drag it (WIN-20).
         limits: {
@@ -2910,7 +2919,7 @@ export function renderScreen(container, view, events) {
       shade.style.zIndex = String(3 * i + 1);
       screen.append(shade);
     }
-    const frame = buildWindow(doc, w, events, size);
+    const frame = w.fullscreen ? buildFullscreen(doc, w, events, size) : buildWindow(doc, w, events, size);
     // Explicit stacking, so players and browsers (in their own layer) sit
     // just above their window and below the windows in front (PRT-11).
     frame.style.zIndex = String(3 * i + 2);
@@ -4035,7 +4044,7 @@ function cardPoint(el, e) {
   // one has more page pixels to a card's (WIN-32).
   const [sx, sy] = (card?.dataset.scroll ?? "0,0").split(",").map(Number);
   const z = zoomOf(card);
-  return [Math.round((e.clientX - r.left) / z + sx), Math.round((e.clientY - r.top) / z + sy)];
+  return [Math.round((e.clientX - r.left) / z + sx), Math.round((e.clientY - r.top) / (z * (Number(card?.dataset.stretch) || 1)) + sy)];
 }
 
 /**
@@ -4814,10 +4823,12 @@ function fieldMessages(el, ref, events, { property = "text", onReturn = null, wi
     }
     // KEY-8, KEY-9: Escape and the function keys, to a field that hears them.
     if (own && (own[0] === "escapeKey" || own[0] === "functionKey")) {
+      let passed = true;
       if (hears(own[0])) {
         e.preventDefault();
-        events.key(ref, own[0], own[1]);
+        passed = await events.key(ref, own[0], own[1]);
       }
+      if (passed && own[0] === "escapeKey") events.escaped?.();
       return;
     }
     const arrow = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" }[e.key];
@@ -4918,6 +4929,55 @@ export function parseDecorations(text, mode) {
     minimize: has("minimize"),
     maximize: has("maximize"),
   };
+}
+
+/**
+ * WIN-51: where a fullscreen stack's card goes in the room there is: how
+ * much larger it is drawn, across and down, and its top left corner, as
+ * OpenXTalk's Dictionary describes the modes. `resize` (the empty mode)
+ * isn't scaled: the stack becomes that size.
+ */
+export function fullscreenPlace(mode, card, room) {
+  const [x, y] = [room.width / card.width, room.height / card.height];
+  const one = { letterbox: Math.min(x, y), showall: Math.min(x, y), noborder: Math.max(x, y) }[mode] ?? 1;
+  const [across, down] = mode === "exactfit" ? [x, y] : [one, one];
+  if (mode === "resize") return { across: 1, down: 1, left: 0, top: 0 };
+  return {
+    across,
+    down,
+    left: Math.round((room.width - card.width * across) / 2),
+    top: Math.round((room.height - card.height * down) / 2),
+  };
+}
+
+/** The rect a fullscreen stack in the empty mode should have (WIN-51). */
+export function fullscreenRect(w, room) {
+  const above = w.menubar.length ? MENUBAR_HEIGHT : 0;
+  return `0,${above},${Math.round(room.width)},${Math.round(room.height)}`;
+}
+
+/** A stack that covers the screen (WIN-50): its menubar, then its card. */
+function buildFullscreen(doc, w, events, screenSize) {
+  const above = w.menubar.length ? MENUBAR_HEIGHT : 0;
+  const room = { width: screenSize.width, height: Math.max(1, screenSize.height - above) };
+  const place = fullscreenPlace(w.fullscreen, w.content, room);
+  const card = { ...w.card, viewport: undefined, scale: place.across };
+  if (place.down !== place.across) card.stretch = place.down / place.across;
+  const frame = buildWindow(doc, { ...w, scale: 1, card }, events, screenSize);
+  frame.classList.add("xt-fullscreen", `xt-full-${w.fullscreen}`);
+  Object.assign(frame.style, { left: "0", top: "0", width: `${screenSize.width}px`, height: `${screenSize.height}px` });
+  // Around the card: black, or with showAll its own color, as what it has
+  // outside its rect shows there.
+  const surface = doc.createElement("div");
+  surface.className = "xt-full-room";
+  if (w.fullscreen === "showall" && w.card.background) surface.style.background = w.card.background;
+  const holder = doc.createElement("div");
+  Object.assign(holder.style, { position: "absolute", left: `${place.left}px`, top: `${place.top}px` });
+  const cardEl = frame.querySelector(":scope > .xt-card");
+  cardEl.replaceWith(surface);
+  surface.append(holder);
+  holder.append(cardEl);
+  return frame;
 }
 
 /** Windows that were maximized, and the rect to go back to (by ref). */

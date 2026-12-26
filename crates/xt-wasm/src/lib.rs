@@ -1354,7 +1354,7 @@ impl Engine {
 
     /// A window action from the page's window manager (WIN-5): `request` is
     /// JSON, `{"action": "focus" | "close" | "move" | "resize" | "minimize"
-    /// | "restore", "ref": "stack id 2", "rect": "10,40,410,340"}` (rect for
+    /// | "restore" | "leaveFullscreen", "ref": "stack id 2", "rect": "10,40,410,340"}` (rect for
     /// move and resize only). Call `run` after it,
     /// to run the messages it sends.
     pub fn window(&mut self, request: &str) -> String {
@@ -1368,6 +1368,7 @@ impl Engine {
                 "resize" => self.interp.resize_stack(&reference, &field(&r, "rect")?),
                 "minimize" => self.interp.iconify_stack(&reference, true),
                 "restore" => self.interp.iconify_stack(&reference, false),
+                "leaveFullscreen" => self.interp.leave_fullscreen(&reference),
                 other => Err(XtError::new(format!("Unknown window action \"{other}\""))),
             }
         });
