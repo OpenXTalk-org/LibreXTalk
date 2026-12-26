@@ -28,6 +28,18 @@ export function findChrome() {
   return candidates.find((p) => p && existsSync(p)) ?? null;
 }
 
+/**
+ * What `promise` gives, or an error after `ms`: a Chrome that has stopped
+ * answering would otherwise be waited for without end (2026-12-26).
+ */
+function within(ms, promise, what) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Chrome didn't answer in ${ms / 1000} seconds: ${what}`)), ms);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 export class Browser {
   /**
    * Start headless Chrome. A busy CI machine sometimes takes Chrome a long
@@ -102,10 +114,19 @@ export class Browser {
       proc.on("exit", (code) => reject(new Error(`Chrome exited (${code}): ${err}`)));
     });
     const browser = new Browser(proc, profile, new WebSocket(url));
-    await new Promise((resolve, reject) => {
-      browser.ws.addEventListener("open", resolve, { once: true });
-      browser.ws.addEventListener("error", reject, { once: true });
-    });
+    try {
+      const opened = new Promise((resolve, reject) => {
+        browser.ws.addEventListener("open", resolve, { once: true });
+        browser.ws.addEventListener("error", reject, { once: true });
+      });
+      await within(20000, opened, "connecting");
+      // Up, but does it answer? If not, `launch` tries another.
+      await within(20000, browser.send("Browser.getVersion"), "its version");
+    } catch (e) {
+      proc.kill("SIGKILL");
+      rmSync(profile, { recursive: true, force: true });
+      throw e;
+    }
     return browser;
   }
 
@@ -132,7 +153,8 @@ export class Browser {
   send(method, params = {}, sessionId) {
     const id = this.nextId++;
     this.ws.send(JSON.stringify({ id, method, params, sessionId }));
-    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+    const answer = new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+    return within(60000, answer, method);
   }
 
   /** Open a new tab at `url` and wait for it to load. */
@@ -152,7 +174,7 @@ export class Browser {
       this.listeners.push(l);
     });
     await page.send("Page.navigate", { url });
-    await loaded;
+    await within(60000, loaded, `loading ${url}`);
     return page;
   }
 
