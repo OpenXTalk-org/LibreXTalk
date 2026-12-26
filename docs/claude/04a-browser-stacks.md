@@ -189,7 +189,7 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
   Now the page lets the waiting ones arrive and takes the latest, and the palette lays its tools out again only when the number of columns changes; measured in the app, it answers in about 30 ms.
   **Slim title bars for palettes (STA-30, maintainer 2026-12-25, macOS):** a palette's window has the Mac's utility title bar, 19 points high instead of 28, with smaller buttons; a stack made `toplevel` again gets the ordinary bar back.
   AppKit gives that bar only to an `NSPanel`, and `tao` makes only `NSWindow`s, so `panel.rs` answers `alloc` for `tao`'s window class with an empty panel while a palette's or a menu's window is made; the page says so just before, with the message `panel`.
-  `panel.rs` is the app's one file with `unsafe` (the maintainer agreed, 2026-12-25): it checks the classes' sizes first, and palettes keep the ordinary bar if they aren't as expected; look at it again when `tao` is updated.
+  `panel.rs` is the app's one file with `unsafe` (the maintainer agreed, 2026-12-25): it checks first that both classes keep `tao`'s flag in the same place (sizes alone don't tell: they are rounded up, seen on macOS 26, 2026-12-25), and palettes keep the ordinary bar if they aren't as expected; look at it again when `tao` is updated.
   Changing the class of a window already made crashed when the window closed (AppKit had noted its observers under the first class).
   An ordinary window can't become a panel, so a stack in one gets another window when it becomes a palette.
   `the effective rect` of a palette counts its own bar (`paletteFrame`, WIN-16); Windows and Linux keep the system's ordinary frames.
