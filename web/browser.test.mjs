@@ -1813,6 +1813,35 @@ put ready
   assert.equal(await page.eval(`!!document.getElementById("xt-print")`), false);
 });
 
+test("printing in dark mode prints in light, unless the stack itself is dark", { skip }, async () => {
+  // PRN-5.
+  const page = await pageWith(`create field "F"
+set the rect of field "F" to 20,20,180,60
+put "words" into field "F"
+create button "Go"
+set the rect of button "Go" to 10,80,90,110
+set the script of button "Go" to "on mouseUp; print this card; put the stackAppearance of this stack into a; set the stackAppearance of this stack to dark; put a & slash; end mouseUp"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.eval(`window.print = () => {}`);
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await page.waitFor(`document.querySelector(".xt-window .xt-card [data-ref^='button']")?.closest(".xt-window").classList.contains("xt-dark")`, { what: "the page to go dark" });
+  // How light a color is, from 0 to 255, on what is behind it.
+  const light = (where, what) => page.eval(`(() => { let e = document.querySelector(${JSON.stringify(where)}); const read = (e) => getComputedStyle(e)[${JSON.stringify(what)}].match(/[\\d.]+/g).map(Number); let c = read(e); while (${JSON.stringify(what)} === "backgroundColor" && c[3] === 0 && e.parentElement) { e = e.parentElement; c = read(e); } return c[3] === 0 ? 255 : (c[0] + c[1] + c[2]) / 3; })()`);
+  const print = async (want) => {
+    await page.click('.xt-window .xt-card [data-ref^="button id"]');
+    await waitForMessage(page, want);
+    await page.send("Emulation.setEmulatedMedia", { media: "print", features: [{ name: "prefers-color-scheme", value: "dark" }] });
+    const got = [];
+    for (const part of [".xt-card", ".xt-field", ".xt-button"]) got.push([await light("#xt-print " + part, "backgroundColor"), await light("#xt-print " + part, "color")]);
+    await page.send("Emulation.setEmulatedMedia", { media: "", features: [{ name: "prefers-color-scheme", value: "dark" }] });
+    return got;
+  };
+  for (const [behind, text] of await print("system/")) assert.ok(behind > 200 && text < 100, `light: ${behind}, ${text}`);
+  for (const [behind, text] of await print("dark/")) assert.ok(behind < 100 && text > 150, `dark: ${behind}, ${text}`);
+});
+
 test("quit in a web page asks, and Reload starts it again", { skip }, async () => {
   // QIT-3.
   const page = await pageWith(`create button "Leave"

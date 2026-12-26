@@ -392,3 +392,4 @@ A click's hilite (checkbox, radio button, family) is set through the page's queu
   `into` stretches the card to the rect; the Dictionary only says "scaled to fit", and OXT hasn't been observed.
 - PRN-4: the host gets the finished pages (`Host::print`), each card as it was at its `print`. The page draws them as it draws cards on the screen, not as pictures, in `#xt-print`, which shows only on paper, and calls the browser's print dialog.
   The native app can't print yet: its web view needs the system's print operation.
+- PRN-5 (maintainer, 2026-12-26): cards print in light mode even while the system is dark; a stack whose `stackAppearance` is dark prints dark.

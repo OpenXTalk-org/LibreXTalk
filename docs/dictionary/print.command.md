@@ -4,7 +4,7 @@ type: command
 layer: engine, backend
 status: built
 synonyms:
-rules: PRN-1, PRN-2, PRN-3, PRN-4
+rules: PRN-1, PRN-2, PRN-3, PRN-4, PRN-5
 compat: HyperCard, MetaCard, LiveCode, OpenXTalk
 platforms: all
 ---
@@ -31,7 +31,7 @@ reset printing
 
 ## Description
 
-The page opens the system's print dialog, where a person chooses the printer, or saves a PDF. Cards are printed as they are drawn, their text as text, so it is sharp at any size.
+The page opens the system's print dialog, where a person chooses the printer, or saves a PDF. Cards are printed as they are drawn, their text as text, so it is sharp at any size. They print in light mode even when the system is dark, unless the stack's [`stackAppearance`](stackAppearance.property.md) is dark.
 
 `print <number> cards` starts with the current card. `from ... to ...` prints only that part of a card. `into` says where on the page the card goes, as left, top, right, and bottom in points (72 to an inch), and scales it to that rect.
 

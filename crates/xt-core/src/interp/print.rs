@@ -142,7 +142,10 @@ impl Interpreter {
             return Ok(false);
         }
         let setup = self.print_setup();
-        let look = look_of(host);
+        // PRN-5: paper is light, whatever the system is; a stack that is
+        // dark by its own choice stays so.
+        let mut look = look_of(host);
+        look.system_dark = false;
         for card in what {
             // Drawn as it is now, whatever the script changes after this.
             let request = self
