@@ -1641,6 +1641,8 @@ pub struct Interpreter {
     saved_trees: HashMap<ObjId, PartNode>,
     /// State for `any`, a simple xorshift generator.
     rng: u64,
+    /// `the centuryCutoff` (DAT-12).
+    century_cutoff: i64,
     /// What `randomBytes` and `uuid` are made from (RND-1), once one is used.
     random_seed: Option<Vec<u8>>,
     /// The stacks, cards, and controls.
@@ -1861,6 +1863,7 @@ impl Interpreter {
             saved_trees: HashMap::new(),
             // Seeded from the host's clock on the first `run`.
             rng: 0,
+            century_cutoff: crate::datetime::CENTURY_CUTOFF,
             random_seed: None,
             waits: Vec::new(),
             pending_close: None,
@@ -2275,6 +2278,10 @@ impl Interpreter {
                 // IDL-2: milliseconds; the idleTicks is the same in ticks
                 // (sixtieths of a second), as in LiveCode.
                 "idlerate" => self.push(self.idle_rate.to_string()),
+                "centurycutoff" => self.push(self.century_cutoff.to_string()),
+                // RND-3: where the random numbers have got to, as a 32-bit
+                // number, as OpenXTalk's is.
+                "randomseed" => self.push((self.rng as i32).to_string()),
                 "scripttextfont" => self.push(self.script_text_font.clone()),
                 "scripttextsize" => self.push(self.script_text_size.clone()),
                 "xtsnippets" => self.push(self.all_snippets()),
@@ -2379,8 +2386,17 @@ impl Interpreter {
                                     }),
                             )
                             .collect(),
+                        // LST-4: the player's too, and those said without an
+                        // object, which the dictionary may have as functions.
                         _ => crate::names::properties()
                             .into_iter()
+                            .chain(
+                                crate::stdlib::scripted_parts()
+                                    .into_iter()
+                                    .filter(|p| p.name.eq_ignore_ascii_case("player"))
+                                    .flat_map(|p| p.props.into_iter().map(|d| d.name)),
+                            )
+                            .chain(GLOBAL_PROPERTIES.iter().map(|n| n.to_string()))
                             .chain(crate::names::documented("property").map(str::to_string))
                             .collect(),
                     };
@@ -3245,6 +3261,23 @@ impl Interpreter {
                 } else if name == "xtscriptcolors" {
                     crate::script_colors::ColorSet::parse(value.text())?;
                     self.script_colors = value.text().trim().to_string();
+                } else if name == "randomseed" || name == "centurycutoff" {
+                    let n = to_number(value.text())
+                        .ok()
+                        .filter(|n| n.fract() == 0.0 && n.abs() < 9e15)
+                        .ok_or_else(|| {
+                            XtError::new(format!(
+                                "The {name} is a whole number, not \"{}\"",
+                                value.text()
+                            ))
+                        })? as i64;
+                    if name == "centurycutoff" {
+                        self.century_cutoff = n;
+                    } else {
+                        // Spread over 64 bits, so that seeds near each other
+                        // begin unlike each other; never 0, which stays 0.
+                        self.rng = splitmix(n as u64).max(1);
+                    }
                 } else if name == "idlerate" || name == "idleticks" {
                     let n: f64 = value.text().trim().parse().map_err(|_| {
                         XtError::new(format!("The {name} is a number, not \"{}\"", value.text()))
@@ -4135,7 +4168,7 @@ impl Interpreter {
                 let text = self.pop()?;
                 let now = host.now().as_secs() as i64;
                 let offset = host.utc_offset();
-                match crate::datetime::parse(&text, offset, now) {
+                match crate::datetime::parse_with_cutoff(&text, offset, now, self.century_cutoff) {
                     Some(at) => {
                         let shown: Vec<String> = formats
                             .iter()
@@ -4196,7 +4229,8 @@ impl Interpreter {
                     None => items.clone(),
                 };
                 let case = self.frame_mut().text_rules.case_sensitive;
-                let sorted = sort_pieces(items, &sort_keys, by, descending, case)?;
+                let sorted =
+                    sort_pieces(items, &sort_keys, by, descending, case, self.century_cutoff)?;
                 let delimiter = self.delims().of(kind).unwrap_or("\n").to_string();
                 self.push(sorted.join(&delimiter));
             }
@@ -15529,10 +15563,11 @@ fn sort_pieces(
     by: SortType,
     descending: bool,
     case_sensitive: bool,
+    cutoff: i64,
 ) -> Result<Vec<String>, XtError> {
     use std::cmp::Ordering;
     let mut order: Vec<usize> = (0..pieces.len()).collect();
-    let date = |s: &str| crate::datetime::parse(s, 0, 0);
+    let date = |s: &str| crate::datetime::parse_with_cutoff(s, 0, 0, cutoff);
     let compare = |a: &str, b: &str| -> Ordering {
         match by {
             SortType::DateTime => match (date(a), date(b)) {
@@ -16194,6 +16229,15 @@ fn to_index(s: &str) -> Result<i64, XtError> {
 }
 
 /// A nonzero starting value for the random number generator, from a time.
+/// SplitMix64's last steps, a public domain way to spread a number's bits
+/// (Sebastiano Vigna): the same number always gives the same one (RND-3).
+fn splitmix(n: u64) -> u64 {
+    let mut z = n.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
 fn seed(now: Duration) -> u64 {
     let nanos = now.as_nanos() as u64;
     if nanos == 0 {
@@ -16572,6 +16616,17 @@ fn script_text_size(text: &str) -> Result<String, XtError> {
         ))),
     }
 }
+
+/// Global properties `the propertyNames` also gives (LST-4), as OXT's does:
+/// other lists of the engine's have them.
+const GLOBAL_PROPERTIES: [&str; 6] = [
+    "loadedExtensions",
+    "logMessage",
+    "screenMouseLoc",
+    "stacksInUse",
+    "systemAppearance",
+    "tool",
+];
 
 /// WRN-2: is this (lowercase) name a standard OpenXTalk property that
 /// libreXTalk hasn't built? The list is kept in `unbuilt-properties.txt`.

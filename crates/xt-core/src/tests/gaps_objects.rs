@@ -1057,3 +1057,75 @@ put the rect of group "in" && the rect of group "outer"
         ]
     );
 }
+
+#[test]
+fn the_unicode_properties_are_utf_16() {
+    // TXT-6: low byte first, observed in OXT-Beyond, 2026-12-25.
+    let out = run(r#"
+create field "f"
+set the unicodeText of field "f" to numToByte(65) & numToByte(0) & numToByte(66) & numToByte(38)
+put the text of field "f" is "A" & numToCodepoint(9794)
+put the number of bytes in the unicodeText of field "f" && byteToNum(byte 4 of the unicodeText of field "f")
+put the unicodePlainText of field "f" is the unicodeText of field "f"
+create button "b"
+set the unicodeLabel of button "b" to uniEncode("Go")
+put the label of button "b" && uniDecode(the unicodeTitle of button "b")
+set the unicodeText of button "b" to numToByte(65) & numToByte(0) & numToByte(66)
+put the text of button "b"
+"#);
+    assert_eq!(out, ["true", "4 38", "true", "Go Go", "A"]);
+    let err = run_err("create field \"f\"\nset the unicodePlainText of field \"f\" to \"x\"");
+    assert!(err.message.contains("can't be changed"), "{}", err.message);
+}
+
+#[test]
+fn a_random_seed_gives_the_same_numbers_again() {
+    // RND-3
+    let out = run(r#"
+set the randomSeed to 7
+repeat 20 times
+  put random(1000) & "," after tFirst
+end repeat
+set the randomSeed to 7
+repeat 20 times
+  put random(1000) & "," after tSecond
+end repeat
+set the randomSeed to 0
+repeat 20 times
+  put random(1000) & "," after tThird
+end repeat
+put (tFirst is tSecond) && (tFirst is tThird)
+"#);
+    assert_eq!(out, ["true false"]);
+    assert!(run_err("set the randomSeed to \"x\"")
+        .message
+        .contains("whole number"));
+}
+
+#[test]
+fn the_century_cutoff_says_which_century_a_short_year_is_in() {
+    // DAT-12
+    let out = run(r#"
+put the centuryCutoff
+repeat for each item y in "35,50"
+  set the centuryCutoff to y
+  put "1/2/40" into tDate
+  convert tDate to dateItems
+  put item 1 of tDate
+  put "1/2/40,1/2/99" into tDates
+  sort items of tDates descending dateTime
+  put tDates
+end repeat
+"#);
+    assert_eq!(
+        out,
+        ["35", "1940", "1/2/99,1/2/40", "2040", "1/2/40,1/2/99"]
+    );
+}
+
+#[test]
+fn the_property_names_have_the_players_and_the_global_ones() {
+    // LST-4
+    let out = run("put the propertyNames into tNames\nrepeat for each item p in \"paused,looping,tool,stacksInUse,unicodeText\"\n  put p is among the lines of tNames\nend repeat");
+    assert_eq!(out, ["true"; 5]);
+}

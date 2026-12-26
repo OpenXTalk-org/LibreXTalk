@@ -45,7 +45,6 @@ cardnames
 casesensitive
 centered
 centerrectangle
-centurycutoff
 charindex
 charset
 checkmark
@@ -198,7 +197,6 @@ listindent
 listindex
 liststyle
 liveresizing
-loadedextensions
 loadedtime
 locked
 lockmessages
@@ -303,7 +301,6 @@ qtidlerate
 raisemenus
 raisepalettes
 raisewindows
-randomseed
 rawclipboarddata
 rawdragdata
 recordchannels
@@ -345,7 +342,6 @@ scale
 scaleindependently
 screen
 screengamma
-screenmouseloc
 screennopixmaps
 screenpixelscale
 screenpixelscales
@@ -391,7 +387,6 @@ sslcertificates
 stackfiletype
 stackfileversion
 stacklimit
-stacksinuse
 startframe
 starttime
 startupiconic
@@ -401,7 +396,6 @@ statusiconmenu
 statusicontooltip
 styledtext
 system
-systemappearance
 systemcolorselector
 systemfileselector
 systempixelscale
@@ -421,7 +415,6 @@ tilt
 timescale
 title
 titlewidth
-tool
 tooltipdelay
 topmargin
 traceabort
@@ -437,11 +430,6 @@ unboundedhscroll
 unboundedvscroll
 unicodeacceleratortext
 unicodeformattedtext
-unicodelabel
-unicodeplaintext
-unicodetext
-unicodetitle
-unicodetooltip
 urlresponse
 usedesktopappearance
 usepixelscaling

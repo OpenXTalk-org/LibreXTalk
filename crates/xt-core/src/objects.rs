@@ -728,6 +728,22 @@ pub fn canonical_prop(key: &str) -> String {
     canonical.to_string()
 }
 
+/// TXT-6: the property whose text a `unicode...` one gives as UTF-16, for
+/// the kinds that have it (observed in OXT-Beyond, 2026-12-25).
+fn utf16_of(kind: ObjKind, key: &str) -> Option<&'static str> {
+    use ObjKind::*;
+    let group = is_group(kind);
+    Some(match key {
+        "unicodetext" if matches!(kind, Button | Field | Graphic) => "text",
+        "unicodeplaintext" if kind == Field => "text",
+        "unicodelabel" | "unicodetitle" if group || matches!(kind, Stack | Button | Graphic) => {
+            "label"
+        }
+        "unicodetooltip" if is_control(kind) || group => "tooltip",
+        _ => return None,
+    })
+}
+
 /// Every built-in property name, lowercase, for the dictionary's coverage
 /// check (DIC-2): the prototype properties of every kind, the common and
 /// rect-derived ones, the colors, and the computed ones.
@@ -773,6 +789,11 @@ fn base_property_names() -> Vec<String> {
         "xtpropertyinfo",
         "cardnames",
         "cardids",
+        "unicodetext",
+        "unicodeplaintext",
+        "unicodelabel",
+        "unicodetitle",
+        "unicodetooltip",
         "childcontrolnames",
         "childcontrolids",
         "controlnames",
@@ -4359,6 +4380,12 @@ impl World {
         {
             key = stored.to_string();
         }
+        // TXT-6: low byte first, as OpenXTalk gives it on today's computers.
+        if let Some(plain) = utf16_of(obj.kind, &key) {
+            let text = self.get_prop(id, plain)?;
+            let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            return Ok(Value::from(bytes));
+        }
         if let Some(value) = obj.props.get(&key).filter(|v| v.is_array() || v.is_data()) {
             return Ok(value.clone());
         }
@@ -4379,6 +4406,24 @@ impl World {
         if key == "styledtext" && kind == ObjKind::Field {
             let (text, runs) = crate::styles::from_styled(&value)?;
             return self.set_styled(id, &text, runs);
+        }
+        // TXT-6: UTF-16 bytes, a last odd one left out.
+        if let Some(plain) = utf16_of(kind, &key) {
+            if key == "unicodeplaintext" {
+                return Err(XtError::new(
+                    "The unicodePlainText of a field can't be changed; set its unicodeText",
+                ));
+            }
+            let bytes = value.bytes();
+            let units = bytes
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|b| u16::from_le_bytes(*b));
+            let text: String = char::decode_utf16(units)
+                .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
+                .collect();
+            return self.set_prop(id, plain, &text);
         }
         // CLR-7: a pixel number sets its color as red,green,blue.
         if let Some(color) = pixel_color(&key).filter(|_| has_colors(kind)) {
