@@ -217,7 +217,10 @@ function describePart(part, originLeft, originTop) {
         d.tag = d.menuMode === "tabbed" || d.menuMode === "combobox" ? "div" : "button";
         // MNU-43: a combo box shows what was typed or chosen, which may be
         // nothing, so it falls back on neither its name nor its first item.
-        if (d.menuMode === "combobox") d.label = String(props.label ?? "");
+        if (d.menuMode === "combobox") {
+          d.label = String(props.label ?? "");
+          d.autoComplete = String(props.autocomplete ?? "filter,highlight").toLowerCase().split(",").map((word) => word.trim());
+        }
         if (d.menuMode === "option" && !props.label) {
           // An option menu shows its choice, or its first item.
           const first = d.menu.find((i) => !i.separator && i.depth === 0);
@@ -4636,16 +4639,20 @@ function cellEditing(doc, el, d, events) {
   if (editingCell?.ref === d.ref) open(editingCell.row, editingCell.column, false, editingCell);
 }
 
+/** The field or combo box a press began on, `{ ref, el }` (EVT-25). */
+let pressedText = null;
+
 /**
  * A field's messages (EVT-3): openField on focus; closeField on leaving if
  * the text changed, else exitField; and keyDown with the key, and
  * returnInField for Return, before the key is typed: the key is typed only
  * if no handler took the message or it was passed (EVT-1); and arrowKey
  * for the arrows (KEY-5). A combo box's text is its `label`, has one line,
- * and takes Return itself (`onReturn`, MNU-43).
+ * and takes Return itself (`onReturn`, MNU-43); its list is `within` it.
+ * Gives back what tells the engine the person left it.
  */
-function fieldMessages(el, ref, events, { property = "text", onReturn = null } = {}) {
-  if (!events.key) return;
+function fieldMessages(el, ref, events, { property = "text", onReturn = null, within = null } = {}) {
+  if (!events.key) return () => {};
   // Would a handler hear this message (EVT-12)? No, if it can't be asked.
   const hears = (message) => !!events.heard?.(ref, message);
   // Tell the engine what the person selects, in characters (SEL-2).
@@ -4669,6 +4676,21 @@ function fieldMessages(el, ref, events, { property = "text", onReturn = null } =
     tellField(ref, "textChanged", events);
   });
   for (const name of ["select", "keyup", "mouseup", "focus"]) el.addEventListener(name, report);
+  // EVT-25: a press can redraw the card (text typed elsewhere wasn't drawn
+  // yet) before the browser moves the focus, which then goes nowhere: the
+  // field pressed is gone. The one drawn in its place takes the focus on
+  // the release, with the caret where the pointer is.
+  el.addEventListener("pointerdown", (e) => {
+    pressedText = e.button === 0 ? { ref, el } : null;
+  });
+  el.addEventListener("pointerup", (e) => {
+    const pressed = pressedText;
+    pressedText = null;
+    if (pressed?.ref !== ref || pressed.el === el || el.ownerDocument.activeElement === el) return;
+    el.focus();
+    const at = el.ownerDocument.caretPositionFromPoint?.(e.clientX, e.clientY);
+    if (at?.offsetNode === el) el.setSelectionRange?.(at.offset, at.offset);
+  });
   // Where a click landed in the text, for the clickLine and the rest
   // (EVT-5): the caret is there once the button comes up, before the
   // click's mouseUp is sent.
@@ -4677,15 +4699,21 @@ function fieldMessages(el, ref, events, { property = "text", onReturn = null } =
     events.clickChar?.(ref, toChars(el.value, el.selectionStart));
   });
   el.addEventListener("focus", () => {
-    if (restoring) return;
+    // Back from its list, a combo box was never left.
+    if (restoring || (within && openFields.has(ref))) return;
     openFields.set(ref, el.value);
     events.send(ref, "openField");
   });
-  el.addEventListener("blur", () => {
+  const leave = () => {
     if (restoring || !openFields.has(ref)) return;
     const before = openFields.get(ref);
     openFields.delete(ref);
-    events.send(ref, el.value === before ? "exitField" : "closeField");
+    // A combo box left from its list may have been redrawn since.
+    const now = el.isConnected ? el : (el.ownerDocument.querySelector(`[data-ref="${CSS.escape(ref)}"]`) ?? el);
+    events.send(ref, now.value === before ? "exitField" : "closeField");
+  };
+  el.addEventListener("blur", (e) => {
+    if (!within?.(e.relatedTarget)) leave();
   });
   el.addEventListener("keydown", async (e) => {
     if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -4785,6 +4813,7 @@ function fieldMessages(el, ref, events, { property = "text", onReturn = null } =
     // PAR-5: the two lines look as the engine now says they do.
     if (typed === "\n" && field.querySelector(".xt-line")) events.redraw?.();
   }
+  return leave;
 }
 
 /**
@@ -5206,8 +5235,8 @@ function limitLines(list, lines) {
 /**
  * A combo box (MNU-43): a text field with a button at its right that opens
  * the list, so it looks and works unlike an option menu. The text is the
- * button's label. Typing shows the items that contain what was typed; the
- * button, and the Down arrow, show them all. As in OpenXTalk it gets a
+ * button's label. What typing does is its autoComplete (MNU-47); the
+ * button, and the Down arrow, show all the items. As in OpenXTalk it gets a
  * field's messages (openField, closeField, keyDown, ...), and menuPick when
  * an item is chosen.
  */
@@ -5238,15 +5267,28 @@ function buildComboBox(doc, el, d, events) {
   for (const name of ["value", "disabled", "selectionStart", "selectionEnd"]) {
     Object.defineProperty(el, name, { get: () => input[name], set: (value) => (input[name] = value) });
   }
-  const pick = (path) => events.pick(d.ref, path);
+  // The box as drawn now: the engine may have redrawn it since.
+  const current = () => (el.isConnected ? el : doc.querySelector(`[data-ref="${CSS.escape(d.ref)}"]`));
+  const pick = (path) => {
+    current()?.focus();
+    events.pick(d.ref, path);
+  };
+  let leave = () => {};
   const show = (nodes, focus) => {
     if (!nodes.length) return closeOpenMenu?.();
-    // The box as drawn now: the engine may have redrawn it since.
-    const box = el.isConnected ? el : doc.querySelector(`[data-ref="${CSS.escape(d.ref)}"]`);
+    const box = current();
     if (!box) return;
     const list = openMenu(doc, box, nodes, pick, false, null, focus);
     list.style.minWidth = `${box.getBoundingClientRect().width}px`;
     limitLines(list, d.menuLines);
+    // The list is part of the combo box: going into it doesn't leave the
+    // field, but going elsewhere from it does.
+    list.addEventListener("focusout", () =>
+      setTimeout(() => {
+        const at = doc.activeElement;
+        if (!at?.closest?.(".xt-menu") && !current()?.contains(at)) leave();
+      }, 0),
+    );
     return list;
   };
   // This combo box's open list, and the item Return would choose there.
@@ -5266,18 +5308,31 @@ function buildComboBox(doc, el, d, events) {
     wasOpen = false;
   });
   if (events.set) {
-    input.addEventListener("input", () => {
-      events.set(d.ref, "label", input.value);
+    input.addEventListener("input", (e) => {
+      const does = (word) => d.autoComplete.includes(word);
       const typed = input.value.trim().toLowerCase();
-      if (d.stackMenu) return;
-      if (!typed) return closeOpenMenu?.();
-      const nodes = menuTree(d.menu).filter((n) => !n.separator && n.label.toLowerCase().includes(typed));
-      const list = show(nodes, false);
-      // MNU-46: the best match is highlighted, for Return: the item typed
-      // in full, else the first that starts with the text, else the first.
-      const usable = nodes.filter((n) => n.enabled && !n.children.length);
       const starts = (n) => n.label.toLowerCase().startsWith(typed);
+      const all = menuTree(d.menu);
+      const nodes = typed ? all.filter((n) => !n.separator && (does("starts") ? starts(n) : n.label.toLowerCase().includes(typed))) : [];
+      // The best match (MNU-46): the item typed in full, else the first
+      // that starts with the text, else the first.
+      const usable = nodes.filter((n) => n.enabled && !n.children.length);
       const best = usable.find((n) => n.label.toLowerCase() === typed) ?? usable.find(starts) ?? usable[0];
+      // MNU-47: the rest of it is typed too, and selected, so the next key
+      // replaces it. Not while deleting, which would put it right back.
+      const length = input.value.length;
+      const deleting = String(e.inputType ?? "").startsWith("delete");
+      if (does("complete") && best && starts(best) && !deleting && input.selectionStart === length && input.value === input.value.trimStart()) {
+        input.value += best.label.slice(length);
+        input.setSelectionRange(length, input.value.length);
+      }
+      events.set(d.ref, "label", input.value);
+      if (d.stackMenu) return;
+      // With neither, typing leaves the list alone, as on a Mac.
+      if (!does("filter") && !does("highlight")) return;
+      if (!typed) return closeOpenMenu?.();
+      const list = show(does("filter") ? nodes : all, false);
+      if (!does("highlight")) return;
       const item = best && list?.querySelector(`.xt-menu-item[data-line="${best.line}"]`);
       item?.classList.add("xt-menu-match");
       item?.scrollIntoView?.({ block: "nearest" });
@@ -5297,8 +5352,9 @@ function buildComboBox(doc, el, d, events) {
     if (next) next.focus();
     else showAll(true);
   });
-  fieldMessages(input, d.ref, events, {
+  leave = fieldMessages(input, d.ref, events, {
     property: "label",
+    within: (to) => Boolean(openList()?.contains(to)),
     // Return chooses the highlighted item; with the list closed (Escape),
     // only one typed in full, whatever its case, so new text can stay.
     onReturn: () => {
@@ -6307,7 +6363,9 @@ function openMenu(doc, anchor, nodes, onPick, side = false, place = null, focus 
   const keys = (e) => {
     if (e.key === "Escape") {
       close();
-      anchor.focus?.();
+      // What opened it, as drawn now.
+      const now = anchor.isConnected || !anchor.dataset?.ref ? anchor : doc.querySelector(`[data-ref="${CSS.escape(anchor.dataset.ref)}"]`);
+      now?.focus?.();
     }
   };
   doc.addEventListener("pointerdown", outside, true);

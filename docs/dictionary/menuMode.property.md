@@ -17,7 +17,7 @@ In a web page a pulldown or comboBox menu opens below the button; a popup opens 
 
 An `option` menu is for a setting: the button shows the item chosen last, with small arrows up and down, and its menu opens over the button with that item (the [`menuHistory`](menuHistory.property.md)) under the pointer (MNU-45).
 
-A `comboBox` is a text field with an arrow button at its end (MNU-43). What is typed or chosen is the button's [`label`](label.property.md). Typing shows the items that contain it; the arrow, or the Down arrow key, shows them all. The best match is highlighted, one that starts with the text first, and Return chooses it (MNU-46). To keep other text, press Escape before Return, or just leave the field. Choosing an item sends `menuPick`. The button also gets a field's messages, such as `openField` and `closeField`, as in OpenXTalk.
+A `comboBox` is a text field with an arrow button at its end (MNU-43). What is typed or chosen is the button's [`label`](label.property.md). What typing does is its [`autoComplete`](autoComplete.property.md): at first it shows the items that contain the text; the arrow, or the Down arrow key, shows them all. The best match is highlighted, one that starts with the text first, and Return chooses it (MNU-46). To keep other text, press Escape before Return, or just leave the field. Choosing an item sends `menuPick`. The button also gets a field's messages, such as `openField` and `closeField`, as in OpenXTalk.
 
 ## Syntax
 
