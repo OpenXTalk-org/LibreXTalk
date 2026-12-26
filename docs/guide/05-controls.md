@@ -1,6 +1,6 @@
 # Buttons, fields, and other controls
 
-The things on a card are **controls**: buttons to click, fields that hold text, scrollbars, graphics, images, players, and more. In the IDE you draw them with the Tools palette; a script can make them too, with [`create`](../dictionary/create.command.md), and change any of their **properties** with `set`.
+The things on a card are **controls**: buttons to click, fields that hold text, scrollbars, graphics, images, players, and more. In the IDE you draw them with the Tools palette (tap Command, Control, or Option to go back to the Pointer tool); a script can make them too, with [`create`](../dictionary/create.command.md), and change any of their **properties** with `set`.
 
 ## Where a control is
 

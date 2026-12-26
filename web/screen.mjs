@@ -253,7 +253,7 @@ export class Screen {
     });
     // The keys held down, for the shiftKey, the keysDown, and the rest
     // (KEY-4): told to the engine as they change, before any handler runs.
-    for (const name of ["keydown", "keyup", "pointerdown", "pointermove"]) {
+    for (const name of ["keydown", "keyup", "pointerdown", "pointerup", "pointermove"]) {
       document.addEventListener(name, (e) => this.#trackKeys(e), true);
     }
     addEventListener("blur", () => this.#trackKeys(null));
@@ -925,7 +925,7 @@ export class Screen {
     win.addEventListener("blur", () => setTimeout(() => this.#leftMenu(ref)));
     this.#menusTakePress(doc, ref);
     // Keys, as in the page (KEY-2, KEY-4, MNU-13).
-    for (const name of ["keydown", "keyup", "pointerdown", "pointermove"]) {
+    for (const name of ["keydown", "keyup", "pointerdown", "pointerup", "pointermove"]) {
       doc.addEventListener(name, (e) => this.#trackKeys(e), true);
     }
     win.addEventListener("blur", () => this.#trackKeys(null));
@@ -1350,6 +1350,10 @@ export class Screen {
    * a field, and not with Command or Control (menu shortcuts).
    */
   #held = new Set();
+  // TL-28: the modifier key held alone while a control may be drawn, and
+  // whether a mouse button is down.
+  #tapped = "";
+  #pressing = false;
   #keysSent = "";
   #zoomNoted = false;
 
@@ -1417,12 +1421,39 @@ export class Screen {
   }
 
   /**
+   * TL-28: while an object tool draws new controls, Command, Control, or
+   * Option (Alt) goes back to the pointer tool. The arrow shows while the
+   * key is down, and letting it go chooses the tool, so a shortcut such as
+   * Command-Z, or a press with the key held, still does what it does and
+   * the tool stays. `null` is the window losing the focus, as when
+   * Command-Tab goes to another app.
+   */
+  #tapToPointer(e) {
+    if (e?.type.startsWith("pointer")) this.#pressing = e.buttons !== 0;
+    if (e?.type === "pointermove") return;
+    const card = () => this.#documents().map((doc) => doc.querySelector(".xt-creating:not(.xt-painting)")).find(Boolean);
+    const key = this.#tapped;
+    if (e?.type === "keydown" && ["Meta", "Control", "Alt"].includes(e.key)) {
+      if (e.repeat) return;
+      // One key alone, not while a control is being dragged out.
+      this.#tapped = !key && !this.#pressing && card() ? e.key : "";
+      // Alt alone would open a browser's own menus on Windows and Linux.
+      if (this.#tapped === "Alt") e.preventDefault();
+    } else this.#tapped = "";
+    for (const doc of this.#documents()) doc.documentElement.classList.toggle("xt-to-pointer", !!this.#tapped);
+    if (e?.type !== "keyup" || !key || e.key !== key) return;
+    const ref = card()?.dataset.ref;
+    if (ref) this.events.edit("pointer", ref, {});
+  }
+
+  /**
    * Keep the engine told which keys are held (KEY-4). As in LiveCode, the
    * commandKey is Command on macOS and Control elsewhere. `null` (the
    * window lost focus) lets go of everything.
    */
   #trackKeys(e) {
     if (e?.type === "keydown" && this.#stopKey(e)) return;
+    this.#tapToPointer(e);
     if (e === null) this.#held.clear();
     else if (e.type === "keydown" && e.code) this.#held.add(keyCode(e));
     else if (e.type === "keyup") this.#held.delete(keyCode(e));
