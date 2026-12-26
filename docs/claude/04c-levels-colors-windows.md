@@ -123,6 +123,12 @@ Without the Tools palette it draws a round brush as a circle of its size.
 Beside its shape are OXTide's Brush icon and, with the brush's width in pixels, its LineSize icon, in the ink (maintainer, 2026-12-23: "use the OXTide svgIcons in the Brush Settings palette too"); the sliders keep plain labels, as the set has no icon for hardness, spacing, or opacity. The Tour's Brush Settings button shows the Brush icon, which follows the Tour's look.
 **Swatches line up (TL-25, maintainer, 2026-12-23):** the Tools palette's swatch rows start where the tool buttons do (8 pixels in), at every width, and each picture is centered in its cell, above the label: the color box with its red slash, the Draw Filled square, a shape, and a width's icon with its number together.
 **Label fields (TL-26, maintainer, 2026-12-25):** the Tools palette has a Label Field, before Field: its text is `Label:`, and it is locked, transparent, without a border, and unwrapped, with autoHilite false, as OpenXTalk's label fields are in the stacks read (libDate).
+  Its text is aligned right (maintainer, 2026-12-26).
+**Starter labels (BTN-20, maintainer, 2026-12-26):** a new button without a name or a label, from the Tools palette or `create button`, starts with one that says what it is: Button, Default, Check Box, Radio Button, Menu, or Popup; option menus, combo boxes, and tabs show their items instead.
+  It follows the button's style until the button has a label or a name; a name takes its place, so `create button` and then `set the name of it to "OK"` still shows OK.
+  OpenXTalk's own `create button` leaves the label empty (observed); buttons of a scripted kind have none either.
+  Once saved and opened again it is a label like any other.
+  Fields stay empty, but for the label field; a new svgIcon has its star (SVI-5).
 The Inspector's `lockText` checkbox unlocks it.
 A List Field from the palette is locked too (LFD-5), and the Align palette's own labels are.
 

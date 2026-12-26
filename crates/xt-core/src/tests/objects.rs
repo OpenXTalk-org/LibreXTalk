@@ -4732,3 +4732,77 @@ end try
 "#;
     assert_eq!(run(script), vec!["two", "2", "hi", "plain stack: an error"]);
 }
+
+#[test]
+fn a_new_button_without_a_name_says_what_it_is() {
+    // BTN-20 (maintainer, 2026-12-26)
+    let out = run(r#"
+function L
+  return "[" & the label of the last button & "]"
+end L
+create button
+put L()
+set the default of the last button to true
+put L()
+set the style of the last button to "checkbox"
+put L()
+set the style of the last button to "radioButton"
+put L()
+set the style of the last button to "menu"
+set the menuMode of the last button to "pulldown"
+put L()
+set the menuMode of the last button to "popup"
+put L()
+set the menuMode of the last button to "option"
+put L()
+set the style of the last button to "standard"
+set the name of the last button to "OK"
+put L() && the short name of the last button
+set the style of the last button to "checkbox"
+put L()
+create button
+set the label of the last button to "Mine"
+set the style of the last button to "checkbox"
+set the name of the last button to "B"
+put L()
+create button "Named"
+put L()
+set the label of the templateButton to "Template"
+create button
+put L()
+set the style of the last button to "checkbox"
+put L()
+reset the templateButton
+set the default of the templateButton to true
+create button
+put L()
+reset the templateButton
+part Big extends button
+end part
+create Big
+put L()
+create svgIcon
+put the iconPresetName of it
+"#);
+    assert_eq!(
+        out,
+        [
+            "[Button]",
+            "[Default]",
+            "[Check Box]",
+            "[Radio Button]",
+            "[Menu]",
+            "[Popup]",
+            "[]",
+            "[] OK",
+            "[]",
+            "[Mine]",
+            "[]",
+            "[Template]",
+            "[Template]",
+            "[Default]",
+            "[]",
+            "Star"
+        ]
+    );
+}

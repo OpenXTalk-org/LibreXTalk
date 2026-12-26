@@ -91,6 +91,9 @@ struct Slot {
 
 #[derive(Default)]
 pub struct World {
+    /// New buttons without a name, whose label is still the one they started
+    /// with (BTN-20). Not saved: from then on it is a label like any other.
+    starter_labels: HashSet<ObjId>,
     slots: Vec<Slot>,
     free: Vec<usize>,
     /// Objects other than stacks, by their stack and their id. Ids are
@@ -1370,8 +1373,14 @@ impl World {
 
     /// Give a new object what its kind's template set (TPL-3): every
     /// property that differs from the kind's default, the script too, but
-    /// not the name, which `create` gives.
+    /// not the name, which `create` gives. Then a button with neither a
+    /// name nor a label gets a label to start with (BTN-20).
     pub fn apply_template(&mut self, id: ObjId) {
+        self.copy_template(id);
+        self.give_starter_label(id);
+    }
+
+    fn copy_template(&mut self, id: ObjId) {
         let Some(kind) = self.get(id).map(|o| o.kind) else {
             return;
         };
@@ -4843,9 +4852,63 @@ impl World {
         self.set_prop_linked(id, name, value)?;
         // A stack being opened keeps the rects its file has.
         if !self.opening {
-            self.fit_groups_after(id, &canonical_prop(&name.to_lowercase()));
+            let key = canonical_prop(&name.to_lowercase());
+            self.fit_groups_after(id, &key);
+            self.starter_label_after(id, &key);
         }
         Ok(())
+    }
+
+    /// BTN-20 (maintainer, 2026-12-26): a new button without a name or a
+    /// label says what it is, so there is something to see. A name given
+    /// after (`create button`, then `set the name of it`) takes the label's
+    /// place, as it did before there was one.
+    fn give_starter_label(&mut self, id: ObjId) {
+        let empty = |key: &str| self.prop_or(id, key, "").is_empty();
+        let button = |o: &Object| o.kind == ObjKind::Button && o.part.is_none();
+        if self.get(id).is_some_and(button) && empty("name") && empty("label") {
+            self.starter_labels.insert(id);
+            self.starter_label_after(id, "style");
+        }
+    }
+
+    /// The starter label follows what the button becomes, until it has a
+    /// name or a label of its own.
+    fn starter_label_after(&mut self, id: ObjId, key: &str) {
+        if !self.starter_labels.contains(&id) {
+            return;
+        }
+        let label = match key {
+            "label" => {
+                self.starter_labels.remove(&id);
+                return;
+            }
+            "name" => {
+                self.starter_labels.remove(&id);
+                ""
+            }
+            "style" | "menumode" | "default" => {
+                let is = |key: &str| self.prop_or(id, key, "").to_lowercase();
+                match (is("style").as_str(), is("menumode").as_str()) {
+                    ("checkbox", _) => "Check Box",
+                    ("radiobutton", _) => "Radio Button",
+                    // These show their choice, or their tabs.
+                    ("menu", "option" | "combobox" | "tabbed") => "",
+                    ("menu", "popup") => "Popup",
+                    ("menu", _) => "Menu",
+                    _ if is("default") == "true" => "Default",
+                    _ => "Button",
+                }
+            }
+            _ => return,
+        };
+        if let Some(obj) = self.get_mut(id) {
+            obj.props.insert("label".into(), Value::from(label));
+        }
+    }
+
+    fn prop_or(&self, id: ObjId, key: &str, or: &str) -> String {
+        self.get_prop(id, key).unwrap_or_else(|_| or.to_string())
     }
 
     /// Mark a button as clicked, or not (BTN-19).

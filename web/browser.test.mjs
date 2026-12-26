@@ -1372,6 +1372,11 @@ put ready
   await page.send("Input.insertText", { text: "Z" });
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(await page.eval(text), "Label:");
+  assert.equal(await page.eval(`getComputedStyle(${field}).textAlign`), "right");
+  // BTN-20: a new default button says so.
+  await press(await at(tool("defaultbutton")));
+  await press(await at(tool("defaultbutton")), 2);
+  await page.waitFor(`[...document.querySelectorAll(".xt-top .xt-card .xt-button")].some((b) => b.textContent === "Default")`, { what: "the default button's label" });
 });
 
 test("Polygon and Curve picked in the Tools palette draw as such", { skip }, async () => {
