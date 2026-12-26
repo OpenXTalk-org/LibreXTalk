@@ -341,6 +341,7 @@ dependencies = [
  "xt-image",
  "xt-outline",
  "xt-stackfile",
+ "xt-xml",
 ]
 
 [[package]]
@@ -358,6 +359,7 @@ dependencies = [
  "xt-compress",
  "xt-image",
  "xt-outline",
+ "xt-xml",
 ]
 
 [[package]]
@@ -412,6 +414,14 @@ dependencies = [
  "xt-image",
  "xt-outline",
  "xt-stackfile",
+ "xt-xml",
+]
+
+[[package]]
+name = "xt-xml"
+version = "26.0.0-beta.3"
+dependencies = [
+ "xt-core",
 ]
 
 [[package]]

@@ -272,3 +272,6 @@ Most of the code was written by an AI assistant (Claude) working with the mainta
 | OXT-Beyond 9.7.1's Dictionary, 2026-12-26: `print`, `open printing`, `open printing to pdf`, and the print settings | docs | *docs only*: PRN-1 to PRN-6 |
 | OXT-Beyond 9.7.1, sandbox run, 2026-12-26: the page contents of a PDF it printed a card into, with `into` | observed behavior | *observed behavior*: PRN-3 |
 | ISO 32000 (PDF), the published format | docs | *docs only*: `web/pdf.mjs`, PRN-6 |
+| OXT-Beyond 9.7.1's Dictionary, 2026-12-26: the `revXML` functions and commands | docs | *docs only*: XML-1 to XML-7 |
+| OXT-Beyond 9.7.1, sandbox runs, 2026-12-26: what the `revXML` functions and commands gave for small documents, well-formed and not | observed behavior | *observed behavior*: XML-1 to XML-7 |
+| Extensible Markup Language (XML) 1.0, W3C | docs | *docs only*: `crates/xt-xml/src/doc.rs` |

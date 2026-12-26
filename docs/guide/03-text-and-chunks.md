@@ -180,3 +180,20 @@ put textDecode(numToChar(138), "MacRoman")
 ```
 
 Stacks that libreXTalk imports from HyperCard are converted for you.
+
+## Reading XML
+
+[`revXMLCreateTree`](../dictionary/revXMLCreateTree.function.md) reads XML text and gives you a number for it. With that number and a path, you can ask for what is in it:
+
+```xtalk
+put "<list><i>One</i><i>Two</i></list>" into tText
+put revXMLCreateTree(tText, true, true, false) into tTree
+put revXMLNodeContents(tTree, "/list/i[2]")
+revXMLDeleteTree tTree
+```
+
+```output
+Two
+```
+
+If the text can't be read, you get a line that begins with `xmlerr` instead of a number.

@@ -49,6 +49,7 @@ pub const MODULES: &[(&str, &str)] = &[
     ("outlines", include_str!("stdlib/outlines.xt")),
     ("packages", include_str!("stdlib/packages.xt")),
     ("externals", include_str!("stdlib/externals.xt")),
+    ("xml", include_str!("stdlib/xml.xt")),
     ("parts", PARTS),
 ];
 

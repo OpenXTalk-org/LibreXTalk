@@ -1,0 +1,9 @@
+[package]
+name = "xt-xml"
+description = "XML documents for libreXTalk's standard library: the revXML functions, as native functions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+xt-core = { path = "../xt-core" }

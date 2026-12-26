@@ -310,6 +310,15 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   Both are standard-library modules, built after the standard library layer exists (roadmap B), each in its own crate.
   Their file access goes through the `Host` and its permission rules.
   Matching their names and parameter order exactly is what makes them drop-in replacements.
+- **revXML built (2026-12-26, XML-1 to XML-7), in the crate `xt-xml`** (native functions, LIB-6; its parser is hand-written, no dependency; the web engine grew by about 90 KB). Matched from the Dictionary and from OXT-Beyond 9.7.1's results.
+  XML-1: `revXMLCreateTree`, `...WithNamespaces`, and both `...FromFile` (in `stdlib/xml.xt`, as native functions can't read files); UTF-8, UTF-16 by its byte order mark, and ISO-8859-1 by its first line.
+  XML-2: spaces between elements are dropped until the element has had other text; `xml:space="preserve"` keeps them.
+  XML-3: strict parsing gives `xmlerr, can't parse xml` and the reason on the next line; lenient passes over unknown entities, unclosed elements, and attributes without quotes.
+  XML-4: a document's own entities work; one in another file is never read; all uses together may stand for 10 MB, and elements may be 256 deep.
+  XML-5: paths, names without prefixes, and the depths, as observed: 0 is the children, not the node itself.
+  XML-6: text outside ASCII comes back as UTF-8 data, as in OXT (`docs/oxt-quirks.md`).
+  XML-7: the commands that change a tree; their result is the new node's path. A name XML can't have is refused, and `revXMLAppend` adds every element (OXT only the first).
+  Not built: messages while reading (`sendMessages`), DTD checking (`revXMLValidateDTD`, `revXMLAddDTD`), XPath, and `revXMLSetMaxEntityAmplification`.
 - XML is also proposed as a second readable form of objects, next to JSON: `the XML of the properties of <part>`. Its exact schema is open.
 
 **Styled text (step 1 built 2026-12-02, STY-1 to STY-5; design in `docs/design/styled-text.md`)**
