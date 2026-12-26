@@ -6118,7 +6118,7 @@ test("the Tools palette's swatches line up with the tool buttons and center thei
     out.tool = box("browse").left;
     return JSON.stringify(out);
   })()`;
-  for (const cols of [1, 2, 3, 4, 5, 6]) {
+  for (const cols of [1, 2, 3, 4, 5, 6, 8]) {
     // Each width in a page of its own: the palette reflows by its columns.
     const page = await pageWith(`set the topLeft of this stack to 560,160
 open stack "tools.xtstack.html"
