@@ -2343,6 +2343,64 @@ go first card
   }
 });
 
+test("a combo box is typed in, filters its list, and looks unlike an option menu", { skip }, async () => {
+  // MNU-43.
+  const page = await pageWith(`
+create button "Opt"
+set the style of button "Opt" to "menu"
+set the menuMode of button "Opt" to "option"
+set the text of button "Opt" to "Apple" & return & "Banana" & return & "Cherry"
+set the rect of button "Opt" to "20,20,160,44"
+create button "Combo"
+set the style of button "Combo" to "menu"
+set the menuMode of button "Combo" to "comboBox"
+set the text of button "Combo" to "Apple" & return & "Banana" & return & "Cherry"
+set the rect of button "Combo" to "20,60,160,84"
+set the script of button "Combo" to "on menuPick p; put p into field 1; end menuPick; on openField; put opened into field 2; end openField; on closeField; put closed into field 2; end closeField"
+create field "Picked"
+set the rect of field "Picked" to "20,100,160,124"
+create field "State"
+set the rect of field "State" to "20,130,160,154"
+`);
+  const combo = `document.querySelector('[data-name="Combo"]')`;
+  const items = `[...document.querySelectorAll(".xt-menu .xt-menu-label")].map((e) => e.textContent).join()`;
+  const field = (name) => `document.querySelector('[data-name="${name}"]').value`;
+  assert.equal(await page.eval(`!!document.querySelector('[data-name="Opt"] input')`), false);
+  assert.equal(await page.eval(`${combo}.querySelector("input").value`), "");
+  // Clicking the text puts the caret there and opens no list.
+  await page.click('[data-name="Combo"] .xt-combo-text');
+  await page.waitFor(`${field("State")} === "opened"`, { what: "openField" });
+  assert.equal(await page.eval(`document.querySelectorAll(".xt-menu").length`), 0);
+  // Typing shows the items with it, and keeps the focus in the text.
+  await page.press("an");
+  await page.waitFor(`${items} === "Banana"`, { what: "the list, filtered" });
+  assert.equal(await page.eval(`document.activeElement.className + ${combo}.querySelector("input").value`), "xt-combo-textan");
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-combo.png`, Buffer.from(data, "base64"));
+  }
+  // Down goes into the list, and Return chooses there.
+  await page.key("ArrowDown");
+  await page.waitFor(`document.activeElement.classList.contains("xt-menu-item")`, { what: "an item with the focus" });
+  await page.press("\n");
+  await page.waitFor(`${field("Picked")} === "Banana"`, { what: "menuPick" });
+  assert.equal(await page.eval(`${combo}.querySelector("input").value`), "Banana");
+  // The arrow shows them all, and closes the list again.
+  await page.click('[data-name="Combo"] .xt-combo-arrow');
+  await page.waitFor(`${items} === "Apple,Banana,Cherry"`, { what: "the whole list" });
+  await page.click('[data-name="Combo"] .xt-combo-arrow');
+  await page.waitFor(`!document.querySelector(".xt-menu")`, { what: "the list to close" });
+  // Return chooses the item typed in full; other text just stays.
+  await page.eval(`${combo}.querySelector("input").select()`);
+  await page.press("cherry\n");
+  await page.waitFor(`${field("Picked")} === "Cherry"`, { what: "the typed item chosen" });
+  await page.eval(`${combo}.querySelector("input").select()`);
+  await page.press("fig");
+  await page.click('[data-name="State"]');
+  await page.waitFor(`${field("State")} === "closed"`, { what: "closeField" });
+  assert.equal(await page.eval(`${combo}.querySelector("input").value + ${field("Picked")}`), "figCherry");
+});
+
 test("moving cards stay inside the stack's window", { skip }, async () => {
   // VFX-12: push up brings the new card in from below the window. Without a
   // clip, a point just under the window would be on it.

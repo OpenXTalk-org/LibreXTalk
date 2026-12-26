@@ -214,8 +214,11 @@ function describePart(part, originLeft, originTop) {
         // BTN-13: how many items show before the list scrolls, for an
         // option menu or a combo box, as in OpenXTalk; others show all.
         d.menuLines = ["option", "combobox"].includes(d.menuMode) ? Number(props.menulines) || 0 : 0;
-        d.tag = d.menuMode === "tabbed" ? "div" : "button";
-        if ((d.menuMode === "option" || d.menuMode === "combobox") && !props.label) {
+        d.tag = d.menuMode === "tabbed" || d.menuMode === "combobox" ? "div" : "button";
+        // MNU-43: a combo box shows what was typed or chosen, which may be
+        // nothing, so it falls back on neither its name nor its first item.
+        if (d.menuMode === "combobox") d.label = String(props.label ?? "");
+        if (d.menuMode === "option" && !props.label) {
           // An option menu shows its choice, or its first item.
           const first = d.menu.find((i) => !i.separator && i.depth === 0);
           d.label = d.menu.find((i) => i.line === d.menuHistory)?.label ?? first?.label ?? "";
@@ -705,6 +708,12 @@ function applyColors(d, part) {
           d.vars["--xt-hilite-text"] = c.hilitecolor;
         }
         dropShadow(d, props, c, style);
+        // A combo box's text is on a field's ground (MNU-43): its own
+        // backColor, or else lighter than the button's face, or darker in
+        // dark mode.
+        if (d.menuMode === "combobox") {
+          d.vars["--xt-combo-ground"] = props.backcolor ? c.backcolor : part.appearance === "dark" ? `color-mix(in srgb, ${c.backcolor} 55%, #000000)` : "#ffffff";
+        }
         // A pulldown is a menubar's title (MNU-21): flat, nothing behind it.
         if (d.menuMode === "pulldown") {
           d.style.borderColor = "transparent";
@@ -2749,15 +2758,20 @@ function drawnBeside(container, last, now, events) {
     // key goes on moving a slider; the person never left it.
     // So does the caret or selection of a styled field, whose text was the
     // same or typed into.
-    const focused = old === doc.activeElement;
-    const selection = focused && old.insertTyped ? [old.selectionStart, old.selectionEnd] : null;
+    // A combo box's text has the focus inside its part, which may itself
+    // be in a group (MNU-43).
+    const typedIn = old.contains(doc.activeElement) ? doc.activeElement.closest(".xt-menumode-combobox") : null;
+    const holder = old === doc.activeElement ? old : typedIn;
+    const selection = holder && (holder.insertTyped || typedIn) ? [holder.selectionStart, holder.selectionEnd] : null;
+    // Before the old one goes: leaving the page isn't the person leaving it.
+    restoring = Boolean(holder);
     old.replaceWith(drawn);
-    if (focused) {
-      restoring = true;
-      drawn.focus();
-      if (selection) drawn.setSelectionRange?.(...selection);
-      restoring = false;
+    if (holder) {
+      const again = holder === old ? drawn : drawn.querySelector(`[data-ref="${CSS.escape(holder.dataset.ref)}"]`);
+      again?.focus();
+      if (selection) again?.setSelectionRange?.(...selection);
     }
+    restoring = false;
     if (drawn.classList.contains("xt-field") || drawn.classList.contains("xt-scrolls")) placeScroll(drawn, events);
     for (const inner of drawn.querySelectorAll?.(".xt-field, .xt-scrolls") ?? []) placeScroll(inner, events);
   }
@@ -2880,7 +2894,7 @@ export function renderScreen(container, view, events) {
   // At Browsing (user level 1) the person can't type into fields; scripts
   // still can (ULV-4).
   if (Number(view?.userLevel ?? 5) < 2) {
-    for (const field of screen.querySelectorAll(".xt-field")) field.readOnly = true;
+    for (const field of screen.querySelectorAll(".xt-field, .xt-combo-text")) field.readOnly = true;
   }
   restoring = true;
   try {
@@ -4627,15 +4641,17 @@ function cellEditing(doc, el, d, events) {
  * the text changed, else exitField; and keyDown with the key, and
  * returnInField for Return, before the key is typed: the key is typed only
  * if no handler took the message or it was passed (EVT-1); and arrowKey
- * for the arrows (KEY-5).
+ * for the arrows (KEY-5). A combo box's text is its `label`, has one line,
+ * and takes Return itself (`onReturn`, MNU-43).
  */
-function fieldMessages(el, ref, events) {
+function fieldMessages(el, ref, events, { property = "text", onReturn = null } = {}) {
   if (!events.key) return;
   // Would a handler hear this message (EVT-12)? No, if it can't be asked.
   const hears = (message) => !!events.heard?.(ref, message);
   // Tell the engine what the person selects, in characters (SEL-2).
   const report = () => {
-    if (restoring || !events.selection) return;
+    // The engine's selection is always in a field, never a combo box.
+    if (restoring || !events.selection || property !== "text") return;
     const [start, end] = [toChars(el.value, el.selectionStart), toChars(el.value, el.selectionEnd)];
     events.selection(ref, start, end, shownSelection);
     // selectionChanged as the person moves the caret or selects (KEY-11);
@@ -4680,10 +4696,10 @@ function fieldMessages(el, ref, events) {
       const passed = await events.key(ref, "tabKey", []);
       if (!passed) return;
       const doc = el.ownerDocument;
-      const here = el.isConnected ? el : doc.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
+      const here = doc.querySelector(`[data-ref="${CSS.escape(ref)}"]`) ?? el;
       const card = here?.closest(".xt-card");
       if (!card) return;
-      const fields = [...card.querySelectorAll(".xt-field")].filter((f) => !f.hidden && !f.disabled);
+      const fields = [...card.querySelectorAll(".xt-field, .xt-menumode-combobox")].filter((f) => !f.hidden && !f.disabled);
       const at = fields.indexOf(here);
       if (fields.length) fields[(at + (back ? -1 : 1) + fields.length) % fields.length].focus();
       return;
@@ -4751,8 +4767,10 @@ function fieldMessages(el, ref, events) {
     const message = own?.[0] === "enterInField" ? "enterInField" : typed === "\n" ? "returnInField" : "keyDown";
     const passed = await events.key(ref, message, typed === "\n" ? [] : [typed]);
     if (!passed) return;
+    if (typed === "\n" && onReturn) return onReturn();
     // Type it into the field as it is now (a redraw may have replaced it).
-    const field = el.isConnected ? el : el.ownerDocument.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
+    const part = el.isConnected ? el : el.ownerDocument.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
+    const field = part?.comboText ?? part;
     if (!field) return;
     if (field.insertTyped) {
       field.insertTyped(typed);
@@ -4763,7 +4781,7 @@ function fieldMessages(el, ref, events) {
       field.value = field.value.slice(0, a) + typed + field.value.slice(b);
       field.setSelectionRange(a + typed.length, a + typed.length);
     }
-    events.set(ref, "text", field.value);
+    events.set(ref, property, field.value);
     // PAR-5: the two lines look as the engine now says they do.
     if (typed === "\n" && field.querySelector(".xt-line")) events.redraw?.();
   }
@@ -5095,10 +5113,11 @@ function buildMenuButton(doc, el, d, events) {
     }
     return;
   }
+  el.classList.add(`xt-menumode-${d.menuMode}`);
+  if (d.menuMode === "combobox") return buildComboBox(doc, el, d, events);
   el.type = "button";
   el.disabled = !d.enabled;
   el.setAttribute("aria-haspopup", "menu");
-  el.classList.add(`xt-menumode-${d.menuMode}`);
   // A popup shows no arrow and opens where it was clicked; a cascade
   // points and opens to its right; a pulldown is a menubar's title, with
   // none (MNU-21); the others open below with one (MNU-15).
@@ -5131,15 +5150,106 @@ function buildMenuButton(doc, el, d, events) {
         : d.menuMode === "popup" && byMouse
           ? { x: e.clientX, y: e.clientY }
           : null;
-    const list = openMenu(doc, el, menuTree(d.menu), pick, false, place);
-    // BTN-13: as many items as menuLines, then it scrolls.
-    const item = list?.querySelector(".xt-menu-item");
-    if (d.menuLines > 0 && item) {
-      list.style.maxHeight = `${d.menuLines * item.offsetHeight + (list.offsetHeight - list.clientHeight) + 8}px`;
-      list.style.overflowY = "auto";
-      scrollArrows(list);
-    }
+    limitLines(openMenu(doc, el, menuTree(d.menu), pick, false, place), d.menuLines);
   }
+}
+
+/** BTN-13: a list shows as many items as menuLines, then it scrolls. */
+function limitLines(list, lines) {
+  const item = list?.querySelector(".xt-menu-item");
+  if (!(lines > 0) || !item) return;
+  list.style.maxHeight = `${lines * item.offsetHeight + (list.offsetHeight - list.clientHeight) + 8}px`;
+  list.style.overflowY = "auto";
+  scrollArrows(list);
+}
+
+/**
+ * A combo box (MNU-43): a text field with a button at its right that opens
+ * the list, so it looks and works unlike an option menu. The text is the
+ * button's label. Typing shows the items that contain what was typed; the
+ * button, and the Down arrow, show them all. As in OpenXTalk it gets a
+ * field's messages (openField, closeField, keyDown, ...), and menuPick when
+ * an item is chosen.
+ */
+function buildComboBox(doc, el, d, events) {
+  const input = doc.createElement("input");
+  input.type = "text";
+  input.className = "xt-combo-text";
+  input.value = d.label;
+  input.disabled = !d.enabled;
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-label", d.name || "Combo box");
+  input.setAttribute("aria-haspopup", "menu");
+  const arrow = doc.createElement("button");
+  arrow.type = "button";
+  arrow.className = "xt-combo-arrow";
+  arrow.tabIndex = -1;
+  arrow.disabled = !d.enabled;
+  arrow.setAttribute("aria-label", "Show the list");
+  arrow.textContent = "\u25be";
+  el.append(input, arrow);
+  // The part is found by its reference (after a redraw, and by the Tab
+  // key), so it hands on what is asked of a field to the text inside it.
+  el.comboText = input;
+  el.focus = () => input.focus();
+  el.setSelectionRange = (...range) => input.setSelectionRange(...range);
+  for (const name of ["value", "disabled", "selectionStart", "selectionEnd"]) {
+    Object.defineProperty(el, name, { get: () => input[name], set: (value) => (input[name] = value) });
+  }
+  const pick = (path) => events.pick(d.ref, path);
+  const show = (nodes, focus) => {
+    if (!nodes.length) return closeOpenMenu?.();
+    // The box as drawn now: the engine may have redrawn it since.
+    const box = el.isConnected ? el : doc.querySelector(`[data-ref="${CSS.escape(d.ref)}"]`);
+    if (!box) return;
+    const list = openMenu(doc, box, nodes, pick, false, null, focus);
+    list.style.minWidth = `${box.getBoundingClientRect().width}px`;
+    limitLines(list, d.menuLines);
+  };
+  // All of it, or a menuName's stack, which the library opens (MNU-28).
+  const showAll = (focus) => (d.stackMenu ? events.send(d.ref, "xtOpenStackMenu") : show(menuTree(d.menu), focus));
+  // The press closes an open list, so the click is told whether one was.
+  let wasOpen = false;
+  arrow.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); // the text keeps the focus
+    wasOpen = closeOpenMenu?.anchor?.dataset?.ref === d.ref;
+  });
+  arrow.addEventListener("click", () => {
+    if (wasOpen) closeOpenMenu?.();
+    else showAll(false);
+    wasOpen = false;
+  });
+  if (events.set) {
+    input.addEventListener("input", () => {
+      events.set(d.ref, "label", input.value);
+      const typed = input.value.trim().toLowerCase();
+      if (d.stackMenu) return;
+      if (typed) show(menuTree(d.menu).filter((n) => !n.separator && n.label.toLowerCase().includes(typed)), false);
+      else closeOpenMenu?.();
+    });
+  }
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Tab") return closeOpenMenu?.();
+    if (e.key !== "ArrowDown" || e.shiftKey || e.ctrlKey || e.metaKey) return;
+    // Down goes into the list: the one typing opened, or all of it.
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const first = closeOpenMenu?.anchor?.dataset?.ref === d.ref && closeOpenMenu.list.querySelector(".xt-menu-item:not(:disabled)");
+    if (first) first.focus();
+    else showAll(true);
+  });
+  fieldMessages(input, d.ref, events, {
+    property: "label",
+    // Return chooses the item typed in full, whatever its case.
+    onReturn: () => {
+      closeOpenMenu?.();
+      const typed = input.value.trim().toLowerCase();
+      const item = menuTree(d.menu).find((n) => !n.separator && n.enabled && !n.children.length && n.label.toLowerCase() === typed);
+      if (item) pick(item.path);
+    },
+  });
 }
 
 /** A window's menubar: its stack's menubar group, as a row of menus. */
@@ -6104,7 +6214,7 @@ export function popupMenu(docs, { ref, menu, card, x, y }, events) {
   openMenu(doc, cardEl?.ownerDocument === doc ? cardEl : doc.body, menuTree(menuItems(menu)), (path) => events.pick(ref, path), false, at ?? { x: 0, y: 0 });
 }
 
-function openMenu(doc, anchor, nodes, onPick, side = false, place = null) {
+function openMenu(doc, anchor, nodes, onPick, side = false, place = null, focus = true) {
   if (!side) closeOpenMenu?.();
   const list = buildMenuList(doc, nodes, onPick);
   const r = anchor.getBoundingClientRect();
@@ -6132,7 +6242,7 @@ function openMenu(doc, anchor, nodes, onPick, side = false, place = null) {
     if (closeOpenMenu === close) closeOpenMenu = null;
   };
   const outside = (e) => {
-    if (!e.target.closest?.(".xt-menu") && e.target !== anchor) close();
+    if (!e.target.closest?.(".xt-menu") && !(anchor === e.target || (anchor.dataset?.ref && e.target.closest?.(".xt-combo-arrow")?.parentNode.dataset.ref === anchor.dataset.ref))) close();
   };
   const keys = (e) => {
     if (e.key === "Escape") {
@@ -6142,8 +6252,11 @@ function openMenu(doc, anchor, nodes, onPick, side = false, place = null) {
   };
   doc.addEventListener("pointerdown", outside, true);
   doc.addEventListener("keydown", keys, true);
+  // What opened it, for a combo box's arrow and Down key (MNU-43).
+  close.anchor = anchor;
+  close.list = list;
   closeOpenMenu = close;
-  list.querySelector("[role^=menuitem]:not([aria-disabled=true])")?.focus();
+  if (focus) list.querySelector("[role^=menuitem]:not([aria-disabled=true])")?.focus();
   // The chosen item closes the whole menu tree.
   list.addEventListener("xt-picked", close);
   return list;
@@ -6301,6 +6414,13 @@ function buildMenuList(doc, nodes, onPick) {
   }
   // Up and down move between the items that can be chosen.
   list.addEventListener("keydown", (e) => {
+    // Return chooses the item (MNU-43): the page sends Return outside a
+    // field to the card as returnKey, which kept it from pressing the item.
+    if (e.key === "Enter" && !e.repeat && doc.activeElement?.closest?.(".xt-menu") === list) {
+      e.preventDefault();
+      e.stopPropagation();
+      return doc.activeElement.click();
+    }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
     const items = [...list.querySelectorAll(":scope > [role^=menuitem]:not([aria-disabled=true])")];

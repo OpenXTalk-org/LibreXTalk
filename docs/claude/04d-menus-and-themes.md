@@ -70,7 +70,13 @@ On the page, a key event's names become OXT's (`ArrowLeft` is `Left`, `PageDown`
 The IDE's shortcuts (maintainer, 2026-12-24): Undo Command-Z, Redo Shift-Command-Z, Cut, Copy, Paste, Duplicate, Select All as before, Tools Palette Command-T, Message Box Command-M; Control instead of Command on Windows and Linux. In a browser tab, keys the browser keeps for itself (such as Command-T and Command-N) stay the browser's.
 Not yet: `markChar`, `textStyle`, the standard library's default `doMenu` items, and finding the background's menubar group with a plain `group "Menubar"` (lookup, see section 8).
 (A plain `group "Menubar"` now finds the background's menubar group, OBJ-17.)
-Also not yet for LiveCode menus: mnemonics (Alt plus the letter), comboBox typing, and shortcuts for menu buttons on the card.
+Also not yet for LiveCode menus: mnemonics (Alt plus the letter), and shortcuts for menu buttons on the card.
+**Combo boxes are typed in (MNU-43, maintainer, 2026-12-26):** a `comboBox` button is a text field with an arrow button at its end, so it no longer looks like an option menu.
+Its text is the button's `label`; it starts empty, not with its first item, and is never set back to one.
+Typing shows the items that contain what was typed (our own addition); the arrow and the Down key show them all; Return chooses the item typed in full, and other text stays without a `menuPick`.
+The button gets a field's messages (`openField`, `closeField`, `exitField`, `keyDown`, `returnInField`, `textChanged`), as OpenXTalk's dictionary says.
+Provisional: what OXT itself sends for Return and for typed text that is no item isn't observed yet.
+**Return chooses the item with the focus (MNU-44, 2026-12-26):** in any open menu; the card's `returnKey` used to take the key.
 
 **LiveCode's model: menus are buttons**
 

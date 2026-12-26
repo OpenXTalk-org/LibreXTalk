@@ -302,6 +302,16 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
 .xt-button.xt-default-fill:not(.xt-hilite) { background: var(--accent) !important; color: var(--accent-text) !important; border-color: var(--accent) !important; }
 /* Menu buttons are rectangles (BTN-15, maintainer 2026-12-19). */
 .xt-button:is(.xt-menumode-option, .xt-menumode-popup, .xt-menumode-combobox, .xt-menumode-cascade) { border-radius: 0; }
+/* A combo box is a field with a button at its end (MNU-43): sunken text on
+   a field's ground, and a raised arrow, unlike an option menu's one face. */
+.xt-button.xt-menumode-combobox { display: flex; align-items: stretch; padding: 0; overflow: hidden; user-select: text; -webkit-user-select: text; }
+.xt-button.xt-menumode-combobox:focus-within { outline: 2px solid var(--accent); outline-offset: 0; }
+.xt-combo-text { flex: 1; min-width: 0; width: 0; box-sizing: border-box; border: 0; outline: 0; margin: 0; padding: 0 5px;
+  font: inherit; color: inherit; text-align: inherit; background: var(--xt-combo-ground, #ffffff); }
+.xt-combo-arrow { flex: none; width: 20px; box-sizing: border-box; margin: 0; padding: 0; border: 0;
+  border-left: 1px solid var(--xt-border, #b8b8be); font: inherit; color: inherit; background: transparent; }
+.xt-combo-arrow:active:not(:disabled) { background: var(--accent); color: var(--accent-text); }
+.xt-editing :is(.xt-combo-text, .xt-combo-arrow) { pointer-events: none; }
 /* A pulldown menu button on a card looks like a menubar's title (MNU-21):
    flat and rectangular, highlighted under the pointer, so a row of
    them reads as a desktop menubar. */
