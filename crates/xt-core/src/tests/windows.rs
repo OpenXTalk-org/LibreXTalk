@@ -2433,7 +2433,8 @@ put the left of btn "move""#
 
 #[test]
 fn a_control_says_how_much_room_its_text_needs() {
-    // MSR-1: estimated here; a host that draws text measures it.
+    // MSR-1: estimated here; a host that draws text measures it. A field's
+    // text has 8 pixels at each side, and 4 above and below (MRG-2).
     let out = run(r#"create button "Go"
 put the formattedWidth of btn "Go" && the formattedHeight of btn "Go"
 create field "F"
@@ -2451,8 +2452,8 @@ end try"#);
         out,
         [
             "20 24",
-            "68 56",
-            "128 40",
+            "68 72",
+            "136 40",
             "The formattedwidth of an object can't be changed",
         ]
     );

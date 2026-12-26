@@ -537,6 +537,10 @@ fn kind_words(source: &str) -> HashMap<String, (ObjKind, bool)> {
     words
 }
 
+/// MRG-1: the margin of each side, in the order `the margins` lists them.
+pub(crate) const MARGIN_PROPS: [&str; 4] =
+    ["leftmargin", "topmargin", "rightmargin", "bottommargin"];
+
 /// The color properties every visible part has (CLR-5, 5.25), as in
 /// LiveCode. They are not in the prototype tables: unset means *inherit*,
 /// so a color is stored only once a script sets one.
@@ -709,6 +713,16 @@ pub fn canonical_prop(key: &str) -> String {
         // OpenXTalk's short forms (SYN-4), each in its `the propertyNames`
         // (OXT-Beyond, 2026-12-23), to the name libreXTalk keeps.
         "lockloc" => "locklocation",
+        // CLR-23: the lines of `the colors`, one by one, and hilitedIcon.
+        "firstcolor" => COLOR_PROPS[0],
+        "secondcolor" => COLOR_PROPS[1],
+        "thirdcolor" => COLOR_PROPS[2],
+        "fourthcolor" => COLOR_PROPS[3],
+        "fifthcolor" => COLOR_PROPS[4],
+        "sixthcolor" => COLOR_PROPS[5],
+        "seventhcolor" => COLOR_PROPS[6],
+        "eighthcolor" => COLOR_PROPS[7],
+        "hilitedicon" => "hiliteicon",
         "vis" => "visible",
         "inv" => "invisible",
         "botleft" => "bottomleft",
@@ -3404,9 +3418,8 @@ impl World {
         if self.get(id).is_some_and(|o| o.kind == ObjKind::Card) {
             return [l, t, r, b];
         }
-        let margins = self.get_prop(id, "margins").unwrap_or_default();
-        let m = margins.trim().parse::<f64>().unwrap_or(4.0);
-        [l - m, t - m, r + m, b + m]
+        let [left, top, right, bottom] = self.margins_of(id);
+        [l - left, t - top, r + right, b + bottom]
     }
 
     /// How far a stack's window is scrolled over the card it shows (WIN-15).
@@ -4148,6 +4161,20 @@ impl World {
                 let at = points_rect(&points, 0.0).unwrap_or_default();
                 return Ok(shift_points(&points, -at[0], -at[1]));
             }
+            // MRG-1: one number, or four when they differ; a side with none
+            // of its own has that of the margins.
+            "margins" | "leftmargin" | "topmargin" | "rightmargin" | "bottommargin"
+                if self.kinds.is_builtin(obj.kind, "margins") =>
+            {
+                let sides = self.margins_of(id);
+                if let Some(i) = MARGIN_PROPS.iter().position(|p| *p == key) {
+                    return Ok(format_number(sides[i]));
+                }
+                if sides.iter().all(|n| *n == sides[0]) {
+                    return Ok(format_number(sides[0]));
+                }
+                return Ok(sides.map(format_number).join(","));
+            }
             // BTN-19
             "visited" if obj.kind == ObjKind::Button => {
                 return Ok(self.visited.contains(&id).to_string())
@@ -4655,6 +4682,13 @@ impl World {
         for (key, value) in stored {
             if key != "script" {
                 array.set(key, value.clone());
+            }
+        }
+        // MRG-1: as each reads, so they can be set on another object in
+        // any order.
+        if self.kinds.is_builtin(obj.kind, "margins") {
+            for key in ["margins"].iter().chain(&MARGIN_PROPS) {
+                array.set(key, self.get_prop(id, key)?.into());
             }
         }
         Ok(array)
@@ -5204,6 +5238,105 @@ impl World {
         Ok(())
     }
 
+    /// The margin a new object of this kind has on every side.
+    pub(crate) fn usual_margin(&self, kind: ObjKind) -> f64 {
+        let props = self.kinds.props(kind);
+        let usual = props.iter().find(|d| d.name == "margins");
+        usual
+            .and_then(|d| d.default.trim().parse().ok())
+            .unwrap_or(4.0)
+    }
+
+    /// MRG-1: an object's margins: left, top, right, and bottom.
+    pub(crate) fn margins_of(&self, id: ObjId) -> [f64; 4] {
+        let Some(obj) = self.get(id) else {
+            return [0.0; 4];
+        };
+        let own = |name: &str| {
+            let value = obj.props.get(name)?;
+            value.text().trim().parse::<f64>().ok()
+        };
+        let all = own("margins").unwrap_or_else(|| self.usual_margin(obj.kind));
+        MARGIN_PROPS.map(|side| own(side).unwrap_or(all))
+    }
+
+    /// MRG-2 (observed in OXT-Beyond 9.7.1, 2026-12-26): how far in from a
+    /// field's or button's rect its text is: left, top, right, and bottom.
+    /// It is the margin, and what the borderWidth is over 2, shown or not;
+    /// a field's text is 4 pixels nearer its top and bottom than that. A
+    /// checkbox's or radio button's label comes after its box, 13 pixels
+    /// wide, and the margin twice.
+    pub(crate) fn text_room(&self, id: ObjId) -> [f64; 4] {
+        let mut room = self.margins_of(id);
+        let prop = |name: &str| self.get_prop(id, name).unwrap_or_default();
+        let kind = self.get(id).map(|o| o.kind);
+        let style = prop("style").to_lowercase();
+        if kind == Some(ObjKind::Button) && matches!(style.as_str(), "checkbox" | "radiobutton") {
+            room[0] = 13.0 + 2.0 * room[0];
+            return room;
+        }
+        let border = prop("borderwidth").trim().parse::<f64>().unwrap_or(2.0) - 2.0;
+        let up = if kind == Some(ObjKind::Field) {
+            4.0
+        } else {
+            0.0
+        };
+        for (i, side) in room.iter_mut().enumerate() {
+            *side += border - if i % 2 == 1 { up } else { 0.0 };
+        }
+        room
+    }
+
+    /// MRG-1 (observed in OXT-Beyond 9.7.1, 2026-12-26): the margins are one
+    /// number for every side, or four: left, top, right, and bottom. A side
+    /// set alone leaves the others. They are whole numbers, kept either as
+    /// the margins alone or as all four sides, so the order a saved stack's
+    /// properties are read in makes no difference.
+    fn set_margins(&mut self, id: ObjId, key: &str, value: &str) -> Result<(), XtError> {
+        let numbers: Option<Vec<f64>> = value
+            .split(',')
+            .map(|n| n.trim().parse::<f64>().ok().filter(|n| n.is_finite()))
+            .map(|n| n.map(f64::round))
+            .collect();
+        let (one, sides) = match numbers.as_deref() {
+            Some([n]) => (*n, None),
+            Some(&[l, t, r, b]) if key == "margins" => (l, Some([l, t, r, b])),
+            _ if key == "margins" => {
+                return Err(XtError::new(format!(
+                "The margins are one number, or four (left, top, right, bottom), not \"{value}\""
+            )))
+            }
+            _ => {
+                return Err(XtError::new(format!(
+                    "The {key} is a number, not \"{value}\""
+                )))
+            }
+        };
+        let sides = sides.unwrap_or_else(|| {
+            let mut sides = self.margins_of(id);
+            match MARGIN_PROPS.iter().position(|p| *p == key) {
+                Some(i) => sides[i] = one,
+                None => sides = [one; 4],
+            }
+            sides
+        });
+        let same = sides.iter().all(|n| *n == sides[0]);
+        let usual = self.usual_margin(self.get(id).ok_or_else(gone)?.kind);
+        let obj = self.get_mut(id).ok_or_else(gone)?;
+        let all = if same { sides[0] } else { usual };
+        obj.props
+            .insert("margins".to_string(), format_number(all).into());
+        for (side, n) in MARGIN_PROPS.iter().zip(sides) {
+            let own = if same {
+                String::new()
+            } else {
+                format_number(n)
+            };
+            obj.props.insert(side.to_string(), own.into());
+        }
+        Ok(())
+    }
+
     /// Set a property, without the PRT-17 and PRT-18 links between
     /// properties that `set_prop` keeps.
     fn set_prop_plain(&mut self, id: ObjId, name: &str, value: &str) -> Result<(), XtError> {
@@ -5230,6 +5363,11 @@ impl World {
             return Err(XtError::new(format!(
                 "The {key} of an object can't be changed"
             )));
+        }
+        if self.kinds.is_builtin(kind, "margins")
+            && (key == "margins" || MARGIN_PROPS.contains(&key.as_str()))
+        {
+            return self.set_margins(id, &key, value);
         }
         if key == "orientation" && kind == ObjKind::Scrollbar {
             return Err(XtError::new(

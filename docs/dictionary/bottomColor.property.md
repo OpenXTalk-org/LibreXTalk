@@ -3,8 +3,8 @@ name: bottomColor
 type: property
 layer: object model
 status: built
-synonyms: bottomColour
-rules: CLR-1 to CLR-5, PRP-8, THM-1, THM-2
+synonyms: bottomColour, sixthColor
+rules: CLR-1 to CLR-5, PRP-8, THM-1, THM-2, CLR-23
 compat: LiveCode
 platforms: all
 ---

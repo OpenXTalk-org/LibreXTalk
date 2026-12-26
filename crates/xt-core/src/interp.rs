@@ -9616,7 +9616,8 @@ impl Interpreter {
             text = prop("name");
         }
         // Around the text: its margins and border.
-        let edges = 8.0;
+        let [left, top, right, bottom] = self.world.text_room(id);
+        let edges = left + right;
         let field_room = (number("width").unwrap_or(0.0) - edges).max(size);
         let room = if is_field && prop("dontwrap") != "true" {
             field_room
@@ -9656,11 +9657,11 @@ impl Interpreter {
             space += of("spaceabove").unwrap_or(0.0) + of("spacebelow").unwrap_or(0.0);
         }
         let needed = if width {
-            widest
+            widest + edges
         } else {
-            lines * (size * 4.0 / 3.0) + space
+            lines * (size * 4.0 / 3.0) + space + top + bottom
         };
-        Value::from((needed + edges).ceil().to_string())
+        Value::from(needed.ceil().to_string())
     }
 
     fn finish_answer(&mut self, labels: &[String], choice: usize) {
@@ -11912,11 +11913,11 @@ impl Interpreter {
         let prop = |name: &str| self.world.get_prop(field, name).unwrap_or_default();
         let number = |name: &str| prop(name).trim().parse::<f64>().ok();
         let size = number("textsize").filter(|s| *s > 0.0).unwrap_or(12.0);
-        let margins = number("margins").unwrap_or(4.0);
+        let [left, _, right, _] = self.world.text_room(field);
         let room = if prop("dontwrap") == "true" {
             usize::MAX
         } else {
-            let width = number("width").unwrap_or(0.0) - 2.0 * margins;
+            let width = number("width").unwrap_or(0.0) - left - right;
             ((width / (size / 2.0)).floor() as usize).max(1)
         };
         let mut rows = Vec::new();
@@ -11948,9 +11949,9 @@ impl Interpreter {
         let height = number("textheight")
             .filter(|h| *h > 0.0)
             .unwrap_or(size * 4.0 / 3.0);
-        let margins = number("margins").unwrap_or(4.0);
-        let down = at.1 as f64 - t as f64 - margins + number("vscroll").unwrap_or(0.0);
-        let across = at.0 as f64 - l as f64 - margins;
+        let [left, top, _, _] = self.world.text_room(field);
+        let down = at.1 as f64 - t as f64 - top + number("vscroll").unwrap_or(0.0);
+        let across = at.0 as f64 - l as f64 - left;
         if down < 0.0 {
             return None;
         }

@@ -62,6 +62,7 @@ Every color property (`foreColor`, `backColor`, `hiliteColor`, `borderColor`, an
 | RGBA | `255,0,0,128` | the same plus alpha (opacity), 0 to 255 |
 | Floating point (as in LCB) | `1.0,0,0,0.5` | red, green, blue, and alpha from 0.0 to 1.0: here full red, half transparent over whatever is underneath |
 
+- **Colors by number (CLR-23, 2026-12-26, observed in OXT-Beyond 9.7.1):** `firstColor` to `eighthColor` are synonyms for the colors in the order `the colors` lists them (`firstColor` is `foreColor`), and `hilitedIcon` is `hiliteIcon`.
 - **Telling triplets from floating point (proposed):**
   `1,0,0` reads either as almost-black (0 to 255) or as full red (0.0 to 1.0).
   Rule: a color given as an **array** of three or four numbers, such as the list literal `[1.0, 0, 0, 0.5]` (LCB passes colors as a list), is always floating point; a color given as **text** is 0 to 255, unless any component has a decimal point (`1.0,0,0,0.5`), in which case it is floating point.

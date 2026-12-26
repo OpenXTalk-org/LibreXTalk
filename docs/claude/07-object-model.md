@@ -234,6 +234,11 @@
   HyperCard's card has a size of its own that its window can be smaller than; ours has the stack's size, so a window scrolls as far as the visible controls outside it, to the left and top too, and a value past that stops there (HyperCard ignores it).
   The engine's places stay card places: only the backend's drawing and its pointer places are shifted.
   `card window` is `this stack`.
+- **Margins (MRG-1, 2026-12-26, observed in OXT-Beyond 9.7.1):** `the margins` is one whole number for every side, or left, top, right, and bottom when they differ; `leftMargin`, `topMargin`, `rightMargin`, and `bottomMargin` are one side each.
+  Kept in one form: the margins alone, or all four sides, so the order properties are set in makes no difference.
+  Where text is (MRG-2, maintainer, 2026-12-26: "match OXT's default margins and other offsets"; observed there): a field's or button's text is in from its rect by the margin plus what the borderWidth is over 2, whether the border shows or not; a field's is 4 less above and below, so a plain field's text is 8 in and 4 down.
+  A checkbox's or radio button's label is 13 pixels and twice the margin in; a list's rows are hilited from edge to edge; tab stops count from the margin, and a vertical grid puts 5 more before each cell's text; a field's lines are 4/3 of its textSize apart unless its styled text has sizes of its own.
+  Not matched: with top margins under 4, OXT draws a field's text above its rect, cut off, and libreXTalk draws it at the top; pulldown and option menu buttons and buttons with an icon keep their own spacing.
 - **`formattedRect` and `the effective rect` (MSR-2, WIN-16, 2026-12-04, as observed in OpenXTalk):** the first is around what a card or group shows. The second adds a window's frame, which the page reports after drawing (host info `frame.<stack>`), so a window not drawn yet has none.
 - **Covered windows (TMR-6, 2026-12-04):** browsers, and macOS for a web view nobody can see, slow a page's timers to about one a second.
   So a hidden page's waits and delayed messages are counted by a worker (`web/timer.mjs`), and `xt-app` turns off the web view's background slowing.

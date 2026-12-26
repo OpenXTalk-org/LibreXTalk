@@ -3,8 +3,8 @@ name: hiliteIcon
 type: property
 layer: object model
 status: built
-synonyms:
-rules: ICN-1
+synonyms: hilitedIcon
+rules: ICN-1, CLR-23
 compat: LiveCode
 platforms: all
 ---

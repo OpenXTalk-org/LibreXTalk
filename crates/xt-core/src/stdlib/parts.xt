@@ -510,6 +510,11 @@ part part plural parts, widgets, controls synonyms widget, control
   property traversalOn default true type boolean
   property altId default 0 type integer
   property margins default 4
+  -- MRG-1: a side's own margin; none is that of the margins.
+  property leftMargin default ""
+  property topMargin default ""
+  property rightMargin default ""
+  property bottomMargin default ""
   -- PRT-18: the look every control starts with, as OXT-Beyond gives a new
   -- one (observed 2026-12-17): filled, bordered, beveled, a border 2
   -- pixels wide, and no shadow, which when on is drawn shadowOffset
