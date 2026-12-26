@@ -2419,6 +2419,87 @@ set the rect of field "State" to "20,130,160,154"
   assert.equal(await page.eval(`${combo}.querySelector("input").value + ${field("Picked")}`), "figBanana");
 });
 
+test("a click from a field just typed in to another puts the caret there", { skip }, async () => {
+  // EVT-25: the press draws the typed text, and so replaces the other field.
+  const page = await pageWith(`create field "A"
+set the rect of field "A" to "20,20,160,44"
+create field "B"
+set the rect of field "B" to "20,50,160,74"
+put "some words" into field "B"
+create field "Log"
+set the rect of field "Log" to "200,20,320,200"
+set the script of field "A" to "on closeField; put closed & return after field \\"Log\\"; end closeField"
+set the script of field "B" to "on openField; put opened & return after field \\"Log\\"; end openField"`.replaceAll('\\"Log\\"', "3"));
+  const field = (name) => `document.querySelector('[data-name="${name}"]')`;
+  await page.click('[data-name="A"]');
+  await page.press("x");
+  await page.click('[data-name="B"]');
+  await page.waitFor(`document.activeElement === ${field("B")}`, { what: "the other field to have the focus" });
+  await page.waitFor(`${field("Log")}.value.trim() === "closed\\nopened"`, { what: "closeField, then openField" });
+  await page.press("y");
+  await page.waitFor(`${field("B")}.value.length === 11`, { what: "typing there" });
+});
+
+test("a combo box's autoComplete says what typing does", { skip }, async () => {
+  // MNU-47.
+  const make = (name, top, how) => `
+create button "${name}"
+set the style of button "${name}" to "menu"
+set the menuMode of button "${name}" to "comboBox"
+set the text of button "${name}" to "Apple" & return & "Banana" & return & "Nectarine"
+set the rect of button "${name}" to "20,${top},160,${top + 24}"
+set the autoComplete of button "${name}" to "${how}"
+set the script of button "${name}" to "on closeField; put closed & return after field 1; end closeField; on exitField; put exited & return after field 1; end exitField; on menuPick p; put p & return after field 1; end menuPick"`;
+  const page = await pageWith(`create field "Log"
+set the rect of field "Log" to "200,20,320,200"
+${make("Plain", 20, "")}
+${make("Starts", 50, "filter,starts")}
+${make("Complete", 80, "complete")}
+${make("Mark", 110, "highlight")}
+`);
+  const input = (name) => `document.querySelector('[data-name="${name}"] input')`;
+  const items = `[...document.querySelectorAll(".xt-menu .xt-menu-label")].map((e) => e.textContent).join()`;
+  const log = `document.querySelector('[data-name="Log"]').value.trim().replaceAll("\\n", ",")`;
+  const settle = () => new Promise((r) => setTimeout(r, 200));
+  const typeIn = async (name, text) => {
+    await page.click(`[data-name="${name}"] input`);
+    await page.press(text);
+    await settle();
+  };
+  // Nothing: no list.
+  await typeIn("Plain", "na");
+  assert.deepEqual(await page.eval(`[${input("Plain")}.value, ${items}]`), ["na", ""]);
+  // Only items that start with it, none highlighted.
+  await typeIn("Starts", "n");
+  assert.deepEqual(await page.eval(`[${items}, !!document.querySelector(".xt-menu-match")]`), ["Nectarine", false]);
+  // Its list lies over the next one.
+  await page.key("Escape");
+  // The rest is typed and selected, and the next key goes on from there.
+  await typeIn("Complete", "ba");
+  const completed = `(() => { const i = ${input("Complete")}; return [i.value, i.selectionStart, i.selectionEnd, ${items}]; })()`;
+  assert.deepEqual(await page.eval(completed), ["banana", 2, 6, ""]);
+  await page.press("n");
+  await settle();
+  assert.deepEqual(await page.eval(completed), ["banana", 3, 6, ""]);
+  await page.press("d");
+  await settle();
+  assert.deepEqual((await page.eval(completed)).slice(0, 1), ["band"]);
+  // The whole list, with the match marked. Going into the list and
+  // choosing there doesn't leave the combo box; clicking elsewhere does.
+  await page.eval(`${log}`);
+  await typeIn("Mark", "na");
+  assert.deepEqual(await page.eval(`[${items}, document.querySelector(".xt-menu-match .xt-menu-label").textContent]`), ["Apple,Banana,Nectarine", "Banana"]);
+  assert.equal(await page.eval(log), "closed,closed,closed");
+  await page.key("ArrowDown");
+  await settle();
+  assert.equal(await page.eval(log), "closed,closed,closed");
+  await page.press("\n");
+  await page.waitFor(`${log} === "closed,closed,closed,Nectarine"`, { what: "menuPick alone" });
+  await page.waitFor(`document.activeElement === ${input("Mark")}`, { what: "the text to have the focus" });
+  await page.click('[data-name="Log"]');
+  await page.waitFor(`${log} === "closed,closed,closed,Nectarine,closed"`, { what: "closeField on leaving" });
+});
+
 test("an option menu has arrows up and down, and opens at the item it is set to", { skip }, async () => {
   // MNU-45.
   const page = await pageWith(`

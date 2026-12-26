@@ -75,6 +75,8 @@ Also not yet for LiveCode menus: mnemonics (Alt plus the letter), and shortcuts 
 Its text is the button's `label`; it starts empty, not with its first item, and is never set back to one.
 Typing shows the items that contain what was typed (our own addition); the arrow and the Down key show them all; Return chooses the item typed in full, and other text stays without a `menuPick`.
 **The best match is highlighted (MNU-46, maintainer, 2026-12-26):** while typing, the item typed in full, else the first that starts with the text, else the first that contains it; Return chooses it, and Escape first keeps the text as typed.
+**What typing does is a choice (MNU-47, maintainer, 2026-12-26):** the button's `autoComplete`, any of `filter`, `highlight`, `complete`, and `starts`, `filter,highlight` at first; OXT has no such property.
+Going into the list doesn't leave the combo box, so `closeField` or `exitField` is sent only when the person goes elsewhere.
 The button gets a field's messages (`openField`, `closeField`, `exitField`, `keyDown`, `returnInField`, `textChanged`), as OpenXTalk's dictionary says.
 Provisional: what OXT itself sends for Return and for typed text that is no item isn't observed yet.
 **Return chooses the item with the focus (MNU-44, 2026-12-26):** in any open menu; the card's `returnKey` used to take the key.

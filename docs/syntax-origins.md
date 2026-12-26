@@ -122,6 +122,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `iconGravity` | LC, OXT | Where the icon sits against the label | built (top, bottom, left, right) | BTN-10 |
 | `family` | HC 2.x; LC, OXT | Buttons that act as one set | built | BTN-11 |
 | `accelKey`, `accelMods`, `accelText` | MC, LC, OXT | A key that clicks a button | built (`accelText` stored) | BTN-12 |
+| `autoComplete` (of a combo box) | libreXTalk; HTML and Windows use the word | What typing does: filter, highlight, complete, starts | built | MNU-47 |
 | `menuLines` | MC, LC, OXT | Items a menu shows before it scrolls | built | BTN-13 |
 | `armed`, `autoArm`, `armBorder`, `armFill` | MC, LC, OXT | A menu item's armed look | built | BTN-14 |
 | `scrollbarWidth` | MC, LC, OXT | A field's scrollbar thickness | built (fields; groups planned) | FLP-1 |

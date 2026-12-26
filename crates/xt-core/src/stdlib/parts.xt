@@ -230,6 +230,11 @@ part button plural buttons, btns synonyms btn
   property accelText default ""
   -- How many items a menu shows before it scrolls (BTN-13).
   property menuLines default 5 type integer
+  -- What typing in a combo box does (MNU-47), any of these by commas:
+  -- filter (list only the items that match), starts (only items that start
+  -- with the text match), highlight (mark the best match, for Return), and
+  -- complete (type the rest of it, selected).
+  property autoComplete default "filter,highlight"
   -- A menu item's look (BTN-14): armed while the pointer is over it when
   -- autoArm is true; armed shows a fill if armFill, a border if armBorder.
   property autoArm default false type boolean
