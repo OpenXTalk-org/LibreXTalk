@@ -4295,6 +4295,48 @@ hide message box`);
   assert.equal(await page.eval(`document.querySelector('[data-name="Done"]').value`), "40");
 });
 
+test("a scrollbar's thumb has its size, and clicks and keys go by its steps (SCB-3 to SCB-5)", { skip }, async () => {
+  const page = await pageWith(`create scrollbar "Bar"
+set the rect of scrollbar "Bar" to 20, 20, 220, 36
+set the thumbSize of scrollbar "Bar" to 50
+set the pageInc of scrollbar "Bar" to 20
+set the lineInc of scrollbar "Bar" to 3
+set the script of scrollbar "Bar" to "on scrollbarDrag pValue; put pValue & space after field 1; end scrollbarDrag;on scrollbarPageInc pValue; put quote & pValue & quote & space after field 1; end scrollbarPageInc"
+create field "Shown"
+set the rect of field 1 to 260, 20, 460, 44
+create scrollbar "Scale"
+set the style of scrollbar "Scale" to "scale"
+set the rect of scrollbar "Scale" to 20, 60, 220, 96
+set the numberFormat of scrollbar "Scale" to "0.0"
+set the thumbPosition of scrollbar "Scale" to 40
+set the showValue of scrollbar "Scale" to true
+hide message box`);
+  const bar = `document.querySelector('[data-name="Bar"]')`;
+  const shown = `document.querySelector('[data-name="Shown"]')`;
+  await page.waitFor(bar, { what: "the scrollbar" });
+  // Half the range is half the length, and leaves half for the thumb's place.
+  assert.equal(await page.eval(`getComputedStyle(${bar}).getPropertyValue("--xt-thumb")`), "100px");
+  assert.equal(await page.eval(`${bar}.max`), "50");
+  // A press past the thumb goes one page, not to the pointer.
+  const box = JSON.parse(await page.eval(`JSON.stringify(${bar}.getBoundingClientRect())`));
+  const at = { x: box.right - 6, y: box.top + box.height / 2, button: "left", clickCount: 1 };
+  await page.send("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
+  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at });
+  const text = `(${shown}.value ?? ${shown}.textContent).trim()`;
+  await page.waitFor(`${text} === '"20"'`, { what: "scrollbarPageInc" });
+  for (const [key, code] of [["ArrowRight", 39], ["PageUp", 33]]) {
+    await page.send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key, windowsVirtualKeyCode: code });
+    await page.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: code });
+  }
+  // Nothing handles these steps' own messages, so scrollbarDrag is sent.
+  await page.waitFor(`${text} === '"20" 23 3'`, { what: "scrollbarDrag for the keys" });
+  assert.equal(await page.eval(`document.querySelector('[data-name="Scale"]').dataset.shows`), "40.0");
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-thumbs.png`, Buffer.from(data, "base64"));
+  }
+});
+
 test("a slider tells its script as it is dragged, though the card is redrawn", { skip }, async () => {
   // SLD-1, SLD-2
   const page = await pageWith(`create scrollbar "Volume"

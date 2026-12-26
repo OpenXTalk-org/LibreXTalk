@@ -878,7 +878,7 @@ fn a_list_field_s_properties_and_its_selection() {
             "true true",
             "true",
             "1,3",
-            "line 1 to 3 of field 1",
+            "line 1 of field 1",
             "line 2 of field 1|b",
             "[]",
             "false",

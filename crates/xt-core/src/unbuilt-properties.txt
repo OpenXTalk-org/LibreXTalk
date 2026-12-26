@@ -205,8 +205,6 @@ leftmargin
 libraries
 linedel
 linedelimiter
-lineinc
-lineincrement
 lineindex
 linktext
 listdepth
@@ -256,8 +254,6 @@ outputtextencoding
 padding
 pagecount
 pageheights
-pageinc
-pageincrement
 pageranges
 pan
 partnumber
@@ -404,7 +400,6 @@ showicon
 showinvisibles
 showpen
 showselection
-showvalue
 sixthcolor
 size
 slices
@@ -414,7 +409,6 @@ spaceabove
 spacebelow
 spray
 sslcertificates
-stackfiles
 stackfiletype
 stackfileversion
 stacklimit
@@ -444,7 +438,6 @@ themeclass
 thirdcolor
 threedhilite
 thumbcolor
-thumbsize
 tilt
 timescale
 title

@@ -1569,6 +1569,9 @@ pub struct Interpreter {
     /// Stacks just created or opened with no place of their own, to be
     /// placed on the screen before the next step runs (WIN-38).
     to_place: Vec<ObjId>,
+    /// The stack looked for by name in the file the stackFiles gives for it
+    /// (STF-1), while that file is read: it may be a substack there.
+    wanted_stack: Option<String>,
     /// WID-4: a save in OpenXTalk's format under way, for this stack: what
     /// its stand-ins' `OnSave` handlers returned, by object.
     stand_in_states: Option<(ObjId, HashMap<ObjId, Value>)>,
@@ -1822,6 +1825,7 @@ impl Interpreter {
             last_idle: Duration::ZERO,
             warned_props: HashSet::new(),
             to_place: Vec::new(),
+            wanted_stack: None,
             stand_in_states: None,
             lock_screen: false,
             busy_turn: 0,
@@ -2389,6 +2393,19 @@ impl Interpreter {
                         .filter_map(|s| self.world.name_form(*s, "short name"))
                         .collect();
                     self.push(names.join("\n"));
+                }
+                // LST-3: the file of every stack in memory, a line for each,
+                // substacks with their main stack's; empty for one never
+                // saved, as OpenXTalk's dictionary describes.
+                "stacks" => {
+                    let files: Vec<String> = self
+                        .world
+                        .stacks
+                        .iter()
+                        .map(|s| self.world.mainstack(*s))
+                        .map(|m| self.world.files.get(&m).cloned().unwrap_or_default())
+                        .collect();
+                    self.push(files.join("\n"));
                 }
                 // The open stacks' windows, front to back.
                 "windows" => {
@@ -4508,7 +4525,13 @@ impl Interpreter {
             }
             Op::OpenStack => {
                 let name = self.pop()?;
-                let path = self.resolve_path(&name, host);
+                // STF-1: a name the stackFiles gives a file for.
+                let listed = self.stack_file_of(&name, host);
+                self.wanted_stack = listed.is_some().then(|| name.to_string());
+                let path = match listed {
+                    Some(path) => path,
+                    None => self.resolve_path(&name, host),
+                };
                 // A stack opened from this file already is not read twice,
                 // and a stack already in memory is found by its name, a
                 // substack included, as in LiveCode (SFM-7).
@@ -4731,6 +4754,12 @@ impl Interpreter {
                             Pending::Later => true,
                         };
                         (!known && there()).then_some(path)
+                    }
+                    // STF-1: or by its name, when the stackFiles gives its file.
+                    (Some(text), ObjKind::Stack, ObjShape::At, false) if part.is_none() => {
+                        let path = self.stack_file_of(text, host);
+                        self.wanted_stack = path.is_some().then(|| text.to_string());
+                        path
                     }
                     _ => None,
                 };
@@ -9176,6 +9205,7 @@ impl Interpreter {
         path: String,
         tree: Result<PartNode, XtError>,
     ) -> Result<(), XtError> {
+        let wanted = self.wanted_stack.take();
         let mut tree = tree?;
         // A stack whose file holds no name takes the file's (SFM-8), as a
         // HyperCard stack does: its name is its file name.
@@ -9202,7 +9232,16 @@ impl Interpreter {
             self.to_place.push(stack);
         }
         self.remember_saved(stack);
-        let text = self.world.ref_string(stack).unwrap_or_default();
+        // STF-1: a file without the stack it was listed for gives no
+        // reference, only the name, which is then not found.
+        let named = match &wanted {
+            Some(name) => self.world.first_named(&self.world.stacks, name),
+            None => Some(stack),
+        };
+        let text = named
+            .and_then(|id| self.world.ref_string(id))
+            .or(wanted)
+            .unwrap_or_default();
         match opener.checked_sub(1).and_then(|i| self.frames.get_mut(i)) {
             Some(frame) => frame.stack.push(Value::from(text)),
             None => self.push(text),
@@ -10022,7 +10061,11 @@ impl Interpreter {
         }
         let lines =
             crate::objects::hilited_lines(&self.world.get_prop(field, "hilitedline").ok()?).ok()?;
-        let (first, last) = (*lines.first()?, *lines.last()?);
+        // Lines apart from each other: the first run of them, as OXT-Beyond
+        // gives it (observed 2026-12-25); the hilitedLines has them all.
+        let first = *lines.first()?;
+        let run = lines.iter().zip(first..).take_while(|(l, n)| *l == n);
+        let last = first + run.count() - 1;
         let text = self.world.get_prop(field, "text").unwrap_or_default();
         let all: Vec<&str> = text.split('\n').collect();
         let name = self.field_name(field);
@@ -12321,6 +12364,13 @@ impl Interpreter {
         {
             props.set("textsize", Value::from("12"));
         }
+        // SCB-5: with a letter before it, as `0.0` in the view's JSON would
+        // be the number 0 (JSN-2).
+        if obj.kind == ObjKind::Scrollbar {
+            if let Some(format) = props.get("numberformat").filter(|f| !f.text().is_empty()) {
+                item.set("valueFormat", Value::from(format!("f{}", format.text())));
+            }
+        }
         // A default button in a HyperCard stack (HCAddressing true, as the
         // HyperCard importer sets it) is drawn with HyperCard's ring rather
         // than the accent fill (BTN-6, maintainer 2026-12-11).
@@ -13541,19 +13591,49 @@ impl Interpreter {
     /// top (`/`, `~`, a Windows drive or share) is used as it is; any
     /// other starts in the default folder, as in LiveCode.
     fn resolve_path(&mut self, path: &str, host: &mut dyn Host) -> String {
-        let b = path.as_bytes();
-        let absolute = path.starts_with('/')
-            || path.starts_with('~')
-            || path.starts_with('\\')
-            || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':');
-        if path.is_empty() || absolute {
-            return path.to_string();
-        }
         let folder = self.default_folder(host);
-        if folder.is_empty() {
-            return path.to_string();
+        path_from(&folder, path)
+    }
+
+    /// The file to read for a stack that isn't in memory, by its name
+    /// (STF-1): from the stackFiles of the stack whose script runs, then of
+    /// its main stack, then the same for the defaultStack. A path there
+    /// starts at the folder of the stack that has the list, as OpenXTalk's
+    /// dictionary says. None when the name is known, isn't listed, or its
+    /// file was read already (and holds no such stack).
+    fn stack_file_of(&mut self, name: &str, host: &mut dyn Host) -> Option<String> {
+        let name = name.trim();
+        if name.is_empty()
+            || self.world.first_named(&self.world.stacks, name).is_some()
+            || self.world.lookup_ref(name).is_ok()
+        {
+            return None;
         }
-        format!("{}/{path}", folder.trim_end_matches('/'))
+        let me = self.frames.last().and_then(|f| f.me);
+        let own = me.and_then(|id| self.world.stack_of(id));
+        let mut holders = Vec::new();
+        for stack in [own, self.world.current_stack].into_iter().flatten() {
+            holders.extend([stack, self.world.mainstack(stack)]);
+        }
+        let (holder, file) = holders.into_iter().find_map(|holder| {
+            let list = self.world.get_prop(holder, "stackfiles").ok()?;
+            let file = list.lines().find_map(|line| {
+                let (listed, file) = line.split_once(',')?;
+                (listed.eq_ignore_ascii_case(name) && !file.is_empty()).then(|| file.to_string())
+            })?;
+            Some((holder, file))
+        })?;
+        let main = self.world.mainstack(holder);
+        let path = match self
+            .world
+            .files
+            .get(&main)
+            .and_then(|f| f.rfind(['/', '\\']))
+        {
+            Some(cut) => path_from(&self.world.files[&main][..cut], &file),
+            None => self.resolve_path(&file, host),
+        };
+        (!self.world.files.values().any(|f| *f == path)).then_some(path)
     }
 
     /// A `file:` or `binfile:` url's path from the default folder (FLD-1);
@@ -15023,6 +15103,19 @@ pub(crate) fn constant(name: &str) -> Option<String> {
     Some(value)
 }
 
+/// A path as it is when absolute, else from `folder`.
+fn path_from(folder: &str, path: &str) -> String {
+    let b = path.as_bytes();
+    let absolute = path.starts_with('/')
+        || path.starts_with('~')
+        || path.starts_with('\\')
+        || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':');
+    if path.is_empty() || absolute || folder.is_empty() {
+        return path.to_string();
+    }
+    format!("{}/{path}", folder.trim_end_matches('/'))
+}
+
 /// The words for an object or its text that `the functionNames` has too, as
 /// in OpenXTalk (LST-1): `the target`, `the templateButton`.
 const NAMED_OBJECTS: &[&str] = &[
@@ -15030,6 +15123,7 @@ const NAMED_OBJECTS: &[&str] = &[
     "owner",
     "selection",
     "target",
+    "templateAudioClip",
     "templateButton",
     "templateCard",
     "templateField",
@@ -15039,6 +15133,7 @@ const NAMED_OBJECTS: &[&str] = &[
     "templatePlayer",
     "templateScrollbar",
     "templateStack",
+    "templateVideoClip",
 ];
 
 /// The constants, as `the constantNames` lists them (LST-1). The last lines

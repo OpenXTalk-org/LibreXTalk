@@ -129,6 +129,20 @@ put the thumbPosition of scrollbar "Level"
 4
 ```
 
+For a scrollbar that scrolls something, set its [`thumbSize`](../dictionary/thumbSize.property.md) to how much can be seen; its [`lineIncrement` and `pageIncrement`](../dictionary/lineIncrement.property.md) say how far the arrow keys and a click beside the thumb go. For a slider, set its style to `scale`, and [`showValue`](../dictionary/showValue.property.md) to true to see its number.
+
+```xtalk
+create scrollbar "Level"
+set the endValue of scrollbar "Level" to 10
+set the thumbSize of scrollbar "Level" to 5
+set the thumbPosition of scrollbar "Level" to 10
+put the thumbPosition of scrollbar "Level"
+```
+
+```output
+5
+```
+
 A graphic is a shape: a rectangle, an oval, a line, a polygon, or a curve. Its colors are its `foreColor` (the line) and [`backColor`](../dictionary/backColor.property.md) (the fill).
 
 ```xtalk

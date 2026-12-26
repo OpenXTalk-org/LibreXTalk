@@ -3,8 +3,8 @@ name: files
 type: function
 layer: engine, host
 status: built
-synonyms: folders, detailed files, detailed folders, long files, long folders
-rules: FLD-2, FLD-3
+synonyms: folders, detailed files, detailed folders, long files, long folders, directories
+rules: FLD-2, FLD-3, FLD-5
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -33,6 +33,8 @@ Listing a folder needs user level 6, unless it is a folder the person chose with
 `the detailed files` and `the detailed folders` (also the older `the long files`) give one line per entry with eleven comma-separated items, as in LiveCode: the name, [URL-encoded](urlEncode.function.md) so a comma in it can't split the line; the size in bytes (empty for a folder); the resource fork's size; when it was created, last changed, last opened, and backed up, each in seconds like `the seconds`; the owner and group numbers; the permissions as three octal digits (`644`); and the classic Mac creator and type. What the system doesn't say is empty: `xt` fills in everything but the resource fork, the backup time, and the creator and type (and the owner, group, and permissions on Windows); a web page gives the size and, for files it picked or wrote, the time it did so. The order is as remembered from LiveCode's documentation (Provisional; check against OXT's).
 
 A plain `files` without `the` or parentheses is still an ordinary variable.
+
+`the directories` is another name for `the folders`, as in OpenXTalk (FLD-5).
 
 ## Examples
 

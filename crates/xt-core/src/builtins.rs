@@ -85,6 +85,8 @@ const NAMES: &[&str] = &[
     "paragraphoffset",
     "tokenoffset",
     "toupper",
+    "fontsizes",
+    "fontstyles",
     "tolower",
     "numtochar",
     "chartonum",
@@ -747,6 +749,20 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
                     }
                 });
             Ok(found.map_or(0, |i| i + 1).to_string())
+        }
+        // FNT-7: every font here can be drawn at any size, which OpenXTalk's
+        // dictionary writes as 0, and in these styles, one per line.
+        "fontsizes" => {
+            arity(name, args, 1, 1)?;
+            Ok("0".to_string())
+        }
+        "fontstyles" => {
+            arity(name, args, 2, 3)?;
+            // The faces of a family (OXT-Beyond's own) aren't known here.
+            if args.len() == 3 {
+                return Ok(String::new());
+            }
+            Ok("plain\nbold\nitalic\nbold-italic".to_string())
         }
         "toupper" => {
             arity(name, args, 1, 1)?;

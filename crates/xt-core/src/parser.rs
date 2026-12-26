@@ -7655,6 +7655,7 @@ impl Parser {
                     | "variablenames"
                     | "globals"
                     | "mainstacks"
+                    | "stacks"
                     | "windows"
                     | "menubar"
             ))
@@ -8175,6 +8176,16 @@ fn property_synonym(name: &str) -> String {
         "vcplayer" => "videoclipplayer".to_string(),
         "cmdkey" => "commandkey".to_string(),
         "ctrlkey" => "controlkey".to_string(),
+        // KEY-13: the keys as they were when the event came. The backend
+        // reports them with each event, so they are the same here.
+        "eventshiftkey" => "shiftkey".to_string(),
+        "eventaltkey" => "altkey".to_string(),
+        "eventoptionkey" => "optionkey".to_string(),
+        "eventcommandkey" => "commandkey".to_string(),
+        "eventcontrolkey" => "controlkey".to_string(),
+        "eventcapslockkey" => "capslockkey".to_string(),
+        // FLD-5: OpenXTalk's other name (observed in OXT-Beyond, 2026-12-25).
+        "directories" => "folders".to_string(),
         other => other.to_string(),
     }
 }
@@ -8307,6 +8318,7 @@ pub(crate) const CALL_FORMS: &[&str] = &[
     "variablenames",
     "globals",
     "mainstacks",
+    "stacks",
     "windows",
     "platform",
     "processor",

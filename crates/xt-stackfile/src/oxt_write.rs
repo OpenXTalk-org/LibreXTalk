@@ -198,6 +198,8 @@ fn write_one_stack(
     let resizable = props.is("resizable", true);
     on(&mut f, 25, !title.is_empty());
     on(&mut f, 17, !menubar.is_empty());
+    let stack_files = props.text("stackfiles");
+    on(&mut f, 31, !stack_files.is_empty()); // STF-1
     on(&mut f, 24, resizable);
     on(&mut f, 22, props.is("hcaddressing", false));
     on(&mut f, 29, props.is("destroystack", false));
@@ -227,6 +229,9 @@ fn write_one_stack(
         head.u16(*size as usize);
         head.u16(*style as usize);
         head.string(&format!("{font},unicode"));
+    }
+    if !stack_files.is_empty() {
+        head.string(&stack_files);
     }
     if !menubar.is_empty() {
         head.string(&menubar);
@@ -1356,7 +1361,11 @@ impl Writer {
                                    // (0 to 65535) sets bits 16 and 0 and follows the thumb as text; a
                                    // thumb's place (bit 14) is there with a range or a place of its own.
         let range = (start, end) != (0.0, 65535.0);
-        let has_thumb = range || given.is_some();
+        // OXT-30: its thumb's size and steps, when they are its own.
+        let steps = ["thumbsize", "lineincrement", "pageincrement"]
+            .map(|name| props.text(name).trim().parse::<f64>().ok());
+        let has_thumb = range || given.is_some() || steps.iter().any(Option::is_some);
+        on(&mut f, crate::oxt::SHOW_VALUE, props.is("showvalue", false));
         on(&mut f, 0, range);
         on(&mut f, 14, has_thumb);
         on(&mut f, 16, range);
@@ -1370,8 +1379,15 @@ impl Writer {
                 (thumb - start) / (end - start)
             };
             out.u16((place.clamp(0.0, 1.0) * 65535.0).round() as usize);
-            for n in [0x2000, 0x0200, 0x2000] {
-                out.u16(n);
+            for (n, new) in steps.into_iter().zip(crate::oxt::NEW_SCROLLBAR) {
+                out.u16(n.map_or(usize::from(new), |n| {
+                    let part = if end == start {
+                        0.0
+                    } else {
+                        n / (end - start).abs()
+                    };
+                    (part.clamp(0.0, 1.0) * 65535.0).round() as usize
+                }));
             }
         }
         if range {

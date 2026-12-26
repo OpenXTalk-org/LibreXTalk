@@ -1419,6 +1419,25 @@ put binaryDecode("NN", numToByte(1), tA, tB)
 }
 
 #[test]
+fn binary_decode_puts_all_the_hex_digits_in_one_variable() {
+    // BIN-11: observed in OXT-Beyond 9.7.1, 2026-12-25.
+    let out = run(r#"
+put numToByte(18) & numToByte(52) & numToByte(171) into d
+put binaryDecode("H*", d, a) && a
+put binaryDecode("h*", byte 1 to 2 of d, a) && a
+put binaryDecode("H4H2", d, a, b) && a && b
+put binaryDecode("H", byte 3 of d, a) && a
+put binaryDecode("H3C", byte 1 to 2 of d & numToByte(7), a, b) && a && b
+put "a" into a
+put binaryDecode("H8", numToByte(18), a) && a
+"#);
+    assert_eq!(
+        out,
+        ["1 1234ab", "1 2143", "2 1234 ab", "1 a", "2 123 7", "0 a"]
+    );
+}
+
+#[test]
 fn binary_decode_needs_variable_names() {
     let err = run_err("put binaryDecode(\"n\", \"ab\", 3)");
     assert!(err.message.contains("variable names"), "{}", err.message);

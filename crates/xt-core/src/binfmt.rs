@@ -238,23 +238,27 @@ pub fn decode(
                 at += n.div_ceil(8);
             }
             'h' | 'H' => {
-                // One variable per hex digit.
+                // One variable for all the digits, as OXT-Beyond fills it
+                // (observed 2026-12-25). An amount past the data's end
+                // fills none; no amount is one digit.
                 let n = e.amount.unwrap_or(rest.len() * 2);
-                for i in 0..n {
-                    if out.len() >= slots || i / 2 >= rest.len() {
-                        at += i.div_ceil(2);
-                        continue 'entries;
-                    }
-                    let byte = rest[i / 2];
-                    let high_first = e.letter == 'H';
-                    let nibble = if (i % 2 == 0) == high_first {
-                        byte >> 4
-                    } else {
-                        byte & 0x0F
-                    };
-                    out.push(Some(Value::from(format!("{nibble:x}"))));
-                    filled += 1;
+                if out.len() >= slots || n.div_ceil(2) > rest.len() {
+                    break 'entries;
                 }
+                let high_first = e.letter == 'H';
+                let digits: String = (0..n)
+                    .map(|i| {
+                        let high = (i % 2 == 0) == high_first;
+                        let nibble = if high {
+                            rest[i / 2] >> 4
+                        } else {
+                            rest[i / 2] & 0x0F
+                        };
+                        char::from(b"0123456789abcdef"[usize::from(nibble)])
+                    })
+                    .collect();
+                out.push(Some(Value::from(digits)));
+                filled += 1;
                 at += n.div_ceil(2);
             }
             letter => {
@@ -343,16 +347,15 @@ mod tests {
     #[test]
     fn decoding_text_bits_hex_and_skips() {
         let data = b"AB  \x0F\xF0";
-        let (vals, n) = decode("A4xh2", data, 4).unwrap();
+        let (vals, n) = decode("A4xh2", data, 3).unwrap();
         assert_eq!(vals[0].clone().unwrap().into_text(), "AB");
         assert!(vals[1].is_none(), "x leaves its variable alone");
         assert_eq!(
             vals[2].clone().unwrap().into_text(),
-            "0",
-            "low nibble of F0 first"
+            "0f",
+            "low nibble of F0 first, both in one"
         );
-        assert_eq!(vals[3].clone().unwrap().into_text(), "f");
-        assert_eq!(n, 3);
+        assert_eq!(n, 2);
         let (vals, _) = decode("B8", &[0b1000_0001], 1).unwrap();
         assert_eq!(vals[0].clone().unwrap().into_text(), "10000001");
     }

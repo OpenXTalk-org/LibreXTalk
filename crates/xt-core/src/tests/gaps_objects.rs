@@ -624,3 +624,127 @@ fn data_joined_to_data_is_data() {
     assert_eq!(out[0], "255");
     assert_eq!(out[1..], ["10", "true"]);
 }
+
+#[test]
+fn a_scrollbars_thumb_has_a_size_and_steps() {
+    // SCB-3, SCB-4: observed, but for the answers before any is set.
+    let out = run(r#"
+create scrollbar "S"
+put the thumbSize of scrollbar "S" && the lineInc of scrollbar "S" && the pageInc of scrollbar "S"
+set the thumbPos of scrollbar "S" to 95
+put the thumbPos of scrollbar "S"
+set the thumbSize of scrollbar "S" to 10
+set the pageInc of scrollbar "S" to 33
+set the lineIncrement of scrollbar "S" to -3
+put the thumbPos of scrollbar "S" && the pageIncrement of scrollbar "S" && the lineInc of scrollbar "S"
+set the thumbPos of scrollbar "S" to -7
+put the thumbPos of scrollbar "S"
+set the endValue of scrollbar "S" to 200
+set the thumbPos of scrollbar "S" to 195
+put the thumbPos of scrollbar "S"
+set the endValue of scrollbar "S" to 50
+put the thumbPos of scrollbar "S"
+set the thumbSize of scrollbar "S" to 200
+put the thumbSize of scrollbar "S" && the thumbPos of scrollbar "S"
+set the thumbSize of scrollbar "S" to 25
+set the style of scrollbar "S" to "scale"
+set the thumbPos of scrollbar "S" to 60
+put the thumbPos of scrollbar "S" && the showValue of scrollbar "S"
+"#);
+    assert_eq!(
+        out,
+        [
+            "12.5 0.78125 12.5",
+            "95",
+            "90 33 3",
+            "0",
+            "190",
+            "40",
+            "50 0",
+            "50 false"
+        ]
+    );
+    let err = run_err("create scrollbar \"S\"\nset the thumbSize of scrollbar \"S\" to \"big\"");
+    assert!(err.message.contains("is a number"), "{}", err.message);
+}
+
+#[test]
+fn a_name_in_the_stackfiles_is_read_from_its_file() {
+    // STF-1: `go`, and a reference to an object in it; by a path from the
+    // folder of the stack with the list, and a substack of the file.
+    let mut host = Capture::default();
+    let mut interp = Interpreter::new();
+    interp
+        .run_source(
+            r#"create stack "Library"
+create field "Data" in card 1 of stack "Library"
+put "found" into field "Data" of card 1 of stack "Library"
+create stack "Palette"
+set the mainStack of stack "Palette" to "Library""#,
+            &mut host,
+        )
+        .expect("the library");
+    let tree = interp.export_stack("stack \"Library\"").expect("exported");
+    host.files.insert("/home/lib.xt".to_string(), tree.clone());
+    host.files.insert("/home/two.xt".to_string(), tree);
+
+    for (list, what, answer) in [
+        (
+            "Library,lib.xt",
+            "field \"Data\" of card 1 of stack \"Library\"",
+            "found",
+        ),
+        (
+            "library,/home/lib.xt",
+            "the short name of stack \"Library\"",
+            "Library",
+        ),
+        (
+            "Palette,two.xt",
+            "the short name of stack \"Palette\"",
+            "Palette",
+        ),
+        ("Other,lib.xt", "there is a stack \"Other\"", "false"),
+        ("", "there is a stack \"Library\"", "false"),
+    ] {
+        let mut interp = Interpreter::new();
+        let mut host = Capture {
+            files: host.files.clone(),
+            ..Capture::default()
+        };
+        let source = format!(
+            "set the filename of this stack to \"/home/main.xt\"\n\
+             set the stackFiles of this stack to \"{list}\" & return\n\
+             put \"[\" & the stackFiles of this stack & \"]\"\n\
+             put {what}"
+        );
+        interp.run_source(&source, &mut host).expect(&source);
+        assert_eq!(
+            host.out,
+            [format!("[{list}]"), answer.to_string()],
+            "{list}"
+        );
+    }
+    let mut interp = Interpreter::new();
+    interp
+        .run_source(
+            "set the stackFiles of this stack to \"Palette,/home/two.xt\"\n\
+             go stack \"Palette\"\nput the short name of this stack\nput the stacks",
+            &mut host,
+        )
+        .expect("goes there");
+    assert_eq!(host.out, ["Palette", "\n/home/two.xt\n/home/two.xt"]);
+}
+
+#[test]
+fn small_functions_openxtalk_has() {
+    // KEY-13, FLD-5, FNT-7, LST-3.
+    let out = run(r#"
+put the eventShiftKey && eventAltKey() && the eventCommandKey && the eventCapsLockKey
+put the directories is the folders
+put the fontSizes of "Arial" && line 4 of fontStyles("Arial", 0)
+put "[" & stacks() & "]"
+put "templateAudioClip" is among the lines of the functionNames
+"#);
+    assert_eq!(out, ["up up up up", "true", "0 bold-italic", "[]", "true"]);
+}

@@ -1624,9 +1624,11 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
             .push("Externals aren't kept: libreXTalk loads extensions its own way".to_string());
     }
     read_fonts(r, cx)?;
-    if bit(c.flags, 31) {
-        text(r, cx)?; // stackFiles
-    }
+    let stack_files = if bit(c.flags, 31) {
+        text(r, cx)? // STF-1
+    } else {
+        String::new()
+    };
     let menubar = if bit(c.flags, 17) {
         text(r, cx)?
     } else {
@@ -1644,6 +1646,9 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
     let mut stack = node_of("stack", &c, cx);
     set(&mut stack, "label", title);
     set(&mut stack, "menubar", menubar);
+    if !stack_files.is_empty() {
+        set(&mut stack, "stackfiles", stack_files);
+    }
     if !bit(c.flags, 24) {
         set(&mut stack, "resizable", "false");
     }
@@ -2324,14 +2329,34 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
         }
         15 => {
             let mut node = node_of("scrollbar", &c, cx);
-            let (thumb, start, end) = read_scrollbar_tail(r, f, cx)?;
+            let (places, start, end) = read_scrollbar_tail(r, f, cx)?;
+            // OXT-30: its style, before its thumb: only a standard
+            // scrollbar's thumbSize holds the thumb back (SCB-4).
+            if bit(f, 15) {
+                set(&mut node, "style", "scale");
+            } else if bit(f, 18) {
+                set(&mut node, "style", "progress");
+            }
             set(&mut node, "startvalue", start.clone());
             set(&mut node, "endvalue", end.clone());
-            if let Some(t) = thumb {
+            if let Some(places) = places {
                 // Stored scaled to 0-65535 across the range.
                 let (s, e) = (start.parse::<f64>().unwrap_or(0.0), end.parse::<f64>().unwrap_or(65535.0));
-                let value = s + f64::from(t) / 65535.0 * (e - s);
-                set(&mut node, "thumbposition", format_number(value.round()));
+                let part = |n: u16| f64::from(n) / 65535.0 * (e - s);
+                set(&mut node, "thumbposition", format_number((s + part(places[0])).round()));
+                // OXT-30: the thumb's size and its two steps, to what the
+                // two bytes can tell apart; a new scrollbar's own are left out.
+                let names = ["thumbsize", "lineincrement", "pageincrement"];
+                for (i, name) in names.into_iter().enumerate() {
+                    if places[i + 1] != NEW_SCROLLBAR[i] {
+                        let n = part(places[i + 1]).abs();
+                        let step = if (e - s).abs() >= 100.0 { 100.0 } else { 10_000.0 };
+                        set(&mut node, name, format_number((n * step).round() / step));
+                    }
+                }
+            }
+            if bit(f, SHOW_VALUE) {
+                set(&mut node, "showvalue", "true");
             }
             if c.rect[2] - c.rect[0] > c.rect[3] - c.rect[1] {
                 set(&mut node, "orientation", "horizontal");
@@ -2391,16 +2416,20 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
     }
 }
 
-/// A scrollbar's tail: the thumb (scaled), start and end values.
-fn read_scrollbar_tail(
-    r: &mut Reader,
-    f: u32,
-    cx: &mut Cx,
-) -> Result<(Option<u16>, String, String), XtError> {
+/// A new scrollbar's thumbSize, line step, and page step, as OpenXTalk
+/// stores them, of 65535 (OXT-30).
+pub(crate) const NEW_SCROLLBAR: [u16; 3] = [0x2000, 0x0200, 0x2000];
+
+/// The flag of a scrollbar's showValue (OXT-30, observed 2026-12-25).
+pub(crate) const SHOW_VALUE: u32 = 17;
+
+/// A scrollbar's tail: its thumb's place, size, line step, and page step, then its range.
+type ScrollbarTail = (Option<[u16; 4]>, String, String);
+
+fn read_scrollbar_tail(r: &mut Reader, f: u32, cx: &mut Cx) -> Result<ScrollbarTail, XtError> {
     let mut thumb = None;
     if bit(f, 14) {
-        thumb = Some(r.u16()?);
-        r.take(6)?;
+        thumb = Some([r.u16()?, r.u16()?, r.u16()?, r.u16()?]);
     }
     let (mut start, mut end) = (String::from("0"), String::from("65535"));
     if bit(f, 16) {

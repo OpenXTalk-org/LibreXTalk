@@ -30,6 +30,8 @@ part stack plural stacks, windows synonyms window, wd
   -- The version its scripts see as `the version` (VER-4); empty for this
   -- build's own. An imported stack's is the engine's that saved it.
   property compatibleVersion
+  -- STF-1: the files of stacks its scripts name, "name,path" a line.
+  property stackFiles default ""
   -- HyperCard's way to refer to controls (OBJ-31): `field 1` is on the
   -- background, and `button 1` on the card.
   property HCAddressing default false type boolean
@@ -325,6 +327,13 @@ part scrollbar plural scrollbars, sbs synonyms sb
   property startValue default 0
   property endValue default 100
   property thumbPosition default 0
+  -- SCB-3: how much of the range the thumb covers, and how far an arrow key
+  -- and a click beside the thumb move it. Empty: the engine's shares of it.
+  property thumbSize default "" type number
+  property lineIncrement default "" type number
+  property pageIncrement default "" type number
+  -- SCB-5: a scale shows its value beside it.
+  property showValue default false type boolean
   -- PRT-16
   messages scrollbarDrag, scrollbarBeginning, scrollbarEnd
   messages scrollbarLineDec, scrollbarLineInc, scrollbarPageDec, scrollbarPageInc

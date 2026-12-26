@@ -9,6 +9,7 @@ On 2026-12-14 it had 522: 496 built, 25 partial, 1 planned.
 ## Done since the first pass
 
 These were listed as missing on 2026-12-14 and are built now: `the behavior`; animated GIFs (`currentFrame`, `frameCount`, `repeatCount`); `rawKeyDown`, `rawKeyUp`, `escapeKey`, `functionKey`, `enterKey`, `enterInField`; `idle`, `idleRate`, `idleTicks`; the chunks `sentence`, `paragraph`, `segment`, `codepoint`; `rawClipboardData`, `fullClipboardData`; `kill`; Shift and the other modifiers in menu shortcuts (MNU-41); `mouseWithin`, `controlAtLoc`, `controlAtScreenLoc`; `radioBehavior`, `hilitedButton`, `autoTab`; link colors; `ink`, `blendLevel`, the graphic effects, `capStyle`, `joinStyle`, `miterLimit`, `hotSpot`, `altId`; `trueWord`; `destroyStack`.
+On 2026-12-25: `thumbSize`, `lineIncrement`, `pageIncrement`, `showValue`, `stackFiles`, `the stacks`, `the directories`, `fontSizes`, `fontStyles`, and the `event...Key` functions.
 
 ## Partial in the dictionary
 
@@ -24,10 +25,8 @@ Each entry says what is missing.
 
 - From OXT-Beyond's own lists (compared 2026-12-25), not built:
   commands `assert`, `breakpoint`, `clear`, `compact`, `define`, `drawer`, `encrypt`, `decrypt`, `record`, `reply`, `request`, `require`, `revert`, `secure`, `seek`, `sheet`;
-  functions `normalizeText`, `urlStatus`, `cachedURLs`, and the `event...Key` functions;
+  functions `normalizeText`, `urlStatus`, `cachedURLs`;
   `mouseColor`, `selectedLoc`, and `foundLoc`, which need the page to read a pixel or measure text.
-- `binaryDecode` with `h` or `H` fills one variable per digit; OXT-Beyond puts all the digits in one (observed 2026-12-25).
-- `the selectedLine` of a list with lines 1, 2, and 4 chosen is `line 1 to 4`; in OXT-Beyond, `line 1 to 2`.
 - Data put after data in a variable becomes text (BIN-12), so `arrayEncode` writes it as text.
 - Processes: `open process` with a callback (STR-8) runs only in `xt`, not in the native app.
 - Keys: `commandKeyDown`, `controlKeyDown`, `optionKeyDown` (with the menu shortcuts).
@@ -35,7 +34,7 @@ Each entry says what is missing.
 - Saving in OpenXTalk's format: behaviors and graphic effects aren't written (format 7.0 has no object sections), with a note.
 - `show`/`hide scroll window`: compile and warn until there is a navigator palette, based on MetaCard's Card Navigator (maintainer, 2026-12-05 and 2026-12-14).
 - Paint tools: the text tool.
-- OXT's standard properties: names that would only be custom properties on an object are listed in `crates/xt-core/src/unbuilt-properties.txt` (508 today, from OXT-Beyond's `the propertyNames`, 2026-12-16), and setting one warns (WRN-2).
+- OXT's standard properties: names that would only be custom properties on an object are listed in `crates/xt-core/src/unbuilt-properties.txt` (501 today, from OXT-Beyond's `the propertyNames`, 2026-12-16), and setting one warns (WRN-2).
   Many of them are global properties libreXTalk has built, such as `lockScreen`; they are listed because, set on an object, they are custom properties there. So the list's length overstates what is missing.
 
 ## Planned in `docs/syntax-origins.md`
@@ -43,9 +42,8 @@ Each entry says what is missing.
 - Buttons: `labelWidth`, `titleWidth`, `menuMouseButton`, `showHilite`, `hiliteBorder`, `hiliteFill`, `tabGroupBehavior`.
 - Fields: `firstIndent`, `cursorMovement`, `threeDHilite`.
 - Groups: `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll`; `scrollbarWidth` and `dontSearch` for groups (built for fields).
-- Scrollbars: `lineInc`, `pageInc`, `thumbSize`, `showValue`.
 - Players: `play pause`, `play resume`, `play step forward`, `play step back`; `startTime`, `endTime`, `playSelection`, `showSelection`, `showBadge` (the player entry says which are kept).
-- Stacks and windows: `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `stackFiles`, `cantAbort`, `cascade stack`.
+- Stacks and windows: `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `cantAbort`, `cascade stack`.
 - Drag and drop: `rawDragData`, `fullDragData`.
 - Not planned yet: `layerMode`, `alwaysBuffer`, `constantMask`, `metal`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace`.
 - Planned with the FFI (`docs/design/foreign-code.md`): `externals`, `the externalCommands`, `the externalFunctions`.

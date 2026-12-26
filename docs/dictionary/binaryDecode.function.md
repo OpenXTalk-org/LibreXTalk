@@ -38,7 +38,7 @@ The formats are those of `binaryEncode`:
 
 Each letter may be followed by an amount: a whole number, or `*` for all the rest.
 
-Text (`a`, `A`) and bits (`b`, `B`) fill one variable per entry. Each number, and each hex digit, fills its own variable, so `n2` needs two. `x` skips bytes; its variable is given and left alone, and not counted. When the data runs out, decoding stops: the result says how many variables were filled. The arguments after the data must be variable names. LiveCode's documentation disagrees with itself on whether `i5` fills one variable or five; one per value is used here (Provisional).
+Text (`a`, `A`), bits (`b`, `B`), and hex digits (`h`, `H`) fill one variable per entry. Each number fills its own variable, so `n2` needs two. `x` skips bytes; its variable is given and left alone, and not counted. When the data runs out, decoding stops: the result says how many variables were filled. The arguments after the data must be variable names. LiveCode's documentation disagrees with itself on whether `i5` fills one variable or five; one per value is used here (Provisional).
 
 ## Examples
 

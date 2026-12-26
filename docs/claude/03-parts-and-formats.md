@@ -51,8 +51,13 @@ PRT-23 (maintainer, 2026-12-22: "every new graphic and other objects are getting
   The Tools palette resets the templates when a tool is picked, which brought threeD back, so it runs `xtFlatTemplates` again after each reset (maintainer reported 2026-12-24: new graphics were beveled again).
 
 **Scrollbars (SCB-1, SCB-2, maintainer 2026-12-24: "scrollbars and Progress Bar shouldn't look the same, Progress bar doesn't get a thumb", and new ones were barely visible):** from OXT's dictionary ("style", "orientation").
-SCB-1: a scrollbar's `style` is `scrollbar` (the default: a groove with a long thumb, a fifth of its length and at least 24 pixels; `thumbSize` isn't built yet), `scale` (a slider: a round thumb on a thin track, filled up to it), or `progress` (a thicker filled bar with no thumb, which the pointer and keys don't move).
+SCB-1: a scrollbar's `style` is `scrollbar` (the default: a groove with a long thumb, a fifth of its length and at least 24 pixels; SCB-3 when its `thumbSize` is set), `scale` (a slider: a round thumb on a thin track, filled up to it), or `progress` (a thicker filled bar with no thumb, which the pointer and keys don't move).
 SCB-2: its `orientation` is its shape, vertical when it is at least as tall as wide; it can't be set, and one a stack file stored is ignored. The Tools palette makes new scrollbars 200 by 20, so they come out horizontal.
+SCB-3 (2026-12-25): `thumbSize`, `lineIncrement`, and `pageIncrement`, observed in OXT-Beyond; never set, they read as OXT's shares of the whole range (an eighth, a 128th, an eighth) and the thumb is a fifth, as before.
+A press beside a scrollbar's thumb goes a page and repeats while held; arrow keys go a line, Home and End to the ends; each sends its own message, or `scrollbarDrag` when nothing handles that one (OXT's dictionary).
+SCB-4: the `thumbPosition` is kept between the ends, less the `thumbSize` on a standard scrollbar that has one (observed).
+Not followed: OXT's new scrollbar covers its whole range once its `endValue` is small, so its thumb can't move (`docs/oxt-quirks.md`).
+SCB-5: a `scale` with `showValue` writes its value under the thumb, or right of it, by its own `numberFormat` (OXT's dictionary).
 Planned (maintainer, 2026-12-24): scrollbar kinds with more properties, such as a `thumbShapeSVGPath` or `thumbImage` to draw the thumb, from the maintainer's own OXT scrollbar widget.
 
 **Edges (PRT-20, 2026-12-20, observed in OXT-Beyond):** with showBorder, buttons and graphics stand out (topColor above and left), fields and groups are pushed in (the other way round), all of them flat in the borderColor without threeD; round and menu buttons have none.
@@ -305,6 +310,9 @@ Details that are now fixed in code and tests:
   OXT-28 (2026-12-25, found in the maintainer's Piano Widget demo, 24 piano notes at 44,100 Hz): a 16-bit clip whose format number is 0 is high byte first, as AIFF keeps samples; read as format 2 is, after OXT-24, each note was noise. Whether an 8-bit clip of format 0 is signed, as AIFF's are, isn't known: it is read as unsigned.
 - **Arrowheads (OXT-29, 2026-12-25, found in the libDate stack: its four lines are arrows, one both ways):** a line's or curve's flag bit 21 is `startArrow` and bit 22 `endArrow`, and the number before its points is `arrowSize`; the reader skipped all three, though the writer wrote them.
   OXT-27 (2026-12-24): an audioClip keeps plain samples only, so a sound's base note and loops (MED-3) are left out when saving, with a note naming how many audioClips lost them.
+- **Scrollbars and stackFiles (OXT-30, 2026-12-25):** after a scrollbar's thumb place come its thumbSize, line step, and page step, all of 65535; flag bits 15 and 18 are the styles `scale` and `progress`, which the reader had left out, so sliders came in as scrollbars; bit 17 is `showValue`; a new scrollbar's own three numbers are left out, so it draws as before.
+  A stack's `stackFiles` (flag bit 31) follow its fonts, and are kept both ways.
+  The file is `crates/xt-stackfile/tests/oxt2/scrollbars-stackfiles.oxtstack`.
 - **Behaviors in OpenXTalk's format (OXT-25, 2026-12-24, found in the maintainer's sprite stack, eight buttons sharing one behavior button, and checked against `effects-behavior.oxtstack`):** an object whose object section has flag bit 1 starts that section with two bytes (1, then 0x80), the behavior's id in four bytes, then the name of the stack it is in and the name of its file, each after a four-byte length (the file's is empty when it is the same file).
   The reader keeps it as the object's behavior, `button id <id> of stack "<name>"`, which the engine looks up when a message comes (BHV-2); a section too short for its names is noted.
   The writer saves format 7.0, which has no object sections; it leaves behaviors out and says how many objects had one, until a behavior saved by OXT-Beyond in that format has been looked at.

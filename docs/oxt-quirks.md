@@ -127,3 +127,5 @@ Observed 2026-12-18.
 - **Half a character** (CHK-28, 2026-12-25): `codeunit 2` of an "a" and an emoji is U+FFFD, not half of the emoji, so joining the two halves doesn't give it back. Counts and places are OXT's.
 - **`go back 2 cards`** (HIS-2) works; OXT takes only `go back 2`.
 - **`the lockColormap`** can be read; in OXT reading it is an error.
+- **A new scrollbar's thumb can move** (SCB-3, 2026-12-25): in OXT, setting only the `endValue` to 100 leaves a `thumbSize` of the whole range, so `set the thumbPos` to 50 gives 0. Here the thumb is held back only by a `thumbSize` a script or an imported stack set.
+- **`the fontSizes` gives 0**, "any size", as OXT's Dictionary says (FNT-7); OXT-Beyond on macOS gives empty, and `fontStyles` only `plain`.
