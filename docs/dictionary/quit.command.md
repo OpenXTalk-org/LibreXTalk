@@ -22,7 +22,7 @@ quit <exitCode>
 
 ## Description
 
-Nothing after `quit` runs, in the handler or in the ones that called it. Run with `xt run`, the program ends with the exit code (0 when none is given), so a shell script can tell what happened. A web page can't close itself, so in the page the scripts stop, the Console says so, and the stacks stay open.
+Nothing after `quit` runs, in the handler or in the ones that called it. Run with `xt run`, the program ends with the exit code (0 when none is given), so a shell script can tell what happened. A native app made from a stack ends; the IDE as a native app does what its Quit does, so it asks first when stacks have unsaved changes (the exit code isn't used in either). A web page can't close itself, so in the page the scripts stop, the Console says so, and the stacks stay open.
 
 The exit code must be a whole number. The `shutdownRequest` and `shutdown` messages that LiveCode sends first aren't sent yet.
 

@@ -4478,7 +4478,8 @@ test("the IDE warns before it ends with the person's stacks not saved, unless to
   // question; the app's Quit is held while xtConfirmQuit asks, and Quit
   // in the alert ends the program. With the warning off, Quit goes ahead.
   const url = autorunPage(`create stack "Mine"
-create button "One"
+create button "Leave"
+set the script of button "Leave" to "on mouseUp" & return & "quit" & return & "end mouseUp"
 put "set up"`);
   const file = fileURLToPath(url.replace(/#.*/, ""));
   writeFileSync(
@@ -4518,6 +4519,10 @@ put "set up"`);
   assert.equal(await page.eval(leaving), false);
   await page.eval("sent.length = 0; xtNative.quitAsked()");
   assert.deepEqual(await page.eval("sent"), ["quit"]);
+  // QIT-2: a script's quit is the same as the person's.
+  await page.eval("sent.length = 0");
+  await page.eval(`(() => { const w = opened.find((w) => !w.closed && [...w.document.querySelectorAll(".xt-button")].some((b) => b.textContent.trim() === "Leave")); [...w.document.querySelectorAll(".xt-button")].find((b) => b.textContent.trim() === "Leave").click(); })()`);
+  await page.waitFor(`sent.includes("quit")`, { what: "the script's quit" });
   await page.eval("xtWarnAboutUnsaved(true)");
 });
 

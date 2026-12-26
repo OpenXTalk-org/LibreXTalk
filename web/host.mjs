@@ -274,9 +274,10 @@ export class BrowserHost {
       beep: (times) => ui.beep(times),
       // `popup button` (MNU-30): the screen opens it, over what it draws.
       openMenu: (menu) => this.onMenu?.(menu),
-      // `quit` (QIT-1): every script has stopped, but a web page can't
-      // close itself, so the stacks stay open.
-      quit: (code) => ui.log(`A script quit${code ? ` (exit code ${code})` : ""}: its scripts stopped, and the page stays open.`),
+      // `quit` (QIT-1): every script has stopped. A native app ends, as its
+      // Quit does, so the IDE asks about unsaved stacks first (QIT-2); a
+      // web page can't close itself, so there the stacks stay open.
+      quit: (code) => this.native ? this.native.onQuitAsked() : ui.log(`A script quit${code ? ` (exit code ${code})` : ""}: its scripts stopped, and the page stays open.`),
       // `put x into the clipboard` (CPY-5): onto the system's clipboard
       // too, by the app, or where the browser allows it (it may need a click
       // first); the engine keeps its own copy either way.

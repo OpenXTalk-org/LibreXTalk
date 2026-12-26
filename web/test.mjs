@@ -100,6 +100,15 @@ async function host(replies, library = new StackLibrary(new FakeStorage())) {
   return { h: new BrowserHost(engine, ui, library), ui, library };
 }
 
+test("a script's quit ends a native app as the person's Quit does, and says so in a page (QIT-2)", async () => {
+  const { h, ui } = await host({});
+  let asked = 0;
+  h.native = { inStore: (path) => path, onQuitAsked: () => asked++ };
+  await h.run('put "before"\nquit\nput "after"');
+  assert.equal(asked, 1);
+  assert.deepEqual(ui.out, ["before"]);
+});
+
 test("answer and ask go to the page's dialogs", async () => {
   const { h, ui } = await host({ answer: 1, ask: "Ada" });
   await h.run('answer "Sure?" with "Yes" or "No"\nput it\nask "Name?" with "x"\nput it');
