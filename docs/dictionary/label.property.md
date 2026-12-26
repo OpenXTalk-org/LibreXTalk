@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms: title
-rules:
+rules: BTN-20
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -19,6 +19,10 @@ The text a button shows instead of its name; an option menu's choice. Applies to
 the label of <object>
 set the label of <object> to <value>
 ```
+
+## Description
+
+A new button without a name starts with a label that says what it is, such as `Button`, `Default`, or `Check Box`, which follows its style until the button is given a label or a name. A name takes the starting label's place, and shows.
 
 ## Examples
 
