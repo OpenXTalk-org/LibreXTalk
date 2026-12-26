@@ -5683,6 +5683,12 @@ impl Interpreter {
                 } else if self.world.get(id).map(|o| o.kind) == Some(ObjKind::Stack) {
                     let old = self.stack_size(id)?;
                     self.world.set_prop_value(id, &name, value)?;
+                    if matches!(
+                        name.to_lowercase().as_str(),
+                        "fullscreen" | "fullscreenmode"
+                    ) {
+                        self.fit_fullscreen(id, host)?;
+                    }
                     self.stack_resized(id, old)?;
                 } else {
                     self.world.set_prop_value(id, &name, value)?;
@@ -12193,6 +12199,16 @@ impl Interpreter {
         }
         let stack = self.stack_ref(reference)?;
         let old = self.stack_size(stack)?;
+        // WIN-51: the screen changed, or has a menubar's room less.
+        if self.world.is_fullscreen(stack) {
+            if self.world.get_prop(stack, "fullscreenmode")?.is_empty() {
+                if let Some(rect) = rect_numbers(rect) {
+                    self.world
+                        .fill_screen(stack, &rect.map(|n| n.to_string()).join(","));
+                }
+            }
+            return self.stack_resized(stack, old);
+        }
         let before = rect_numbers(&self.world.get_prop(stack, "rect")?);
         let rect = match (before, rect_numbers(rect)) {
             (Some(before), Some(wanted)) => {
@@ -12248,6 +12264,35 @@ impl Interpreter {
             self.world.get_prop(stack, "width")?,
             self.world.get_prop(stack, "height")?,
         ])
+    }
+
+    /// WIN-51: a fullscreen stack with no fullscreenMode is the size of the
+    /// screen it is on. Where there is no screen it stays as it is.
+    fn fit_fullscreen(&mut self, stack: ObjId, host: &dyn Host) -> Result<(), XtError> {
+        let mode = self.world.get_prop(stack, "fullscreenmode")?;
+        if !self.world.is_fullscreen(stack) || !mode.is_empty() {
+            return Ok(());
+        }
+        let n: usize = self.screen_of(stack, host).trim().parse().unwrap_or(1);
+        let screens = host.screen_rects(false);
+        if let Some(rect) = screens.lines().nth(n.max(1) - 1).and_then(rect_numbers) {
+            self.world
+                .fill_screen(stack, &rect.map(|n| n.to_string()).join(","));
+        }
+        Ok(())
+    }
+
+    /// WIN-52: Escape leaves fullscreen when no script handled the key
+    /// (maintainer, 2026-12-26), so nobody is stuck in a stack without a
+    /// way out. The page asks for it.
+    pub fn leave_fullscreen(&mut self, reference: &str) -> Result<(), XtError> {
+        if !self.can_take_events() {
+            return Err(XtError::new("A script is still running"));
+        }
+        let stack = self.stack_ref(reference)?;
+        let old = self.stack_size(stack)?;
+        self.world.set_prop(stack, "fullscreen", "false")?;
+        self.stack_resized(stack, old)
     }
 
     /// Send `resizeStack` to the stack's card, if its size has changed
@@ -12604,6 +12649,11 @@ impl Interpreter {
                     .unwrap_or_default(),
             };
             window.set("decorations", Value::from(decorations));
+            if self.world.is_fullscreen(stack) {
+                window.set("fullscreen", Value::from("true"));
+                let mode = self.world.get_prop(stack, "fullscreenmode")?;
+                window.set("fullscreenMode", Value::from(mode));
+            }
             if is_menu && self.world.get_prop(stack, "tearoff")? == "true" {
                 window.set("tearOff", Value::from("true"));
             }

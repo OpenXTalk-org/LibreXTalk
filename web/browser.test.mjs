@@ -1772,6 +1772,62 @@ put ready
   assert.deepEqual(await look([[69, 60], [111, 60], [71, 60]]), ["shadow", "shadow", "bottom"]);
 });
 
+test("a fullscreen stack fills the page each way, and Escape leaves it", { skip }, async () => {
+  // WIN-50 to WIN-52. The screen is the page's; nothing covers the person's.
+  const page = await pageWith(`set the rect of this stack to 100,100,300,200
+set the script of this stack to "on resizeStack w, h; put w & comma & h; end resizeStack"
+set the script of this card to "on escapeKey; if the cKeep of this stack then put 27 else pass escapeKey; end escapeKey"
+set the cKeep of this stack to true
+set the cModes of this stack to "noScale,letterbox,showAll,noBorder,exactFit"
+create button "Go"
+set the rect of button "Go" to 90,40,110,60
+set the script of button "Go" to "on mouseUp; put the mouseLoc into p; get the cModes of this stack; set the fullscreenMode of this stack to item 1 of it; if the number of items of it is 1 then set the cKeep of this stack to false; delete item 1 of it; set the cModes of this stack to it; put p; end mouseUp"
+set the fullscreen of this stack to true
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const rect = (find) => page.eval(`JSON.stringify((() => { const r = document.querySelector(${JSON.stringify(find)}).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })())`).then(JSON.parse);
+  const CARD = '.xt-window[data-ref="stack id 1"] .xt-card';
+  const [left, top, wide, high] = await rect(".xt-screen");
+  const near = (got, want, what) => got.forEach((n, i) => assert.ok(Math.abs(n - want[i]) <= 2, `${what}: ${got} for ${want}`));
+  near(await rect(CARD), [left, top, wide, high], "empty");
+  assert.ok((await messages(page)).includes(`${Math.round(wide)},${Math.round(high)}`), "resizeStack has the new size");
+  assert.equal(await page.eval(`document.querySelector(".xt-fullscreen .xt-titlebar").hidden`), true);
+  // Escape stays with a handler that keeps it.
+  await page.key("Escape");
+  await waitForMessage(page, "27");
+  assert.equal(await page.eval(`!!document.querySelector(".xt-fullscreen")`), true);
+  const [x, y] = [wide / 200, high / 100];
+  const around = (n, m = n) => [left + (wide - 200 * n) / 2, top + (high - 100 * m) / 2, 200 * n, 100 * m];
+  for (const [mode, want] of [
+    ["noscale", around(1)],
+    ["letterbox", around(Math.min(x, y))],
+    ["showall", around(Math.min(x, y))],
+    ["noborder", around(Math.max(x, y))],
+    ["exactfit", around(x, y)],
+  ]) {
+    await page.click('.xt-card [data-ref^="button id"]');
+    await page.waitFor(`!!document.querySelector(".xt-full-${mode}")`, { what: mode });
+    near(await rect(CARD), want, mode);
+  }
+  // The page changes size: the card fills it again, though no script ran.
+  const size = (width, height) => page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  const [iw, ih] = JSON.parse(await page.eval(`JSON.stringify([innerWidth, innerHeight])`));
+  await size(iw - 200, ih - 100);
+  await page.waitFor(`(() => { const a = document.querySelector(".xt-screen").getBoundingClientRect(), b = document.querySelector(${JSON.stringify(CARD)}).getBoundingClientRect(); return a.width < ${wide - 100} && Math.abs(a.width - b.width) <= 2 && Math.abs(a.height - b.height) <= 2; })()`, { what: "the card to follow the page" });
+  await size(iw, ih);
+  await page.waitFor(`Math.abs(document.querySelector(${JSON.stringify(CARD)}).getBoundingClientRect().width - ${wide}) <= 2`, { what: "the card to be as wide as before" });
+  // exactFit: the middle of the page is the middle of the card.
+  await page.eval(`window.xtUi.puts.length = 0`);
+  await page.click('.xt-card [data-ref^="button id"]');
+  await waitForMessage(page, "100,50");
+  // A handler that passes Escape lets it leave.
+  await page.key("Escape");
+  await page.waitFor(`!document.querySelector(".xt-fullscreen")`, { what: "the window again" });
+  near(await rect(CARD), [left + 100, top + 100, 200, 100], "the window's rect");
+});
+
 test("text is as far in from its rect as in OpenXTalk", { skip }, async () => {
   // MRG-2 (observed in OXT-Beyond 9.7.1, 2026-12-26): the margin, and what
   // the borderWidth is over 2; a field's is 4 less above and below.

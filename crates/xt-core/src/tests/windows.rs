@@ -3807,3 +3807,100 @@ set the script of stack "Doc" to "on closeStack; put closing; end closeStack"
         .unwrap();
     assert_eq!(host.out, vec!["closing", "false"]);
 }
+
+/// WIN-50, WIN-51 (from OXT-Beyond's Dictionary, 2026-12-26): a fullscreen
+/// stack is the screen's size, keeps its decorations, ignores a new rect,
+/// and goes back to the rect it had.
+#[test]
+fn win_50_fullscreen_and_back() {
+    let script = "set the rect of this stack to 100,100,500,400\n\
+         put the fullscreen of this stack && \"[\" & the fullscreenMode of this stack & \"]\"\n\
+         set the fullscreen of this stack to true\n\
+         put the fullscreen of this stack && the rect of this stack && the decorations of this stack\n\
+         set the width of this stack to 50\nset the loc of this stack to 9,9\nput the rect of this stack\n\
+         set the fullscreenMode of this stack to \"LetterBox\"\n\
+         put the fullscreenMode of this stack && the rect of this stack\n\
+         set the fullscreenMode of this stack to \"showall\"\nput the fullscreenMode of this stack\n\
+         set the fullscreenMode of this stack to empty\nput the rect of this stack\n\
+         set the fullscreen of this stack to false\n\
+         put the fullscreen of this stack && the rect of this stack\nput \"[\" & the customKeys of this stack & \"]\"";
+    let mut host = OnScreen::default();
+    Interpreter::new()
+        .run_source(script, &mut host)
+        .expect("script should run");
+    assert_eq!(
+        host.0 .0.out,
+        [
+            "false []",
+            "true 0,0,1024,768 default",
+            "0,0,1024,768",
+            "letterbox 100,100,500,400",
+            "showAll",
+            "0,0,1024,768",
+            "false 100,100,500,400",
+            "[]"
+        ]
+    );
+    // Where there is no screen, the size stays.
+    let out = run("set the rect of this stack to 1,2,301,202\nset the fullscreen of this stack to true\nput the fullscreen of this stack && the rect of this stack");
+    assert_eq!(out, ["true 1,2,301,202"]);
+    let mut host = Capture::default();
+    assert!(Interpreter::new()
+        .run_source(
+            "set the fullscreenMode of this stack to \"wide\"",
+            &mut host
+        )
+        .is_err());
+}
+
+/// WIN-50: a stack saved while it is fullscreen opens in a window, with the
+/// rect it had before.
+#[test]
+fn win_50_a_fullscreen_stack_saves_its_own_rect() {
+    let mut host = OnScreen::default();
+    let mut interp = Interpreter::new();
+    interp
+        .run_source(
+            "create stack \"S\"\nset the defaultStack to \"S\"\nset the rect of stack \"S\" to 10,20,310,220\nset the fullscreen of stack \"S\" to true\nset the fullscreenMode of stack \"S\" to \"showAll\"\nset the fullscreenMode of stack \"S\" to empty",
+            &mut host,
+        )
+        .expect("script should run");
+    let mut host = Capture::default();
+    interp
+        .run_source("save stack \"S\" as \"s.xtstack.html\"", &mut host)
+        .expect("the stack should save");
+    let props = &host.files["s.xtstack.html"].props;
+    let prop = |name: &str| {
+        props
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.text().to_string())
+    };
+    assert_eq!(prop("rect").as_deref(), Some("10,20,310,220"));
+    assert_eq!(prop("fullscreen"), None);
+}
+
+/// WIN-52: what the page asks for when no script handled Escape.
+#[test]
+fn win_52_escape_leaves_fullscreen() {
+    let mut host = OnScreen::default();
+    let mut interp = Interpreter::new();
+    interp
+        .run_source(
+            "set the rect of this stack to 10,20,310,220\nset the script of this stack to \"on resizeStack w, h; put w & comma & h; end resizeStack\"\nset the fullscreen of this stack to true",
+            &mut host,
+        )
+        .expect("script should run");
+    interp.leave_fullscreen("stack id 1").unwrap();
+    interp.run(&mut host).unwrap();
+    interp
+        .run_source(
+            "put the fullscreen of this stack && the rect of this stack",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.0 .0.out,
+        ["1024,768", "300,200", "false 10,20,310,220"]
+    );
+}

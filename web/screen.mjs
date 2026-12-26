@@ -14,7 +14,7 @@ import { PictureUrls } from "./picture-urls.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { VFS_MOUNT } from "./native.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts, applyTextZoom } from "./fonts.mjs";
-import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, isNamedKey, shortcutKey, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
+import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, fullscreenRect, isNamedKey, shortcutKey, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -245,6 +245,11 @@ export class Screen {
     new ResizeObserver(() => {
       this.reportScreen();
       this.#followNativeWindow();
+      // WIN-51: a fullscreen stack fills the new size.
+      if (this.host && this.#fullscreenStack()) {
+        this.drawn = "";
+        this.show();
+      }
     }).observe(view);
     // A change of light or dark while the page is open: queued like a
     // click, so it never cuts into a running script (THM-6).
@@ -426,6 +431,7 @@ export class Screen {
       renderScreen(this.view, view, this.events);
       this.onDraw(view);
       this.#fitNativeWindow(full);
+      this.#fitFullscreen(view);
     } catch (e) {
       this.onError(e);
     }
@@ -1256,6 +1262,7 @@ export class Screen {
       close: (ref) => this.enqueue(() => this.host.closeWindow(ref)),
       resize: (ref, rect) => this.enqueue(() => this.host.resizeWindow(ref, this.#onScreen(rect))),
       minimize: (ref) => this.enqueue(() => this.host.minimizeWindow(ref)),
+      escaped: () => this.#leaveFullscreen(),
       restore: (ref) => this.enqueue(() => this.host.restoreWindow(ref)),
       // A menu as the system's own (MNU-32), in the window it is for.
       systemPopup: (doc, x, y, ref, items, over) => {
@@ -1533,7 +1540,8 @@ export class Screen {
     const code = keyCode(e);
     const raw = code > 0 && heard("rawKeyDown");
     if (own && QUIET_KEYS.has(own[0]) && !heard(own[0])) own = null;
-    if (!raw && !own) return;
+    const leaves = e.key === "Escape" && this.#fullscreenStack();
+    if (!raw && !own && !leaves) return;
     e.preventDefault();
     this.enqueue(async () => {
       if (raw) {
@@ -1541,7 +1549,45 @@ export class Screen {
         if (!this.host.eventPassed()) return;
       }
       if (own) await this.host.sendEvent(card, own[0], own[1]);
+      if (leaves && (!own || this.host.eventPassed())) await this.host.leaveFullscreen(leaves);
     });
+  }
+
+  /** The frontmost fullscreen stack (WIN-50), palettes before it or not, or
+   *  null: also while a modal stack waits for an answer. */
+  #fullscreenStack() {
+    try {
+      const open = describeWindows(this.host.view()).filter((w) => !w.iconic);
+      if (open.some((w) => w.mode === "modal" && !w.fullscreen)) return null;
+      return open.findLast((w) => w.fullscreen)?.ref ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** WIN-52: Escape, which no script handled, leaves fullscreen. */
+  #leaveFullscreen() {
+    const ref = this.#fullscreenStack();
+    if (ref) this.enqueue(() => this.host.leaveFullscreen(ref));
+  }
+
+  /**
+   * WIN-51: a fullscreen stack in the empty mode is as large as the screen,
+   * also after the page changes size, less its menubar.
+   */
+  #fitFullscreen(view) {
+    const full = describeWindows(view).filter((w) => w.fullscreen === "resize" && !w.iconic);
+    if (!full.length) this.fullscreenSent = null;
+    for (const w of full) {
+      const rect = fullscreenRect(w, { width: this.view.clientWidth, height: this.view.clientHeight });
+      const c = w.content;
+      if (!this.view.clientWidth || rect === `${c.left},${c.top},${c.left + c.width},${c.top + c.height}`) continue;
+      // Asked once for each size: a stack that didn't get it isn't asked
+      // again at every drawing.
+      if (this.fullscreenSent === `${w.ref} ${rect}`) continue;
+      this.fullscreenSent = `${w.ref} ${rect}`;
+      this.enqueue(() => this.host.resizeWindow(w.ref, rect));
+    }
   }
 
   /** Letting go of a key: rawKeyUp, then keyUp for a character (KEY-7). */

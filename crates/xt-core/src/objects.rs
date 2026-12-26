@@ -132,6 +132,9 @@ pub struct World {
     /// How far each stack's window is scrolled over its card (WIN-15): right
     /// and down. Not saved.
     scrolled: HashMap<ObjId, (f64, f64)>,
+    /// The stacks whose fullscreen is true (WIN-50), each with the rect it
+    /// goes back to.
+    fullscreen: HashMap<ObjId, String>,
     /// Where scripts scrolled fields to, with a count so a backend does each
     /// once and never undoes the person's own scrolling (SCL-2).
     script_scrolls: HashMap<ObjId, (f64, f64, u64)>,
@@ -3574,6 +3577,11 @@ impl World {
                 props.retain(|(k, _)| k != prop && (prop != "text" || k != "htmltext"));
             }
         }
+        // WIN-50: a fullscreen stack is saved with the rect it goes back to.
+        if let Some(rect) = self.fullscreen.get(&id) {
+            props.retain(|(k, _)| k != "rect");
+            props.push(("rect".to_string(), rect.as_str().into()));
+        }
         let own = match obj.kind {
             ObjKind::Card => self.export_own(id)?,
             _ => Vec::new(),
@@ -4164,6 +4172,10 @@ impl World {
             return self.get_prop(id, other);
         }
         match key.as_str() {
+            // WIN-50
+            "fullscreen" if obj.kind == ObjKind::Stack => {
+                return Ok(self.is_fullscreen(id).to_string())
+            }
             // WIN-49
             "closebox" | "minimizebox" | "maximizebox" if obj.kind == ObjKind::Stack => {
                 let held = decorations_list(&self.get_prop(id, "decorations")?);
@@ -5256,6 +5268,16 @@ impl World {
     fn set_prop_linked(&mut self, id: ObjId, name: &str, value: &str) -> Result<(), XtError> {
         let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
+        if kind == ObjKind::Stack {
+            match key.as_str() {
+                "fullscreen" => return self.set_fullscreen(id, value),
+                "fullscreenmode" => return self.set_fullscreen_mode(id, value),
+                // As OpenXTalk's Dictionary says: its size and place are
+                // the screen's until it isn't fullscreen.
+                k if is_rect_key(k) && self.is_fullscreen(id) => return Ok(()),
+                _ => {}
+            }
+        }
         if let Some(other) = kinds_synonym(kind, &key) {
             return self.set_prop(id, other, value);
         }
@@ -5435,6 +5457,64 @@ impl World {
         usual
             .and_then(|d| d.default.trim().parse().ok())
             .unwrap_or(4.0)
+    }
+
+    /// WIN-50: does the stack cover the screen?
+    pub fn is_fullscreen(&self, stack: ObjId) -> bool {
+        self.fullscreen.contains_key(&stack)
+    }
+
+    /// `set the fullscreen` (WIN-50): true remembers the rect, which false
+    /// puts back. The interpreter then gives it the screen's (`fill_screen`).
+    fn set_fullscreen(&mut self, stack: ObjId, value: &str) -> Result<(), XtError> {
+        match value.trim().to_lowercase().as_str() {
+            "true" => {
+                if !self.is_fullscreen(stack) {
+                    let rect = self.get_prop(stack, "rect")?;
+                    self.fullscreen.insert(stack, rect);
+                }
+                Ok(())
+            }
+            "false" => match self.fullscreen.remove(&stack) {
+                Some(rect) => self.set_prop(stack, "rect", &rect),
+                None => Ok(()),
+            },
+            _ => Err(XtError::new(format!(
+                "The fullscreen of a stack is true or false, not \"{value}\""
+            ))),
+        }
+    }
+
+    /// WIN-51: how a fullscreen stack fills the screen. Read back in
+    /// lowercase but for `showAll`, as observed in OXT-Beyond 9.7.1.
+    fn set_fullscreen_mode(&mut self, stack: ObjId, value: &str) -> Result<(), XtError> {
+        let mode = match value.trim().to_lowercase().as_str() {
+            "" => "",
+            "exactfit" => "exactfit",
+            "letterbox" => "letterbox",
+            "noborder" => "noborder",
+            "noscale" => "noscale",
+            "showall" => "showAll",
+            _ => {
+                return Err(XtError::new(format!(
+                    "The fullscreenMode is empty, exactFit, letterbox, noBorder, noScale, or showAll, not \"{value}\""
+                )))
+            }
+        };
+        // Only the empty mode changes the stack's size.
+        if let Some(rect) = self.fullscreen.get(&stack).cloned() {
+            self.fill_screen(stack, &rect);
+        }
+        let obj = self.get_mut(stack).ok_or_else(gone)?;
+        obj.props.insert("fullscreenmode".to_string(), mode.into());
+        Ok(())
+    }
+
+    /// Give a fullscreen stack this rect: in the empty mode, the screen's.
+    pub(crate) fn fill_screen(&mut self, stack: ObjId, rect: &str) {
+        if let Some(obj) = self.get_mut(stack) {
+            obj.props.insert("rect".to_string(), rect.into());
+        }
     }
 
     /// MRG-1: an object's margins: left, top, right, and bottom.

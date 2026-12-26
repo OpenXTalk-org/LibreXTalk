@@ -141,8 +141,6 @@ freesize
 ftpproxy
 fullclipboarddata
 fulldragdata
-fullscreen
-fullscreenmode
 grid
 gridsize
 hcimportstat
