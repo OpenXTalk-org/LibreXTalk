@@ -6799,6 +6799,7 @@ report it, 10, 10
 report it, 40, 40
 delete it
 create group "G"
+set the lockLocation of group "G" to true
 set the rect of group "G" to 90,10,150,70
 create image "Pic" in group "G"
 set the rect of image "Pic" to 100,20,140,60

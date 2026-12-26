@@ -226,6 +226,8 @@ function describePart(part, originLeft, originTop) {
         d.tag = "label";
         d.input = style === "checkbox" ? "checkbox" : "radio";
         d.checked = isTrue(props.hilite);
+        // BTN-18: the box shows only while it is hilited.
+        d.hideBox = isTrue(props.showhilite) && !d.checked;
       } else {
         d.tag = "button";
         // How it is drawn (BTN-4); a style it doesn't know is standard.
@@ -240,6 +242,11 @@ function describePart(part, originLeft, originTop) {
         // One that sets its own backColor keeps it.
         d.defaultFill = d.isDefault && !d.defaultRing && !props.backcolor;
         d.pressed = isTrue(props.hilite);
+        // BTN-18: with hiliteFill false a hilited button keeps its face, and
+        // its text takes the hiliteColor.
+        d.keepFill = props.hilitefill !== undefined && !isTrue(props.hilitefill);
+        d.filled = d.pressed && !d.keepFill;
+        d.pushedIn = props.hiliteborder === undefined || isTrue(props.hiliteborder);
         // Its icon (ICN-1): the disabled or hilite one when it has one for
         // that state, else the plain one; the armed one shows while it is
         // pressed. Each is a data: address (BIN-9) or a Blob URL (IMG-23).
@@ -566,6 +573,8 @@ function describePart(part, originLeft, originTop) {
     case "group":
       d.tag = "div";
       d.children = (part.parts ? Object.values(part.parts) : []).map((c) => describePart(c, r.left, r.top));
+      // GRP-7: a group that keeps to a rect cuts off what reaches past it.
+      if (isTrue(props.clipstorect) || (props.boundingrect && !isTrue(props.locklocation))) d.style.overflow = "clip";
       // SCL-3: a group with a scrollbar scrolls what is in it, and is put
       // back where it was after a redraw, as a field is.
       if (isTrue(props.vscrollbar) || isTrue(props.hscrollbar)) {
@@ -662,7 +671,7 @@ function applyColors(d, part) {
       d.vars["--xt-border"] = c.bordercolor;
       if (d.menuMode === "tabbed") break;
       if (!d.input) {
-        d.style.background = d.pressed ? c.hilitecolor : c.backcolor;
+        d.style.background = d.filled ? c.hilitecolor : c.backcolor;
         d.style.borderColor = c.bordercolor;
         // What an autoHilite button shows while pressed (screen.css).
         d.vars["--xt-pressed"] = c.hilitecolor;
@@ -671,16 +680,20 @@ function applyColors(d, part) {
         // oval one unless it is highlighted or sets its own backColor.
         const style = d.buttonStyle;
         if (style === "transparent" || style === "opaque") d.style.borderColor = "transparent";
-        if ((style === "transparent" || style === "oval") && !d.pressed && !props.backcolor && !(props.backpattern && part.patterns?.backpattern)) d.style.background = "transparent";
+        if ((style === "transparent" || style === "oval") && !d.filled && !props.backcolor && !(props.backpattern && part.patterns?.backpattern)) d.style.background = "transparent";
         // A button whose opaque is false draws nothing behind it, whatever
         // its backColor, as in OpenXTalk: a palette sets a hover color, then
         // opaque to false to take it away (BTN-5).
-        if (props.opaque !== undefined && !isTrue(props.opaque) && !d.pressed) d.style.background = "transparent";
+        if (props.opaque !== undefined && !isTrue(props.opaque) && !d.filled) d.style.background = "transparent";
+        if (d.keepFill) {
+          d.vars["--xt-pressed"] = d.style.background;
+          d.vars["--xt-hilite-text"] = c.hilitecolor;
+        }
         dropShadow(d, props, c, style);
         // A pulldown is a menubar's title (MNU-21): flat, nothing behind it.
         if (d.menuMode === "pulldown") {
           d.style.borderColor = "transparent";
-          if (!d.pressed) d.style.background = "transparent";
+          if (!d.filled) d.style.background = "transparent";
         }
       }
       break;
@@ -730,7 +743,7 @@ function applyColors(d, part) {
   // PAT-3: a button's or field's pattern, where its color would show; a
   // pressed button's is its hilitePattern.
   if (part.kind === "button" || part.kind === "field") {
-    const tile = part.patterns?.[d.pressed ? "hilitepattern" : "backpattern"];
+    const tile = part.patterns?.[(part.kind === "button" ? d.filled : d.pressed) ? "hilitepattern" : "backpattern"];
     if (tile && d.style.background && d.style.background !== "transparent") d.style.background = tiled(tile);
   }
   patternedText(d, part);
@@ -818,8 +831,8 @@ function applyEdges(d, part, c) {
     if (always || rectangle || sized || props.topcolor || props.bottomcolor || tiles.toppattern || tiles.bottompattern) {
       const [light, dark] = [side("topcolor", "toppattern"), side("bottomcolor", "bottompattern")];
       const [up, down] = [[light, dark, dark, light], [dark, light, light, dark]];
-      edges = kind === "field" || kind === "group" || d.pressed ? down : up;
-      pressed = down;
+      edges = kind === "field" || kind === "group" || (d.pressed && d.pushedIn) ? down : up;
+      pressed = kind === "button" && !d.pushedIn ? up : down;
     }
   } else if (shown && (always || rectangle || sized || tiles.borderpattern)) {
     edges = pressed = Array(4).fill(side("bordercolor", "borderpattern"));
@@ -6210,6 +6223,7 @@ function build(doc, d, events) {
         input.type = d.input;
         input.checked = d.checked;
         input.disabled = !d.enabled;
+        if (d.hideBox) input.style.visibility = "hidden";
         el.append(input, doc.createTextNode(` ${d.label}`));
         input.addEventListener("click", async (e) => {
           e.preventDefault();
@@ -6252,6 +6266,7 @@ function build(doc, d, events) {
         else if (d.defaultFill) el.classList.add("xt-default-fill");
         if (d.bevel) el.classList.add("xt-bevel");
         if (d.pressed) el.classList.add("xt-hilite");
+        if (d.keepFill) el.classList.add("xt-keep-fill");
         // autoHilite (true unless set false, as in LiveCode and HyperCard):
         // the button shows itself pressed while the mouse is down on it.
         // CSS does it, so the press shows at once, whatever the engine is

@@ -654,10 +654,12 @@ command toolsBuildSwatches
       put tA[1] into tKey
       if tA[2] is not tLastSec then
          create group ("swgrp " & tA[2])
+         set the lockLocation of it to true
          put it into tOuter
          put tA[2] into tLastSec
       end if
       create group ("sw " & tKey) in tOuter
+      set the lockLocation of it to true
       put it into tInner
       create graphic ("sw card " & tKey) in tInner
       put it into tG
@@ -2052,8 +2054,8 @@ end toolsSync
     <xt-graphic id="9031" xt-part="svgIcon" name="icon x_com_livecode_widget_switchbutton" ckey="x_com_livecode_widget_switchbutton" ckind="com.livecode.widget.switchbutton" ctool="widget" iconpresetname="" linesize="0" maintainaspectratio="true" svgpath="M17 7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h10c2.76 0 5-2.24 5-5s-2.24-5-5-5zm0 8c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z" threed="false" tooltip="Switch Button" visible="false"></xt-graphic>
     <xt-button id="9032" name="x_com_livecode_widget_tile" autohilite="false" ckey="x_com_livecode_widget_tile" ckind="com.livecode.widget.tile" ctool="widget" label="Tile" leftmargin="26" opaque="false" showborder="false" xt-style="transparent" textalign="left" textfont="(Message)" textsize="11" threed="false" tooltip="Tile" visible="false"></xt-button>
     <xt-graphic id="9033" xt-part="svgIcon" name="icon x_com_livecode_widget_tile" ckey="x_com_livecode_widget_tile" ckind="com.livecode.widget.tile" ctool="widget" iconpresetname="" linesize="0" maintainaspectratio="true" svgpath="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z" threed="false" tooltip="Tile" visible="false"></xt-graphic>
-    <xt-group id="9034" name="swgrp graphics" threed="false">
-      <xt-group id="9035" name="sw fill" cswatch="fill" rect="8,440,108,540" threed="false">
+    <xt-group id="9034" locklocation="true" name="swgrp graphics" threed="false">
+      <xt-group id="9035" locklocation="true" name="sw fill" cswatch="fill" rect="8,440,108,540" threed="false">
         <xt-graphic id="9036" name="sw card fill" backcolor="246,246,246" cswatch="fill" forecolor="150,150,150" opaque="true" rect="8,440,52,480" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9037" name="sw color fill" backcolor="255,255,255" cswatch="fill" forecolor="170,170,170" opaque="true" rect="12,443,48,463" threed="false"></xt-graphic>
         <xt-graphic id="9038" name="sw slash fill" cswatch="fill" forecolor="220,30,30" linesize="2" points="14,461&#10;46,445" rect="13,444,47,462" xt-style="line" threed="false"></xt-graphic>
@@ -2061,7 +2063,7 @@ end toolsSync
           <p>FILL</p>
         </xt-field>
       </xt-group>
-      <xt-group id="9040" name="sw stroke" cswatch="stroke" rect="58,440,158,540" threed="false">
+      <xt-group id="9040" locklocation="true" name="sw stroke" cswatch="stroke" rect="58,440,158,540" threed="false">
         <xt-graphic id="9041" name="sw card stroke" backcolor="246,246,246" cswatch="stroke" forecolor="150,150,150" opaque="true" rect="58,440,102,480" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9042" name="sw color stroke" backcolor="0,0,0" cswatch="stroke" forecolor="170,170,170" opaque="true" rect="62,443,98,463" threed="false"></xt-graphic>
         <xt-graphic id="9043" name="sw slash stroke" cswatch="stroke" forecolor="220,30,30" linesize="2" points="64,461&#10;96,445" rect="63,444,97,462" xt-style="line" threed="false" visible="false"></xt-graphic>
@@ -2069,7 +2071,7 @@ end toolsSync
           <p>STROKE</p>
         </xt-field>
       </xt-group>
-      <xt-group id="9045" name="sw gline" cswatch="gline" rect="108,440,208,540" threed="false" tooltip="Line width: 5">
+      <xt-group id="9045" locklocation="true" name="sw gline" cswatch="gline" rect="108,440,208,540" threed="false" tooltip="Line width: 5">
         <xt-graphic id="9046" name="sw card gline" backcolor="246,246,246" blendlevel="100" cswatch="gline" forecolor="150,150,150" opaque="true" rect="108,440,152,480" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9047" name="sw color gline" backcolor="255,255,255" cswatch="gline" forecolor="170,170,170" opaque="true" rect="112,443,148,463" threed="false" visible="false"></xt-graphic>
         <xt-graphic id="9048" name="sw slash gline" cswatch="gline" forecolor="220,30,30" linesize="2" points="114,461&#10;146,445" rect="113,444,147,462" xt-style="line" threed="false" visible="false"></xt-graphic>
@@ -2081,7 +2083,7 @@ end toolsSync
           <p>5 ▾</p>
         </xt-field>
       </xt-group>
-      <xt-group id="9052" name="sw gborder" cswatch="gborder" rect="158,440,258,540" threed="false" tooltip="Border width: 3">
+      <xt-group id="9052" locklocation="true" name="sw gborder" cswatch="gborder" rect="158,440,258,540" threed="false" tooltip="Border width: 3">
         <xt-graphic id="9053" name="sw card gborder" backcolor="246,246,246" blendlevel="100" cswatch="gborder" forecolor="150,150,150" opaque="true" rect="158,440,202,480" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9054" name="sw color gborder" backcolor="255,255,255" cswatch="gborder" forecolor="170,170,170" opaque="true" rect="162,443,198,463" threed="false" visible="false"></xt-graphic>
         <xt-graphic id="9055" name="sw slash gborder" cswatch="gborder" forecolor="220,30,30" linesize="2" points="164,461&#10;196,445" rect="163,444,197,462" xt-style="line" threed="false" visible="false"></xt-graphic>
@@ -2094,8 +2096,8 @@ end toolsSync
         </xt-field>
       </xt-group>
     </xt-group>
-    <xt-group id="9059" name="swgrp paint" threed="false" visible="false">
-      <xt-group id="9060" name="sw brush" cswatch="brush" rect="8,634,108,734" threed="false">
+    <xt-group id="9059" locklocation="true" name="swgrp paint" threed="false" visible="false">
+      <xt-group id="9060" locklocation="true" name="sw brush" cswatch="brush" rect="8,634,108,734" threed="false">
         <xt-graphic id="9061" name="sw card brush" backcolor="246,246,246" cswatch="brush" forecolor="150,150,150" opaque="true" rect="8,634,52,674" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9062" name="sw color brush" backcolor="255,255,255" cswatch="brush" forecolor="170,170,170" opaque="true" rect="12,637,48,657" threed="false"></xt-graphic>
         <xt-graphic id="9063" name="sw slash brush" cswatch="brush" forecolor="220,30,30" linesize="2" points="14,655&#10;46,639" rect="13,638,47,656" xt-style="line" threed="false" visible="false"></xt-graphic>
@@ -2103,7 +2105,7 @@ end toolsSync
           <p>BRUSH</p>
         </xt-field>
       </xt-group>
-      <xt-group id="9065" name="sw pen" cswatch="pen" rect="58,634,158,734" threed="false">
+      <xt-group id="9065" locklocation="true" name="sw pen" cswatch="pen" rect="58,634,158,734" threed="false">
         <xt-graphic id="9066" name="sw card pen" backcolor="246,246,246" cswatch="pen" forecolor="150,150,150" opaque="true" rect="58,634,102,674" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9067" name="sw color pen" backcolor="0,0,0" cswatch="pen" forecolor="170,170,170" opaque="true" rect="62,637,98,657" threed="false"></xt-graphic>
         <xt-graphic id="9068" name="sw slash pen" cswatch="pen" forecolor="220,30,30" linesize="2" points="64,655&#10;96,639" rect="63,638,97,656" xt-style="line" threed="false" visible="false"></xt-graphic>
@@ -2111,7 +2113,7 @@ end toolsSync
           <p>PEN</p>
         </xt-field>
       </xt-group>
-      <xt-group id="9070" name="sw plsize" cswatch="plsize" rect="108,634,208,734" threed="false" tooltip="Line width: 2">
+      <xt-group id="9070" locklocation="true" name="sw plsize" cswatch="plsize" rect="108,634,208,734" threed="false" tooltip="Line width: 2">
         <xt-graphic id="9071" name="sw card plsize" backcolor="246,246,246" blendlevel="100" cswatch="plsize" forecolor="150,150,150" opaque="true" rect="108,634,152,674" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9072" name="sw color plsize" backcolor="255,255,255" cswatch="plsize" forecolor="170,170,170" opaque="true" rect="112,637,148,657" threed="false" visible="false"></xt-graphic>
         <xt-graphic id="9073" name="sw slash plsize" cswatch="plsize" forecolor="220,30,30" linesize="2" points="114,655&#10;146,639" rect="113,638,147,656" xt-style="line" threed="false" visible="false"></xt-graphic>
@@ -2123,7 +2125,7 @@ end toolsSync
           <p>2 ▾</p>
         </xt-field>
       </xt-group>
-      <xt-group id="9077" name="sw pfilled" cswatch="pfilled" rect="158,634,258,734" threed="false" tooltip="Draw Filled: true">
+      <xt-group id="9077" locklocation="true" name="sw pfilled" cswatch="pfilled" rect="158,634,258,734" threed="false" tooltip="Draw Filled: true">
         <xt-graphic id="9078" name="sw card pfilled" backcolor="246,246,246" blendlevel="100" cswatch="pfilled" forecolor="150,150,150" opaque="true" rect="158,634,202,674" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9079" name="sw color pfilled" backcolor="255,255,255" cswatch="pfilled" forecolor="170,170,170" opaque="true" rect="162,637,198,657" threed="false" visible="false"></xt-graphic>
         <xt-graphic id="9080" name="sw slash pfilled" cswatch="pfilled" forecolor="220,30,30" linesize="2" points="164,655&#10;196,639" rect="163,638,197,656" xt-style="line" threed="false" visible="false"></xt-graphic>
@@ -2132,7 +2134,7 @@ end toolsSync
         </xt-field>
         <xt-graphic id="9082" name="sw filled pfilled" backcolor="235,235,235" cswatch="pfilled" forecolor="235,235,235" linesize="2" opaque="true" rect="172,640,188,654" threed="false"></xt-graphic>
       </xt-group>
-      <xt-group id="9083" name="sw brushshape" cswatch="brushshape" rect="8,680,108,780" threed="false">
+      <xt-group id="9083" locklocation="true" name="sw brushshape" cswatch="brushshape" rect="8,680,108,780" threed="false">
         <xt-graphic id="9084" name="sw card brushshape" backcolor="246,246,246" blendlevel="100" cswatch="brushshape" forecolor="150,150,150" opaque="true" rect="8,680,52,720" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9085" name="sw color brushshape" backcolor="255,255,255" cswatch="brushshape" forecolor="170,170,170" opaque="true" rect="12,683,48,703" threed="false" visible="false"></xt-graphic>
         <xt-graphic id="9086" name="sw slash brushshape" cswatch="brushshape" forecolor="220,30,30" linesize="2" points="14,701&#10;46,685" rect="13,684,47,702" xt-style="line" threed="false" visible="false"></xt-graphic>
@@ -2141,7 +2143,7 @@ end toolsSync
         </xt-field>
         <xt-image id="9088" name="sw shape brushshape" cswatch="brushshape" locklocation="true" rect="20,683,40,703" svgxml="&lt;svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>&lt;path fill='rgb(235,235,235)' d='M28 1h1v1h-1zM27 2h3v1h-3zM26 3h5v1h-5zM25 4h5v1h-5zM24 5h5v1h-5zM23 6h5v1h-5zM22 7h5v1h-5zM21 8h5v1h-5zM20 9h5v1h-5zM19 10h5v1h-5zM18 11h5v1h-5zM17 12h5v1h-5zM16 13h5v1h-5zM15 14h5v1h-5zM14 15h5v1h-5zM13 16h5v1h-5zM12 17h5v1h-5zM11 18h5v1h-5zM10 19h5v1h-5zM9 20h5v1h-5zM8 21h5v1h-5zM7 22h5v1h-5zM6 23h5v1h-5zM5 24h5v1h-5zM4 25h5v1h-5zM3 26h5v1h-5zM2 27h5v1h-5zM3 28h3v1h-3zM4 29h1v1h-1z'/>&lt;/svg>" threed="false"></xt-image>
       </xt-group>
-      <xt-group id="9089" name="sw sprayshape" cswatch="sprayshape" rect="58,680,158,780" threed="false">
+      <xt-group id="9089" locklocation="true" name="sw sprayshape" cswatch="sprayshape" rect="58,680,158,780" threed="false">
         <xt-graphic id="9090" name="sw card sprayshape" backcolor="246,246,246" blendlevel="100" cswatch="sprayshape" forecolor="150,150,150" opaque="true" rect="58,680,102,720" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9091" name="sw color sprayshape" backcolor="255,255,255" cswatch="sprayshape" forecolor="170,170,170" opaque="true" rect="62,683,98,703" threed="false" visible="false"></xt-graphic>
         <xt-graphic id="9092" name="sw slash sprayshape" cswatch="sprayshape" forecolor="220,30,30" linesize="2" points="64,701&#10;96,685" rect="63,684,97,702" xt-style="line" threed="false" visible="false"></xt-graphic>
@@ -2150,7 +2152,7 @@ end toolsSync
         </xt-field>
         <xt-image id="9094" name="sw shape sprayshape" cswatch="sprayshape" locklocation="true" rect="70,683,90,703" svgxml="&lt;svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>&lt;path fill='rgb(235,235,235)' d='M15 5h1v1h-1zM19 6h1v1h-1zM23 8h1v1h-1zM12 9h1v1h-1zM20 11h1v1h-1zM25 11h1v1h-1zM15 12h1v1h-1zM9 13h1v1h-1zM27 14h1v1h-1zM7 15h1v1h-1zM20 15h1v1h-1zM15 16h1v1h-1zM11 17h1v1h-1zM22 19h1v1h-1zM26 19h1v1h-1zM8 21h1v1h-1zM12 21h1v1h-1zM16 21h1v1h-1zM26 21h1v1h-1zM20 22h1v1h-1zM12 26h1v1h-1zM23 26h1v1h-1zM20 27h1v1h-1zM17 28h1v1h-1z'/>&lt;/svg>" threed="false"></xt-image>
       </xt-group>
-      <xt-group id="9095" name="sw erasershape" cswatch="erasershape" rect="108,680,208,780" threed="false">
+      <xt-group id="9095" locklocation="true" name="sw erasershape" cswatch="erasershape" rect="108,680,208,780" threed="false">
         <xt-graphic id="9096" name="sw card erasershape" backcolor="246,246,246" blendlevel="100" cswatch="erasershape" forecolor="150,150,150" opaque="true" rect="108,680,152,720" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9097" name="sw color erasershape" backcolor="255,255,255" cswatch="erasershape" forecolor="170,170,170" opaque="true" rect="112,683,148,703" threed="false" visible="false"></xt-graphic>
         <xt-graphic id="9098" name="sw slash erasershape" cswatch="erasershape" forecolor="220,30,30" linesize="2" points="114,701&#10;146,685" rect="113,684,147,702" xt-style="line" threed="false" visible="false"></xt-graphic>

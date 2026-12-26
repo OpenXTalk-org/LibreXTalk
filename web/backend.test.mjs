@@ -203,6 +203,7 @@ test("Option's add-point cursor shows near a line, within its reach", () => {
 test("a group holds its parts, placed relative to it", async () => {
   const { e } = await engineWith(`
 create group "Box"
+set the lockLocation of group "Box" to true
 set the rect of group "Box" to "50,50,250,150"
 create button "Inside" in group "Box"
 set the rect of button "Inside" of group "Box" to "60,70,160,94"
@@ -211,6 +212,53 @@ set the rect of button "Inside" of group "Box" to "60,70,160,94"
   assert.equal(parts.length, 1);
   assert.equal(parts[0].kind, "group");
   assert.deepEqual(parts[0].children[0].box, { left: 10, top: 20, width: 100, height: 24 });
+});
+
+test("a group that keeps to a rect cuts off what reaches past it (GRP-7)", async () => {
+  const { e } = await engineWith(`
+create group "Plain"
+create group "Clips"
+set the clipsToRect of group "Clips" to true
+create group "Bounds"
+set the boundingRect of group "Bounds" to "0,0,50,50"
+`);
+  const { parts } = describeView(e.view());
+  assert.deepEqual(parts.map((p) => p.style.overflow), [undefined, "clip", "clip"]);
+});
+
+test("a button's hiliteFill, hiliteBorder, and showHilite (BTN-18)", async () => {
+  const { e } = await engineWith(`
+repeat for each item n in "Filled,Kept"
+  create button n
+  set the hiliteColor of button n to "#0000FF"
+  set the backColor of button n to "#FFFFFF"
+  set the hilite of button n to true
+end repeat
+set the hiliteFill of button "Kept" to false
+create button "Off"
+set the style of button "Off" to "checkbox"
+set the showHilite of button "Off" to true
+create button "On"
+set the style of button "On" to "checkbox"
+set the showHilite of button "On" to true
+set the hilite of button "On" to true
+repeat for each item n in "In,Out"
+  create button n
+  set the style of button n to "rectangle"
+  set the threeD of button n to true
+  set the topColor of button n to "#FFFFFF"
+  set the bottomColor of button n to "#000000"
+  set the hilite of button n to true
+end repeat
+set the hiliteBorder of button "Out" to false
+`);
+  const [filled, kept, off, on, pushed, out] = describeView(e.view()).parts;
+  assert.equal(filled.style.background, "#0000FF");
+  assert.equal(kept.style.background, "#FFFFFF");
+  assert.equal(kept.vars["--xt-hilite-text"], "#0000FF");
+  assert.deepEqual([off.hideBox, on.hideBox], [true, false]);
+  assert.equal(pushed.style.borderColor, "#000000 #FFFFFF #FFFFFF #000000");
+  assert.equal(out.style.borderColor, "#FFFFFF #000000 #000000 #FFFFFF");
 });
 
 test("a group shows an edge only with showBorder", async () => {

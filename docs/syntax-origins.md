@@ -75,6 +75,9 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 |---|---|---|---|---|
 | `the currentCard` | LC, OXT | The short name of the card a stack shows | built | OBJ-41 |
 | `the cardNames`, `the cardIDs` | MC, LC, OXT; not in HC 2.2 to 2.4 | A stack's cards (or a background's), one a line | built | OBJ-46 |
+| `the childControlNames`, `controlNames`, `groupNames`, `backgroundNames`, `sharedGroupNames`, and their `IDs` | OXT (LC documents them) | What a card, group, or stack holds, one a line | built | OBJ-47 |
+| `the clipsToRect`, `the boundingRect` | OXT (LC documents them) | A group that keeps to a rect | built | GRP-7 |
+| `the hiliteFill`, `the hiliteBorder`, `the showHilite` | OXT (LC documents them) | How a hilited button looks | built | BTN-18 |
 | `mark` (of a card) | HC 2.x, OXT | `marked` | built, as a synonym | PRP-8 |
 | a chunk word as a variable (`go cd LINE`) | HC 1.0 | HyperCard reads a word by where it stands | built, in stacks with HCAddressing (OXT reserves the chunk words) | HCW-1 |
 | `the long version`, `the version of <stack>` | HC 2.0 | HyperCard's version in 8 digits; a stack's five items: the versions that made, compacted, and changed it, and when | built; an imported stack keeps its versions, the date is empty | VER-5, VER-6 |

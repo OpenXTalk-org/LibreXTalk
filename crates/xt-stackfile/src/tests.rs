@@ -2239,6 +2239,53 @@ fn oxt_30_a_scrollbars_thumb_and_the_stackfiles_are_kept() {
     check(&decode(&bytes).unwrap());
 }
 
+/// OXT-31: how a button looks while hilited, there and back. The file is
+/// OXT-Beyond's own, one property changed on each button.
+#[test]
+fn oxt_31_a_buttons_hilite_settings_are_kept() {
+    let check = |read: &PartNode| {
+        let card = read.children.iter().find(|c| c.kind == "card").unwrap();
+        for (name, expected) in [
+            ("plain", ["", "", ""]),
+            ("nofill", ["false", "", ""]),
+            ("noborder", ["", "false", ""]),
+            ("showhi", ["", "", "true"]),
+        ] {
+            let button = card.children.iter().find(|c| prop(c, "name") == name);
+            let read =
+                ["hilitefill", "hiliteborder", "showhilite"].map(|p| prop(button.unwrap(), p));
+            assert_eq!(read, expected, "{name}");
+        }
+    };
+    let read = decode(include_bytes!("../tests/oxt2/button-hilites.oxtstack")).unwrap();
+    check(&read);
+    let (bytes, _) = crate::oxt_write::write_stack(&read, 7000).unwrap();
+    check(&decode(&bytes).unwrap());
+}
+
+/// OXT-32: how a group is sized, there and back, from OXT-Beyond's own file.
+#[test]
+fn oxt_32_how_a_group_is_sized_is_kept() {
+    let check = |read: &PartNode| {
+        let card = read.children.iter().find(|c| c.kind == "card").unwrap();
+        for (name, expected) in [
+            ("plain", ["", "", ""]),
+            ("clips", ["true", "", ""]),
+            ("bounds", ["", "1,2,103,104", ""]),
+            ("locked", ["", "", "true"]),
+        ] {
+            let group = card.children.iter().find(|c| prop(c, "name") == name);
+            let read =
+                ["clipstorect", "boundingrect", "locklocation"].map(|p| prop(group.unwrap(), p));
+            assert_eq!(read, expected, "{name}");
+        }
+    };
+    let read = decode(include_bytes!("../tests/oxt2/group-sizing.oxtstack")).unwrap();
+    check(&read);
+    let (bytes, _) = crate::oxt_write::write_stack(&read, 7000).unwrap();
+    check(&decode(&bytes).unwrap());
+}
+
 /// OXT-28: a 16-bit audioClip of format 0 is high byte first (found in the
 /// maintainer's Piano Widget demo, whose piano notes were noise when read as
 /// format 2 is). The same clip as in OXT-24, marked and ordered that way,

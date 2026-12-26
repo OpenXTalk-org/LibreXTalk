@@ -116,6 +116,10 @@ part background plural backgrounds, bkgnds, bgs synonyms bkgnd, bg
   -- GRP-4: its radio buttons act as one set: hiliting one turns the
   -- others off. On at first, as in OpenXTalk.
   property radioBehavior default true type boolean
+  -- GRP-7: whether its rect stays as it is set, cutting off what reaches
+  -- past it; or a rect it keeps to, moving with the group.
+  property clipsToRect default false type boolean
+  property boundingRect default "" type rect
 end part
 
 part card plural cards, cds synonyms cd
@@ -184,6 +188,12 @@ part button plural buttons, btns synonyms btn
   -- On a background: whether every card shows the same hilite (OBJ-32).
   property sharedHilite default true type boolean
   property autoHilite default true type boolean
+  -- BTN-18: whether a hilited button is filled with its hiliteColor, looks
+  -- pushed in (with threeD), and, for a checkbox or radio button, shows its
+  -- box only while it is hilited.
+  property hiliteFill default true type boolean
+  property hiliteBorder default true type boolean
+  property showHilite default false type boolean
   property showName default true type boolean
   -- EFF-7: empty, as in OpenXTalk, so it follows its group, card, and
   -- stack; the effective textSize is 12 when nothing sets one.

@@ -8751,7 +8751,9 @@ impl Interpreter {
                         "A control can only be made on a card, a background, or a group",
                     ));
                 }
-                Ok(self.world.create(kind, name, Some(parent)))
+                let created = self.world.create(kind, name, Some(parent));
+                self.world.fit_groups(Some(parent)); // GRP-6
+                Ok(created)
             }
         }
     }

@@ -410,6 +410,7 @@ command swatchesDraw
   lock messages
   if there is a group "Grid" then delete group "Grid"
   create group "Grid"
+  set the lockLocation of group "Grid" to true
   -- The file's Columns, doubled while they still fit: a list of six
   -- columns shows as twelve.
   put min(sColumns, 12) into tPer
@@ -599,6 +600,7 @@ command swatchesDrawGradients
   lock messages
   if there is a group "Grid" then delete group "Grid"
   create group "Grid"
+  set the lockLocation of group "Grid" to true
   put (the width of this stack - 16) div 4 into tW
   put 0 into tN
   repeat for each line tLine in swatchesGradients()
