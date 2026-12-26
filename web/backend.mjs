@@ -5152,8 +5152,9 @@ function buildMenuButton(doc, el, d, events) {
   el.disabled = !d.enabled;
   el.setAttribute("aria-haspopup", "menu");
   // A popup shows no arrow and opens where it was clicked; a cascade
-  // points and opens to its right; a pulldown is a menubar's title, with
-  // none (MNU-21).
+  // points and opens to its right; a pulldown is flat like a menubar's title
+  // (MNU-21), with a triangle pointing down at its end (MNU-49). A window's
+  // own menubar isn't drawn here, so its titles have none.
   // An option menu shows its setting, with arrows up and down (MNU-45).
   const option = d.menuMode === "option";
   if (option) {
@@ -5164,6 +5165,14 @@ function buildMenuButton(doc, el, d, events) {
     arrows.className = "xt-option-arrows";
     arrows.setAttribute("aria-hidden", "true");
     el.append(label, arrows);
+  } else if (d.menuMode === "pulldown") {
+    const label = doc.createElement("span");
+    label.className = "xt-pulldown-label";
+    label.textContent = d.label;
+    const arrow = doc.createElement("span");
+    arrow.className = "xt-pulldown-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    el.append(label, arrow);
   } else {
     el.textContent = `${d.label}${d.menuMode === "cascade" ? " \u25b8" : ""}`;
   }

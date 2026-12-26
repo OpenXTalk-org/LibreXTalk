@@ -849,8 +849,8 @@ hide message box`);
 });
 
 test("pulldown menu buttons and menubar titles are square, as on desktops", { skip }, async () => {
-  // MNU-21: a pulldown on a card is flat, with no arrow; a window's
-  // menubar titles have square corners.
+  // MNU-21: a pulldown on a card is flat; a window's menubar titles have
+  // square corners. MNU-49: the pulldown has a triangle, the titles don't.
   const page = await pageWith(`
 create button "File"
 set the style of button "File" to "menu"
@@ -872,6 +872,20 @@ set the menubar of this stack to "Bar"
     })())`),
   );
   assert.deepEqual(look, ["0px", "File", "0px", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]);
+  const triangle = JSON.parse(
+    await page.eval(`JSON.stringify((() => {
+      const box = (el) => el.getBoundingClientRect();
+      const b = document.querySelector('.xt-top .xt-button[data-name="File"]');
+      const [label, arrow] = [box(b.querySelector(".xt-pulldown-label")), box(b.querySelector(".xt-pulldown-arrow"))];
+      return [arrow.left >= label.right, arrow.right <= box(b).right, arrow.height,
+        document.querySelectorAll(".xt-menubar-item .xt-pulldown-arrow").length];
+    })())`),
+  );
+  assert.deepEqual(triangle, [true, true, 6, 0]);
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-pulldown-button.png`, Buffer.from(data, "base64"));
+  }
 });
 
 test("dragging the title bar moves the window", { skip }, async () => {
