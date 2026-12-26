@@ -269,3 +269,6 @@ Most of the code was written by an AI assistant (Claude) working with the mainta
 | OXT-Beyond 9.7.1, sandbox run, 2026-12-26: the name, label, and text of a new button, field, SVG icon, and others made without a name | observed behavior | *observed behavior*: what BTN-20 differs from |
 | OXT-Beyond 9.7.1, sandbox runs, 2026-12-26: chunk references and property names held in variables, `textStyle["bold"]` of fields and chunks, `plain` runs in a bold field | observed behavior | *observed behavior*: PRP-15, STY-11 to STY-13 |
 | OXT-Beyond 9.7.1's Dictionary, 2026-12-26: `allowInterrupts`, `cantAbort`, `interrupt` | docs | *docs only*: INT-2, INT-3 |
+| OXT-Beyond 9.7.1's Dictionary, 2026-12-26: `print`, `open printing`, `open printing to pdf`, and the print settings | docs | *docs only*: PRN-1 to PRN-6 |
+| OXT-Beyond 9.7.1, sandbox run, 2026-12-26: the page contents of a PDF it printed a card into, with `into` | observed behavior | *observed behavior*: PRN-3 |
+| ISO 32000 (PDF), the published format | docs | *docs only*: `web/pdf.mjs`, PRN-6 |

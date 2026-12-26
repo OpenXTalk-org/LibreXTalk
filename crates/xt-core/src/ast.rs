@@ -767,6 +767,11 @@ pub enum StmtKind {
     },
     /// `open printing` and the rest (PRN-2)
     Printing(Printing),
+    /// `open printing to pdf "a.pdf" with options tInfo` (PRN-6)
+    PrintToPdf {
+        file: Expr,
+        options: Option<Expr>,
+    },
     /// `mark all cards`, `unmark all cards` (MRK-2)
     MarkAll(bool),
     /// `mark cards where <condition>` (MRK-3)

@@ -182,6 +182,8 @@ pub enum Op {
     Print(Printed),
     /// `open printing` and the rest (PRN-2).
     Printing(Printing),
+    /// Below the options, the file (PRN-6).
+    PrintToPdf,
     MarkAll(bool),
     /// Begin going through the cards for `mark cards where` (MRK-3).
     MarkStart,
@@ -1110,6 +1112,16 @@ impl Compiler {
                     }
                 };
                 self.emit(printed);
+            }
+            StmtKind::PrintToPdf { file, options } => {
+                self.expr(file);
+                match options {
+                    Some(e) => self.expr(e),
+                    None => {
+                        self.emit(Op::Push(String::new()));
+                    }
+                }
+                self.emit(Op::PrintToPdf);
             }
             StmtKind::Printing(verb) => {
                 self.emit(Op::Printing(*verb));

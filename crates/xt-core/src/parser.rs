@@ -4095,7 +4095,21 @@ impl Parser {
                     }
                 }
                 if self.is_word("to") {
-                    return Ok(self.cannot_print("libreXTalk can't save a PDF file by itself yet: print, and choose PDF in the print dialog"));
+                    self.pos += 1;
+                    if !self.is_word("pdf") {
+                        return Ok(self.cannot_print("open printing to: only pdf is known"));
+                    }
+                    self.pos += 1;
+                    let file = self.parse_expr()?;
+                    let mut options = None;
+                    if self.is_word("with") {
+                        self.pos += 1;
+                        if self.is_word("options") {
+                            self.pos += 1;
+                        }
+                        options = Some(self.parse_expr()?);
+                    }
+                    return Ok(StmtKind::PrintToPdf { file, options });
                 }
                 Ok(StmtKind::Printing(match word.as_str() {
                     "open" => Printing::Open,

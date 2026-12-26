@@ -1,4 +1,4 @@
-//! Printing cards (PRN-1 to PRN-4).
+//! Printing cards (PRN-1 to PRN-6).
 
 use super::*;
 
@@ -39,7 +39,22 @@ impl Host for Printer {
         let pages = pages.collect::<Vec<_>>().join(" | ");
         self.jobs
             .push(format!("{}: {pages}", get(job, "paper").text()));
-        Pending::Ready(Ok(Vec::new()))
+        if get(job, "pdf").text() != "true" {
+            return Pending::Ready(Ok(Vec::new()));
+        }
+        let about = get(job, "about");
+        let title = about.as_array().and_then(|a| a.get("Title"));
+        let title = title.map_or("no title", |t| t.text());
+        Pending::Ready(Ok(format!("a PDF: {title}").into_bytes()))
+    }
+    fn write_url(&mut self, url: &str, data: &[u8], append: bool) -> Pending<Result<(), XtError>> {
+        assert!(!append);
+        let data = String::from_utf8_lossy(data);
+        self.jobs.push(format!("{url} = {data}"));
+        Pending::Ready(match url.contains("locked") {
+            true => Err(XtError::new("no")),
+            false => Ok(()),
+        })
     }
 }
 
@@ -172,6 +187,51 @@ fn prn_1_what_cannot_be_printed_yet_says_so() {
     assert!(say("print button \"B\"").contains("not a control by itself yet"));
     assert!(say("answer printer").contains("can't ask about the printer yet"));
     assert!(say("answer page setup").contains("can't ask about the printer yet"));
-    assert!(say("open printing to pdf \"a.pdf\"").contains("choose PDF"));
+    assert!(say("open printing to pdf \"\"").contains("no name"));
+    assert!(say("open printing to paper").contains("only pdf is known"));
     assert!(say("print this card into 5,5,1,1").contains("is not left,top,right,bottom"));
+}
+
+#[test]
+fn prn_6_printing_to_a_pdf_writes_the_file() {
+    let page = "612,792: a 0,0,200,100 @ 72,72,272,172; b 0,0,200,100 @ 308,72,508,172";
+    let (jobs, said) = print(
+        "open printing to pdf \"/tmp/a.pdf\"\nput the result into r\nprint 2 cards\n\
+         close printing\nput \"[\" & r & \"][\" & the result & \"]\"",
+    );
+    assert_eq!(jobs, [page, "binfile:/tmp/a.pdf = a PDF: no title"]);
+    assert_eq!(said, ["[][]"]);
+
+    // What the file says of itself, with and without the word `options`.
+    for with in ["with options tInfo", "with tInfo"] {
+        let (jobs, _) = print(&format!(
+            "put \"My Cards\" into tInfo[\"Title\"]\nput \"/tmp/a\" into f\n\
+             open printing to pdf f & \".pdf\" {with}\nprint 2 cards\nclose printing"
+        ));
+        assert_eq!(jobs, [page, "binfile:/tmp/a.pdf = a PDF: My Cards"]);
+    }
+
+    // Canceled: no file. A file that can't be written: the result says so.
+    let (jobs, said) = print(
+        "open printing to pdf \"/tmp/a.pdf\"\nprint 2 cards\ncancel printing\nclose printing\nput the result",
+    );
+    assert!(jobs.is_empty());
+    assert_eq!(said, ["Cancel"]);
+    let (_, said) = print(
+        "open printing to pdf \"/tmp/locked.pdf\"\nprint this card\nclose printing\nput the result",
+    );
+    assert_eq!(said.last().map(String::as_str), Some("can't open file"));
+}
+
+#[test]
+fn prn_6_a_pdf_needs_the_permission_to_write_files() {
+    let mut host = Printer::default();
+    let e = Interpreter::new()
+        .run_source(
+            "set the userLevel to 5\nopen printing to pdf \"/tmp/a.pdf\"",
+            &mut host,
+        )
+        .expect_err("not allowed");
+    assert!(e.message.contains("userLevel"), "{}", e.message);
+    assert!(host.jobs.is_empty());
 }

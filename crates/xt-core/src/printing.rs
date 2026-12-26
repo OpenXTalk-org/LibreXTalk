@@ -39,6 +39,8 @@ pub(crate) struct Job {
     broken: bool,
     /// `cancel printing`: nothing prints until the job is closed.
     pub cancelled: bool,
+    /// `open printing to pdf` (PRN-6): the file, and what it says of itself.
+    pub pdf: Option<(String, Value)>,
 }
 
 impl Job {
@@ -49,6 +51,7 @@ impl Job {
             reach: 0.0,
             broken: true,
             cancelled: false,
+            pdf: None,
         }
     }
 

@@ -518,7 +518,9 @@ export class XtEngine {
         // Print pages of cards (PRN-4); the text it gives is the result.
         if (!handler) return this.replyFailed("This page can't print");
         try {
-          return this.replyData(new TextEncoder().encode((await handler(req)) ?? ""));
+          // A PDF's bytes (PRN-6), or text.
+          const done = (await handler(req)) ?? "";
+          return this.replyData(typeof done === "string" ? new TextEncoder().encode(done) : done);
         } catch (e) {
           return this.replyFailed(`print: ${e?.message ?? String(e)}`);
         }
