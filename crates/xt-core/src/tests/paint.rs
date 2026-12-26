@@ -1296,3 +1296,21 @@ fn brush_svg_draws_a_brush_in_a_color() {
         vec!["true", "true", "true", "true"]
     );
 }
+
+#[test]
+fn browse_lets_go_of_what_the_select_tool_chose() {
+    // EDM-15: it isn't chosen again when the select tool is.
+    let host = paint(
+        "create image \"Pic\"
+set the rect of image \"Pic\" to 10,10,18,14
+choose pencil tool
+drag from 11,11 to 11,11
+choose select tool
+drag from 10,10 to 12,12
+put the selectedImage is empty
+choose browse tool
+choose select tool
+put the selectedImage is empty",
+    );
+    assert_eq!(host.out, ["false", "true"]);
+}

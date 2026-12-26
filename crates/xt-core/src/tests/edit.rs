@@ -196,6 +196,34 @@ choose pointer tool
     assert_eq!(host.out, vec!["0", "browse tool"]);
 }
 
+#[test]
+fn browse_deselects_whatever_the_tool_was_but_keeps_edit_modes() {
+    // EDM-15 (maintainer, 2026-12-26)
+    let out = run(r#"
+create graphic "Wave"
+set the style of graphic "Wave" to "polygon"
+set the points of graphic "Wave" to "10,10" & return & "50,30"
+set the editMode of graphic "Wave" to "polygon"
+repeat for each item t in "graphic,button,select,pointer,browse"
+  choose (t) tool
+  select graphic "Wave"
+  put the number of lines of the selectedObjects into n
+  choose browse tool
+  put t && n && the number of lines of the selectedObjects && the editMode of graphic "Wave"
+end repeat
+"#);
+    assert_eq!(
+        out,
+        [
+            "graphic 1 0 polygon",
+            "button 1 0 polygon",
+            "select 1 0 polygon",
+            "pointer 1 0 polygon",
+            "browse 1 0 polygon"
+        ]
+    );
+}
+
 /// `A` is pressed, and then this happens with it; gives the rects of A and B,
 /// and what the script said.
 fn after(setup: &str, events: &[(EditEvent, bool)]) -> Vec<String> {

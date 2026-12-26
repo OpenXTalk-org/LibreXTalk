@@ -7946,7 +7946,11 @@ impl Interpreter {
         };
         let full = format!("{name} tool");
         if self.tool == full {
-            return Ok(());
+            // What a script selected while browsing (EDM-15).
+            return match name {
+                "browse" => self.select_nothing(),
+                _ => Ok(()),
+            };
         }
         if name != "browse" {
             self.require(Capability::Authoring, host)?;
@@ -7956,8 +7960,12 @@ impl Interpreter {
 
     /// `choose_tool` once it is allowed: `name` is without the word `tool`.
     fn change_tool(&mut self, name: &str) -> Result<(), XtError> {
-        // What was selected to edit isn't any more.
-        if self.tool == "pointer tool" {
+        // What was selected to edit isn't any more. Browse selects nothing,
+        // whichever tool was in use: a drawing tool leaves what it drew
+        // selected (EDM-15).
+        if name == "browse" {
+            self.select_nothing()?;
+        } else if self.tool == "pointer tool" {
             self.select_objects(Vec::new())?;
         }
         self.tool = format!("{name} tool");
@@ -7974,6 +7982,14 @@ impl Interpreter {
             }
             _ => Ok(()),
         }
+    }
+
+    /// EDM-15 (maintainer, 2026-12-26): no object is selected, nor any part
+    /// of a picture. A graphic's editMode is its own, and stays until it is
+    /// set to none: its handles work in Browse too (EDM-12, GRD-7).
+    fn select_nothing(&mut self) -> Result<(), XtError> {
+        self.selected_paint = None;
+        self.select_objects(Vec::new())
     }
 
     /// Select these objects and no others (SEL-8).
