@@ -4792,6 +4792,48 @@ test("an IDE built with --one-window keeps the stacks in its one window", { skip
   assert.equal(await page.eval(menu), true);
 });
 
+test("in the Mac app, the print dialog opens on the stack's own window", { skip }, async () => {
+  // PRN-7: the pages are drawn in that window, and the app is asked by its
+  // number; `window.print()` does nothing in the app's web view.
+  const address = autorunPage(`set the rect of this stack to 100,100,300,200
+create button "Go"
+set the script of button "Go" to "on mouseUp; print this card; put quote & the result & quote; end mouseUp"
+put "ready"
+`);
+  const file = fileURLToPath(address.replace("#autorun", ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "", windows: true };
+    window.sent = [];
+    window.ipc = { postMessage(text) {
+      let req;
+      try { req = JSON.parse(text); } catch { return; }
+      sent.push(req);
+      if (req.op === "print") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: true }));
+      if (req.op === "window") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: {
+        x: 0, y: 0, frame: "0,0,0,0", screens: [{ rect: "0,0,1400,900", working: "0,25,1400,860", scale: 2 }],
+      } }));
+    } };
+    { const open = window.open; window.opened = []; window.open = (...a) => { const w = open.apply(window, a); opened.push(w); return w; }; }
+  </script>`,
+    ),
+  );
+  const page = await browser.open(address);
+  await waitForMessage(page, "ready");
+  const button = `opened.map((w) => w.document.querySelector(".xt-card [data-ref^='button']")).find(Boolean)`;
+  await page.waitFor(`!!${button}`, { what: "the button in the stack's window" });
+  await page.eval(`{ const b = ${button}; const V = b.ownerDocument.defaultView; for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) b.dispatchEvent(new (t.startsWith("p") ? V.PointerEvent : V.MouseEvent)(t, { bubbles: true, button: 0, pointerId: 1 })); }`);
+  await waitForMessage(page, '""');
+  const asked = JSON.parse(await page.eval(`JSON.stringify(sent.filter((m) => m.op === "print").map((m) => m.seq))`));
+  assert.equal(asked.length, 1);
+  assert.equal(typeof asked[0], "number");
+  assert.equal(await page.eval(`opened.filter((w) => w.document.getElementById("xt-print")?.querySelector(".xt-print-card .xt-button")).length`), 1);
+  assert.equal(await page.eval(`!!document.getElementById("xt-print")`), false, "not in the engine's own window");
+});
+
 test("in the native IDE, the Tour's window replaces the first stack's, which stays closed", { skip }, async () => {
   // STA-15, STA-19: the development page opens the Tour and closes the
   // engine's first stack; that window's focus, reported after it closed,

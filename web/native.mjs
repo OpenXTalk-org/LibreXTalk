@@ -212,6 +212,12 @@ export class NativeApp {
     this.#send({ op: "engineFullscreen", on });
   }
 
+  /** The system's print dialog, on a stack's window or, with no `seq`, on
+   *  the engine's own (PRN-7). */
+  print(seq) {
+    return this.#ask("print", seq === undefined ? {} : { seq });
+  }
+
   /** End the program. */
   quit() {
     this.#send({ op: "quit" });

@@ -212,6 +212,11 @@ pub trait Toolkit {
     /// The engine's own window, which shows the app's stack, covers the whole
     /// screen, or goes back to what it was (WIN-53).
     fn engine_fullscreen(&mut self, on: bool);
+    /// Open the system's print dialog for what a window's page shows on
+    /// paper (PRN-7): the stack window with this number, or the engine's
+    /// own. The page can't on macOS, where `window.print()` does nothing in
+    /// a web view.
+    fn print(&mut self, window: Option<u64>) -> Result<(), String>;
     /// The page has the person's wish to quit in hand (IDE-4): it may ask
     /// them first, and ends the program itself if they agree.
     fn quit_held(&mut self);

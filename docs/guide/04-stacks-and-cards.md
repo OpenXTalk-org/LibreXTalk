@@ -187,8 +187,6 @@ print all cards
 close printing
 ```
 
-The print dialog works in the web page; the native app makes PDF files, but doesn't open the dialog yet.
-
 ## Closing and memory
 
 Closing a stack hides its window, but it stays in memory, so it opens again as it was. File > Close and Remove from Memory also takes the front stack's file (its mainstack and substacks) out of memory; File > Close Stack only closes it. A stack whose [`destroyStack`](../dictionary/destroyStack.property.md) is true leaves memory by itself when it and the other stacks of its file are closed:

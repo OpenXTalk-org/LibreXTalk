@@ -268,6 +268,10 @@ impl App {
                 field(&request, "closeHides") == "true",
             ),
             "engineFullscreen" => toolkit.engine_fullscreen(field(&request, "on") == "true"),
+            "print" => {
+                let done = toolkit.print(field(&request, "seq").parse().ok());
+                page(reply(id, done.map(|()| "true".into())));
+            }
             "quit" => toolkit.quit(),
             "quitHeld" => toolkit.quit_held(),
             "window" => {
@@ -474,6 +478,10 @@ mod tests {
         fn engine_fullscreen(&mut self, on: bool) {
             self.0.push(format!("engine fullscreen {on}"));
         }
+        fn print(&mut self, window: Option<u64>) -> Result<(), String> {
+            self.0.push(format!("print {window:?}"));
+            Ok(())
+        }
         fn quit_held(&mut self) {
             self.0.push("quit held".into());
         }
@@ -647,6 +655,12 @@ mod tests {
             send(r#"{"key":"k","op":"engineFullscreen","on":true}"#).0,
             ["engine fullscreen true"]
         );
+        // PRN-7: a stack's window by its number, or the engine's own.
+        assert_eq!(
+            send(r#"{"key":"k","id":9,"op":"print","seq":4}"#).0,
+            ["print Some(4)"]
+        );
+        assert_eq!(send(r#"{"key":"k","id":9,"op":"print"}"#).0, ["print None"]);
         assert_eq!(send(r#"{"key":"k","op":"quit"}"#).0, ["quit"]);
         // IDE-4: the page holds the person's Quit while it asks them.
         assert_eq!(send(r#"{"key":"k","op":"quitHeld"}"#).0, ["quit held"]);

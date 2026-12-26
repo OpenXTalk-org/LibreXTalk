@@ -432,6 +432,14 @@ pub fn moved(children: &Children, id: WindowId) -> Option<String> {
     Some(child.content.clone())
 }
 
+/// Open the print dialog on a stack's window (PRN-7).
+pub fn print(children: &Children, seq: u64) -> Result<(), String> {
+    let children = children.borrow();
+    let child = children.iter().find(|c| c.seq == Some(seq));
+    let child = child.ok_or("that window has closed")?;
+    child.webview.print().map_err(|e| e.to_string())
+}
+
 /// Close a window, as the page asks once its stack has closed: dropping it
 /// closes it. The close box only asks the page (STA-16), so a stack whose
 /// `closeStackRequest` doesn't pass keeps its window.
