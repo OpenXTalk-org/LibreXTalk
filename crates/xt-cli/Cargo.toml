@@ -13,6 +13,7 @@ xt-core = { path = "../xt-core" }
 xt-stackfile = { path = "../xt-stackfile", features = ["outside-tool"] }
 xt-compress = { path = "../xt-compress" }
 xt-image = { path = "../xt-image" }
+xt-xml = { path = "../xt-xml" }
 # Optional (OUT-5): text outlines bring the font reader skrifa, about
 # 120 KB gzipped in the web engine; build with --no-default-features to
 # leave it out.

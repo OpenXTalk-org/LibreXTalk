@@ -555,6 +555,7 @@ impl Default for Engine {
         // Native standard-library modules (LIB-6).
         xt_compress::register(&mut interp);
         xt_image::register(&mut interp);
+        xt_xml::register(&mut interp);
         // OUT-5: text outlines are an add-in a build may leave out (the
         // `outlines` feature); without it, `textOutlines` says so.
         #[cfg(feature = "outlines")]

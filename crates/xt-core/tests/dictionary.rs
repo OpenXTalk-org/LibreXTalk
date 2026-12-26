@@ -198,6 +198,16 @@ fn slug(name: &str) -> String {
     spelled.replace(' ', "-")
 }
 
+/// An engine as `xt` has it, with the native modules (LIB-6).
+fn engine_with_modules() -> Interpreter {
+    let mut engine = Interpreter::new();
+    xt_compress::register(&mut engine);
+    xt_image::register(&mut engine);
+    xt_xml::register(&mut engine);
+    xt_outline::register(&mut engine);
+    engine
+}
+
 #[test]
 fn every_entry_is_well_formed() {
     let entries = read_entries();
@@ -274,10 +284,7 @@ fn everything_the_engine_knows_has_an_entry() {
     for name in xt_core::names::properties() {
         want("property", &name);
     }
-    let mut engine = Interpreter::new();
-    xt_compress::register(&mut engine);
-    xt_image::register(&mut engine);
-    xt_outline::register(&mut engine);
+    let engine = engine_with_modules();
     for name in engine.library_handlers() {
         want("library handler", &name);
     }
@@ -384,11 +391,7 @@ fn every_example_runs_and_shows_what_it_says() {
                 continue;
             }
             ran += 1;
-            // An engine as `xt` has it, with the native modules (LIB-6).
-            let mut interp = Interpreter::new();
-            xt_compress::register(&mut interp);
-            xt_image::register(&mut interp);
-            xt_outline::register(&mut interp);
+            let mut interp = engine_with_modules();
             let mut host = Examples::default();
             if let Err(err) = interp.run_source(script, &mut host) {
                 failures.push(format!("{}: example failed: {}", e.file, err.message));
@@ -452,7 +455,7 @@ fn the_guide_s_examples_run_and_its_links_work() {
                 continue;
             }
             ran += 1;
-            let mut interp = Interpreter::new();
+            let mut interp = engine_with_modules();
             let mut host = Examples::default();
             if let Err(err) = interp.run_source(script, &mut host) {
                 failures.push(format!("{file}: example failed: {}", err.message));

@@ -98,6 +98,14 @@ Observed 2026-12-18.
 - **`ASCII` isn't ASCII when reading:** `textDecode` of bytes 138, 165, 201, 240 with `"ASCII"` gives ä•… and Apple's logo, the same as `"MacRoman"` and `"Native"`; writing, `textEncode("é≠€", "ASCII")` is `???`. libreXTalk reads ASCII as Native and writes `?` past 127.
 - **`Native` is MacRoman on a Mac,** not ISO-8859-1; libreXTalk follows `the platform`.
 
+## XML text as UTF-8 data (XML-6)
+
+Observed 2026-12-26.
+
+- **OXT:** the `revXML` functions give text outside ASCII as UTF-8 bytes: `é` reads as two characters until `textDecode(..., "UTF-8")`.
+- **Cleaner:** give text.
+- **Here:** the same as OXT, since scripts written for it decode the text themselves (`crates/xt-xml/src/lib.rs`, `given`).
+
 ## Differences: where libreXTalk does not follow OXT
 
 - **HyperCard's `default` button style** is an error in OXT (`set the style of button 1 to "default"`). libreXTalk keeps it for HyperCard stacks and draws it with the default ring, but it doesn't make the button the defaultButton: only the `default` property does.
@@ -133,3 +141,5 @@ Observed 2026-12-18.
 - **`the fontSizes` gives 0**, "any size", as OXT's Dictionary says (FNT-7); OXT-Beyond on macOS gives empty, and `fontStyles` only `plain`.
 - **A line's settings** (PAR-2, PAR-3, 2026-12-25): OXT-Beyond gives a `spaceAbove` of 40000 as 4294941760; here it is an error, as a `leftIndent` that large is in both. Setting a field's text to what it already is clears every line's settings in OXT; here they stay with the lines that stay, as styles do (STY-2). Setting one on a line past the end adds the lines in OXT; here it does nothing, as styles do.
 - **`revert` keeps a stack that was never saved** (RVT-1, 2026-12-25): OXT-Beyond deletes it, and `the result` is empty; here it stays, and the result says why.
+- **`revXMLAppend` adds every element** of the new text (XML-7, 2026-12-26), as the Dictionary says; OXT adds only the first. A node or attribute name that XML can't have is an error; OXT takes it, and then writes a document nothing can read.
+- **Paths of a document with a DOCTYPE** begin `/r` here (2026-12-26); OXT gives `/r[2]`.

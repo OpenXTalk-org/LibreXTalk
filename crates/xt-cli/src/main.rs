@@ -1210,6 +1210,7 @@ fn file_info(name: String, meta: &fs::Metadata) -> xt_core::FileInfo {
 fn register_modules(interp: &mut Interpreter) {
     xt_compress::register(interp);
     xt_image::register(interp);
+    xt_xml::register(interp);
     // OUT-5: text outlines are an add-in a build may leave out (the
     // `outlines` feature); without it, `textOutlines` says so.
     #[cfg(feature = "outlines")]

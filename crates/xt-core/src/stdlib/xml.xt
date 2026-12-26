@@ -1,0 +1,27 @@
+-- XML documents from files (XML-1). The rest of the revXML functions are
+-- native ones, in the xt-xml module, which can't read files itself.
+
+function revXMLCreateTreeFromFile pFile, pStrict, pTree, pMessages
+  local tData
+  put xtReadXML(pFile) into tData
+  if tData begins with "xmlerr" then return tData
+  return revXMLCreateTree(tData, pStrict, pTree, pMessages)
+end revXMLCreateTreeFromFile
+
+function revXMLCreateTreeFromFileWithNamespaces pFile, pStrict, pTree, pMessages
+  local tData
+  put xtReadXML(pFile) into tData
+  if tData begins with "xmlerr" then return tData
+  return revXMLCreateTreeWithNamespaces(tData, pStrict, pTree, pMessages)
+end revXMLCreateTreeFromFileWithNamespaces
+
+-- A file's bytes, as its first line says how they are encoded; or the
+-- error, worded as OpenXTalk words it.
+private function xtReadXML pFile
+  local tData
+  put url ("binfile:" & pFile) into tData
+  if the result is not empty then
+    return "xmlerr, can't parse xml" & return & "failed to load" && quote & pFile & quote & ":" && the result & return
+  end if
+  return tData
+end xtReadXML
