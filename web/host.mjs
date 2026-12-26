@@ -41,7 +41,7 @@ function base64Bytes(text) {
 /**
  * The visual effects `answer effect` offers: the engine's names, each with
  * its directions (VFX-1, crates/xt-core/src/effects.rs). The choice can be
- * used as it is: `go next card with visual effect it`.
+ * used as it is: `visual effect it`, then `go next card`.
  */
 export const EFFECTS = [
   "plain",

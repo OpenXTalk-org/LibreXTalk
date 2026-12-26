@@ -36,6 +36,8 @@ Each stack has its own window, so `go stack` leaves the stack you were in open. 
 
 `go back` and `go forth` (or `forward`) move among the cards visited, in any stack, by one card or by the number given (HIS-2). They don't change the list. It is a ring: past the oldest card they go on at the newest, and past the newest at the oldest. Going somewhere else after `go back` puts that card in just after the one you were at, and the cards that were ahead are still ahead. `go recent` is one step back, the same as `go back`. `go start` goes to the oldest card visited that is kept, and `go finish` to the newest (HIS-3). [`the recentCards`](recentCards.property.md) lists them, and [`lock recent`](lockRecent.property.md) keeps cards out.
 
+For a visual effect, put [`visual effect`](visual-effect.command.md) on the line before `go`, as in HyperCard and OpenXTalk. `go <card> with visual effect <effect>` is libreXTalk's own shorter form: OpenXTalk doesn't compile it, so leave it out of scripts meant for both.
+
 `go invisible` (or `inv`, as MetaCard's IDE writes it) and `go visible` are accepted, and for now go as a plain `go` does: the window shows (GO-2).
 
 ## Examples

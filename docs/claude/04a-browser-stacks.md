@@ -109,7 +109,7 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
   `find [normal|string|chars|whole|word|words] <text> [in <field>]` searches every field of every card from the current one, wrapping once, ignoring case: plain `find` at word starts, `string` anywhere, `whole` whole words; a repeated find goes on after the last match; found: goes to the card (closeCard, openCard), selects the match, `the result` empty; else `not found` (FND-1); `the foundText`, `foundChunk`, `foundLine`, `foundField` (FND-2).
   Forms as HyperCard and LiveCode, as remembered; check against OXT's docs.
   **Built (2026-11-29), visual effects (VFX-1 to VFX-3), `effects.rs`:** effects `plain`, `dissolve`, `wipe|scroll|push left|right|up|down`, `barn door|iris|zoom open|close` (`zoom in|out`), speeds `very slow`, `slow`, `fast`, `very fast` (`slowly`, `quickly`), read into a plain form at parse time, an unknown one a syntax error (VFX-1); `visual [effect] ...` queues an effect for the next card change in the script (dropped when the script ends), `go ... with visual effect ...` sets it for that change (VFX-2); `unlock screen with visual effect ...` plays it on the current card; the view gives the backend `transition` and `transitionSeq`, and the page draws each once with the Web Animations API, laying a copy of the old card over the new one (VFX-3).
-  `answer effect` offers the same names, and its choice works as is in `go ... with visual effect it`.
+  `answer effect` offers the same names, and its choice works as is in `visual effect it`.
   **More effects (VFX-7, 2026-12-02):**
   LiveCode's `reveal left|right|up|down` (the old card slides away), HyperCard's `shrink to` and `stretch from` `top|center|bottom`, `venetian blinds` and `checkerboard` (drawn as a dissolve for now), and `cut` (plain).
   **Effects with no direction (VFX-8, 2026-12-03, from the maintainer's "Visually Effective" stack):**
@@ -122,7 +122,9 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
   **Computed effects (VFX-11, 2026-12-03):**
   `visual effect tEffect [words]`, `"wipe" && tWay`, `it`: worked out when the script runs; unknown then is `plain` and a warning.
   A bare word is a variable only if the script uses it earlier, so typos stay syntax errors.
-  **Effects in variables after `with` (VFX-13, 2026-12-24):** `unlock screen with theEffect` and `go next with it`, without `visual effect`, as OXT-Beyond 9.7.1 compiles them (checked with check_code, 2026-12-24).
+  **Effects in variables after `with` (VFX-13, 2026-12-24):** `unlock screen with theEffect` and `go next with it`, without `visual effect`; OXT-Beyond 9.7.1 compiles the first (checked with check_code, 2026-12-24) but not the second (2026-12-26).
+  **The effect goes before `go` (VFX-14, maintainer, 2026-12-26):** `visual effect "push left" fast`, then `go next card`, is the form to write, as in HyperTalk, MetaCard, LiveCode, and OXT; `go ... with visual effect ...` is our own, and OXT-Beyond 9.7.1 doesn't compile it (error 396).
+  It is still read, so stacks that use it run, but the Tour and the examples don't use it; names are quoted there, since OXT with explicitVariables refuses them bare (error 118).
   In a stack with HyperCard's addressing, a variable among an effect's words is its value too, as HyperCard reads words (`unlock screen with wipe whichWay`); OXT doesn't compile that ("not a visual name", error 448), so other stacks don't either.
   This made the last five `unlock screen` lines in HC Stuff compile (37 of 1,891 scripts fail now).
   Not yet: effects in native backends.
