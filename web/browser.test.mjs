@@ -848,14 +848,20 @@ hide message box`);
   await page.waitFor(`document.querySelector(".xt-button").textContent.startsWith("Item 18")`, { what: "the choice" });
 });
 
-test("pulldown menu buttons and menubar titles are square, as on desktops", { skip }, async () => {
-  // MNU-21: a pulldown on a card is flat, with no arrow; a window's
-  // menubar titles have square corners.
+test("a pulldown menu button is rounded with a triangle, or flat without its border", { skip }, async () => {
+  // MNU-49: with a border, a button with a triangle; with showBorder false or
+  // no borderWidth, flat, as a menubar's title is (MNU-21).
   const page = await pageWith(`
-create button "File"
-set the style of button "File" to "menu"
-set the text of button "File" to "Open" & return & "Close"
-set the rect of button "File" to "20,20,80,40"
+repeat for each item tName in "File,Flat,Zero"
+  create button tName
+  set the style of button tName to "menu"
+  set the text of button tName to "Open" & return & "Close"
+end repeat
+set the rect of button "File" to "20,20,120,44"
+set the rect of button "Flat" to "140,20,220,44"
+set the rect of button "Zero" to "240,20,320,44"
+set the showBorder of button "Flat" to false
+set the borderWidth of button "Zero" to 0
 create group "Bar"
 create button "Edit" in group "Bar"
 set the style of button "Edit" to "menu"
@@ -864,14 +870,34 @@ set the menubar of this stack to "Bar"
 `);
   await page.waitFor(`document.querySelector(".xt-top .xt-menubar-item")`, { what: "the window's menubar" });
   const look = JSON.parse(
+    await page.eval(`JSON.stringify(["File", "Flat", "Zero"].map((name) => {
+      const b = document.querySelector('.xt-top .xt-button[data-name="' + name + '"]');
+      const s = getComputedStyle(b);
+      const clear = "rgba(0, 0, 0, 0)";
+      return [b.textContent, s.borderTopLeftRadius, s.borderTopColor === clear, s.backgroundColor === clear,
+        b.querySelectorAll(".xt-pulldown-arrow").length];
+    }))`),
+  );
+  assert.deepEqual(look, [
+    ["File", "6px", false, false, 1],
+    ["Flat", "0px", true, true, 0],
+    ["Zero", "0px", true, true, 0],
+  ]);
+  const bar = JSON.parse(
     await page.eval(`JSON.stringify((() => {
-      const b = document.querySelector('.xt-top .xt-button[data-name="File"]');
-      const t = document.querySelector(".xt-top .xt-menubar-item");
-      return [getComputedStyle(b).borderTopLeftRadius, b.textContent, getComputedStyle(t).borderTopLeftRadius,
-        getComputedStyle(b).borderTopColor, getComputedStyle(b).backgroundColor];
+      const box = (s) => document.querySelector('.xt-top .xt-button[data-name="File"] ' + s).getBoundingClientRect();
+      const title = document.querySelector(".xt-top .xt-menubar-item");
+      return [box(".xt-pulldown-arrow").left >= box(".xt-pulldown-label").right, box(".xt-pulldown-arrow").width,
+        getComputedStyle(title).borderTopLeftRadius, title.querySelectorAll(".xt-pulldown-arrow").length];
     })())`),
   );
-  assert.deepEqual(look, ["0px", "File", "0px", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]);
+  assert.deepEqual(bar, [true, 20, "0px", 0]);
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-pulldown-button.png`, Buffer.from(data, "base64"));
+  }
+  await page.click('.xt-top .xt-button[data-name="File"]');
+  await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the menu" });
 });
 
 test("dragging the title bar moves the window", { skip }, async () => {
