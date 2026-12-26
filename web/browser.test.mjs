@@ -1772,6 +1772,30 @@ put ready
   assert.deepEqual(await look([[69, 60], [111, 60], [71, 60]]), ["shadow", "shadow", "bottom"]);
 });
 
+test("quit in a web page asks, and Reload starts it again", { skip }, async () => {
+  // QIT-3.
+  const page = await pageWith(`create button "Leave"
+set the script of button "Leave" to "on mouseUp" & return & "quit" & return & "end mouseUp"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  await page.eval(`window.sameLoad = true`);
+  const press = (label) => page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "${label}").click()`);
+  const leave = `[...document.querySelectorAll(".xt-button")].find((b) => b.textContent.trim() === "Leave")`;
+  await page.eval(`${leave}.click()`);
+  await page.waitFor(`/has quit/.test(document.querySelector("dialog[open]")?.textContent)`, { what: "the question" });
+  await press("Not Now");
+  await page.waitFor(`!document.querySelector("dialog[open]")`, { what: "the stack again" });
+  // Its scripts still work, so it can quit again.
+  await page.eval(`${leave}.click()`);
+  await page.waitFor(`!!document.querySelector("dialog[open]")`, { what: "the question again" });
+  // This page's stack isn't saved, which the browser would ask about.
+  await page.eval(`xtWarnAboutUnsaved(false)`);
+  await press("Reload");
+  await page.waitFor(`!window.sameLoad && !!window.xtUi`, { what: "the page to load again", timeout: 10000 });
+  await waitForMessage(page, "ready");
+  await page.eval(`xtWarnAboutUnsaved(true)`);
+});
+
 test("a fullscreen stack fills the page each way, and Escape leaves it", { skip }, async () => {
   // WIN-50 to WIN-52. The screen is the page's; nothing covers the person's.
   const page = await pageWith(`set the rect of this stack to 100,100,300,200

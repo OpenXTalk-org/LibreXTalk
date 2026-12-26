@@ -32,6 +32,11 @@ export class PageUi {
     this.console.scrollTop = this.console.scrollHeight;
   }
 
+  /** Load the page again (QIT-3). */
+  reload() {
+    location.reload();
+  }
+
   /**
    * A warning from the engine (WRN-1), such as reading a chunk that
    * doesn't exist: in the Console, with where it happened.
