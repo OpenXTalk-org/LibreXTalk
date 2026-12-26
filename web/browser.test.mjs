@@ -4110,6 +4110,65 @@ put "set up"`);
   assert.ok(!(await page.eval(`sent.some((m) => m.op === "closeStackWindow" && m.seq === ${main})`)), "Main's window stays");
 });
 
+test("in a native app, a palette's window is asked for as a panel, and its title bar is the app's for palettes", { skip }, async () => {
+  // STA-30: only a window the app makes a panel can have the slim bar, so a
+  // stack already in an ordinary window gets another one as a palette.
+  const url = autorunPage(`create stack "Main"
+set the rect of stack "Main" to 100,120,400,320
+go stack "Main"
+create stack "Pal"
+set the rect of stack "Pal" to 500,120,700,220
+palette stack "Pal"
+create stack "Later"
+set the rect of stack "Later" to 150,400,350,500
+go stack "Later"
+wait 500 milliseconds with messages
+put the effective rect of stack "Pal"
+put the effective rect of stack "Later"
+palette stack "Later"
+wait 500 milliseconds with messages
+toplevel stack "Later"
+wait 300 milliseconds with messages
+put "done"`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "", windows: true };
+    window.sent = [];
+    window.panels = 0;
+    window.ipc = { postMessage(text) {
+      if (text === "panel") panels++;
+      let req;
+      try { req = JSON.parse(text); } catch { return; }
+      sent.push(req);
+      if (req.op === "window") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: {
+        x: 0, y: 0, frame: "0,28,0,0", paletteFrame: "0,19,0,0", screens: [{ rect: "0,0,1400,900", working: "0,25,1400,860", scale: 2 }],
+      } }));
+    } };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(url);
+  await waitForMessage(page, "done");
+  await waitForMessage(page, "500,101,700,220");
+  await waitForMessage(page, "150,372,350,500");
+  // One for each window that was a palette: Pal's, Later's second one, and
+  // the Message Box's, which `put` shows.
+  const palettes = await page.eval(`new Set(sent.filter((m) => m.op === "stackWindow" && m.kind === "palette").map((m) => m.seq)).size`);
+  assert.equal(await page.eval("panels"), palettes);
+  const windows = JSON.parse(await page.eval(`JSON.stringify(sent.filter((m) => m.op === "stackWindow" && m.title === "Later").map((m) => [m.seq, m.kind]))`));
+  const [first, last] = [windows[0][0], windows.at(-1)[0]];
+  assert.deepEqual(windows[0], [first, "normal"]);
+  assert.notEqual(last, first);
+  assert.ok(windows.some(([seq, kind]) => seq === last && kind === "palette"), "another window as a palette");
+  assert.ok(await page.eval(`sent.some((m) => m.op === "closeStackWindow" && m.seq === ${first})`), "its ordinary window closes");
+  // And back: the same window, with the ordinary bar.
+  assert.deepEqual(windows.at(-1), [last, "normal"]);
+});
+
 test("in a native app, a stack shown as a menu has a window of its own", { skip }, async () => {
   // MNU-28, MNU-29, STA-17: with no title bar, closed by a press elsewhere.
   const url = autorunPage(`create stack "Picks"

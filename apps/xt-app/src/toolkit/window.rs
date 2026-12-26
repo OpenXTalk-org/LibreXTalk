@@ -67,15 +67,22 @@ impl Toolkit for Desktop {
         let outer = self.window.outer_position().ok()?.to_logical::<f64>(scale);
         let outer_size = self.window.outer_size().to_logical::<f64>(scale);
         let (left, top) = (at.x - outer.x, at.y - outer.y);
+        let frame = [
+            left,
+            top,
+            outer_size.width - size.width - left,
+            outer_size.height - size.height - top,
+        ];
+        #[cfg(target_os = "macos")]
+        let palette_frame =
+            objc2::MainThreadMarker::new().map_or(frame, super::children::palette_frame);
+        #[cfg(not(target_os = "macos"))]
+        let palette_frame = frame;
         Some(Placed {
             x: at.x,
             y: at.y,
-            frame: [
-                left,
-                top,
-                outer_size.width - size.width - left,
-                outer_size.height - size.height - top,
-            ],
+            frame,
+            palette_frame,
             screens: screens::all(&self.window),
         })
     }
@@ -248,12 +255,17 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
     // does, for now.
     #[cfg(target_os = "macos")]
     let children = super::children::Children::default();
+    // The page says "panel" just before it opens a palette's or a menu's
+    // window (STA-30). Kept here rather than sent through the event loop,
+    // which would hear of it only after the window is made.
+    let next_is_panel = std::rc::Rc::new(std::cell::Cell::new(false));
     #[cfg(target_os = "macos")]
     let builder = {
         let target = (*event_loop).clone();
         let children = children.clone();
+        let next_is_panel = next_is_panel.clone();
         builder.with_new_window_req_handler(move |url, features| {
-            super::children::open(&target, &children, &url, features)
+            super::children::open(&target, &children, &url, next_is_panel.take(), features)
         })
     };
     #[cfg(not(target_os = "macos"))]
@@ -282,6 +294,10 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
         // XT_APP_DEBUG=1 shows what the page says, for checking a build.
         if debug {
             eprintln!("xt-app: page says {:?}", request.body());
+        }
+        if request.body() == "panel" {
+            next_is_panel.set(true);
+            return;
         }
         let _ = proxy.send_event(Wake::Message(request.body().clone()));
     });
