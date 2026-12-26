@@ -7,7 +7,7 @@ Behaviors of OpenXTalk (OXT) that are surprising, but that libreXTalk copies so 
 
 Deliberate **differences** are listed at the end.
 
-Observed in OXT-Beyond 9.7.1 unless noted. Problems in OXT's dictionary itself are in `docs/oxt-dictionary-notes.md`.
+Observed in OXT-Beyond 9.7.1 unless noted. Problems in OXT's dictionary itself are in `docs/oxt-dictionary-notes.md`, and its crashes in `docs/oxt-crashes.md`.
 
 ## Kinds of values (`is strictly`, TYP-3)
 
