@@ -2466,6 +2466,48 @@ set the script of field "B" to "on openField; put opened & return after field \\
   await page.waitFor(`${field("B")}.value.length === 11`, { what: "typing there" });
 });
 
+test("a searchField has an icon, finds as it is typed in, and clears", { skip }, async () => {
+  // SCH-1 to SCH-3.
+  const page = await pageWith(`
+create searchField "Find"
+set the text of button "Find" to "Apple" & return & "Banana" & return & "Cherry"
+set the rect of button "Find" to "20,20,200,46"
+set the script of button "Find" to "on menuPick p; put p into field 1; end menuPick; on textChanged; put the label of me into field 2; end textChanged"
+create field "Picked"
+set the rect of field "Picked" to "20,100,160,124"
+create field "Typed"
+set the rect of field "Typed" to "20,130,160,154"
+create searchField "Own"
+set the iconPath of searchField "Own" to "M0,0 L10,5 L0,10 Z"
+set the rect of searchField "Own" to "220,20,400,46"
+create searchField "None"
+set the iconPath of searchField "None" to empty
+set the rect of searchField "None" to "220,60,400,86"
+`);
+  const find = `document.querySelector('[data-name="Find"]')`;
+  const field = (name) => `document.querySelector('[data-name="${name}"]').value`;
+  const icon = (name) => page.eval(`(() => { const i = document.querySelector('[data-name="${name}"] .xt-search-icon'); return i && i.getAttribute("viewBox") + "|" + i.querySelector("path").getAttribute("d"); })()`);
+  assert.match(await icon("Find"), /^3 3 18 18\|M10,3 /);
+  assert.equal(await icon("Own"), "0 0 10 10|M0,0 L10,5 L0,10 Z");
+  assert.equal(await icon("None"), null);
+  const clears = `${find}.querySelector(".xt-search-clear").checkVisibility()`;
+  assert.equal(await page.eval(clears), false);
+  // A click on the icon goes into the text, and typing filters the list.
+  await page.click('[data-name="Find"] .xt-search-icon');
+  await page.press("an");
+  await page.waitFor(`document.querySelector(".xt-menu-match .xt-menu-label")?.textContent === "Banana"`, { what: "the match" });
+  await page.waitFor(`${field("Typed")} === "an" && ${clears}`, { what: "textChanged and the clear button" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-search.png`, Buffer.from(data, "base64"));
+  }
+  await page.press("\n");
+  await page.waitFor(`${field("Picked")} === "Banana"`, { what: "menuPick" });
+  await page.click('[data-name="Find"] .xt-search-clear');
+  await page.waitFor(`${field("Typed")} === "" && ${find}.querySelector("input").value === "" && !${clears}`, { what: "the text cleared" });
+  assert.equal(await page.eval(`${find}.contains(document.activeElement)`), true);
+});
+
 test("a combo box's autoComplete says what typing does", { skip }, async () => {
   // MNU-47.
   const make = (name, top, how) => `

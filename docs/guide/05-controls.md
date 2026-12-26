@@ -160,6 +160,23 @@ put the hilitedLine of field "Colors"
 2
 ```
 
+### A search field
+
+A [`searchField`](../dictionary/searchField.object.md) has a magnifier, the text typed, and a button that clears it. Put what it can find in its `text`, one item a line; typing lists the matches, and choosing one sends `menuPick`.
+
+```xtalk
+create searchField "Find"
+set the text of searchField "Find" to "Apple" & return & "Banana" & return & "Cherry"
+set the script of searchField "Find" to "on menuPick pItem; put pItem; end menuPick"
+send "menuPick Banana" to searchField "Find"
+```
+
+```output
+Banana
+```
+
+For another icon, set its `iconPath` to any SVG path.
+
 ## Scrollbars and graphics
 
 A scrollbar's [`thumbPosition`](../dictionary/thumbPosition.property.md) is its value, between its `startValue` and [`endValue`](../dictionary/endValue.property.md); dragging it sends `scrollbarDrag`.

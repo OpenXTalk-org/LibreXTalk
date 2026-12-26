@@ -12983,6 +12983,15 @@ impl Interpreter {
             props.remove("text");
             props.remove("svgxml");
         }
+        // SCH-2: the box around a search field's icon. A path that can't be
+        // read has none, so no icon is drawn.
+        if obj.kind == ObjKind::Button {
+            let d = props.get("iconpath").map(|v| v.text().to_string());
+            let commands = d.and_then(|d| crate::path::parse(&d).ok());
+            if let Some(b) = commands.as_deref().and_then(crate::path::path_box) {
+                item.set("pathBox", Value::from(b.map(format_number).join(",")));
+            }
+        }
         // A graphic's SVG path (GRC-3): the box around it, in its own
         // numbers, which the backend stretches to fill the rect.
         if obj.kind == ObjKind::Graphic {
