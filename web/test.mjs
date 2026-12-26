@@ -109,6 +109,19 @@ test("a script's quit ends a native app as the person's Quit does, and says so i
   assert.deepEqual(ui.out, ["before"]);
 });
 
+test("a script's quit in a web page asks whether to reload it (QIT-3)", async () => {
+  for (const [answer, reloads] of [[1, 1], [0, 0]]) {
+    const { h, ui } = await host({ answer });
+    let loaded = 0;
+    ui.reload = () => loaded++;
+    await h.run('quit\nput "after"');
+    await new Promise((done) => setTimeout(done, 5));
+    assert.deepEqual(ui.seen, [["answer", "The stack has quit. Reload the page to start again?", ["Not Now", "Reload"]]]);
+    assert.equal(loaded, reloads);
+    assert.deepEqual(ui.out, []);
+  }
+});
+
 test("answer and ask go to the page's dialogs", async () => {
   const { h, ui } = await host({ answer: 1, ask: "Ada" });
   await h.run('answer "Sure?" with "Yes" or "No"\nput it\nask "Name?" with "x"\nput it');
