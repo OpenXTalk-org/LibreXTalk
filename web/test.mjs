@@ -811,6 +811,16 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await h.run('set the width of stack "Tools" to 60\nput the cCols of stack "Tools" && the bottom of stack "Tools"');
   const [cols, bottom] = ui.out.at(-1).split(" ").map(Number);
   assert.ok(cols > 1 && bottom <= 600, `${cols} columns, bottom at ${bottom}`);
+  // TL-27: at most as many columns as the screen has room for, and 10; the
+  // window's own limits stop a drag there.
+  const widest = 'set the width of stack "Tools" to 4000\nput (the cCols of stack "Tools") && (the width of stack "Tools" is the maxWidth of stack "Tools") && (the width of stack "Tools" <= 800)';
+  await h.run(widest);
+  const [most, atLimit, fits] = ui.out.at(-1).split(" ");
+  assert.ok(Number(most) > 4 && Number(most) < 10, `${most} columns on a small screen`);
+  assert.deepEqual([atLimit, fits], ["true", "true"]);
+  h.setHostInfo({ screenRects: "0,0,2000,1200", workingScreenRects: "0,25,2000,1200" });
+  await h.run(widest);
+  assert.equal(ui.out.at(-1), "10 true false");
   // MNU-22: File > New Stack makes "Untitled 1", then "Untitled 2", each
   // shown in a window and in front.
   await menu("File", "New Stack");
