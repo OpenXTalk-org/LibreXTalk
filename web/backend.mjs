@@ -5247,7 +5247,11 @@ function buildComboBox(doc, el, d, events) {
     const list = openMenu(doc, box, nodes, pick, false, null, focus);
     list.style.minWidth = `${box.getBoundingClientRect().width}px`;
     limitLines(list, d.menuLines);
+    return list;
   };
+  // This combo box's open list, and the item Return would choose there.
+  const openList = () => (closeOpenMenu?.anchor?.dataset?.ref === d.ref ? closeOpenMenu.list : null);
+  const matched = () => openList()?.querySelector(".xt-menu-match");
   // All of it, or a menuName's stack, which the library opens (MNU-28).
   const showAll = (focus) => (d.stackMenu ? events.send(d.ref, "xtOpenStackMenu") : show(menuTree(d.menu), focus));
   // The press closes an open list, so the click is told whether one was.
@@ -5266,8 +5270,17 @@ function buildComboBox(doc, el, d, events) {
       events.set(d.ref, "label", input.value);
       const typed = input.value.trim().toLowerCase();
       if (d.stackMenu) return;
-      if (typed) show(menuTree(d.menu).filter((n) => !n.separator && n.label.toLowerCase().includes(typed)), false);
-      else closeOpenMenu?.();
+      if (!typed) return closeOpenMenu?.();
+      const nodes = menuTree(d.menu).filter((n) => !n.separator && n.label.toLowerCase().includes(typed));
+      const list = show(nodes, false);
+      // MNU-46: the best match is highlighted, for Return: the item typed
+      // in full, else the first that starts with the text, else the first.
+      const usable = nodes.filter((n) => n.enabled && !n.children.length);
+      const starts = (n) => n.label.toLowerCase().startsWith(typed);
+      const best = usable.find((n) => n.label.toLowerCase() === typed) ?? usable.find(starts) ?? usable[0];
+      const item = best && list?.querySelector(`.xt-menu-item[data-line="${best.line}"]`);
+      item?.classList.add("xt-menu-match");
+      item?.scrollIntoView?.({ block: "nearest" });
     });
   }
   input.addEventListener("keydown", (e) => {
@@ -5276,14 +5289,21 @@ function buildComboBox(doc, el, d, events) {
     // Down goes into the list: the one typing opened, or all of it.
     e.preventDefault();
     e.stopImmediatePropagation();
-    const first = closeOpenMenu?.anchor?.dataset?.ref === d.ref && closeOpenMenu.list.querySelector(".xt-menu-item:not(:disabled)");
-    if (first) first.focus();
+    // From the highlighted item it goes to the one after, if there is one.
+    const items = [...(openList()?.querySelectorAll(".xt-menu-item:not(:disabled)") ?? [])];
+    const match = matched();
+    match?.classList.remove("xt-menu-match");
+    const next = items[items.indexOf(match) + 1] ?? match;
+    if (next) next.focus();
     else showAll(true);
   });
   fieldMessages(input, d.ref, events, {
     property: "label",
-    // Return chooses the item typed in full, whatever its case.
+    // Return chooses the highlighted item; with the list closed (Escape),
+    // only one typed in full, whatever its case, so new text can stay.
     onReturn: () => {
+      const match = matched();
+      if (match) return match.click();
       closeOpenMenu?.();
       const typed = input.value.trim().toLowerCase();
       const item = menuTree(d.menu).find((n) => !n.separator && n.enabled && !n.children.length && n.label.toLowerCase() === typed);

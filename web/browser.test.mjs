@@ -2395,10 +2395,28 @@ set the rect of field "State" to "20,130,160,154"
   await page.press("cherry\n");
   await page.waitFor(`${field("Picked")} === "Cherry"`, { what: "the typed item chosen" });
   await page.eval(`${combo}.querySelector("input").select()`);
+  // MNU-46: the best match is highlighted, and Return chooses it; one that
+  // starts with the text comes before one that only contains it.
+  const match = `document.querySelector(".xt-menu-match .xt-menu-label")?.textContent`;
+  await page.press("a");
+  await page.waitFor(`${match} === "Apple"`, { what: "the best match" });
+  await page.press("n\n");
+  await page.waitFor(`${field("Picked")} === "Banana"`, { what: "the match chosen" });
+  await page.waitFor(`${combo}.querySelector("input").value === "Banana"`, { what: "its label" });
+  // After Escape, Return leaves what was typed.
+  await page.eval(`${combo}.querySelector("input").select()`);
+  await page.press("ch");
+  await page.waitFor(`${match} === "Cherry"`, { what: "another match" });
+  await page.key("Escape");
+  await page.waitFor(`!document.querySelector(".xt-menu")`, { what: "Escape to close the list" });
+  await page.press("\n");
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(await page.eval(`${combo}.querySelector("input").value + ${field("Picked")}`), "chBanana");
+  await page.eval(`${combo}.querySelector("input").select()`);
   await page.press("fig");
   await page.click('[data-name="State"]');
   await page.waitFor(`${field("State")} === "closed"`, { what: "closeField" });
-  assert.equal(await page.eval(`${combo}.querySelector("input").value + ${field("Picked")}`), "figCherry");
+  assert.equal(await page.eval(`${combo}.querySelector("input").value + ${field("Picked")}`), "figBanana");
 });
 
 test("an option menu has arrows up and down, and opens at the item it is set to", { skip }, async () => {

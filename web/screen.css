@@ -174,7 +174,7 @@ button:disabled { opacity: .5; cursor: default; }
   background: var(--panel); color: var(--text); box-shadow: 0 6px 24px rgb(0 0 0 / .28); display: flex; flex-direction: column; }
 .xt-menu-item { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px; align-items: center; text-align: left; border: 0;
   background: none; color: inherit; font: calc(13px * var(--xt-text-scale, 1)) system-ui, -apple-system, "Segoe UI", sans-serif; padding: 4px 8px; border-radius: 5px; cursor: default; }
-.xt-menu-item:hover:not(:disabled), .xt-menu-item:focus-visible { background: var(--accent); color: var(--accent-text); outline: none; }
+.xt-menu-item:hover:not(:disabled), .xt-menu-item:focus-visible, .xt-menu-item.xt-menu-match { background: var(--accent); color: var(--accent-text); outline: none; }
 .xt-menu-item:disabled { color: var(--muted); }
 .xt-menu-shortcut { color: var(--muted); font-size: calc(12px * var(--xt-text-scale, 1)); }
 .xt-menu-item:hover:not(:disabled) .xt-menu-shortcut { color: inherit; }

@@ -74,6 +74,7 @@ Also not yet for LiveCode menus: mnemonics (Alt plus the letter), and shortcuts 
 **Combo boxes are typed in (MNU-43, maintainer, 2026-12-26):** a `comboBox` button is a text field with an arrow button at its end, so it no longer looks like an option menu.
 Its text is the button's `label`; it starts empty, not with its first item, and is never set back to one.
 Typing shows the items that contain what was typed (our own addition); the arrow and the Down key show them all; Return chooses the item typed in full, and other text stays without a `menuPick`.
+**The best match is highlighted (MNU-46, maintainer, 2026-12-26):** while typing, the item typed in full, else the first that starts with the text, else the first that contains it; Return chooses it, and Escape first keeps the text as typed.
 The button gets a field's messages (`openField`, `closeField`, `exitField`, `keyDown`, `returnInField`, `textChanged`), as OpenXTalk's dictionary says.
 Provisional: what OXT itself sends for Return and for typed text that is no item isn't observed yet.
 **Return chooses the item with the focus (MNU-44, 2026-12-26):** in any open menu; the card's `returnKey` used to take the key.
