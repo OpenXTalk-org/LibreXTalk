@@ -2922,11 +2922,8 @@ fn read_paragraph(
                     if !names.is_empty() {
                         style.insert("textstyle".into(), names);
                     } else if own_style {
-                        // A run can't turn off its field's own style yet.
-                        cx.notes.push(
-                            "Plain text inside a field with a textStyle of its own takes the field's style"
-                                .to_string(),
-                        );
+                        // STY-13: plain, though its field has a style.
+                        style.insert("textstyle".into(), "plain".to_string());
                     }
                 }
             }

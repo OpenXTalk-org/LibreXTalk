@@ -2883,3 +2883,21 @@ fn a_field_s_lists_come_from_openxtalk_and_go_back() {
         assert!(bytes.windows(k.len()).any(|w| w == k));
     }
 }
+
+#[test]
+fn a_plain_word_stays_plain_in_a_bold_field() {
+    // STY-13: written for OpenXTalk and read back.
+    let data = copied_for_oxt(
+        r#"create field "F"
+set the text of field 1 to "one two three"
+set the textStyle of field 1 to "bold"
+set the textStyle of word 2 of field 1 to "plain"
+copy field 1"#,
+    );
+    let o = crate::oxt::read_objects(&data).expect("reads");
+    assert_eq!(prop(&o[0], "textstyle"), "bold");
+    assert_eq!(
+        prop(&o[0], "htmltext"),
+        "<p>one <plain>two</plain> three</p>"
+    );
+}

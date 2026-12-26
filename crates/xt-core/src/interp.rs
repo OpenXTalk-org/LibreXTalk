@@ -37,7 +37,9 @@ use crate::history::History;
 use crate::json;
 use crate::menus;
 use crate::objects::{kind_name, kind_of_word, ObjId, PartDef, PartNode, World};
-use crate::parser::{default_plural, parse_script_hc, parse_script_with};
+use crate::parser::{
+    chunk_kind_of, default_plural, ordinal_of, parse_script_hc, parse_script_with,
+};
 use crate::shell;
 use crate::theme::Look;
 use crate::topics;
@@ -2283,6 +2285,13 @@ impl Interpreter {
     /// that isn't shown (`put field "Notes" of card 3`, OBJ-32), that card's
     /// texts are brought in for just this instruction.
     fn step(&mut self, op: Op, host: &mut dyn Host) -> Result<Flow, XtError> {
+        let op = match self.named_by_variable(op) {
+            Some(op) => op,
+            None => return Ok(Flow::Continue),
+        };
+        if let Some(flow) = self.step_chunk_ref(&op, host)? {
+            return Ok(flow);
+        }
         let Some(card) = self.card_meant(&op) else {
             return self.step_op(op, host);
         };
@@ -2292,6 +2301,272 @@ impl Interpreter {
             self.world.bring_in(shown);
         }
         flow
+    }
+
+    /// Is the instruction about to run one that a host call answers? Then it
+    /// has already taken its operands from the stack.
+    fn resuming(&self) -> bool {
+        let depth = self.frames.len();
+        self.waits.last().is_some_and(|(d, _)| *d == depth)
+    }
+
+    /// PRP-15: `set the pProp of tField to 24`, with a property's name in
+    /// the variable `pProp`, is about that property, as in OpenXTalk
+    /// (observed in OXT-Beyond 9.7.1, 2026-12-26). A name that is a property
+    /// of the engine's, or of the object's kind, is always that property.
+    /// `None`: the variable is empty and there was nothing to do.
+    fn named_by_variable(&mut self, op: Op) -> Option<Op> {
+        let (name, depth) = match &op {
+            Op::GetProp(n) | Op::SetObjProp(n) | Op::SetPropKey(n) => (n, 1),
+            Op::GetPropKey(n) => (n, 2),
+            _ => return Some(op),
+        };
+        if self.resuming() {
+            return Some(op);
+        }
+        let (effective, word) = match name.strip_prefix("effective ") {
+            Some(rest) => ("effective ", rest),
+            None => ("", name.as_str()),
+        };
+        let Some(value) = self.lookup_var(&word.to_lowercase()) else {
+            return Some(op);
+        };
+        let named = value.text().trim().to_lowercase();
+        let stack = &self.frames.last()?.stack;
+        let reference = stack.iter().rev().nth(depth - 1);
+        let object = reference.and_then(|r| self.world.lookup_ref(r.text()).ok());
+        let word = word.to_lowercase();
+        if value.as_array().is_some()
+            || object.is_some_and(|id| !self.world.is_custom_prop(id, &word))
+            || crate::objects::property_names().contains(&word)
+        {
+            return Some(op);
+        }
+        if named.is_empty() {
+            // Observed: setting it does nothing, with no error.
+            let (operands, reads) = match op {
+                Op::GetProp(_) => (1, true),
+                Op::GetPropKey(_) => (2, true),
+                Op::SetObjProp(_) => (2, false),
+                _ => (3, false),
+            };
+            let stack = &mut self.frame_mut().stack;
+            stack.truncate(stack.len().saturating_sub(operands));
+            if reads {
+                self.push(Value::default());
+            }
+            return None;
+        }
+        let name = format!("{effective}{named}");
+        Some(match op {
+            Op::GetProp(_) => Op::GetProp(name),
+            Op::SetObjProp(_) => Op::SetObjProp(name),
+            Op::GetPropKey(_) => Op::GetPropKey(name),
+            _ => Op::SetPropKey(name),
+        })
+    }
+
+    /// STY-11: a reference can name a chunk of a field, as in `put "char 1
+    /// to 5 of" && the long id of field 1 into tRef`. The style properties
+    /// of `tRef` are then the chunk's, and `select tRef` selects it.
+    /// STY-12: `the textStyle["bold"] of` a chunk or an object is whether
+    /// it has that one style. `None`: the instruction isn't about these.
+    fn step_chunk_ref(&mut self, op: &Op, host: &mut dyn Host) -> Result<Option<Flow>, XtError> {
+        let (name, depth) = match op {
+            Op::GetProp(n) | Op::SetObjProp(n) | Op::SetPropKey(n) => (n.as_str(), 1),
+            Op::GetPropKey(n) => (n.as_str(), 2),
+            Op::SelectObjects(1) => ("", 1),
+            _ => return Ok(None),
+        };
+        if self.resuming() {
+            return Ok(None);
+        }
+        let (effective, plain) = match name.strip_prefix("effective ") {
+            Some(rest) => (true, rest),
+            None => (false, name),
+        };
+        let key = crate::objects::canonical_prop(&plain.to_lowercase());
+        let stack = &self.frame_mut().stack;
+        let Some(reference) = stack.iter().rev().nth(depth - 1) else {
+            return Ok(None);
+        };
+        let reference = reference.text().to_string();
+        let chunk = match chunk_reference(&reference) {
+            Some((path, of)) => self
+                .world
+                .lookup_ref(of)
+                .ok()
+                .filter(|id| self.world.get(*id).map(|o| o.kind) == Some(ObjKind::Field))
+                .map(|field| (field, path)),
+            None => None,
+        };
+        let one_style = key == "textstyle" && matches!(op, Op::GetPropKey(_) | Op::SetPropKey(_));
+        let Some((field, path)) = chunk else {
+            if !one_style {
+                return Ok(None);
+            }
+            return self.one_style_of_object(op, &reference, host).map(Some);
+        };
+        let text = self.world.get_prop(field, "text")?;
+        let rand = self.next_random();
+        let range = chunk::char_range(&text, &path, self.delims(), rand);
+        if let Op::SelectObjects(_) = op {
+            self.pop()?;
+            let Some((a, b)) = range else {
+                return Err(XtError::new(
+                    "select: that chunk of the field does not exist",
+                ));
+            };
+            self.select_text(field, a, b, None)?;
+            return Ok(Some(Flow::Continue));
+        }
+        let keyed = matches!(op, Op::GetPropKey(_) | Op::SetPropKey(_));
+        let styled = crate::styles::is_attribute(&key) || crate::styles::is_form(&key);
+        if keyed && !one_style || !styled {
+            // `the pProp of line 2 of field "List"`: not a style, so the
+            // line's text names the object, as in `the rect of line 2 of
+            // field "List"`.
+            let named: String = match range {
+                Some((a, b)) => text.chars().skip(a).take(b - a).collect(),
+                None => String::new(),
+            };
+            let stack = &mut self.frame_mut().stack;
+            let at = stack.len() - depth;
+            stack[at] = Value::from(named);
+            return self.step_op(op.clone(), host).map(Some);
+        }
+        let whole = matches!(
+            path.last(),
+            Some((ChunkKind::Line | ChunkKind::Paragraph, _))
+        );
+        let key = line_setting(whole, key);
+        match op {
+            Op::GetProp(_) => {
+                self.pop()?;
+                let key = if effective {
+                    format!("effective {key}")
+                } else {
+                    key
+                };
+                let value = match range {
+                    Some((a, b)) => self.chunk_prop(field, a, b, &key, host)?,
+                    None => String::new(),
+                };
+                self.push(value);
+            }
+            Op::SetObjProp(_) => {
+                self.pop()?;
+                let value = self.pop()?;
+                if let Some((a, b)) = range {
+                    self.set_chunk_prop(field, a, b, &key, &value)?;
+                }
+            }
+            Op::GetPropKey(_) => {
+                let style = one_style_name(&self.pop()?)?;
+                self.pop()?;
+                let value = match range {
+                    Some((a, b)) => self.effective_chunk_style(field, a, b, &key, host)?,
+                    None => String::new(),
+                };
+                self.push(style_state(&value, &style));
+            }
+            _ => {
+                self.pop()?;
+                let style = one_style_name(&self.pop()?)?;
+                let on = to_bool(&self.pop()?)?;
+                let Some((a, b)) = range else {
+                    return Ok(Some(Flow::Continue));
+                };
+                // Each run keeps its other styles. One with none of its own
+                // starts from its field's.
+                let runs = self.world.get(field).map(|o| o.styles.clone());
+                let mut from = 0;
+                for (count, _) in runs.unwrap_or_default().pieces(text.chars().count()) {
+                    let (start, end) = (from.max(a), (from + count).min(b));
+                    from += count;
+                    if start < end {
+                        let old = self.effective_chunk_style(field, start, end, &key, host)?;
+                        let new = with_style(&old, &style, on);
+                        self.world.set_chunk_style(field, start, end, &key, &new)?;
+                    }
+                }
+            }
+        }
+        Ok(Some(Flow::Continue))
+    }
+
+    /// STY-12 for a whole object: its own textStyle gains or loses one
+    /// style. Text in a field without a style of its own follows it.
+    fn one_style_of_object(
+        &mut self,
+        op: &Op,
+        reference: &str,
+        host: &mut dyn Host,
+    ) -> Result<Flow, XtError> {
+        let id = self.world.lookup_ref(reference)?;
+        let now = self.effective_prop(id, "textstyle", host)?;
+        if let Op::GetPropKey(_) = op {
+            let style = one_style_name(&self.pop()?)?;
+            self.pop()?;
+            self.push(style_state(&now, &style));
+            return Ok(Flow::Continue);
+        }
+        let reference = self.pop_value()?;
+        let style = one_style_name(&self.pop()?)?;
+        let on = to_bool(&self.pop()?)?;
+        self.push(with_style(&now, &style, on));
+        self.push(reference);
+        self.step_op(Op::SetObjProp("textstyle".to_string()), host)
+    }
+
+    /// A style property, or the htmlText and the like, of characters `a` to
+    /// `b` of a field (STY-3, STY-4).
+    fn chunk_prop(
+        &self,
+        field: ObjId,
+        a: usize,
+        b: usize,
+        name: &str,
+        host: &mut dyn Host,
+    ) -> Result<String, XtError> {
+        if crate::styles::is_form(name) {
+            return self.world.form_of(field, name, Some((a, b)));
+        }
+        match name.strip_prefix("effective ") {
+            Some(key) => self.effective_chunk_style(field, a, b, key, host),
+            None => self.world.chunk_style(field, a, b, name),
+        }
+    }
+
+    /// Set one (STY-3, STY-4).
+    fn set_chunk_prop(
+        &mut self,
+        field: ObjId,
+        a: usize,
+        b: usize,
+        name: &str,
+        value: &str,
+    ) -> Result<(), XtError> {
+        if !crate::styles::is_form(name) {
+            return self.world.set_chunk_style(field, a, b, name, value);
+        }
+        // The chunk's text and styles replaced by the html's.
+        let text = self.world.get_prop(field, "text")?;
+        let (piece, piece_runs) = crate::styles::from_form(name, value)?;
+        let before: String = text.chars().take(a).collect();
+        let after: String = text.chars().skip(b).collect();
+        let runs = self
+            .world
+            .get(field)
+            .map(|o| o.styles.clone())
+            .unwrap_or_default();
+        let joined = crate::styles::Runs::join(&[
+            (&before, runs.slice(&text, 0, a)),
+            (&piece, piece_runs),
+            (&after, runs.slice(&text, b, usize::MAX)),
+        ]);
+        self.world
+            .set_styled(field, &format!("{before}{piece}{after}"), joined)
     }
 
     /// The card named by the reference an instruction is about to use.
@@ -3428,15 +3703,9 @@ impl Interpreter {
             }
             Op::ChunkProp { name, steps } => {
                 let name = chunk_setting(&steps, name);
-                let value = match (self.field_chunk(&steps, &name)?, name.as_str()) {
-                    (None, _) => String::new(),
-                    (Some((field, a, b)), form) if crate::styles::is_form(form) => {
-                        self.world.form_of(field, form, Some((a, b)))?
-                    }
-                    (Some((field, a, b)), key) => match key.strip_prefix("effective ") {
-                        Some(key) => self.effective_chunk_style(field, a, b, key, host)?,
-                        None => self.world.chunk_style(field, a, b, key)?,
-                    },
+                let value = match self.field_chunk(&steps, &name)? {
+                    Some((field, a, b)) => self.chunk_prop(field, a, b, &name, host)?,
+                    None => String::new(),
                 };
                 self.push(value);
             }
@@ -3445,27 +3714,7 @@ impl Interpreter {
                 let chunk = self.field_chunk(&steps, &name)?;
                 let value = self.pop()?;
                 if let Some((field, a, b)) = chunk {
-                    if crate::styles::is_form(&name) {
-                        // The chunk's text and styles replaced by the html's.
-                        let text = self.world.get_prop(field, "text")?;
-                        let (piece, piece_runs) = crate::styles::from_form(&name, &value)?;
-                        let before: String = text.chars().take(a).collect();
-                        let after: String = text.chars().skip(b).collect();
-                        let runs = self
-                            .world
-                            .get(field)
-                            .map(|o| o.styles.clone())
-                            .unwrap_or_default();
-                        let joined = crate::styles::Runs::join(&[
-                            (&before, runs.slice(&text, 0, a)),
-                            (&piece, piece_runs),
-                            (&after, runs.slice(&text, b, usize::MAX)),
-                        ]);
-                        self.world
-                            .set_styled(field, &format!("{before}{piece}{after}"), joined)?;
-                    } else {
-                        self.world.set_chunk_style(field, a, b, &name, &value)?;
-                    }
+                    self.set_chunk_prop(field, a, b, &name, &value)?;
                 }
             }
             Op::Count(kind) => {
@@ -16898,8 +17147,103 @@ fn chunk_setting(steps: &[(ChunkKind, SelShape)], name: String) -> String {
         steps.last(),
         Some((ChunkKind::Line | ChunkKind::Paragraph, _))
     );
+    line_setting(whole, name)
+}
+
+/// The same, given whether the chunk is a whole line.
+fn line_setting(whole: bool, name: String) -> String {
     match name.strip_suffix("backcolor") {
         Some(before) if whole => format!("{before}{}", crate::styles::LINE_COLOR),
         _ => name,
+    }
+}
+
+/// STY-11: a reference that starts with chunks, such as `char 1 to 5 of
+/// line 2 of field id 3`, as its chunks, the largest first, and the
+/// reference after them. The chunks are numbers by now, or `last` and the
+/// like.
+fn chunk_reference(text: &str) -> Option<(Vec<(ChunkKind, Selector)>, &str)> {
+    fn word(text: &str) -> Option<(&str, &str)> {
+        text.trim_start().split_once(' ')
+    }
+    let mut path = Vec::new();
+    let mut rest = text;
+    while let Some((first, after)) = word(rest) {
+        let (first, after) = match first.eq_ignore_ascii_case("the") {
+            true => word(after)?,
+            false => (first, after),
+        };
+        let (kind, selector, after) = if let Some(kind) = chunk_kind_of(first) {
+            let (from, after) = word(after)?;
+            let from = from.parse().ok()?;
+            match word(after)? {
+                (to, after) if to.eq_ignore_ascii_case("to") => {
+                    let (to, after) = word(after)?;
+                    (kind, Selector::Range(from, to.parse().ok()?), after)
+                }
+                _ => (kind, Selector::Index(from), after),
+            }
+        } else if let Some(ordinal) = ordinal_of(first) {
+            let (kind, after) = word(after)?;
+            // `the last field` is an object, not a chunk.
+            let Some(kind) = chunk_kind_of(kind) else {
+                break;
+            };
+            (kind, Selector::Ordinal(ordinal), after)
+        } else {
+            break;
+        };
+        let (of, after) = word(after)?;
+        if !of.eq_ignore_ascii_case("of") && !of.eq_ignore_ascii_case("in") {
+            return None;
+        }
+        path.push((kind, selector));
+        rest = after;
+    }
+    path.reverse();
+    (!path.is_empty()).then_some((path, rest))
+}
+
+/// The style named in `the textStyle["bold"]` (STY-12), as the engine
+/// spells it; empty for `plain`.
+fn one_style_name(key: &str) -> Result<String, XtError> {
+    let name = crate::styles::normalize_style(key)?;
+    if name.contains(',') {
+        return Err(XtError::new(
+            "Name one style, as in: the textStyle[\"bold\"]",
+        ));
+    }
+    Ok(name)
+}
+
+/// Whether a textStyle has a style: `mixed` when only some of the text does.
+fn style_state(styles: &str, style: &str) -> String {
+    if styles == "mixed" {
+        return styles.to_string();
+    }
+    let on = match style {
+        "" => matches!(styles.trim(), "" | "plain"),
+        _ => styles
+            .split(',')
+            .any(|s| s.trim().eq_ignore_ascii_case(style)),
+    };
+    bool_text(on).to_string()
+}
+
+/// A textStyle with one style added or taken out. `plain` takes out all.
+fn with_style(styles: &str, style: &str, on: bool) -> String {
+    let others = styles
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case(style));
+    let mut list: Vec<&str> = others.collect();
+    match (style, on) {
+        ("", true) => list.clear(),
+        (_, true) => list.push(style),
+        _ => {}
+    }
+    match list.is_empty() {
+        true => "plain".to_string(),
+        false => list.join(","),
     }
 }

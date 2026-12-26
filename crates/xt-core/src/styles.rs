@@ -923,6 +923,16 @@ pub fn normalize_style(value: &str) -> Result<String, XtError> {
     Ok(on.join(","))
 }
 
+/// A run's textStyle: the same, but `plain` stays, since it keeps the run
+/// plain in a field with a style of its own (STY-13).
+fn run_style(value: &str) -> Result<String, XtError> {
+    let names = normalize_style(value)?;
+    Ok(match names.is_empty() && !value.trim().is_empty() {
+        true => "plain".to_string(),
+        false => names,
+    })
+}
+
 // ----- htmlText (STY-4) -----
 
 fn escape(text: &str) -> String {
@@ -965,7 +975,10 @@ fn tags(style: &Style) -> Vec<(String, String)> {
     } else if has("link") {
         out.push(("<a>".to_string(), "</a>".to_string()));
     }
+    // STY-13: OpenXTalk's htmlText has no way to say this, and a stack file
+    // keeps a field's text as htmlText.
     for (name, tag) in [
+        ("plain", "plain"),
         ("bold", "b"),
         ("italic", "i"),
         ("underline", "u"),
@@ -1373,6 +1386,10 @@ pub fn from_html(html: &str) -> (String, Runs) {
                     }
                 };
                 let known = match name.as_str() {
+                    "plain" => {
+                        current.insert("textstyle".into(), "plain".to_string());
+                        true
+                    }
                     "b" | "strong" => {
                         on("bold", &mut current);
                         true
@@ -1615,13 +1632,13 @@ pub fn from_styled(value: &Value) -> Result<(String, Runs), XtError> {
                             .filter(|(_, v)| v.text().eq_ignore_ascii_case("true"))
                             .map(|(k, _)| k)
                             .collect();
-                        let v = normalize_style(&names.join(","))?;
+                        let v = run_style(&names.join(","))?;
                         if !v.is_empty() {
                             style.insert("textstyle".into(), v);
                         }
                     }
                     Some(v) => {
-                        let v = normalize_style(v.text())?;
+                        let v = run_style(v.text())?;
                         if !v.is_empty() {
                             style.insert("textstyle".into(), v);
                         }
