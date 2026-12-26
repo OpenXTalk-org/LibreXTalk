@@ -2111,7 +2111,11 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             let mut node = node_of("field", &c, cx);
             look(&mut node, f, "field");
             margins(r, &mut node, 8)?;
-            r.take(2)?; // firstIndent
+            // PAR-6: the field's own, for the lines that set none.
+            let indent = r.u16()? as i16;
+            if indent != 0 {
+                set(&mut node, "firstindent", indent.to_string());
+            }
             if bit(f, 26) {
                 let tabs: Vec<String> = (0..r.u16()?)
                     .map(|_| Ok(r.u16()?.to_string()))
@@ -2139,7 +2143,7 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             }
             read_props(r, &mut node, cx)?;
             let own_style = node.props.iter().any(|(k, _)| k == "textstyle");
-            let mut content: Vec<(u32, Vec<Pieces>)> = Vec::new();
+            let mut content: Vec<(u32, Vec<(Pieces, Style)>)> = Vec::new();
             while r.peek() == Some(11) {
                 r.u8()?;
                 let card = r.u32()?;
@@ -2158,7 +2162,9 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             for (i, (card, lines)) in content.into_iter().enumerate() {
                 let mut all = String::new();
                 let mut pieces = Vec::new();
-                for (i, line) in lines.into_iter().enumerate() {
+                let mut settings = Vec::new();
+                for (i, (line, own)) in lines.into_iter().enumerate() {
+                    settings.push(own);
                     if i > 0 {
                         all.push('\n');
                         pieces.push((1, Style::new()));
@@ -2168,7 +2174,7 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                         pieces.push((t.chars().count(), style));
                     }
                 }
-                let runs = Runs::from_pieces(pieces);
+                let runs = Runs::from_pieces(pieces).with_lines(settings);
                 let (key, value) = if runs.is_plain() {
                     ("text", all)
                 } else {
@@ -2770,19 +2776,52 @@ fn font_style(word: u16) -> String {
     on.join(",")
 }
 
-/// One paragraph: its text and style runs (OXT-11).
-fn read_paragraph(r: &mut Reader, cx: &mut Cx, own_style: bool) -> Result<Pieces, XtError> {
-    let tag = r.u8()?;
-    if tag == 26 {
-        let n = r.u16or32()? as usize;
-        let attributes = r.take(n)?;
-        if attributes.iter().any(|b| *b != 0) {
-            cx.notes.push(
-                "Paragraph styles (alignment, indents, lists of single lines) aren't kept yet"
-                    .to_string(),
-            );
+/// A paragraph's settings (PAR-6), which follow its text: a length, then
+/// flags saying which are set, then the values, in this order (observed in
+/// `tests/oxt2/field-paragraphs.oxtstack`): a word for the alignment, list
+/// style, grids, and dontWrap together; the borderWidth, a byte; the
+/// firstIndent (a listIndent takes its place); the leftIndent, rightIndent,
+/// spaceAbove, and spaceBelow. What comes after those isn't kept, nor are
+/// the others, which a note says.
+fn paragraph_settings(bytes: &[u8], cx: &mut Cx) -> Result<Style, XtError> {
+    const INDENTS: u32 = 0b111_1100;
+    let mut out = Style::new();
+    let mut r = Reader::new(bytes);
+    if bytes.is_empty() {
+        return Ok(out);
+    }
+    let flags = u32::from(r.u16()?);
+    if [0, 1, 11, 12, 14].iter().any(|b| bit(flags, *b)) {
+        r.u16()?;
+    }
+    if bit(flags, 9) {
+        r.u8()?;
+    }
+    if bit(flags, 10) && !bit(flags, 2) {
+        r.u16()?;
+    }
+    for (n, (key, _)) in styles::LINE_ATTRIBUTES.iter().enumerate() {
+        if bit(flags, n as u32 + 2) {
+            out.insert(key.to_string(), (r.u16()? as i16).to_string());
         }
     }
+    // Some settings are flagged only by what follows the rest.
+    if flags & !INDENTS != 0 || r.pos < bytes.len() {
+        cx.notes.push(
+            "Some settings of single lines (alignment, lists, tab stops, borders, colors, hidden) aren't kept yet"
+                .to_string(),
+        );
+    }
+    Ok(out)
+}
+
+/// One paragraph: its text and style runs (OXT-11), and its settings.
+fn read_paragraph(
+    r: &mut Reader,
+    cx: &mut Cx,
+    own_style: bool,
+) -> Result<(Pieces, Style), XtError> {
+    let tag = r.u8()?;
     // From 7000 the text is UTF-8; below, raw bytes whose runs are 8-bit
     // or UTF-16 by each style run's bit 29 (decoded below).
     let modern = cx.version >= 7000;
@@ -2793,6 +2832,11 @@ fn read_paragraph(r: &mut Reader, cx: &mut Cx, own_style: bool) -> Result<Pieces
         let bytes = r.take(n)?;
         bytes.strip_suffix(&[0]).unwrap_or(bytes).to_vec()
     };
+    let mut settings = Style::new();
+    if tag == 26 {
+        let n = r.u16or32()? as usize;
+        settings = paragraph_settings(r.take(n)?, cx)?;
+    }
     // (offset, length, UTF-16, style)
     let mut runs: Vec<(usize, usize, bool, Style)> = Vec::new();
     while matches!(r.peek(), Some(13) | Some(27)) {
@@ -2913,7 +2957,7 @@ fn read_paragraph(r: &mut Reader, cx: &mut Cx, own_style: bool) -> Result<Pieces
     if at < end_of_text {
         out.push((decode(at, end_of_text, false), Style::new()));
     }
-    Ok(out)
+    Ok((out, settings))
 }
 
 fn corrupted() -> XtError {
@@ -3279,7 +3323,7 @@ mod style_run_tests {
     fn an_old_run_names_a_color_only_with_its_color() {
         let mut c = cx(2400);
         let mut r = Reader::new(&MERGE);
-        let pieces = read_paragraph(&mut r, &mut c, false).unwrap();
+        let (pieces, _) = read_paragraph(&mut r, &mut c, false).unwrap();
         let text: String = pieces.iter().map(|p| p.0.as_str()).collect();
         assert_eq!(text, "merge");
         assert_eq!(r.peek(), Some(12), "the next paragraph follows");

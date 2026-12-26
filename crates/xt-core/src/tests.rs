@@ -20,6 +20,7 @@ mod language;
 mod locks;
 mod objects;
 mod paint;
+mod paragraphs;
 mod parts;
 mod system;
 mod text;

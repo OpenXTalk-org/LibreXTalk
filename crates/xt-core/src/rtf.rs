@@ -14,7 +14,7 @@ pub fn to_rtf(text: &str, runs: &Runs) -> String {
     // Font 0 and color 0 are the reader's own, which no run names.
     let mut fonts: Vec<&str> = vec!["Helvetica"];
     let mut colors: Vec<(u8, u8, u8)> = Vec::new();
-    for (_, style) in &runs.0 {
+    for (_, style) in &runs.chars {
         if let Some(f) = style.get("textfont") {
             if !fonts[1..].contains(&f.as_str()) {
                 fonts.push(f);
@@ -45,10 +45,37 @@ pub fn to_rtf(text: &str, runs: &Runs) -> String {
             .map(|i| i + 1)
     };
     let mut chars = text.chars();
-    let plain = vec![(text.chars().count(), Style::new())];
-    let pieces = if runs.is_plain() { &plain } else { &runs.0 };
-    for (len, style) in pieces {
-        let piece: String = chars.by_ref().take(*len).collect();
+    let mut pieces: Vec<(String, Style)> = runs
+        .pieces(text.chars().count())
+        .into_iter()
+        .map(|(len, style)| (chars.by_ref().take(len).collect(), style))
+        .collect();
+    // With line settings (PAR-4), each return stands outside the runs'
+    // groups, as a group's end would undo the settings before it.
+    let mut line = 0;
+    if !runs.lines.is_empty() {
+        out.push_str(&line_codes(&runs.line(0)));
+        pieces = pieces
+            .into_iter()
+            .flat_map(|(piece, style)| {
+                let parts: Vec<&str> = piece.split('\n').collect();
+                let mut out = vec![(parts[0].to_string(), style.clone())];
+                for part in &parts[1..] {
+                    out.push(("\n".to_string(), Style::new()));
+                    out.push((part.to_string(), style.clone()));
+                }
+                out
+            })
+            .filter(|(piece, _)| !piece.is_empty())
+            .collect();
+    }
+    for (piece, style) in &pieces {
+        if piece == "\n" && !runs.lines.is_empty() {
+            line += 1;
+            out.push_str("\\par\n");
+            out.push_str(&line_codes(&runs.line(line)));
+            continue;
+        }
         let mut codes = String::new();
         if let Some(i) = style
             .get("textfont")
@@ -88,7 +115,7 @@ pub fn to_rtf(text: &str, runs: &Runs) -> String {
             let code = if n < 0.0 { "up" } else { "dn" };
             codes.push_str(&format!("\\{code}{}", (n.abs() * 2.0).round() as i64));
         }
-        let mut body = escape(&piece);
+        let mut body = escape(piece);
         if !codes.is_empty() {
             body = format!("{{{codes} {body}}}");
         }
@@ -106,6 +133,28 @@ pub fn to_rtf(text: &str, runs: &Runs) -> String {
     }
     // Every paragraph ends with \par, the last one too, as Word writes.
     out.push_str("\\par\n}");
+    out
+}
+
+/// RTF's names for the line settings (PAR-4), in twips: 20 to a pixel, as
+/// OpenXTalk writes them.
+const LINE_CODES: &[(&str, &str)] = &[
+    ("fi", "firstindent"),
+    ("li", "leftindent"),
+    ("ri", "rightindent"),
+    ("sb", "spaceabove"),
+    ("sa", "spacebelow"),
+];
+
+/// What starts a line with these settings.
+fn line_codes(settings: &Style) -> String {
+    let mut out = "\\pard".to_string();
+    for (code, key) in LINE_CODES {
+        if let Some(n) = number(settings, key) {
+            out.push_str(&format!("\\{code}{}", (n * 20.0) as i64));
+        }
+    }
+    out.push(' ');
     out
 }
 
@@ -194,6 +243,8 @@ enum Dest {
 #[derive(Clone)]
 struct State {
     style: Style,
+    /// The settings of the paragraph being read (PAR-4).
+    line: Style,
     dest: Dest,
     /// How many characters stand in for one `\u` (for old readers).
     uc: usize,
@@ -205,6 +256,9 @@ struct State {
 struct Reader {
     text: String,
     pieces: Vec<(usize, Style)>,
+    /// Each finished line's settings, and those at the last character.
+    lines: Vec<Style>,
+    last: Style,
     fonts: std::collections::BTreeMap<i64, String>,
     colors: Vec<Option<(u8, u8, u8)>>,
     color: (Option<u8>, Option<u8>, Option<u8>),
@@ -218,6 +272,10 @@ impl Reader {
         match state.dest {
             Dest::Text => {
                 self.text.push(c);
+                if c == '\n' {
+                    self.lines.push(state.line.clone());
+                }
+                self.last.clone_from(&state.line);
                 match self.pieces.last_mut() {
                     Some((n, style)) if *style == state.style => *n += 1,
                     _ => self.pieces.push((1, state.style.clone())),
@@ -283,6 +341,7 @@ pub fn from_rtf(rtf: &str) -> Result<(String, Runs), XtError> {
     let mut r = Reader::default();
     let mut state = State {
         style: Style::new(),
+        line: Style::new(),
         dest: Dest::Text,
         uc: 1,
         font: 0,
@@ -451,6 +510,15 @@ pub fn from_rtf(rtf: &str) -> Result<(String, Runs), XtError> {
                 let size = size.map(|n| crate::format_number(n as f64 / 2.0));
                 put(style, "textsize", size);
             }
+            "pard" => state.line.clear(),
+            "fi" | "li" | "ri" | "sb" | "sa" => {
+                let key = LINE_CODES.iter().find(|(code, _)| *code == word);
+                let pixels = (n.unwrap_or(0) as f64 / 20.0).to_string();
+                if let Some((_, key)) = key {
+                    let value = crate::styles::line_value(key, &pixels).ok();
+                    put(&mut state.line, key, value.filter(|v| v != "0"));
+                }
+            }
             "plain" => style.retain(|k, _| k == "linktext"),
             "b" => switch(style, "bold", on),
             "i" => switch(style, "italic", on),
@@ -506,6 +574,8 @@ pub fn from_rtf(rtf: &str) -> Result<(String, Runs), XtError> {
         if let Some((n, _)) = r.pieces.last_mut() {
             *n -= 1;
         }
+    } else {
+        r.lines.push(r.last);
     }
     // Line ends carry no style, as in htmlText (STY-4).
     let styles = r
@@ -518,7 +588,7 @@ pub fn from_rtf(rtf: &str) -> Result<(String, Runs), XtError> {
         .zip(styles)
         .map(|(c, s)| (1, if c == '\n' { Style::new() } else { s }))
         .collect();
-    Ok((r.text, Runs::from_pieces(pieces)))
+    Ok((r.text, Runs::from_pieces(pieces).with_lines(r.lines)))
 }
 
 #[cfg(test)]

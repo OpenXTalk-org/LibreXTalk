@@ -3295,7 +3295,7 @@ impl Interpreter {
                 self.push(out);
             }
             Op::ChunkProp { name, steps } => {
-                let value = match (self.field_chunk(&steps)?, name.as_str()) {
+                let value = match (self.field_chunk(&steps, &name)?, name.as_str()) {
                     (None, _) => String::new(),
                     (Some((field, a, b)), form) if crate::styles::is_form(form) => {
                         self.world.form_of(field, form, Some((a, b)))?
@@ -3308,7 +3308,7 @@ impl Interpreter {
                 self.push(value);
             }
             Op::SetChunkProp { name, steps } => {
-                let chunk = self.field_chunk(&steps)?;
+                let chunk = self.field_chunk(&steps, &name)?;
                 let value = self.pop()?;
                 if let Some((field, a, b)) = chunk {
                     if crate::styles::is_form(&name) {
@@ -3317,16 +3317,15 @@ impl Interpreter {
                         let (piece, piece_runs) = crate::styles::from_form(&name, &value)?;
                         let before: String = text.chars().take(a).collect();
                         let after: String = text.chars().skip(b).collect();
-                        let len = text.chars().count();
                         let runs = self
                             .world
                             .get(field)
                             .map(|o| o.styles.clone())
                             .unwrap_or_default();
                         let joined = crate::styles::Runs::join(&[
-                            (before.chars().count(), runs.slice(len, 0, a)),
-                            (piece.chars().count(), piece_runs),
-                            (after.chars().count(), runs.slice(len, b, len)),
+                            (&before, runs.slice(&text, 0, a)),
+                            (&piece, piece_runs),
+                            (&after, runs.slice(&text, b, usize::MAX)),
                         ]);
                         self.world
                             .set_styled(field, &format!("{before}{piece}{after}"), joined)?;
@@ -5051,6 +5050,7 @@ impl Interpreter {
                     };
                     self.push_prop_frame(handler, owner, call)?;
                 } else {
+                    self.only_lines_have(id, &name)?;
                     let mut value = self.world.get_prop_value(id, &name)?;
                     if name == "style" && value.text() == "menu" && self.has_popup_style(id) {
                         value = Value::from("popup".to_string());
@@ -5063,6 +5063,7 @@ impl Interpreter {
                 let mut value = self.pop_value()?;
                 let id = self.world.lookup_ref(&text)?;
                 self.warn_if_unbuilt(id, &name, host);
+                self.only_lines_have(id, &name)?;
                 // So a style read from one button can be set on another.
                 if name == "style"
                     && value.text().eq_ignore_ascii_case("popup")
@@ -5826,7 +5827,7 @@ impl Interpreter {
                 self.select_text(field, a, b, point)?;
             }
             Op::SelectChunk { steps, point } => {
-                let Some((field, a, b)) = self.field_chunk(&steps)? else {
+                let Some((field, a, b)) = self.field_chunk(&steps, "")? else {
                     return Err(XtError::new(
                         "select: that chunk of the field does not exist",
                     ));
@@ -6416,11 +6417,13 @@ impl Interpreter {
     fn field_chunk(
         &mut self,
         steps: &[(ChunkKind, SelShape)],
+        name: &str,
     ) -> Result<Option<(ObjId, usize, usize)>, XtError> {
         // No steps: the selection (STY-9). With nothing selected there is
-        // nothing to read or change.
+        // nothing to read or change, but the line the caret is in (PAR-2).
         if steps.is_empty() {
-            return Ok(self.selection.filter(|(_, a, b)| a < b));
+            let line = crate::styles::is_line_attribute(name);
+            return Ok(self.selection.filter(|(_, a, b)| a < b || line));
         }
         let mut selectors = Vec::with_capacity(steps.len());
         for (_, shape) in steps.iter().rev() {
@@ -9167,16 +9170,25 @@ impl Interpreter {
         } else {
             f64::INFINITY
         };
-        let (mut widest, mut lines) = (0.0_f64, 0.0);
-        for line in text.split('\n') {
-            let long = line.chars().count() as f64 * size / 2.0;
-            widest = widest.max(long.min(room));
+        // Each line's own settings take room too (PAR-5).
+        let settings = self.world.get(id).map(|o| &o.styles).filter(|_| is_field);
+        let first = number("firstindent").unwrap_or(0.0);
+        let (mut widest, mut lines, mut space) = (0.0_f64, 0.0, 0.0);
+        for (n, line) in text.split('\n').enumerate() {
+            let line_settings = settings.map(|s| s.line(n)).unwrap_or_default();
+            let of = |key: &str| line_settings.get(key).and_then(|v| v.parse::<f64>().ok());
+            let sides = of("leftindent").unwrap_or(0.0) + of("rightindent").unwrap_or(0.0);
+            let room = (room - sides).max(size);
+            let long = line.chars().count() as f64 * size / 2.0
+                + of("firstindent").unwrap_or(if is_field { first } else { 0.0 });
+            widest = widest.max(long.min(room) + sides);
             lines += (long / room).ceil().max(1.0);
+            space += of("spaceabove").unwrap_or(0.0) + of("spacebelow").unwrap_or(0.0);
         }
         let needed = if width {
             widest
         } else {
-            lines * (size * 4.0 / 3.0)
+            lines * (size * 4.0 / 3.0) + space
         };
         Value::from((needed + edges).ceil().to_string())
     }
@@ -12594,7 +12606,7 @@ impl Interpreter {
             let text = self.world.get_prop(id, "text")?;
             let mut chars = text.chars();
             let mut runs = Array::new();
-            for (n, (len, style)) in obj.styles.0.iter().enumerate() {
+            for (n, (len, style)) in obj.styles.pieces(text.chars().count()).iter().enumerate() {
                 let piece: String = chars.by_ref().take(*len).collect();
                 let mut s = Array::new();
                 for (key, value) in style {
@@ -12614,6 +12626,20 @@ impl Interpreter {
                 runs.set(&(n + 1).to_string(), Value::from(run));
             }
             item.set("runs", Value::from(runs));
+            // Its lines' settings (PAR-5), by line number, those that set any.
+            let mut lines = Array::new();
+            for (n, settings) in obj.styles.lines.iter().enumerate() {
+                if !settings.is_empty() {
+                    let mut s = Array::new();
+                    for (key, value) in settings {
+                        s.set(key, Value::from(value.clone()));
+                    }
+                    lines.set(&(n + 1).to_string(), Value::from(s));
+                }
+            }
+            if !lines.is_empty() {
+                item.set("lines", Value::from(lines));
+            }
         }
         // A field that shows a script (IDE-8): the color of each kind of
         // word, for its stack's look. The backend asks `script_words` which
@@ -13040,6 +13066,9 @@ impl Interpreter {
             "invisible" => (!self.world.effectively_visible(id)?).to_string(),
             _ if self.world.has_color_prop(id, &key) => self.effective_color(id, prop, host)?,
             // EFF-1: anything else is its plain value.
+            _ if self.only_lines_have(id, &key).is_err() => {
+                return self.only_lines_have(id, prop).map(|()| String::new())
+            }
             _ => self.world.get_prop_value(id, &key)?.text().to_string(),
         })
     }
@@ -13057,6 +13086,9 @@ impl Interpreter {
         key: &str,
         host: &mut dyn Host,
     ) -> Result<String, XtError> {
+        if crate::styles::is_line_attribute(key) {
+            return self.world.effective_line_setting(field, a, b, key);
+        }
         let own = self.world.chunk_style(field, a, b, key)?;
         if own == "mixed" {
             return Ok(own);
@@ -13209,6 +13241,21 @@ impl Interpreter {
         for warning in self.script_warnings.drain(..) {
             host.warn(&warning);
         }
+    }
+
+    /// PAR-2: a field has a `firstIndent` of its own, for the lines without
+    /// one; the other line settings are only its lines', as in OpenXTalk.
+    /// Checked here, not in the world, so an older stack file that holds one
+    /// as a custom property still opens.
+    fn only_lines_have(&self, id: ObjId, name: &str) -> Result<(), XtError> {
+        let key = name.to_lowercase();
+        let field = self.world.get(id).map(|o| o.kind) == Some(ObjKind::Field);
+        if field && key != "firstindent" && crate::styles::is_line_attribute(&key) {
+            return Err(XtError::new(format!(
+                "The {name} belongs to the lines of a field, not to the field: say the {name} of line 1 to -1 of it"
+            )));
+        }
+        Ok(())
     }
 
     /// WRN-2 (field note FN-5, maintainer 2026-12-14): setting a property

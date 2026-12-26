@@ -41,7 +41,10 @@ fn is_code(style: &Style) -> bool {
 /// Write text and its runs as Markdown.
 pub fn to_markdown(text: &str, runs: &Runs) -> String {
     let mut lines: Vec<Line> = vec![Vec::new()];
-    let mut styles = runs.0.iter().flat_map(|(n, s)| std::iter::repeat_n(s, *n));
+    let mut styles = runs
+        .chars
+        .iter()
+        .flat_map(|(n, s)| std::iter::repeat_n(s, *n));
     for c in text.chars() {
         let style = styles.next().cloned().unwrap_or_default();
         if c == '\n' {
@@ -1017,7 +1020,7 @@ mod tests {
         let md = "# One #\nTwo\nwraps  \nbreaks\n---\n\n- a\n  - [x] b\n1. c\n\n> q\n> r\n\n```rust\nlet *x*;\n\n  y\n```\n| H | I |\n|---|:-:|\n| 1 \\| 2 | **3** |\n***\nend\n";
         let (text, runs) = from_markdown(md);
         assert_eq!(text, "One\nTwo wraps\nbreaks\n\n• a\n  ☑ b\n1. c\n\n> q r\n\nlet *x*;\n\n  y\nH\tI\n1 | 2\t3\n────────\nend");
-        let first = &runs.0[0];
+        let first = &runs.chars[0];
         assert_eq!((first.0, first.1["textsize"].as_str()), (3, "28"));
         assert_eq!(
             html("Title\n==="),

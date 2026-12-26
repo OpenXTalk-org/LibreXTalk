@@ -134,7 +134,10 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `popup button` | LC, OXT | Opens a button's text as a menu from a script | built | MNU-30 |
 | `tearOff` | libreXTalk, after HyperCard's tear-off Tools menu | A stack's menu can be dragged off to stay as a palette | built | MNU-29 |
 | `labelWidth`, `titleWidth`, `menuMouseButton`, `showHilite`, `hiliteBorder`, `hiliteFill` | MC, LC, OXT | More of a button's look and menus | planned | |
-| `firstIndent`, `cursorMovement`, `threeDHilite`, `autoTab` in a scrolling field | LC, OXT | More of a field's text | planned | |
+| `firstIndent` | LC 1.0, OXT | How far in the first row of a field's lines starts, for the field or one line | built | PAR-1 to PAR-6 |
+| `leftIndent`, `rightIndent`, `spaceAbove`, `spaceBelow` | LC 5.5, OXT | Indents and space of single lines of a field | built | PAR-1 to PAR-6 |
+| `listStyle`, `listDepth`, `listIndent` | LC 5.5, OXT | Bullets and numbers before single lines of a field | planned | |
+| `cursorMovement`, `threeDHilite`, `autoTab` in a scrolling field | LC, OXT | More of a field's text | planned | |
 | `radioBehavior`, `hilitedButton`, `hilitedButtonId`, `hilitedButtonName` | LC, OXT | A group's radio buttons as one set; which is hilited | built | GRP-4, GRP-5 |
 | `vScrollbar`, `hScrollbar`, `vScroll`, `hScroll` on groups | MC, LC, OXT | A scrolling group | built | SCL-3 |
 | `tabGroupBehavior`, `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll` | LC, OXT | Groups | planned | |

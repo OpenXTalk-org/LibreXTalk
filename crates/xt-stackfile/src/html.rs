@@ -39,7 +39,7 @@
 //! HTML elements, which it skips (their `xt-` children still count).
 
 use crate::{PartNode, XtError};
-use xt_core::Value;
+use xt_core::{styles, Value};
 
 /// The version of the text form this crate writes. A reader refuses files
 /// from a newer version rather than guess at them (SFH-9). Version 2 added
@@ -368,6 +368,7 @@ pub fn read(text: &str) -> Result<PartNode, XtError> {
         stack: None,
         in_paragraph: false,
         paragraph_start: 0,
+        paragraph_tag: String::new(),
     };
     reader.run()?;
     reader
@@ -408,6 +409,8 @@ struct Reader<'a> {
     in_paragraph: bool,
     /// Where the open paragraph's contents start in the text.
     paragraph_start: usize,
+    /// The open paragraph's line settings, as written in its tag (PAR-4).
+    paragraph_tag: String,
 }
 
 impl<'a> Reader<'a> {
@@ -522,6 +525,12 @@ impl<'a> Reader<'a> {
                 }
                 self.in_paragraph = true;
                 self.paragraph_start = self.pos;
+                // A line's settings (PAR-4), kept with its html.
+                self.paragraph_tag = attrs
+                    .iter()
+                    .filter(|(k, _)| styles::is_line_attribute(k))
+                    .map(|(k, v)| format!(" {k}=\"{}\"", escape_attr(v)))
+                    .collect();
                 return Ok(());
             }
         }
@@ -653,8 +662,8 @@ impl<'a> Reader<'a> {
             self.in_paragraph = false;
             let raw = without_css_sizes(&self.text[self.paragraph_start..start]);
             if let Some(open) = self.open.last_mut() {
-                open.styled |= raw.contains('<');
-                open.raw.push(raw);
+                open.styled |= raw.contains('<') || !self.paragraph_tag.is_empty();
+                open.raw.push(format!("<p{}>{raw}</p>", self.paragraph_tag));
             }
             return Ok(());
         }
@@ -682,11 +691,10 @@ impl<'a> Reader<'a> {
             return Ok(());
         };
         if open.styled {
-            let html: Vec<String> = open.raw.iter().map(|r| format!("<p>{r}</p>")).collect();
             open.lines = None;
             open.node
                 .props
-                .push(("htmltext".to_string(), Value::from(html.join("\n"))));
+                .push(("htmltext".to_string(), Value::from(open.raw.join("\n"))));
         }
         if let Some(lines) = open.lines.take() {
             if !lines.is_empty() {

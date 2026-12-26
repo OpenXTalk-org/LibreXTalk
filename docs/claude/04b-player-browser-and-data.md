@@ -345,8 +345,17 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   **Step 4 (STY-6, STY-7, 2026-12-03):**
   `the RTFText` (`rtf.rs`) and `the markdownText` (`markdown.rs`, GitHub-flavored; the name is ours) of a field or a chunk, read and set; each block becomes lines (a heading bold and larger, a list item with a bullet, code in `monospace`).
   Checked on 7,622 fields of the maintainer's stacks: both keep every text exactly.
-  Not yet: paragraph styles, `textFont` and `textSize` inherited from groups, cards, and stacks.
+  Not yet: the other paragraph styles (alignment, lists, borders, tab stops of single lines), `textFont` and `textSize` inherited from groups, cards, and stacks.
   **Link colors (STY-10, maintainer 2026-12-22):** the global settings `linkColor`, `linkHiliteColor`, `linkVisitedColor`, and `underlineLinks` (defaults the page's usual link colors, to check against OpenXTalk), each overridden by a stack's own when not empty; the card's view carries the ones in force and the page draws links by CSS from them; a clicked link stays in the visited color while the page is open.
+  **Settings of single lines (PAR-1 to PAR-6, 2026-12-25, observed in OXT-Beyond 9.7.1; design in `docs/design/paragraph-settings.md`):**
+  PAR-1: a line of a field may have a `firstIndent`, `leftIndent`, `rightIndent`, `spaceAbove`, and `spaceBelow`, kept beside the character runs in `Runs::lines`, empty when no line sets any.
+  PAR-2: `the X of <chunk> of <field>`, read and set, is for the lines the chunk is in (a caret's line, for the selection): empty when not set, `mixed` when lines differ, `the effective X` the field's `firstIndent` or 0; values are whole pixels (rounded) from -32767 to 32767, spaces never negative; a whole field has only `firstIndent` (0 at first), and the others of a field are an error.
+  PAR-3: settings follow their lines through any change of the text: whole lines are compared first, then the characters of those that changed; a split line gives them to both halves, joined lines take the first one's, and a new line takes those of the line before it (at the start, the one after).
+  As the texts alone are compared, a line put before another (`put "x" & return before line 3`) takes line 2's settings where OpenXTalk gives line 3's, and of two lines alike it can't tell which one went.
+  PAR-4: htmlText writes them as `<p firstindent="5" leftindent="10">`, as OpenXTalk does, styledText in each paragraph's `style`, RTFText as `\fi`, `\li`, `\ri`, `\sb`, `\sa`, 20 to a pixel; markdownText has no form for them; `.xtstack.html` files keep them as they keep htmlText (SFH-11).
+  PAR-5: the view gives a field's `lines` (settings by line number); the page draws such a field, or one with a `firstIndent`, as a styled field with a block for each line, each holding its return so the text is the same; a deletion that takes a return is done by the page, not the browser, and a line more or less redraws the field.
+  A styled field drawn again alone (WIN-43) now keeps its caret.
+  PAR-6: OpenXTalk stacks: a field's `firstIndent` and its lines' settings are read and written; the other settings of lines are noted as not kept.
 
 **The plan it came from:**
 

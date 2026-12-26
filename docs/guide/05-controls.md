@@ -87,6 +87,21 @@ put the textStyle of word 1 of field "Notes"
 bold
 ```
 
+Whole lines have settings too: [`firstIndent`](../dictionary/firstIndent.property.md), `leftIndent`, `rightIndent`, `spaceAbove`, and `spaceBelow`, in pixels. A negative firstIndent hangs the first row out to the left of the rows it wraps to:
+
+```xtalk
+create field "Steps"
+put "Steps" & return & "1. Mix the flour and the water." & return & "2. Bake." into field "Steps"
+set the leftIndent of line 2 to 3 of field "Steps" to 20
+set the firstIndent of line 2 to 3 of field "Steps" to -12
+set the spaceBelow of line 1 of field "Steps" to 8
+put the leftIndent of line 3 of field "Steps" && the spaceBelow of line 1 of field "Steps"
+```
+
+```output
+20 8
+```
+
 A font can be named for its use instead: `(Text)` for fields, `(Message)` for buttons and labels, `(Menu)`, `(System)`, and the others [`fontNames`](../dictionary/fontNames.function.md) lists. Each is the system's own font, so a stack looks at home wherever it opens, unless [`the pseudoFonts`](../dictionary/pseudoFonts.property.md) chooses others, tried in order:
 
 ```xtalk

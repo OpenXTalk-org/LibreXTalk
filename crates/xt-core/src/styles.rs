@@ -36,9 +36,49 @@ pub const STYLE_NAMES: &[&str] = &[
     "expanded",
 ];
 
-/// Is this a property a chunk of a field can have (STY-3)?
+/// The settings of a whole line, a paragraph (PAR-1), by their canonical
+/// names, and as styledText spells them. Those not set take the field's
+/// `firstIndent`, or 0.
+pub const LINE_ATTRIBUTES: &[(&str, &str)] = &[
+    ("firstindent", "firstIndent"),
+    ("leftindent", "leftIndent"),
+    ("rightindent", "rightIndent"),
+    ("spaceabove", "spaceAbove"),
+    ("spacebelow", "spaceBelow"),
+];
+
+/// Is this a property a chunk of a field can have (STY-3, PAR-1)?
 pub fn is_attribute(name: &str) -> bool {
-    ATTRIBUTES.contains(&name)
+    ATTRIBUTES.contains(&name) || is_line_attribute(name)
+}
+
+/// Is this a setting of whole lines (PAR-1)?
+pub fn is_line_attribute(name: &str) -> bool {
+    LINE_ATTRIBUTES.iter().any(|(key, _)| *key == name)
+}
+
+/// A line setting's value in its usual form (PAR-2): whole pixels, or empty
+/// to unset it. Space above or below can't be less than none.
+pub fn line_value(key: &str, value: &str) -> Result<String, XtError> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(String::new());
+    }
+    let pixels = value
+        .parse::<f64>()
+        .ok()
+        .map(f64::round)
+        .filter(|n| n.abs() <= 32767.0)
+        .ok_or_else(|| {
+            let name = LINE_ATTRIBUTES.iter().find(|(k, _)| *k == key);
+            XtError::new(format!(
+                "The {} is a number of pixels from -32767 to 32767, not \"{value}\"",
+                name.map_or(key, |(_, name)| name)
+            ))
+        })?;
+    let space = matches!(key, "spaceabove" | "spacebelow");
+    let pixels = if space { pixels.max(0.0) } else { pixels };
+    Ok((pixels as i64).to_string())
 }
 
 /// Is this one of the forms of a field's text and styles together?
@@ -67,20 +107,50 @@ pub fn from_form(name: &str, value: &str) -> Result<(String, Runs), XtError> {
 /// One run's attributes: canonical name to value, only those it sets.
 pub type Style = BTreeMap<String, String>;
 
-/// A field's runs: (number of characters, style), covering its whole text,
-/// with no two neighbours alike. Empty for a plain field.
+/// A field's styling beside its text. Empty for a plain field.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct Runs(pub Vec<(usize, Style)>);
+pub struct Runs {
+    /// The styles of its characters: (number of characters, style),
+    /// covering its whole text, with no two neighbours alike; empty when no
+    /// character has a style.
+    pub chars: Vec<(usize, Style)>,
+    /// The settings of its lines (PAR-1), line 1 first. Lines at the end
+    /// that set nothing are left out, so this is often empty.
+    pub lines: Vec<Style>,
+}
 
 impl Runs {
     pub fn is_plain(&self) -> bool {
-        self.0.is_empty()
+        self.chars.is_empty() && self.lines.is_empty()
+    }
+
+    /// These character styles with these line settings.
+    pub fn with_lines(mut self, mut lines: Vec<Style>) -> Runs {
+        while lines.last().is_some_and(Style::is_empty) {
+            lines.pop();
+        }
+        self.lines = lines;
+        self
+    }
+
+    /// The settings of line `n`, counted from 0.
+    pub fn line(&self, n: usize) -> Style {
+        self.lines.get(n).cloned().unwrap_or_default()
+    }
+
+    /// The runs of `len` characters: one plain run when none has a style.
+    pub fn pieces(&self, len: usize) -> Vec<(usize, Style)> {
+        if self.chars.is_empty() {
+            vec![(len, Style::new())]
+        } else {
+            self.chars.clone()
+        }
     }
 
     /// The style of every character, for `len` characters.
     fn per_char(&self, len: usize) -> Vec<Style> {
         let mut out = Vec::with_capacity(len);
-        for (n, style) in &self.0 {
+        for (n, style) in &self.chars {
             for _ in 0..*n {
                 out.push(style.clone());
             }
@@ -104,7 +174,10 @@ impl Runs {
         if runs.iter().all(|(_, s)| s.is_empty()) {
             runs.clear();
         }
-        Runs(runs)
+        Runs {
+            chars: runs,
+            lines: Vec::new(),
+        }
     }
 
     /// Runs from one style per character, joined and dropped when plain.
@@ -119,7 +192,10 @@ impl Runs {
         if runs.iter().all(|(_, s)| s.is_empty()) {
             runs.clear();
         }
-        Runs(runs)
+        Runs {
+            chars: runs,
+            lines: Vec::new(),
+        }
     }
 
     /// Keep the styles across a change of the text (STY-2). The old and new
@@ -132,32 +208,22 @@ impl Runs {
         if self.is_plain() || old == new {
             return self.clone();
         }
+        self.adjust_chars(old, new)
+            .with_lines(self.adjust_lines(old, new))
+    }
+
+    fn adjust_chars(&self, old: &str, new: &str) -> Runs {
+        if self.chars.is_empty() {
+            return Runs::default();
+        }
         let a: Vec<char> = old.chars().collect();
         let b: Vec<char> = new.chars().collect();
         let styles = self.per_char(a.len());
-        // What both share at the ends needs no comparing.
-        let prefix = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
-        let room = a.len().min(b.len()) - prefix;
-        let suffix = a
-            .iter()
-            .rev()
-            .zip(b.iter().rev())
-            .take(room)
-            .take_while(|(x, y)| x == y)
-            .count();
-        let (mid_a, mid_b) = (&a[prefix..a.len() - suffix], &b[prefix..b.len() - suffix]);
-        // The middle: a real comparison when it is small enough to be
-        // quick, else one block replaced by another.
-        let edits = diff(mid_a, mid_b, 4000).unwrap_or_else(|| {
-            let mut e = vec![Edit::Delete; mid_a.len()];
-            e.extend(std::iter::repeat_n(Edit::Insert, mid_b.len()));
-            e
-        });
-        let mut out: Vec<Style> = styles[..prefix].to_vec();
-        let mut i = prefix;
+        let mut out: Vec<Style> = Vec::with_capacity(b.len());
+        let mut i = 0;
         // The style of the first character a block of changes removed.
         let mut replaced: Option<Style> = None;
-        for edit in edits {
+        for edit in edits(&a, &b) {
             match edit {
                 Edit::Same => {
                     replaced = None;
@@ -180,8 +246,89 @@ impl Runs {
                 }
             }
         }
-        out.extend_from_slice(&styles[a.len() - suffix..]);
         Runs::from_chars(out)
+    }
+
+    /// Line settings go along with their lines (PAR-3), as OpenXTalk moves
+    /// them: both halves of a line split in two have its settings, lines
+    /// joined have the first one's, and text put into a line keeps them.
+    /// Whole lines are compared first, so taking one out never gives its
+    /// settings to the next. New lines take those of the line before them
+    /// (at the very start, of the one after).
+    fn adjust_lines(&self, old: &str, new: &str) -> Vec<Style> {
+        if self.lines.is_empty() {
+            return Vec::new();
+        }
+        let a: Vec<&str> = old.split('\n').collect();
+        let b: Vec<&str> = new.split('\n').collect();
+        let steps = edits(&a, &b);
+        // For each new line, the old line whose settings it takes.
+        let mut from: Vec<usize> = Vec::with_capacity(b.len());
+        let (mut i, mut at) = (0, 0);
+        while at < steps.len() {
+            if steps[at] == Edit::Same {
+                from.push(i);
+                i += 1;
+                at += 1;
+                continue;
+            }
+            // A block of changes: these old lines became these new ones.
+            let block = steps[at..].iter().take_while(|e| **e != Edit::Same);
+            let (gone, all) = block.fold((0, 0), |(gone, all), e| {
+                (gone + usize::from(*e == Edit::Delete), all + 1)
+            });
+            let (first, came) = (from.len(), all - gone);
+            if gone == came {
+                from.extend(i..i + gone);
+            } else if gone == 0 {
+                from.extend(std::iter::repeat_n(i.saturating_sub(1), came));
+            } else if came > 0 {
+                let was = a[i..i + gone].join("\n");
+                let now = b[first..first + came].join("\n");
+                from.extend(line_sources(&was, &now).into_iter().map(|n| i + n));
+            }
+            i += gone;
+            at += all;
+        }
+        from.into_iter().map(|n| self.line(n)).collect()
+    }
+
+    /// The lines that characters `start..end` of `text` are in, from 0. A
+    /// line's return belongs to it, not to the next line.
+    fn lines_of(text: &str, start: usize, end: usize) -> std::ops::RangeInclusive<usize> {
+        let returns = |n: usize| text.chars().take(n).filter(|c| *c == '\n').count();
+        let first = returns(start);
+        first..=returns(end.saturating_sub(1)).max(first)
+    }
+
+    /// Set one line setting for the lines `start..end` is in (PAR-2). An
+    /// empty value removes it.
+    pub fn set_line(&self, text: &str, start: usize, end: usize, key: &str, value: &str) -> Runs {
+        let range = Runs::lines_of(text, start, end);
+        let mut lines = self.lines.clone();
+        lines.resize(lines.len().max(range.end() + 1), Style::new());
+        for line in &mut lines[range] {
+            if value.is_empty() {
+                line.remove(key);
+            } else {
+                line.insert(key.to_string(), value.to_string());
+            }
+        }
+        self.clone().with_lines(lines)
+    }
+
+    /// One line setting of the lines `start..end` is in (PAR-2): `unset`
+    /// for a line without it, and `mixed` when they differ.
+    pub fn get_line(&self, text: &str, start: usize, end: usize, key: &str, unset: &str) -> String {
+        let mut values = Runs::lines_of(text, start, end)
+            .map(|n| self.lines.get(n).and_then(|line| line.get(key)))
+            .map(|v| v.map_or(unset, String::as_str));
+        let first = values.next().unwrap_or(unset);
+        if values.all(|v| v == first) {
+            first.to_string()
+        } else {
+            "mixed".to_string()
+        }
     }
 
     /// Set one attribute for characters `start..end` of `len` (STY-3). An
@@ -196,7 +343,7 @@ impl Runs {
                 style.insert(key.to_string(), value.to_string());
             }
         }
-        Runs::from_chars(chars)
+        Runs::from_chars(chars).with_lines(self.lines.clone())
     }
 
     /// One attribute of characters `start..end` (STY-3): its value when they
@@ -222,19 +369,40 @@ impl Runs {
         seen.unwrap_or("").to_string()
     }
 
-    /// Pieces of text's runs put end to end: (characters, runs) each.
-    pub fn join(pieces: &[(usize, Runs)]) -> Runs {
+    /// Pieces of text with their runs, put end to end. Where two meet
+    /// inside a line, the line's settings are those of the piece with its
+    /// first character.
+    pub fn join(pieces: &[(&str, Runs)]) -> Runs {
         let mut chars = Vec::new();
-        for (len, runs) in pieces {
-            chars.extend(runs.per_char(*len));
+        let mut lines = vec![Style::new()];
+        // Has the last line so far any text?
+        let mut begun = false;
+        for (text, runs) in pieces {
+            chars.extend(runs.per_char(text.chars().count()));
+            for (n, line) in text.split('\n').enumerate() {
+                if n > 0 {
+                    lines.push(runs.line(n));
+                    begun = false;
+                } else if !begun && !text.is_empty() {
+                    lines.pop();
+                    lines.push(runs.line(0));
+                }
+                begun |= !line.is_empty() || n + 1 < text.split('\n').count();
+            }
         }
-        Runs::from_chars(chars)
+        Runs::from_chars(chars).with_lines(lines)
     }
 
-    /// Characters `start..end` with their styles, as runs of their own.
-    pub fn slice(&self, len: usize, start: usize, end: usize) -> Runs {
-        let chars = self.per_char(len);
-        Runs::from_chars(chars[start.min(len)..end.min(len)].to_vec())
+    /// Characters `start..end` of `text` with their styles and their lines'
+    /// settings, as runs of their own.
+    pub fn slice(&self, text: &str, start: usize, end: usize) -> Runs {
+        let chars = self.per_char(text.chars().count());
+        let end = end.min(chars.len());
+        let start = start.min(end);
+        let first = text.chars().take(start).filter(|c| *c == '\n').count();
+        let more = text.chars().take(end).filter(|c| *c == '\n').count() - first;
+        let lines = (first..=first + more).map(|n| self.line(n)).collect();
+        Runs::from_chars(chars[start..end].to_vec()).with_lines(lines)
     }
 }
 
@@ -245,9 +413,68 @@ enum Edit {
     Insert,
 }
 
+/// The changes from `a` to `b`, characters or lines. What both share at the
+/// ends needs no comparing; between them there is a real comparison when it
+/// is small enough to be quick, else one block replaced by another.
+fn edits<T: PartialEq>(a: &[T], b: &[T]) -> Vec<Edit> {
+    let prefix = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    let room = a.len().min(b.len()) - prefix;
+    let ends = a.iter().rev().zip(b.iter().rev());
+    let suffix = ends.take(room).take_while(|(x, y)| x == y).count();
+    let (mid_a, mid_b) = (&a[prefix..a.len() - suffix], &b[prefix..b.len() - suffix]);
+    let mut out = vec![Edit::Same; prefix];
+    out.extend(diff(mid_a, mid_b, 4000).unwrap_or_else(|| {
+        let mut e = vec![Edit::Delete; mid_a.len()];
+        e.extend(std::iter::repeat_n(Edit::Insert, mid_b.len()));
+        e
+    }));
+    out.extend(std::iter::repeat_n(Edit::Same, suffix));
+    out
+}
+
+/// For each line of `new`, the line of `old` its beginning came from
+/// (PAR-3), both counted from 0.
+fn line_sources(old: &str, new: &str) -> Vec<usize> {
+    let a: Vec<char> = old.chars().collect();
+    let b: Vec<char> = new.chars().collect();
+    // Places in the old text and the new, and where in the old text the
+    // changes being read began.
+    let (mut i, mut j, mut began) = (0, 0, 0);
+    let mut line = 0;
+    let mut line_at = Vec::with_capacity(a.len() + 1);
+    for c in &a {
+        line_at.push(line);
+        line += usize::from(*c == '\n');
+    }
+    line_at.push(line);
+    let starts = |j: usize| j == 0 || b[j - 1] == '\n';
+    let mut out = Vec::new();
+    for edit in edits(&a, &b) {
+        match edit {
+            Edit::Delete => i += 1,
+            Edit::Same | Edit::Insert => {
+                let same = edit == Edit::Same;
+                if starts(j) {
+                    out.push(line_at[if same { i } else { began }]);
+                }
+                j += 1;
+                if same {
+                    i += 1;
+                    began = i;
+                }
+            }
+        }
+    }
+    // A last line with nothing in it.
+    if starts(j) {
+        out.push(line_at[began]);
+    }
+    out
+}
+
 /// The shortest edit from `a` to `b` (Myers' algorithm), or None when it
 /// needs more than `max` insertions and deletions, which would be slow.
-fn diff(a: &[char], b: &[char], max: usize) -> Option<Vec<Edit>> {
+fn diff<T: PartialEq>(a: &[T], b: &[T], max: usize) -> Option<Vec<Edit>> {
     let (n, m) = (a.len() as isize, b.len() as isize);
     let offset = (n + m + 1) as usize;
     let mut v = vec![0isize; 2 * offset + 1];
@@ -411,7 +638,9 @@ fn tags(style: &Style) -> Vec<(String, String)> {
 }
 
 /// A field's text and runs as htmlText (STY-4): one `<p>` per line, each
-/// run inside the tags of its style, lines joined by line feeds.
+/// run inside the tags of its style, lines joined by line feeds. A line's
+/// settings are its `<p>`'s attributes, as in OpenXTalk (PAR-4):
+/// `<p firstindent="5" leftindent="10">`.
 pub fn to_html(text: &str, runs: &Runs) -> String {
     let chars: Vec<char> = text.chars().collect();
     let styles = runs.per_char(chars.len());
@@ -420,7 +649,12 @@ pub fn to_html(text: &str, runs: &Runs) -> String {
     let mut i = 0;
     while i <= chars.len() {
         if i == chars.len() || chars[i] == '\n' {
-            lines.push(format!("<p>{line}</p>"));
+            let settings: String = runs
+                .line(lines.len())
+                .iter()
+                .map(|(key, value)| format!(" {key}=\"{}\"", escape(value)))
+                .collect();
+            lines.push(format!("<p{settings}>{line}</p>"));
             line.clear();
             i += 1;
             continue;
@@ -534,6 +768,11 @@ pub fn from_html(html: &str) -> (String, Runs) {
     let paragraphs = html.to_lowercase().contains("<p");
     let mut text = String::new();
     let mut chars: Vec<Style> = Vec::new();
+    // Where each paragraph starts, as a line from 0, and its settings
+    // (PAR-4), which any line breaks inside it keep.
+    let mut paragraph_starts: Vec<(usize, Style)> = Vec::new();
+    // The lines before `text[counted..]`.
+    let (mut line, mut counted) = (0, 0);
     // Each open tag and the style it changed from.
     let mut stack: Vec<(String, Style)> = Vec::new();
     let mut current = Style::new();
@@ -581,6 +820,18 @@ pub fn from_html(html: &str) -> (String, Runs) {
                     add("\n", &Style::new(), &mut text, &mut chars);
                 }
                 first_paragraph = false;
+                let mut settings = Style::new();
+                for (key, value) in attributes(body) {
+                    if is_line_attribute(&key) {
+                        // OpenXTalk reads what isn't a number as 0.
+                        let value = line_value(&key, &value).unwrap_or_else(|_| "0".into());
+                        settings.insert(key, value);
+                    }
+                }
+                settings.retain(|_, value| !value.is_empty());
+                line += text[counted..].matches('\n').count();
+                counted = text.len();
+                paragraph_starts.push((line, settings));
                 current = Style::new();
                 stack.clear();
             }
@@ -685,7 +936,14 @@ pub fn from_html(html: &str) -> (String, Runs) {
             }
         }
     }
-    (text, Runs::from_chars(chars))
+    let mut lines = Vec::new();
+    if paragraph_starts.iter().any(|(_, s)| !s.is_empty()) {
+        lines = vec![Style::new(); text.matches('\n').count() + 1];
+        for (start, settings) in paragraph_starts {
+            lines[start..].fill(settings);
+        }
+    }
+    (text, Runs::from_chars(chars).with_lines(lines))
 }
 
 // ----- styledText (STY-5) -----
@@ -710,7 +968,8 @@ fn seq(items: Vec<Value>) -> Value {
 }
 
 /// A field's text and runs as styledText (STY-5): paragraph n's `runs`,
-/// each run's `text` and `style`.
+/// each run's `text` and `style`; and the paragraph's own `style`, its line
+/// settings (PAR-4), when it has any.
 pub fn to_styled(text: &str, runs: &Runs) -> Value {
     let chars: Vec<char> = text.chars().collect();
     let styles = runs.per_char(chars.len());
@@ -745,6 +1004,16 @@ pub fn to_styled(text: &str, runs: &Runs) -> Value {
         }
         let mut paragraph = Array::new();
         paragraph.set("runs", seq(run_values));
+        let settings = runs.line(paragraphs.len());
+        if !settings.is_empty() {
+            let mut style = Array::new();
+            for (key, name) in LINE_ATTRIBUTES {
+                if let Some(v) = settings.get(*key) {
+                    style.set(name, v.as_str().into());
+                }
+            }
+            paragraph.set("style", Value::Array(Rc::new(style)));
+        }
         paragraphs.push(Value::Array(Rc::new(paragraph)));
         start = end + 1;
     }
@@ -759,6 +1028,24 @@ fn entries(value: &Value) -> Vec<Value> {
     }
 }
 
+/// The line settings in a styledText paragraph's `style` (PAR-4).
+fn line_settings(paragraph: &Value) -> Result<Style, XtError> {
+    let mut out = Style::new();
+    let style = match paragraph {
+        Value::Array(p) => p.get("style"),
+        _ => None,
+    };
+    if let Some(Value::Array(style)) = style {
+        for (key, name) in LINE_ATTRIBUTES {
+            let value = line_value(key, style.get(name).map_or("", |v| v.text()))?;
+            if !value.is_empty() {
+                out.insert(key.to_string(), value);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Read styledText into text and runs (STY-5). Paragraphs become lines; a
 /// paragraph may also hold plain `text` instead of `runs`.
 pub fn from_styled(value: &Value) -> Result<(String, Runs), XtError> {
@@ -769,11 +1056,13 @@ pub fn from_styled(value: &Value) -> Result<(String, Runs), XtError> {
     };
     let mut text = String::new();
     let mut chars: Vec<Style> = Vec::new();
+    let mut lines: Vec<Style> = Vec::new();
     for (n, paragraph) in entries(value).iter().enumerate() {
         if n > 0 {
             text.push('\n');
             chars.push(Style::new());
         }
+        lines.push(line_settings(paragraph)?);
         let Value::Array(p) = paragraph else { continue };
         let runs = p.get("runs").map(entries).unwrap_or_default();
         if runs.is_empty() {
@@ -827,7 +1116,7 @@ pub fn from_styled(value: &Value) -> Result<(String, Runs), XtError> {
             }
         }
     }
-    Ok((text, Runs::from_chars(chars)))
+    Ok((text, Runs::from_chars(chars).with_lines(lines)))
 }
 
 #[cfg(test)]
@@ -841,22 +1130,22 @@ mod tests {
     #[test]
     fn styles_survive_edits_around_them() {
         // "hello world" with "world" bold.
-        let runs = Runs(vec![(6, Style::new()), (5, bold())]);
+        let runs = Runs::from_pieces(vec![(6, Style::new()), (5, bold())]);
         // Typing at the start: new text takes the first character's style.
         let r = runs.adjust("hello world", "oh, hello world");
-        assert_eq!(r, Runs(vec![(10, Style::new()), (5, bold())]));
+        assert_eq!(r, Runs::from_pieces(vec![(10, Style::new()), (5, bold())]));
         // Typing after "world" continues it.
         let r = runs.adjust("hello world", "hello worlds");
-        assert_eq!(r, Runs(vec![(6, Style::new()), (6, bold())]));
+        assert_eq!(r, Runs::from_pieces(vec![(6, Style::new()), (6, bold())]));
         // Replacing "hello" keeps "world" bold.
         let r = runs.adjust("hello world", "bye world");
-        assert_eq!(r, Runs(vec![(4, Style::new()), (5, bold())]));
+        assert_eq!(r, Runs::from_pieces(vec![(4, Style::new()), (5, bold())]));
     }
 
     #[test]
     fn replacing_keeps_every_style_around_and_in_the_matches() {
         // "a cat and a cat" with each "cat" bold; replace cat with dog.
-        let runs = Runs(vec![
+        let runs = Runs::from_pieces(vec![
             (2, Style::new()),
             (3, bold()),
             (7, Style::new()),
@@ -868,7 +1157,7 @@ mod tests {
         let r = runs.adjust("a cat and a cat", "a tiger and a tiger");
         assert_eq!(
             r,
-            Runs(vec![
+            Runs::from_pieces(vec![
                 (2, Style::new()),
                 (5, bold()),
                 (7, Style::new()),

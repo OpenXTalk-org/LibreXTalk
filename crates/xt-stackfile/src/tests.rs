@@ -2724,3 +2724,63 @@ fn oxt_26_a_stacks_destroy_stack_is_read_and_written() {
         assert_eq!(written[at(&written)], bytes[at(bytes)], "destroyStack {on}");
     }
 }
+
+/// PAR-6: the settings of a field's lines, and its own firstIndent, are read
+/// from OpenXTalk's stacks, saved in ours, and written in OpenXTalk's format
+/// again; the settings libreXTalk hasn't got are noted, and hide nothing.
+#[test]
+fn a_field_s_line_settings_come_from_openxtalk_and_go_back() {
+    let file = include_bytes!("../tests/oxt2/field-paragraphs.oxtstack");
+    let fields = |tree: &PartNode| -> Vec<Vec<(String, String)>> {
+        let card = tree.children.iter().find(|c| c.kind == "card").unwrap();
+        card.children
+            .iter()
+            .map(|f| {
+                let props = f.props.iter();
+                props
+                    .filter(|(k, _)| matches!(k.as_str(), "firstindent" | "htmltext"))
+                    .map(|(k, v)| (k.clone(), v.text().to_string()))
+                    .collect()
+            })
+            .collect()
+    };
+    let get = |props: &[(String, String)], key: &str| {
+        let found = props.iter().find(|(k, _)| k == key);
+        found.map(|(_, v)| v.clone()).unwrap_or_default()
+    };
+    let tree = decode(file).unwrap();
+    let read = fields(&tree);
+    assert_eq!(get(&read[0], "firstindent"), "9");
+    assert_eq!(
+        get(&read[0], "htmltext").lines().collect::<Vec<_>>(),
+        [
+            "<p>a</p>",
+            "<p firstindent=\"-5\">b</p>",
+            "<p leftindent=\"258\">c</p>",
+            "<p rightindent=\"13\">d</p>",
+            "<p spaceabove=\"14\">e</p>",
+            "<p spacebelow=\"15\">f</p>",
+            "<p firstindent=\"1\" leftindent=\"2\" rightindent=\"3\" spaceabove=\"4\" spacebelow=\"5\">g</p>",
+        ]
+    );
+    // The other field's lines have every other setting, one each, then all.
+    let others = get(&read[1], "htmltext");
+    let others: Vec<&str> = others.lines().collect();
+    assert_eq!(others[0], "<p>textAlign center</p>");
+    assert_eq!(others[12], "<p>tabAlign right</p>");
+    assert_eq!(others[13], "<p firstindent=\"1\" leftindent=\"2\" rightindent=\"3\" spaceabove=\"4\" spacebelow=\"5\">everything</p>");
+    assert_eq!(others[14], "<p firstindent=\"1\" leftindent=\"2\">some</p>");
+    let note = "Some settings of single lines";
+    assert!(tree.notes.iter().any(|n| n.starts_with(note)));
+    // libreXTalk's own file (SFH-11), then OpenXTalk's format.
+    let ours = html::read(&html::write(&tree)).unwrap();
+    assert_eq!(fields(&ours), read);
+    let (written, _) = crate::oxt_write::write_stack(&ours, 7000).unwrap();
+    let again = decode(&written).unwrap();
+    assert_eq!(fields(&again), read);
+    // The first field's lines are byte for byte as OpenXTalk wrote them.
+    let settings = b"g\x00\x0c\x00\x7c\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x0d";
+    for bytes in [&file[..], &written] {
+        assert!(bytes.windows(settings.len()).any(|w| w == settings));
+    }
+}

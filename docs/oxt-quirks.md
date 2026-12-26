@@ -130,4 +130,5 @@ Observed 2026-12-18.
 - **`the lockColormap`** can be read; in OXT reading it is an error.
 - **A new scrollbar's thumb can move** (SCB-3, 2026-12-25): in OXT, setting only the `endValue` to 100 leaves a `thumbSize` of the whole range, so `set the thumbPos` to 50 gives 0. Here the thumb is held back only by a `thumbSize` a script or an imported stack set.
 - **`the fontSizes` gives 0**, "any size", as OXT's Dictionary says (FNT-7); OXT-Beyond on macOS gives empty, and `fontStyles` only `plain`.
+- **A line's settings** (PAR-2, PAR-3, 2026-12-25): OXT-Beyond gives a `spaceAbove` of 40000 as 4294941760; here it is an error, as a `leftIndent` that large is in both. Setting a field's text to what it already is clears every line's settings in OXT; here they stay with the lines that stay, as styles do (STY-2). Setting one on a line past the end adds the lines in OXT; here it does nothing, as styles do.
 - **`revert` keeps a stack that was never saved** (RVT-1, 2026-12-25): OXT-Beyond deletes it, and `the result` is empty; here it stays, and the result says why.

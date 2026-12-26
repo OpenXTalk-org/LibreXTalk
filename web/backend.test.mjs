@@ -822,6 +822,28 @@ create field "Plain"
   });
 });
 
+test("a field with line settings is drawn a block a line", async () => {
+  // PAR-5: over the field's own firstIndent; without any, a textarea.
+  const { e } = await engineWith(`
+create field "F"
+put "a" & return & "b" into field "F"
+set the firstIndent of field "F" to 12
+set the firstIndent of line 2 of field "F" to -4
+set the leftIndent of line 2 of field "F" to 20
+set the spaceAbove of line 2 of field "F" to 6
+create field "Plain"
+`);
+  const parts = describeView(e.view()).parts;
+  const f = parts.find((p) => p.name === "F");
+  assert.equal(f.tag, "div");
+  assert.deepEqual(f.runs.map((r) => r.text), ["a\nb"]);
+  assert.deepEqual(f.lineCss(1), { textIndent: "12px" });
+  assert.deepEqual(f.lineCss(2), { textIndent: "-4px", marginLeft: "20px", paddingTop: "6px" });
+  const plain = parts.find((p) => p.name === "Plain");
+  assert.equal(plain.tag, "textarea");
+  assert.equal(plain.lineCss, undefined);
+});
+
 test("text zoomed alone is measured and undone (FNT-6)", () => {
   // A stand-in page that draws text `zoom` times as wide as a canvas does,
   // and no smaller than `min` pixels, as Firefox's settings do.

@@ -1326,6 +1326,8 @@ export class Screen {
           await this.host.sendEvent(ref, message, args);
           return this.host.eventPassed();
         }),
+      // Draw the card again once what is waiting is done (PAR-5).
+      redraw: () => this.enqueue(async () => {}),
       // With `show`, in the queue, which draws the change after it: a
       // click's hilite must show even when no script hears the click
       // (EVT-12 skips the send, and the redraw with it). Text typed into a

@@ -297,6 +297,9 @@ part field plural fields, flds synonyms fld
   -- in OpenXTalk (TBL-4); empty follows the textSize, 4/3 of it.
   -- MediaTalk's rowHeight.
   property fixedLineHeight default true type boolean
+  -- How far in each line's first row starts, in pixels; negative is out to
+  -- the left (PAR-2). A line's own firstIndent goes before it.
+  property firstIndent default 0 type integer
   property textHeight default ""
   -- How thick its scrollbars are, in pixels (FLP-1), as in OpenXTalk.
   property scrollbarWidth default 20 type integer
