@@ -310,6 +310,9 @@ Details that are now fixed in code and tests:
   OXT-28 (2026-12-25, found in the maintainer's Piano Widget demo, 24 piano notes at 44,100 Hz): a 16-bit clip whose format number is 0 is high byte first, as AIFF keeps samples; read as format 2 is, after OXT-24, each note was noise. Whether an 8-bit clip of format 0 is signed, as AIFF's are, isn't known: it is read as unsigned.
 - **Arrowheads (OXT-29, 2026-12-25, found in the libDate stack: its four lines are arrows, one both ways):** a line's or curve's flag bit 21 is `startArrow` and bit 22 `endArrow`, and the number before its points is `arrowSize`; the reader skipped all three, though the writer wrote them.
   OXT-27 (2026-12-24): an audioClip keeps plain samples only, so a sound's base note and loops (MED-3) are left out when saving, with a note naming how many audioClips lost them.
+- **Hilited buttons and group sizes (OXT-31, OXT-32, 2026-12-25, observed in OXT-Beyond 9.7.1, one setting changed at a time):** OXT-31: a button's flag bits 30 hiliteFill, 31 hiliteBorder, 20 showHilite.
+  OXT-32: flag bit 27 is any control's lockLocation, which was written but not read until now; a group's clipsToRect is flag 1, with no data, in its extended block's own section; its boundingRect is left, top, width, and height (read as four sides before, so a wrong size).
+  The files are `button-hilites.oxtstack` and `group-sizing.oxtstack` in `crates/xt-stackfile/tests/oxt2/`.
 - **Scrollbars and stackFiles (OXT-30, 2026-12-25):** after a scrollbar's thumb place come its thumbSize, line step, and page step, all of 65535; flag bits 15 and 18 are the styles `scale` and `progress`, which the reader had left out, so sliders came in as scrollbars; bit 17 is `showValue`; a new scrollbar's own three numbers are left out, so it draws as before.
   A stack's `stackFiles` (flag bit 31) follow its fonts, and are kept both ways.
   The file is `crates/xt-stackfile/tests/oxt2/scrollbars-stackfiles.oxtstack`.

@@ -272,6 +272,13 @@
   OXT-Beyond let the click through an opaque group as well; libreXTalk's page keeps an opaque or bordered group's clicks, as it visibly covers what is beneath.
 - **Radio sets and the hilited button (GRP-4, GRP-5, maintainer, 2026-12-22, as LiveCode's documentation describes them):** GRP-4: `radioBehavior` (true at first): hiliting one of a group's radio buttons turns its other radio buttons off; checkboxes use `family` (BTN-11) for a set.
   GRP-5: `hilitedButton` (a number among the group's buttons, from the back, 0 for none), `hilitedButtonId` (0 for none), and `hilitedButtonName` (empty for none); setting one hilites that button and turns the group's other buttons off; one the group lacks is an error.
+- **A group fits what it shows (GRP-6, GRP-7, 2026-12-25; each number observed in OXT-Beyond 9.7.1):**
+  GRP-6: when a control in a group moves, changes size, is shown or hidden, made, or deleted, the group's rect becomes that of what it shows, with its margins, its border (if shown), and its scrollbars around it; then the group around that one fits too.
+  With nothing shown it is only its margins, at its topLeft; a script may set another rect, which stays until the next such change; `lockLocation` keeps the rect, and turning it off changes nothing until then.
+  Until then libreXTalk's groups kept their rect, so an older stack that lays a group out by hand needs its `lockLocation` true (the IDE's own were changed).
+  GRP-7: `clipsToRect` keeps the rect too, and `boundingRect` gives one that moves with the group; the page cuts off what reaches past either (not observed: read in the Dictionary); setting either back fits the group at once, as setting its margins does.
+  Opening a stack keeps each group's saved rect.
+  Not built: the room OXT leaves above a group for its label when its showName is true.
 - **Geometry, our own format (maintainer, 2026-12-04; planned):** libreXTalk will have one geometry property of its own, free to go beyond OpenXTalk's.
   Importing a stack turns `cREVGeometry` into it, and a later exporter for OpenXTalk, LiveCode, and Revolution turns what they can express back, with a note for what they can't.
   Scripts that read or set `cREVGeometry` must still work, and settings ours doesn't know are kept for the way back.
@@ -352,6 +359,8 @@ FLP-3: `autoTab`: Return on an unlocked field's last line goes to the next field
 FLP-4: `textDirection`: auto, ltr, rtl.
 FLP-5: `dontSearch`: `find` leaves the field out unless the search names it.
 PRP-8 gains the short forms `lockLoc` and `mark`.
+BTN-18 (2026-12-25, defaults observed in OXT-Beyond 9.7.1, the drawing from its Dictionary): `hiliteFill` false keeps a hilited button's background and gives its text the hiliteColor; `hiliteBorder` false keeps a threeD button from looking pushed in; `showHilite` true shows a checkbox's or radio button's box only while it is hilited.
+OBJ-47 (2026-12-25, observed in OXT-Beyond 9.7.1): the same lists of what a card, group, or stack holds, from the back: `childControlNames` and `childControlIDs` (a card's or group's own controls), `controlNames` and `controlIDs` (those in its groups too, a group before what it holds), `groupNames` and `groupIDs` (a card's), and `backgroundNames`, `backgroundIDs`, `sharedGroupNames`, and `sharedGroupIDs` (a stack's or card's groups whose backgroundBehavior is true); a kind that hasn't the list in OXT hasn't it here.
 OBJ-46: `the cardNames` and `the cardIDs` of a stack, or of a background (its cards), one a line; an unnamed card's short name is "card id N", as OXT gives it.
 EVT-13: the card's surface selects no text (only fields do), lifts no images out by dragging, and a click on anything of the card that isn't a part is the card's.
 EVT-14: `the clickStack`, the long name of the stack last clicked in; EVT-15: `controlAtLoc(point)`, the control there as `control N` (its layer).

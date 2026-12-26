@@ -569,7 +569,8 @@ impl Writer {
             _ => 10.0,
         };
         // A stack always has the block (observed in OXT-Beyond's files).
-        let has_block = has_font || miter != 10.0 || k.record == 3;
+        let clips = k.record == 5 && props.is("clipstorect", false); // OXT-32
+        let has_block = clips || has_font || miter != 10.0 || k.record == 3;
         on(&mut more, 4, has_block);
         out.u16(more as usize | patterns.len());
         for (_, id) in &patterns {
@@ -604,7 +605,9 @@ impl Writer {
             if k.record == 8 {
                 block.u32(props.whole("hovericon", 0) as u32);
             }
-            if miter == 10.0 {
+            if clips {
+                block.u32(1);
+            } else if miter == 10.0 {
                 block.u32(0);
             } else {
                 block.u32(0x0401);
@@ -737,6 +740,8 @@ impl Writer {
         on(&mut f, 14, props.is("autoarm", false));
         on(&mut f, 29, props.is("armborder", true));
         on(&mut f, 31, props.is("hiliteborder", true));
+        on(&mut f, 30, props.is("hilitefill", true)); // OXT-31
+        on(&mut f, 20, props.is("showhilite", false));
         let icons = [
             "armedicon",
             "disabledicon",
@@ -1078,8 +1083,8 @@ impl Writer {
         if has_margins {
             margins(out, props, 4);
         }
-        if let Some(sides) = bounds {
-            for n in sides {
+        if let Some([l, t, r, b]) = bounds {
+            for n in [l, t, r - l, b - t] {
                 out.i16(n);
             }
         }

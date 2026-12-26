@@ -923,3 +923,137 @@ put "on"
     let out = run("create stack \"S\"\nset the script of stack \"S\" to \"on openCard\" & return & \"put the mode of stack \" & quote & \"S\" & quote & return & \"close stack \" & quote & \"S\" & quote & return & \"end openCard\"\nclose stack \"S\"\nsheet stack \"S\" in stack \"Untitled\"\nput \"done\"");
     assert_eq!(out, ["5", "done"]);
 }
+
+#[test]
+fn the_lists_of_what_a_card_group_and_stack_hold() {
+    // OBJ-47: observed in OXT-Beyond, 2026-12-25.
+    let out = run(r#"
+create button "b"
+create button "c"
+group button "b" and button "c"
+set the name of group 1 to "g"
+create field "f"
+create card "two"
+create button "own"
+go card 1
+function flat pList
+  replace return with "," in pList
+  return pList
+end flat
+put flat(the childControlNames of this card) && flat(the controlNames of this card) && flat(the groupNames of this card)
+put flat(the controlNames of group "g") && flat(the childControlNames of group "g")
+put the childControlIDs of group "g" is (the id of button "b" & return & the id of button "c")
+put "[" & the backgroundNames of this stack & the sharedGroupIDs of this card & "]"
+set the backgroundBehavior of group "g" to true
+put the backgroundNames of this stack && the sharedGroupNames of this stack && the backgroundNames of this card
+put the backgroundIDs of this stack is the id of group "g"
+put the groupNames of this card
+"#);
+    assert_eq!(
+        out,
+        [
+            "g,f g,b,c,f g",
+            "b,c b,c",
+            "true",
+            "[]",
+            "g g g",
+            "true",
+            "g"
+        ]
+    );
+    let err = run_err("set the controlNames of this card to \"x\"");
+    assert!(err.message.contains("can't be changed"), "{}", err.message);
+}
+
+#[test]
+fn how_a_hilited_button_looks_has_settings() {
+    // BTN-18: a new button's, observed.
+    let out = run("create button \"b\"\nput the showHilite of button \"b\" && the hiliteBorder of button \"b\" && the hiliteFill of button \"b\"");
+    assert_eq!(out, ["false true true"]);
+}
+
+#[test]
+fn a_group_fits_what_it_shows() {
+    // GRP-6 and GRP-7: each number observed in OXT-Beyond, 2026-12-25.
+    let start = r#"
+create button "b"
+set the rect of button "b" to 20,20,60,40
+create button "c"
+set the rect of button "c" to 100,20,160,40
+group button "b" and button "c"
+set the name of group 1 to "g"
+"#;
+    let out = run(&format!(
+        r#"{start}set the right of button "c" to 300
+put the rect of group "g"
+set the rect of group "g" to 0,0,500,300
+put the rect of group "g" && the rect of button "b"
+set the right of button "c" to 200
+put the rect of group "g"
+hide button "c"
+put the rect of group "g"
+show button "c"
+set the lockLocation of group "g" to true
+set the right of button "c" to 400
+put the rect of group "g"
+set the lockLocation of group "g" to false
+put the rect of group "g"
+set the right of button "c" to 401
+put the rect of group "g"
+delete button "c"
+put the rect of group "g"
+set the margins of group "g" to 10
+put the rect of group "g"
+set the clipsToRect of group "g" to true
+set the right of button "b" to 300
+put the rect of group "g"
+set the clipsToRect of group "g" to false
+put the rect of group "g"
+set the margins of group "g" to 4
+delete button "b"
+put the rect of group "g"
+"#
+    ));
+    assert_eq!(
+        out,
+        [
+            "16,16,304,44",
+            "0,0,500,300 4,4,44,24",
+            "0,0,204,28",
+            "0,0,48,28",
+            "0,0,204,28",
+            "0,0,204,28",
+            "0,0,405,28",
+            "0,0,48,28",
+            "-6,-6,54,34",
+            "-6,-6,54,34",
+            "250,-6,310,34",
+            "256,0,264,8"
+        ]
+    );
+    let out = run(&format!(
+        r#"{start}set the rect of group "g" to 10,10,90,60
+set the boundingRect of group "g" to 0,0,200,100
+set the right of button "c" to 400
+put the rect of group "g"
+set the topLeft of group "g" to 50,50
+put the rect of group "g" && the boundingRect of group "g"
+set the boundingRect of group "g" to empty
+put the rect of group "g" is the formattedRect of group "g"
+create group "outer"
+create group "in" in group "outer"
+create button "e" in group "in"
+set the rect of button "e" to 200,200,300,220
+put the rect of group "in" && the rect of group "outer"
+"#
+    ));
+    assert_eq!(
+        out,
+        [
+            "0,0,200,100",
+            "50,50,250,150 50,50,250,150",
+            "true",
+            "196,196,304,224 192,192,308,228"
+        ]
+    );
+}

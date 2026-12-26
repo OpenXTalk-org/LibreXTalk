@@ -146,6 +146,9 @@ pub struct World {
     /// While importing another program's stack: properties that couldn't
     /// be kept (OXT-10).
     pub import_notes: Option<Vec<String>>,
+    /// Whether a saved stack or copy is being put together: its groups keep
+    /// the rects they were saved with (GRP-6).
+    opening: bool,
     /// The template objects (TPL-1), by kind: `the templateButton` and its
     /// relatives, made when a script first names one. They belong to no
     /// stack; `create` gives a new object what its template set.
@@ -770,6 +773,16 @@ fn base_property_names() -> Vec<String> {
         "xtpropertyinfo",
         "cardnames",
         "cardids",
+        "childcontrolnames",
+        "childcontrolids",
+        "controlnames",
+        "controlids",
+        "groupnames",
+        "groupids",
+        "backgroundnames",
+        "backgroundids",
+        "sharedgroupnames",
+        "sharedgroupids",
         "name",
         "id",
         "number",
@@ -1433,6 +1446,7 @@ impl World {
                 p.children.retain(|c| *c != id);
             }
         }
+        self.fit_groups(parent);
         self.stacks.retain(|s| *s != id);
         self.open.retain(|s| *s != id);
         self.shown.remove(&id);
@@ -1998,6 +2012,54 @@ impl World {
             }
         }
         out
+    }
+
+    /// Whether an object of this kind has the list `key` of its parts
+    /// (OBJ-47), as observed in OXT-Beyond, 2026-12-25.
+    fn lists_parts(&self, kind: ObjKind, key: &str) -> bool {
+        let what = key
+            .strip_suffix("names")
+            .or_else(|| key.strip_suffix("ids"))
+            .unwrap_or_default();
+        match what {
+            "childcontrol" | "control" => kind == ObjKind::Card || is_group(kind),
+            "group" => kind == ObjKind::Card,
+            "background" | "sharedgroup" => matches!(kind, ObjKind::Card | ObjKind::Stack),
+            _ => false,
+        }
+    }
+
+    /// What such a list holds, from the back: the controls right in a card
+    /// or group (`childControl`), all of them (`control`), a card's groups
+    /// (`group`), or the groups that are backgrounds, a stack's or a card's
+    /// (`background`, `sharedGroup`: a group is shared by being one).
+    fn part_list(&self, id: ObjId, key: &str) -> Vec<ObjId> {
+        let Some(obj) = self.get(id) else {
+            return Vec::new();
+        };
+        let children = || {
+            let shown = |c: &ObjId| {
+                self.get(*c)
+                    .is_some_and(|o| is_control(o.kind) || is_group(o.kind))
+                    && !self.is_layer_picture(*c)
+            };
+            obj.children.iter().copied().filter(shown)
+        };
+        let group = |c: &ObjId| self.get(*c).is_some_and(|o| is_group(o.kind));
+        if key.starts_with("childcontrol") {
+            children().collect()
+        } else if key.starts_with("control") {
+            self.controls(id, ObjKind::Part, None)
+        } else if key.starts_with("group") {
+            children().filter(group).collect()
+        } else if obj.kind == ObjKind::Card {
+            children().filter(|c| self.is_shared(*c)).collect()
+        } else {
+            self.stack_groups(id)
+                .into_iter()
+                .filter(|c| self.is_shared(*c))
+                .collect()
+        }
     }
 
     /// A card's default button (BTN-8), the one Return presses: of its
@@ -3584,6 +3646,13 @@ impl World {
     }
 
     fn set_imported_props(&mut self, obj: ObjId, node: &PartNode) -> Result<(), XtError> {
+        let before = std::mem::replace(&mut self.opening, true);
+        let done = self.set_saved_props(obj, node);
+        self.opening = before;
+        done
+    }
+
+    fn set_saved_props(&mut self, obj: ObjId, node: &PartNode) -> Result<(), XtError> {
         // A graphic's points are kept exactly as saved, after everything
         // else: setting them would refit the rect, and setting the rect
         // after them would move them (GRC-2).
@@ -4130,6 +4199,20 @@ impl World {
                 };
                 return Ok(lines.join("\n"));
             }
+            // OBJ-47: the same for what a card, a group, or a stack holds.
+            list if self.lists_parts(obj.kind, list) => {
+                let ids = self.part_list(id, list);
+                let lines: Vec<String> = if list.ends_with("names") {
+                    ids.into_iter()
+                        .filter_map(|c| self.name_form(c, "short name"))
+                        .collect()
+                } else {
+                    ids.into_iter()
+                        .map(|c| self.shown_id(c).unwrap_or_default().to_string())
+                        .collect()
+                };
+                return Ok(lines.join("\n"));
+            }
             // CUR-3: the two numbers of the hotSpot.
             "xhot" | "yhot" if obj.kind == ObjKind::Image => {
                 let spot = self.get_prop(id, "hotspot")?;
@@ -4602,6 +4685,105 @@ impl World {
     }
 
     pub fn set_prop(&mut self, id: ObjId, name: &str, value: &str) -> Result<(), XtError> {
+        self.set_prop_linked(id, name, value)?;
+        // A stack being opened keeps the rects its file has.
+        if !self.opening {
+            self.fit_groups_after(id, &canonical_prop(&name.to_lowercase()));
+        }
+        Ok(())
+    }
+
+    /// GRP-6: after a property that changes how much room an object takes,
+    /// the groups around it fit it again.
+    fn fit_groups_after(&mut self, id: ObjId, key: &str) {
+        let Some(obj) = self.get(id) else { return };
+        let (kind, parent) = (obj.kind, obj.parent);
+        if is_group(kind)
+            && matches!(
+                key,
+                "margins"
+                    | "leftmargin"
+                    | "topmargin"
+                    | "rightmargin"
+                    | "bottommargin"
+                    | "clipstorect"
+                    | "boundingrect"
+            )
+        {
+            self.fit_groups(Some(id));
+        } else if is_rect_key(key) || matches!(key, "visible" | "invisible" | "points") {
+            self.fit_groups(parent);
+        }
+    }
+
+    /// GRP-6 (observed in OXT-Beyond, 2026-12-25): a group's rect fits what
+    /// it shows, with its margins around it, then its border and scrollbars;
+    /// then the group it is in fits that one. With nothing shown it is only
+    /// its margins, at its topLeft. A group whose lockLocation or
+    /// clipsToRect is true keeps its rect, and one with a boundingRect has
+    /// that for its rect (GRP-7). What it holds stays where it is.
+    pub(crate) fn fit_groups(&mut self, first: Option<ObjId>) {
+        let mut next = first;
+        while let Some(id) = next {
+            // A scripted kind (PRT-2) lays out its own parts.
+            let Some(obj) = self
+                .get(id)
+                .filter(|o| is_group(o.kind) && o.part.is_none())
+            else {
+                return;
+            };
+            next = obj.parent;
+            let is = |name: &str| self.get_prop(id, name).is_ok_and(|v| v == "true");
+            if is("locklocation") || is("clipstorect") {
+                return;
+            }
+            let own = |name: &str| obj.props.get(name).map(|v| v.text().to_string());
+            let old = own("rect").and_then(|r| parse_rect(&r)).unwrap_or_default();
+            let bounds = own("boundingrect").and_then(|r| parse_rect(&r));
+            let fitted = bounds.unwrap_or_else(|| {
+                let number = |name: &str, other: f64| {
+                    let text = self.get_prop(id, name).unwrap_or_default();
+                    text.trim().parse::<f64>().unwrap_or(other)
+                };
+                let all = number("margins", 4.0);
+                let border = if is("showborder") {
+                    number("borderwidth", 2.0)
+                } else {
+                    0.0
+                };
+                let bar = |name: &str| {
+                    if is(name) {
+                        number("scrollbarwidth", 16.0)
+                    } else {
+                        0.0
+                    }
+                };
+                let [l, t, r, b] = self.content_rect(id).unwrap_or_else(|| {
+                    let (x, y) = (
+                        old[0] + border + number("leftmargin", all),
+                        old[1] + border + number("topmargin", all),
+                    );
+                    [x, y, x, y]
+                });
+                [
+                    l - number("leftmargin", all) - border,
+                    t - number("topmargin", all) - border,
+                    r + number("rightmargin", all) + border + bar("vscrollbar"),
+                    b + number("bottommargin", all) + border + bar("hscrollbar"),
+                ]
+            });
+            if fitted == old {
+                return;
+            }
+            if let Some(obj) = self.get_mut(id) {
+                obj.props
+                    .insert("rect".to_string(), Value::from(format_rect(fitted)));
+            }
+        }
+    }
+
+    /// `set_prop`, without fitting the groups around the object.
+    fn set_prop_linked(&mut self, id: ObjId, name: &str, value: &str) -> Result<(), XtError> {
         let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
         // SYN-4: setting invisible sets visible to the opposite.
@@ -4756,6 +4938,11 @@ impl World {
                 | "xtpropertyinfo"
                 | "xtmessages"
         ) {
+            return Err(XtError::new(format!(
+                "The {key} of an object can't be changed"
+            )));
+        }
+        if self.lists_parts(kind, &key) {
             return Err(XtError::new(format!(
                 "The {key} of an object can't be changed"
             )));
@@ -5218,7 +5405,15 @@ impl World {
             // Moving a group moves what it holds (OBJ-18): its parts shift
             // by as much as its top left did. Resizing it moves nothing.
             let (dx, dy) = (updated[0] - current[0], updated[1] - current[1]);
-            if is_group(kind) && (dx != 0.0 || dy != 0.0) {
+            if is_group(kind) && (dx != 0.0 || dy != 0.0) && !self.opening {
+                // GRP-7: and its boundingRect goes with it.
+                if let Some(obj) = self.get_mut(id) {
+                    let bounds = obj.props.get("boundingrect");
+                    if let Some([l, t, r, b]) = bounds.and_then(|v| parse_rect(v.text())) {
+                        let moved = format_rect([l + dx, t + dy, r + dx, b + dy]);
+                        obj.props.insert("boundingrect".to_string(), moved.into());
+                    }
+                }
                 self.shift_parts(id, dx, dy);
             }
             // A graphic's points follow its rect, moved and stretched (GRC-2).

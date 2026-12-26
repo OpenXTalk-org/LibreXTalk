@@ -120,6 +120,7 @@ Observed 2026-12-18.
 - **Translucent theme colors (THM-7, 2026-12-23).** Scripts read theme colors as `r,g,b`, as OXT-Beyond gives them; libreXTalk's shadow and border are translucent, and that alpha isn't in what a script reads, as OXT's effective colors are always three numbers.
 
 - **`show <n> cards` moves n times (SHC-1, observed in OXT-Beyond 9.7.1 on 2026-12-24).** Its Dictionary says the n cards shown start with the current card, but from card 2 of 4, `show 2 cards` goes to cards 3 and 4 and ends on 4. libreXTalk does as the engine does. Each card gets its closeCard and openCard, as `go` sends them.
+- **A checkbox's `hiliteBorder`** (BTN-18, 2026-12-25) is kept but draws nothing: OXT's Dictionary gives a hilited one a border around the whole button.
 - **The cursors' names stand for themselves** (CST-2, 2026-12-25): `put watch` is `watch`, not OXT's 14, and `end` isn't a constant.
 - **`the localNames` is in alphabetical order** (LST-2, 2026-12-25), not the order the variables were made.
 - **`the commandName` in the IDE** (SYS-9, 2026-12-25): OXT gives empty; the native IDE here gives the app's command.

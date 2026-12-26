@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms: lockLoc
-rules: EDM-8
+rules: EDM-8, GRP-6
 compat: LiveCode
 platforms: all
 ---
@@ -21,7 +21,7 @@ set the lockLocation of <control> to <true or false>
 
 ## Description
 
-False at first. The arrow keys and scripts can still move it. Applies to: controls.
+False at first. The arrow keys and scripts can still move it. A group whose `lockLocation` is true also keeps its rect; any other fits what it shows, with its `margins` around it, whenever one of its controls moves, changes size, or is hidden. Applies to: controls.
 
 ## Examples
 
@@ -36,4 +36,4 @@ false
 
 ## Related
 
-[`cantSelect`](cantSelect.property.md), [`grid`](grid.property.md)
+[`clipsToRect`](clipsToRect.property.md), [`boundingRect`](boundingRect.property.md), [`cantSelect`](cantSelect.property.md), [`grid`](grid.property.md)

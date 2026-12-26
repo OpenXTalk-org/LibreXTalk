@@ -78,6 +78,25 @@ put the short name of this card
 Cover
 ```
 
+## Groups
+
+A **group** holds several controls that move together. Its size follows them: move one, and the group's rect fits them all again. To give a group a size of its own, set its [`clipsToRect`](../dictionary/clipsToRect.property.md) to true first; what reaches past it is cut off. [`controlNames`](../dictionary/controlNames.property.md) lists what it holds:
+
+```xtalk
+create button "Yes"
+create button "No"
+group button "Yes" and button "No"
+set the name of group 1 to "Answers"
+set the clipsToRect of group "Answers" to true
+set the width of group "Answers" to 200
+put the controlNames of group "Answers"
+```
+
+```output
+Yes
+No
+```
+
 ## Backgrounds
 
 To put the same button on many cards, put it in a **group** and make the group a background with [`backgroundBehavior`](../dictionary/backgroundBehavior.property.md). Each card you make after that gets the group too:

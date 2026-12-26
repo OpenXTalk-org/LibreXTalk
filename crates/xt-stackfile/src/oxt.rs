@@ -1106,6 +1106,9 @@ fn read_extended(block: &[u8], cx: &mut Cx, tag: u8) -> Result<Vec<(String, Valu
     let section = r.take(length)?;
     let mut found = if tag == 18 {
         read_gradients(flags, section)
+    } else if tag == 5 && flags & 1 != 0 {
+        // OXT-32, observed: a group's clipsToRect, a flag with no data.
+        vec![("clipstorect".to_string(), Value::from("true"))]
     } else {
         Vec::new()
     };
@@ -1479,6 +1482,10 @@ fn node_of(kind: &str, c: &Common, cx: &Cx) -> PartNode {
     }
     if bit(c.flags, 12) {
         set(&mut node, "enabled", "false");
+    }
+    // OXT-32: a control that keeps its place and size.
+    if bit(c.flags, 27) && !matches!(kind, "stack" | "card") {
+        set(&mut node, "locklocation", "true");
     }
     if !c.tooltip.is_empty() && kind != "stack" && kind != "card" && kind != "background" {
         set(&mut node, "tooltip", c.tooltip.clone());
@@ -1963,6 +1970,15 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if !bit(f, 15) {
                 set(&mut node, "autohilite", "false");
             }
+            // OXT-31, observed: how it looks while hilited (BTN-18).
+            for (b, prop) in [(30, "hilitefill"), (31, "hiliteborder")] {
+                if !bit(f, b) {
+                    set(&mut node, prop, "false");
+                }
+            }
+            if bit(f, 20) {
+                set(&mut node, "showhilite", "true");
+            }
             // Bit 25 is F_HAS_ICONS (observed: an OXT stack with it alone
             // has the five icon ids; bit 17, set with it by `set the icon`,
             // adds no data).
@@ -2185,10 +2201,11 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                 margins(r, &mut node, 4)?;
             }
             if bit(f, 25) {
-                let n: Vec<String> = (0..4)
-                    .map(|_| r.u16().map(|v| (v as i16).to_string()))
-                    .collect::<Result<_, _>>()?;
-                set(&mut node, "boundingrect", n.join(","));
+                // Its left, top, width, and height (OXT-32).
+                let (l, t) = (r.u16()? as i16 as i32, r.u16()? as i16 as i32);
+                let (w, h) = (i32::from(r.u16()?), i32::from(r.u16()?));
+                let rect = format!("{l},{t},{},{}", l + w, t + h);
+                set(&mut node, "boundingrect", rect);
             }
             read_props(r, &mut node, cx)?;
             while r.peek().is_some_and(is_control_tag) {
