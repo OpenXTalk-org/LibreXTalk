@@ -1258,10 +1258,10 @@ export class Screen {
       minimize: (ref) => this.enqueue(() => this.host.minimizeWindow(ref)),
       restore: (ref) => this.enqueue(() => this.host.restoreWindow(ref)),
       // A menu as the system's own (MNU-32), in the window it is for.
-      systemPopup: (doc, x, y, ref, items) => {
+      systemPopup: (doc, x, y, ref, items, over) => {
         if (!this.native?.popups) return false;
         const sys = [...this.systemWindows.values()].find((s) => s.container.ownerDocument === doc);
-        this.native.popupMenu(sys?.seq, x, y, ref, items);
+        this.native.popupMenu(sys?.seq, x, y, ref, items, over);
         return true;
       },
       pick: (ref, item) => this.enqueue(() => this.host.chooseMenuItem(ref, item)),

@@ -174,7 +174,7 @@ button:disabled { opacity: .5; cursor: default; }
   background: var(--panel); color: var(--text); box-shadow: 0 6px 24px rgb(0 0 0 / .28); display: flex; flex-direction: column; }
 .xt-menu-item { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px; align-items: center; text-align: left; border: 0;
   background: none; color: inherit; font: calc(13px * var(--xt-text-scale, 1)) system-ui, -apple-system, "Segoe UI", sans-serif; padding: 4px 8px; border-radius: 5px; cursor: default; }
-.xt-menu-item:hover:not(:disabled), .xt-menu-item:focus-visible { background: var(--accent); color: var(--accent-text); outline: none; }
+.xt-menu-item:hover:not(:disabled), .xt-menu-item:focus-visible, .xt-menu-item.xt-menu-match { background: var(--accent); color: var(--accent-text); outline: none; }
 .xt-menu-item:disabled { color: var(--muted); }
 .xt-menu-shortcut { color: var(--muted); font-size: calc(12px * var(--xt-text-scale, 1)); }
 .xt-menu-item:hover:not(:disabled) .xt-menu-shortcut { color: inherit; }
@@ -302,6 +302,24 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
 .xt-button.xt-default-fill:not(.xt-hilite) { background: var(--accent) !important; color: var(--accent-text) !important; border-color: var(--accent) !important; }
 /* Menu buttons are rectangles (BTN-15, maintainer 2026-12-19). */
 .xt-button:is(.xt-menumode-option, .xt-menumode-popup, .xt-menumode-combobox, .xt-menumode-cascade) { border-radius: 0; }
+/* An option menu shows its setting, with arrows up and down at its end, as
+   its menu opens over it and goes both ways (MNU-45). */
+.xt-button.xt-menumode-option { display: flex; align-items: center; gap: 4px; }
+.xt-option-label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.xt-option-arrows { flex: none; display: grid; gap: 2px; }
+.xt-option-arrows::before, .xt-option-arrows::after { content: ""; border: 3.5px solid transparent; }
+.xt-option-arrows::before { border-top-width: 0; border-bottom: 4px solid currentColor; }
+.xt-option-arrows::after { border-bottom-width: 0; border-top: 4px solid currentColor; }
+/* A combo box is a field with a button at its end (MNU-43): sunken text on
+   a field's ground, and a raised arrow, unlike an option menu's one face. */
+.xt-button.xt-menumode-combobox { display: flex; align-items: stretch; padding: 0; overflow: hidden; user-select: text; -webkit-user-select: text; }
+.xt-button.xt-menumode-combobox:focus-within { outline: 2px solid var(--accent); outline-offset: 0; }
+.xt-combo-text { flex: 1; min-width: 0; width: 0; box-sizing: border-box; border: 0; outline: 0; margin: 0; padding: 0 5px;
+  font: inherit; color: inherit; text-align: inherit; background: var(--xt-combo-ground, #ffffff); }
+.xt-combo-arrow { flex: none; width: 20px; box-sizing: border-box; margin: 0; padding: 0; border: 0;
+  border-left: 1px solid var(--xt-border, #b8b8be); font: inherit; color: inherit; background: transparent; }
+.xt-combo-arrow:active:not(:disabled) { background: var(--accent); color: var(--accent-text); }
+.xt-editing :is(.xt-combo-text, .xt-combo-arrow) { pointer-events: none; }
 /* A pulldown menu button on a card looks like a menubar's title (MNU-21):
    flat and rectangular, highlighted under the pointer, so a row of
    them reads as a desktop menubar. */

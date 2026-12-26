@@ -13,6 +13,9 @@ pub struct Menu {
     /// Copy, Paste, and so on are for text.
     pub objects: bool,
     pub items: Vec<Item>,
+    /// Which item (from 0) a popped up menu opens over: the one an option
+    /// menu is set to (MNU-45).
+    pub over: Option<usize>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -45,6 +48,11 @@ pub fn read(menus: &[&Value]) -> Vec<Menu> {
                 field(menu, "ref"),
                 &list(menu.as_array().and_then(|a| a.get("items"))),
             ),
+            // The page counts from 1.
+            over: field(menu, "over")
+                .parse::<usize>()
+                .ok()
+                .and_then(|n| n.checked_sub(1)),
         })
         .collect()
 }

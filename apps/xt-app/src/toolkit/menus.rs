@@ -237,7 +237,10 @@ impl MenuBar {
         let height = screens.firstObject().map_or(0.0, |s| s.frame().size.height);
         if let Some(opened) = opened {
             let at = NSPoint::new(x, height - y);
-            opened.popUpMenuPositioningItem_atLocation_inView(None, at, None);
+            // An option menu opens with the item it is set to at the point
+            // (MNU-45).
+            let over = menu.over.and_then(|n| opened.itemAtIndex(n as isize));
+            opened.popUpMenuPositioningItem_atLocation_inView(over.as_deref(), at, None);
         }
         Ok(())
     }
