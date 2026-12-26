@@ -1179,6 +1179,11 @@ enum Waiting {
         stack: ObjId,
         path: String,
     },
+    /// `revert` (RVT-1), as `Open`.
+    Revert {
+        stack: ObjId,
+        path: String,
+    },
     Open {
         path: String,
     },
@@ -1217,7 +1222,7 @@ impl Waiting {
             Waiting::Measure { .. } | Waiting::MeasureText { .. } => "a size (HostReply::Text)",
             Waiting::Snapshot => "the picture (HostReply::Read)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
-            Waiting::Open { .. } => "an opened stack (HostReply::Opened)",
+            Waiting::Revert { .. } | Waiting::Open { .. } => "an opened stack (HostReply::Opened)",
             Waiting::Modal { .. } => "a modal stack to close (it takes no reply)",
         }
     }
@@ -1250,6 +1255,7 @@ impl Waiting {
                 | (Waiting::DoShell, HostReply::Script(_))
                 | (Waiting::Save { .. }, HostReply::Saved(_))
                 | (Waiting::Open { .. }, HostReply::Opened(_))
+                | (Waiting::Revert { .. }, HostReply::Opened(_))
         )
     }
 }
@@ -1572,6 +1578,8 @@ pub struct Interpreter {
     /// The stack looked for by name in the file the stackFiles gives for it
     /// (STF-1), while that file is read: it may be a substack there.
     wanted_stack: Option<String>,
+    /// The stack being reverted (RVT-1), its file, and what was read there.
+    reverting: Option<(ObjId, String, PartNode)>,
     /// WID-4: a save in OpenXTalk's format under way, for this stack: what
     /// its stand-ins' `OnSave` handlers returned, by object.
     stand_in_states: Option<(ObjId, HashMap<ObjId, Value>)>,
@@ -1826,6 +1834,7 @@ impl Interpreter {
             warned_props: HashSet::new(),
             to_place: Vec::new(),
             wanted_stack: None,
+            reverting: None,
             stand_in_states: None,
             lock_screen: false,
             busy_turn: 0,
@@ -2279,6 +2288,11 @@ impl Interpreter {
                     self.push(text);
                 }
                 "idleticks" => self.push(((self.idle_rate * 60 + 500) / 1000).to_string()),
+                // LOG-1: the handler `log` calls.
+                "logmessage" => {
+                    let v = self.hints.get("logmessage").cloned();
+                    self.push(v.unwrap_or_else(|| "log".to_string()));
+                }
                 "lockscreen" => self.push(bool_text(self.lock_screen)),
                 "lockmessages" => self.push(bool_text(self.lock_messages)),
                 "lockmoves" | "lockrecent" | "lockmenus" | "lockcolormap" | "lockclipboard"
@@ -3064,6 +3078,9 @@ impl Interpreter {
                     if name == "cursor" && value.text().trim().eq_ignore_ascii_case("busy") {
                         self.busy_turn = (self.busy_turn + 1) % 8;
                     }
+                    self.hints
+                        .insert(name.clone(), value.text().trim().to_string());
+                } else if name == "logmessage" {
                     self.hints
                         .insert(name.clone(), value.text().trim().to_string());
                 } else if name == "lockmessages"
@@ -5400,6 +5417,53 @@ impl Interpreter {
                 let messages = self.go_to(id)?;
                 self.push(messages);
             }
+            Op::Logging => {
+                let on = self.hints.get("logmessage").is_none_or(|m| !m.is_empty());
+                self.push(bool_text(on));
+            }
+            Op::ClearSelected => self.clear_selected()?,
+            Op::Compact => {
+                let text = self.pop()?;
+                self.stack_ref(&text)?;
+            }
+            Op::RevertRead => {
+                let text = self.pop()?;
+                let stack = self.stack_ref(&text)?;
+                let main = self.world.mainstack(stack);
+                let Some(path) = self.world.files.get(&main).cloned() else {
+                    // OXT-Beyond throws such a stack away; here it stays.
+                    self.result = "The stack has never been saved".into();
+                    self.frame_mut().pc += REVERT_OPS;
+                    return Ok(Flow::Continue);
+                };
+                self.require_url("file", &path, host)?;
+                match host.open_stack(&path) {
+                    Pending::Ready(tree) => self.finish_revert_read(stack, path, tree)?,
+                    Pending::Later => {
+                        return Ok(self.wait_for(Waiting::Revert { stack, path }));
+                    }
+                }
+            }
+            Op::RevertSwap => {
+                let text = self.swap_reverted()?;
+                self.push(text);
+            }
+            Op::Seek { relative } => {
+                let name = self.pop()?;
+                let n = to_number(&self.pop()?)?.trunc() as i64;
+                let i = self
+                    .file_index(&name)
+                    .ok_or_else(|| XtError::new(format!("The file \"{name}\" isn't open")))?;
+                let file = &mut self.files[i];
+                let len = file.data.len() as i64;
+                // Observed: below 0 is counted from the end.
+                let at = match (relative, n < 0) {
+                    (true, _) => file.pos as i64 + n,
+                    (false, true) => len + n,
+                    (false, false) => n,
+                };
+                file.pos = at.clamp(0, len) as usize;
+            }
             Op::GoHistory(step) => {
                 // HIS-2: the messages are for the next op, as `GoTo`'s.
                 let count = to_number(&self.pop()?)? as i64;
@@ -6153,6 +6217,12 @@ impl Interpreter {
                 refs,
             } => {
                 let depth = self.frames.len();
+                // LOG-1: `log` calls the handler the logMessage names.
+                let logs = !value && name.eq_ignore_ascii_case("log");
+                let name = match self.hints.get("logmessage") {
+                    Some(to) if logs => to.clone(),
+                    _ => name,
+                };
                 self.call(&name, argc, value, host)?;
                 if let Some(flow) = self.call_wait.take() {
                     return Ok(flow);
@@ -9006,6 +9076,9 @@ impl Interpreter {
             (Waiting::Save { stack, path }, HostReply::Saved(done)) => {
                 self.finish_save(stack, path, done)?
             }
+            (Waiting::Revert { stack, path }, HostReply::Opened(tree)) => {
+                self.finish_revert_read(stack, path, tree)?;
+            }
             (Waiting::Open { path }, HostReply::Opened(tree)) => self.finish_open(path, tree)?,
             // `reply` only accepts the matching kind.
             _ => return Err(XtError::new("Internal error: the wrong kind of reply")),
@@ -9198,6 +9271,73 @@ impl Interpreter {
             return false;
         };
         self.saved_trees.get(&main) != Some(&unchanged_form(now))
+    }
+
+    /// RVT-1: the file of the stack to revert was read. Pushes the stack
+    /// to close, or, when it can't be, says why in the result; one that
+    /// isn't open is replaced at once, and stays closed.
+    fn finish_revert_read(
+        &mut self,
+        stack: ObjId,
+        path: String,
+        tree: Result<PartNode, XtError>,
+    ) -> Result<(), XtError> {
+        match tree {
+            Err(e) => {
+                self.result = Value::from(e.message);
+                self.frame_mut().pc += REVERT_OPS;
+            }
+            Ok(tree) => {
+                self.result = Value::default();
+                self.reverting = Some((stack, path, tree));
+                if self.world.open.contains(&stack) {
+                    let text = self.world.ref_string(stack).ok_or_else(object_gone)?;
+                    self.push(text);
+                } else {
+                    self.swap_reverted()?;
+                    self.frame_mut().pc += REVERT_OPS;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// RVT-1: the stack read from the file takes the old one's place, with
+    /// its substacks. Gives the reference of the one that was reverted.
+    fn swap_reverted(&mut self) -> Result<String, XtError> {
+        let (stack, path, tree) = self.reverting.take().ok_or_else(object_gone)?;
+        let name = self.world.get_prop(stack, "name").unwrap_or_default();
+        let main = self.world.mainstack(stack);
+        // The new one first: it may be the only stack in memory.
+        self.finish_open(path, Ok(tree))?;
+        let new = self.pop()?;
+        let new = self.stack_ref(&new)?;
+        self.delete_object(main)?;
+        let mut file = vec![new];
+        file.extend(self.world.substacks(new));
+        // Deleting the stack in front may have shown one of these in its
+        // place; `go` opens it, with its messages.
+        for shown in &file {
+            if self.world.open.contains(shown) {
+                self.world.close(*shown);
+            }
+        }
+        let same = self.world.first_named(&file, &name).unwrap_or(new);
+        self.world.ref_string(same).ok_or_else(object_gone)
+    }
+
+    /// `clear` (SEL-20): the selected objects, or the selected text.
+    fn clear_selected(&mut self) -> Result<(), XtError> {
+        if self.world.selected.is_empty() {
+            return self.replace_selection("", Placement::Into);
+        }
+        for id in self.world.selected.clone() {
+            // One in a group already deleted is gone.
+            if self.world.get(id).is_some() {
+                self.delete_object(id)?;
+            }
+        }
+        Ok(())
     }
 
     fn finish_open(
@@ -15115,6 +15255,9 @@ fn path_from(folder: &str, path: &str) -> String {
     }
     format!("{}/{path}", folder.trim_end_matches('/'))
 }
+
+/// The ops after `RevertRead` that a stack not reverted skips.
+const REVERT_OPS: usize = 4;
 
 /// The words for an object or its text that `the functionNames` has too, as
 /// in OpenXTalk (LST-1): `the target`, `the templateButton`.

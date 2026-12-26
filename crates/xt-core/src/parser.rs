@@ -2827,7 +2827,13 @@ impl Parser {
                 let (item, menu) = self.parse_menu_target()?;
                 Ok(StmtKind::Menu(MenuCmd::Delete { item, menu }))
             }
-            "delete" => {
+            // `clear` (SEL-20): what is selected goes, and not to the
+            // clipboard; `clear button 1` is `delete button 1` (observed).
+            "clear" if self.is_line_end_at(1) => {
+                self.pos += 1;
+                Ok(StmtKind::ClearSelected)
+            }
+            "delete" | "clear" if word == "delete" || self.clears_object()? => {
                 self.pos += 1;
                 // `delete variable a` / `delete variable a["k"]` (ARR-3).
                 // `delete a["k"]` means the same: an element is no chunk.
@@ -3364,6 +3370,12 @@ impl Parser {
                 // `go stack "x" as modal` (WIN-2)
                 if self.is_word("as") {
                     let mode = self.word_at(1).map(str::to_lowercase).unwrap_or_default();
+                    if sheet_mode(&mode) != mode {
+                        self.pos += 2; // WIN-48
+                        self.sheet_or_drawer_place(&mode)?;
+                        let mode = sheet_mode(&mode).to_string();
+                        return Ok(StmtKind::StackMode { target: spec, mode });
+                    }
                     if !crate::objects::MODES.contains(&mode.as_str()) {
                         return Err(self.err_here(
                             "Expected a mode after 'as': toplevel, modeless, palette, modal, popup, pulldown, or option",
@@ -4407,6 +4419,72 @@ impl Parser {
                     None
                 };
                 Ok(StmtKind::SaveStack { target, path })
+            }
+            // `sheet stack "x" [in stack "y"]` (WIN-48): shown as a modal
+            // dialog, and `drawer stack "x" [at left] [of stack "y"]
+            // [aligned to top]` as a palette, as OpenXTalk's dictionary has
+            // them where the system has no sheets or drawers.
+            "sheet" | "drawer"
+                if self.is_word_at(1, "stack")
+                    || self.is_word_at(1, "me") && !self.is_op_at(2, "=")
+                    || (self.is_word_at(1, "this") && self.is_word_at(2, "stack")) =>
+            {
+                self.pos += 1;
+                let target = self.parse_object_operand()?;
+                self.sheet_or_drawer_place(&word)?;
+                let mode = sheet_mode(&word).to_string();
+                Ok(StmtKind::StackMode { target, mode })
+            }
+            // `revert [<stack>]` (RVT-1).
+            "revert"
+                if self.is_line_end_at(1)
+                    || self.is_word_at(1, "stack")
+                    || (self.is_word_at(1, "this") && self.is_word_at(2, "stack")) =>
+            {
+                self.pos += 1;
+                Ok(StmtKind::Revert(if self.is_line_end() {
+                    ObjSpec::This(ObjKind::Stack, None)
+                } else {
+                    self.parse_object_operand()?
+                }))
+            }
+            // `compact <stack>` (CMP-2): a stack here has no unused space, so
+            // only the stack is looked up.
+            "compact"
+                if self.is_word_at(1, "stack")
+                    || (self.is_word_at(1, "this") && self.is_word_at(2, "stack")) =>
+            {
+                self.pos += 1;
+                let of = self.parse_object_operand()?;
+                Ok(StmtKind::Compact(of))
+            }
+            // `seek to 100 in file f`, `seek relative -4 in file f` (STR-9).
+            "seek"
+                if ["to", "rel", "relative"]
+                    .iter()
+                    .any(|w| self.is_word_at(1, w)) =>
+            {
+                let relative = !self.is_word_at(1, "to");
+                self.pos += 2;
+                let offset = self.parse_expr()?;
+                if !(self.is_word("in") && self.is_word_at(1, "file")) {
+                    return Err(self.err_here(
+                        "Expected 'in file' here, as in: seek to 100 in file \"notes.txt\"",
+                    ));
+                }
+                self.pos += 2;
+                let file = self.parse_expr()?;
+                Ok(StmtKind::Seek {
+                    offset,
+                    relative,
+                    file,
+                })
+            }
+            // `breakpoint` (DBG-1): nothing to pause in without a debugger,
+            // as in an OpenXTalk standalone.
+            "breakpoint" if self.is_line_end_at(1) => {
+                self.pos += 1;
+                Ok(StmtKind::Breakpoint)
             }
             // `modal stack "x"` and the other modes (WIN-2), only when a
             // stack follows, so handlers with these names still work.
@@ -6932,6 +7010,42 @@ impl Parser {
     /// `first card`, `button "OK"`, `card id 3`. Returns `Ok(None)` with the
     /// position unchanged if the words do not form one, because `card` and
     /// `field` are ordinary variable names too.
+    /// Whether an object follows `clear`, so a handler of that name works.
+    fn clears_object(&mut self) -> Result<bool, XtError> {
+        let start = self.pos;
+        self.pos += 1;
+        let found = matches!(self.try_parse_object(), Ok(Some(_))) && self.is_line_end();
+        self.pos = start;
+        Ok(found)
+    }
+
+    /// The rest of `sheet` and `drawer` (WIN-48): the stack it belongs to,
+    /// and a drawer's edge and place along it. Read, and not used: neither
+    /// is attached to another window here.
+    fn sheet_or_drawer_place(&mut self, word: &str) -> Result<(), XtError> {
+        const EDGES: [&str; 5] = ["left", "right", "top", "bottom", "center"];
+        let edge = |p: &Self, at: usize| EDGES.iter().any(|e| p.is_word_at(at, e));
+        if word == "drawer" {
+            let at = usize::from(self.is_word("at"));
+            if edge(self, at) {
+                self.pos += at + 1;
+            }
+        }
+        if self.is_word("in") || self.is_word("of") {
+            self.pos += 1;
+            self.parse_object_operand()?;
+        }
+        if word == "drawer" && self.is_word("aligned") {
+            let to = usize::from(self.is_word_at(1, "to"));
+            if !edge(self, 1 + to) {
+                return Err(self
+                    .err_here("Expected left, right, top, bottom, or center after 'aligned to'"));
+            }
+            self.pos += 2 + to;
+        }
+        Ok(())
+    }
+
     fn try_parse_object(&mut self) -> Result<Option<ObjSpec>, XtError> {
         if self.is_word("me") {
             self.pos += 1;
@@ -7796,6 +7910,7 @@ impl Parser {
                 | "lockmessages"
                 | "lockmoves"
                 | "lockrecent"
+                | "logmessage"
                 | "lockmenus"
                 | "lockcolormap"
                 | "lockclipboard"
@@ -8141,6 +8256,15 @@ fn check_not_constant(target: &Target, line: usize, col: usize) -> Result<(), Xt
     }
 }
 
+/// The mode a sheet or drawer is shown in (WIN-48); any other as it is.
+fn sheet_mode(mode: &str) -> &str {
+    match mode {
+        "sheet" => "modal",
+        "drawer" => "palette",
+        other => other,
+    }
+}
+
 /// Could this word name a scripted kind? Letters, digits, and underscores,
 /// starting with a letter.
 fn is_identifier(word: &str) -> bool {
@@ -8204,13 +8328,16 @@ pub const COMMAND_NAMES: &[&str] = &[
     "ask",
     "beep",
     "break",
+    "breakpoint",
     "call",
     "cancel",
     "choose",
+    "clear",
     "click",
     "clone",
     "close",
     "combine",
+    "compact",
     "constant",
     "convert",
     "create",
@@ -8223,6 +8350,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "do",
     "domenu",
     "drag",
+    "drawer",
     "enable",
     "exit",
     "filter",
@@ -8242,6 +8370,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "launch",
     "local",
     "lock",
+    "log",
     "mark",
     "modal",
     "modeless",
@@ -8270,11 +8399,14 @@ pub const COMMAND_NAMES: &[&str] = &[
     "replace",
     "reset",
     "return",
+    "revert",
     "save",
+    "seek",
     "select",
     "send",
     "set",
     "setprop",
+    "sheet",
     "show",
     "sort",
     "split",

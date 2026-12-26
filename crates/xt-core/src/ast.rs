@@ -696,6 +696,20 @@ pub struct Stmt {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StmtKind {
+    /// `breakpoint` (DBG-1).
+    Breakpoint,
+    /// `clear` (SEL-20): delete what is selected.
+    ClearSelected,
+    /// `compact <stack>` (CMP-2).
+    Compact(ObjSpec),
+    /// `revert [<stack>]` (RVT-1).
+    Revert(ObjSpec),
+    /// `seek to|relative <n> in file <path>` (STR-9).
+    Seek {
+        offset: Expr,
+        relative: bool,
+        file: Expr,
+    },
     /// `reset the templateButton` (TPL-2).
     ResetTemplate(ObjKind),
     /// `put <expr> [into|before|after <variable or chunk>]`

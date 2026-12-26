@@ -212,6 +212,21 @@ pub enum Op {
     GoTo,
     /// `go back`, `go forth` (HIS-2): pop how many cards; then as `GoTo`.
     GoHistory(crate::history::Step),
+    /// Push whether `log` runs: the logMessage isn't empty (LOG-1).
+    Logging,
+    /// `clear` (SEL-20).
+    ClearSelected,
+    /// Pop a stack reference; `compact` checks only that (CMP-2).
+    Compact,
+    /// Pop a stack and read its file (RVT-1): push the stack to close, or
+    /// skip the four ops that follow.
+    RevertRead,
+    /// Put the stack just read in the place of the old one, and push it.
+    RevertSwap,
+    /// Pop a file's name and a place in it (STR-9).
+    Seek {
+        relative: bool,
+    },
     /// Pop a reference and a message name, and send the message.
     Send,
     /// Pop a reference (empty for `me`) and a message; run its handler in
@@ -880,6 +895,23 @@ impl Compiler {
                 self.expr(e);
                 self.emit(Op::Message);
             }
+            // LOG-1: `log` runs nothing, its values neither, while the
+            // logMessage is empty.
+            StmtKind::Call { name, args } if name.eq_ignore_ascii_case("log") => {
+                self.emit(Op::Logging);
+                let over = self.emit(Op::JumpIfFalse(0));
+                for a in args {
+                    self.expr(a);
+                }
+                self.emit(Op::Call {
+                    name: name.clone(),
+                    argc: args.len(),
+                    value: false,
+                    refs: arg_refs(args),
+                });
+                let end = self.code.len();
+                self.patch(over, end);
+            }
             StmtKind::Call { name, args } => {
                 for a in args {
                     self.expr(a);
@@ -1286,6 +1318,37 @@ impl Compiler {
                 self.expr(topic);
                 self.expr(value);
                 self.emit(Op::Publish);
+            }
+            StmtKind::Breakpoint => {}
+            StmtKind::ClearSelected => {
+                self.emit(Op::ClearSelected);
+            }
+            StmtKind::Compact(stack) => {
+                self.obj_spec(stack);
+                self.emit(Op::Compact);
+            }
+            StmtKind::Revert(stack) => {
+                // RVT-1: read the file first, so a file that can't be read
+                // changes nothing (RevertRead then skips the rest); close
+                // the stack, with its messages; put the file's in its
+                // place; and open that.
+                self.obj_spec(stack);
+                self.emit(Op::RevertRead);
+                self.emit(Op::CloseStack);
+                self.emit(Op::RevertSwap);
+                self.emit(Op::GoTo);
+                self.emit(Op::SendOpening);
+            }
+            StmtKind::Seek {
+                offset,
+                relative,
+                file,
+            } => {
+                self.expr(offset);
+                self.expr(file);
+                self.emit(Op::Seek {
+                    relative: *relative,
+                });
             }
             StmtKind::StackMode { target, mode } => {
                 // Set the mode, then open it as `go` does.

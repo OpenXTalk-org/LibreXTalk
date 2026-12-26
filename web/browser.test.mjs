@@ -72,6 +72,22 @@ async function waitForMessage(page, text, timeout = 5000) {
   );
 }
 
+test("a button reverts its own stack to the saved one (RVT-1)", { skip }, async () => {
+  const page = await pageWith(`set the name of this stack to "Work"
+create button "Back"
+set the rect of button "Back" to 20,20,140,48
+set the script of button "Back" to "on mouseUp; revert; put 7 & the uMark of this stack; end mouseUp"
+save this stack as "work.xtstack.html"
+set the uMark of this stack to "changed"
+create button "Extra"
+set the rect of button "Extra" to 20,60,140,88
+hide message box`);
+  await page.waitFor(`document.querySelector('[data-name="Extra"]')`, { what: "the change" });
+  await page.click('[data-name="Back"]');
+  await waitForMessage(page, "7");
+  await page.waitFor(`!document.querySelector('[data-name="Extra"]') && document.querySelectorAll('[data-name="Back"]').length === 1`, { what: "the saved stack, in one window" });
+});
+
 test("clicking a card button runs its mouseUp handler", { skip }, async () => {
   const page = await pageWith(`
 create button "Go"
