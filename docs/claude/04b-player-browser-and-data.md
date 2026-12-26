@@ -356,6 +356,12 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   PAR-5: the view gives a field's `lines` (settings by line number); the page draws such a field, or one with a `firstIndent`, as a styled field with a block for each line, each holding its return so the text is the same; a deletion that takes a return is done by the page, not the browser, and a line more or less redraws the field.
   A styled field drawn again alone (WIN-43) now keeps its caret.
   PAR-6: OpenXTalk stacks: a field's `firstIndent` and its lines' settings are read and written; the other settings of lines are noted as not kept.
+  **Lists in fields (PAR-7 to PAR-11, 2026-12-26, observed in OXT-Beyond 9.7.1; `docs/design/paragraph-settings.md`):**
+  PAR-7: a line's `listStyle` (disc, circle, square, decimal, lower or upper latin or roman, skip), `listDepth` (1 to 16), `listIndent`, and `listIndex`; `styles::list_marks` numbers them: no list ends them all, another style at a depth starts anew, a shallower line counts on.
+  PAR-8: a depth or an indent without a style makes a line a disc one; no style, no depth; a listIndent takes the firstIndent's place; a listIndex isn't copied to a new line.
+  PAR-9: the view gives each such line's `marker`; the page draws it before the text (`::before`, not part of the text), the text at `leftIndent` plus depth times 24 or the listIndent.
+  PAR-10: htmlText has `<ul type>` and `<ol type>` with an `<li>` around each `<p>`, as OpenXTalk's; `.xtstack.html` keeps a `<p liststyle="...">` a line instead; RTFText has Word's list tables; web pages' own `<li>` without a `<p>` are read.
+  PAR-11: in OpenXTalk stacks the style and depth share the alignment's word, and the listIndex follows the other settings, after a word of flags.
 
 **The plan it came from:**
 

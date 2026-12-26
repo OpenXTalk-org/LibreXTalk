@@ -4774,6 +4774,8 @@ impl World {
         let text = obj.props.get("text").map_or("", |t| t.text());
         let unset = match key {
             "firstindent" => self.get_prop(id, key)?,
+            // Empty for a line that isn't in a list (observed).
+            _ if crate::styles::is_list_attribute(key) => String::new(),
             _ => "0".to_string(),
         };
         Ok(obj.styles.get_line(text, start, end, key, &unset))

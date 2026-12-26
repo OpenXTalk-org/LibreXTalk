@@ -986,13 +986,38 @@ impl Writer {
             out.u8(if settings.is_some() { 26 } else { 12 });
             out.string(line);
             if let Some(settings) = settings {
-                let set = || styles::LINE_ATTRIBUTES.iter().enumerate();
-                let set = || set().filter_map(|(bit, (key, _))| Some((bit, settings.get(*key)?)));
-                out.u16(2 + 2 * set().count());
-                out.u16(set().map(|(bit, _)| 4 << bit).sum());
-                for (_, value) in set() {
-                    out.i16(value.parse().unwrap_or(0.0));
+                let get = |key: &str| settings.get(key).and_then(|v| v.parse::<i16>().ok());
+                let (mut flags, mut values) = (0, Bytes(Vec::new()));
+                // PAR-11: a list's style and depth in one word, and its
+                // indent in the firstIndent's place.
+                let style = settings.get("liststyle");
+                let style = style.and_then(|s| styles::LIST_STYLES.iter().position(|x| x == s));
+                if let Some(style) = style {
+                    flags |= 1 << 1;
+                    let depth = get("listdepth").unwrap_or(1).clamp(1, 16) as usize;
+                    values.u16((style + 1) << 2 | (depth - 1) << 6);
                 }
+                let list_indent = get("listindent");
+                if let Some(indent) = list_indent {
+                    flags |= 1 << 10;
+                    values.i16(f64::from(indent));
+                }
+                let lengths = &styles::LINE_ATTRIBUTES[..styles::LINE_LENGTHS];
+                for (n, (key, _)) in lengths.iter().enumerate() {
+                    if let Some(value) = get(key) {
+                        flags |= 4 << n;
+                        if n > 0 || list_indent.is_none() {
+                            values.i16(f64::from(value));
+                        }
+                    }
+                }
+                if let Some(index) = settings.get("listindex").and_then(|v| v.parse().ok()) {
+                    values.u16(1 << 2);
+                    values.u16(index);
+                }
+                out.u16(2 + values.0.len());
+                out.u16(flags);
+                out.0.extend(values.0);
             }
             let (mut at, mut from) = (0u32, 0u32);
             let mut chars = line.chars().peekable();

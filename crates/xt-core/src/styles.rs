@@ -45,7 +45,42 @@ pub const LINE_ATTRIBUTES: &[(&str, &str)] = &[
     ("rightindent", "rightIndent"),
     ("spaceabove", "spaceAbove"),
     ("spacebelow", "spaceBelow"),
+    // Bullets and numbers (PAR-7), always after the five above, whose
+    // places OpenXTalk's stack format counts by (PAR-6).
+    ("liststyle", "listStyle"),
+    ("listdepth", "listDepth"),
+    ("listindent", "listIndent"),
+    ("listindex", "listIndex"),
 ];
+
+/// The first of them, which are lengths any line can have.
+pub const LINE_LENGTHS: usize = 5;
+
+/// The styles a line of a list can have (PAR-7), in the order OpenXTalk's
+/// stack format numbers them, from 1. `skip` is a line without a marker that
+/// belongs to the item before it.
+pub const LIST_STYLES: &[&str] = &[
+    "disc",
+    "circle",
+    "square",
+    "decimal",
+    "lower latin",
+    "upper latin",
+    "lower roman",
+    "upper roman",
+    "skip",
+];
+
+/// How far a level of a list is indented when its line has no `listIndent`
+/// (PAR-9).
+pub const LIST_INDENT: i64 = 24;
+
+/// Is this one of the settings that make a line part of a list (PAR-7)?
+pub fn is_list_attribute(name: &str) -> bool {
+    LINE_ATTRIBUTES[LINE_LENGTHS..]
+        .iter()
+        .any(|(key, _)| *key == name)
+}
 
 /// Is this a property a chunk of a field can have (STY-3, PAR-1)?
 pub fn is_attribute(name: &str) -> bool {
@@ -64,21 +99,216 @@ pub fn line_value(key: &str, value: &str) -> Result<String, XtError> {
     if value.is_empty() {
         return Ok(String::new());
     }
-    let pixels = value
-        .parse::<f64>()
-        .ok()
-        .map(f64::round)
-        .filter(|n| n.abs() <= 32767.0)
-        .ok_or_else(|| {
-            let name = LINE_ATTRIBUTES.iter().find(|(k, _)| *k == key);
-            XtError::new(format!(
-                "The {} is a number of pixels from -32767 to 32767, not \"{value}\"",
-                name.map_or(key, |(_, name)| name)
-            ))
-        })?;
+    let number = value.parse::<f64>().ok().map(f64::round);
+    match key {
+        "liststyle" => {
+            let value = value.to_lowercase();
+            if !LIST_STYLES.contains(&value.as_str()) {
+                return Err(XtError::new(format!(
+                    "The listStyle is one of {}, or empty, not \"{value}\"",
+                    LIST_STYLES.join(", ")
+                )));
+            }
+            return Ok(value);
+        }
+        "listdepth" | "listindex" => {
+            // An index below 1 is 1, a depth is an error (observed).
+            let (name, from, to) = match key {
+                "listdepth" => ("listDepth", 1.0, 16.0),
+                _ => ("listIndex", f64::NEG_INFINITY, 65535.0),
+            };
+            return match number.filter(|n| (from..=to).contains(n)) {
+                Some(n) => Ok((n.max(1.0) as i64).to_string()),
+                None => Err(XtError::new(format!(
+                    "The {name} is a number from 1 to {to}, not \"{value}\""
+                ))),
+            };
+        }
+        _ => {}
+    }
+    let pixels = number.filter(|n| n.abs() <= 32767.0).ok_or_else(|| {
+        let name = LINE_ATTRIBUTES.iter().find(|(k, _)| *k == key);
+        XtError::new(format!(
+            "The {} is a number of pixels from -32767 to 32767, not \"{value}\"",
+            name.map_or(key, |(_, name)| name)
+        ))
+    })?;
     let space = matches!(key, "spaceabove" | "spacebelow");
     let pixels = if space { pixels.max(0.0) } else { pixels };
+    // A listIndent has no direction (observed: -10 becomes 10).
+    let pixels = if key == "listindent" {
+        pixels.abs()
+    } else {
+        pixels
+    };
     Ok((pixels as i64).to_string())
+}
+
+/// Set one setting of a line, or with an empty value unset it. Those of a
+/// list hold together as OpenXTalk's do (PAR-8, observed): a depth or an
+/// indent makes the line a disc item, a style has depth 1 at first, and
+/// without a style there is no depth. OpenXTalk keeps `listIndent` and
+/// `firstIndent` in one place, so a listIndent takes the firstIndent's.
+fn put_setting(line: &mut Style, key: &str, value: &str) {
+    let set = |line: &mut Style, key: &str, value: &str| {
+        line.insert(key.to_string(), value.to_string());
+    };
+    if value.is_empty() {
+        line.remove(key);
+        if key == "liststyle" {
+            line.remove("listdepth");
+        }
+    } else {
+        set(line, key, value);
+    }
+    match key {
+        "listindent" if !value.is_empty() => {
+            line.remove("firstindent");
+            line.entry("liststyle".into()).or_insert("disc".into());
+        }
+        "listdepth" if !value.is_empty() => {
+            line.entry("liststyle".into()).or_insert("disc".into());
+        }
+        "firstindent" if line.contains_key("listindent") => {
+            set(
+                line,
+                "listindent",
+                if value.is_empty() { "0" } else { value },
+            );
+        }
+        _ => {}
+    }
+    settle_list(line);
+}
+
+/// A line of a list always has a depth, and only such a line has one.
+fn settle_list(line: &mut Style) {
+    if line.contains_key("liststyle") {
+        line.entry("listdepth".into()).or_insert("1".into());
+    } else {
+        line.remove("listdepth");
+    }
+}
+
+/// What stands before a line of a list (PAR-7).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ListMark {
+    pub style: String,
+    /// From 1.
+    pub depth: usize,
+    /// Its place in its list, counted from 1 or from a `listIndex`.
+    pub number: i64,
+    /// `•`, `3.`, `b.`, or nothing for a line that skips it.
+    pub text: String,
+    /// Which list it is in: a new one starts when a line's style isn't that
+    /// of the list open at its depth, and where a listIndex is set.
+    pub list: usize,
+}
+
+/// The markers of a field's lines, `None` where there is no list (PAR-7,
+/// observed): a line that isn't in a list ends them all, a deeper line
+/// starts a list inside the one before it, and coming back goes on counting.
+pub fn list_marks(lines: &[Style]) -> Vec<Option<ListMark>> {
+    // The lists open at each depth: style, last number, which list.
+    let mut open: Vec<(String, i64, usize)> = Vec::new();
+    let mut lists = 0;
+    let mut new_list = || {
+        lists += 1;
+        lists
+    };
+    let mark = |line: &Style| {
+        let Some(style) = line.get("liststyle") else {
+            open.clear();
+            return None;
+        };
+        let depth = list_depth(line);
+        open.truncate(depth);
+        if style == "skip" {
+            return Some(ListMark {
+                style: style.clone(),
+                depth,
+                number: 0,
+                text: String::new(),
+                list: new_list(),
+            });
+        }
+        if open.len() == depth && open[depth - 1].0 != *style {
+            open.pop();
+        }
+        while open.len() < depth {
+            open.push((style.clone(), 0, new_list()));
+        }
+        let (_, number, list) = &mut open[depth - 1];
+        match line.get("listindex").and_then(|n| n.parse().ok()) {
+            Some(index) => (*number, *list) = (index, new_list()),
+            None => *number += 1,
+        }
+        Some(ListMark {
+            style: style.clone(),
+            depth,
+            number: *number,
+            text: marker(style, *number),
+            list: *list,
+        })
+    };
+    lines.iter().map(mark).collect()
+}
+
+fn list_depth(line: &Style) -> usize {
+    let depth = line.get("listdepth").and_then(|n| n.parse().ok());
+    depth.unwrap_or(1_usize).clamp(1, 16)
+}
+
+fn marker(style: &str, number: i64) -> String {
+    let counted = match style {
+        "disc" => return "\u{2022}".to_string(),
+        "circle" => return "\u{25e6}".to_string(),
+        "square" => return "\u{25aa}".to_string(),
+        "lower latin" => latin(number),
+        "upper latin" => latin(number).to_uppercase(),
+        "lower roman" => roman(number),
+        "upper roman" => roman(number).to_uppercase(),
+        _ => number.to_string(),
+    };
+    counted + "."
+}
+
+/// a to z, then aa, ab, as lists elsewhere count. (OXT-Beyond 9.7.1 gives
+/// `az` for 26 and `bz` for 52, which skips z and repeats what follows.)
+fn latin(mut number: i64) -> String {
+    let mut out = Vec::new();
+    while number > 0 {
+        number -= 1;
+        out.push(char::from(b'a' + (number % 26) as u8));
+        number /= 26;
+    }
+    out.iter().rev().collect()
+}
+
+fn roman(mut number: i64) -> String {
+    const PARTS: &[(i64, &str)] = &[
+        (1000, "m"),
+        (900, "cm"),
+        (500, "d"),
+        (400, "cd"),
+        (100, "c"),
+        (90, "xc"),
+        (50, "l"),
+        (40, "xl"),
+        (10, "x"),
+        (9, "ix"),
+        (5, "v"),
+        (4, "iv"),
+        (1, "i"),
+    ];
+    let mut out = String::new();
+    for (value, letters) in PARTS {
+        while number >= *value {
+            out.push_str(letters);
+            number -= value;
+        }
+    }
+    out
 }
 
 /// Is this one of the forms of a field's text and styles together?
@@ -290,7 +520,17 @@ impl Runs {
             i += gone;
             at += all;
         }
-        from.into_iter().map(|n| self.line(n)).collect()
+        let mut last = None;
+        from.into_iter()
+            .map(|n| {
+                let mut line = self.line(n);
+                // A number to start from isn't said twice (PAR-8, observed).
+                if last.replace(n) == Some(n) {
+                    line.remove("listindex");
+                }
+                line
+            })
+            .collect()
     }
 
     /// The lines that characters `start..end` of `text` are in, from 0. A
@@ -308,11 +548,7 @@ impl Runs {
         let mut lines = self.lines.clone();
         lines.resize(lines.len().max(range.end() + 1), Style::new());
         for line in &mut lines[range] {
-            if value.is_empty() {
-                line.remove(key);
-            } else {
-                line.insert(key.to_string(), value.to_string());
-            }
+            put_setting(line, key, value);
         }
         self.clone().with_lines(lines)
     }
@@ -641,7 +877,94 @@ fn tags(style: &Style) -> Vec<(String, String)> {
 /// run inside the tags of its style, lines joined by line feeds. A line's
 /// settings are its `<p>`'s attributes, as in OpenXTalk (PAR-4):
 /// `<p firstindent="5" leftindent="10">`.
+///
+/// Lists are `<ul>` and `<ol>` around their lines (PAR-10), as OpenXTalk
+/// writes them.
 pub fn to_html(text: &str, runs: &Runs) -> String {
+    let mut out = String::new();
+    // The styles of the lists around the line being written, and whether
+    // the last one's item is still open.
+    let (mut lists, mut item): (Vec<&str>, bool) = (Vec::new(), false);
+    let close = |lists: &mut Vec<&str>, to: usize, out: &mut String| {
+        while lists.len() > to {
+            out.push_str(html_list(lists.pop().unwrap_or_default()).1);
+        }
+    };
+    let paragraphs = html_paragraphs(text, runs, false);
+    for (n, paragraph) in paragraphs.iter().enumerate() {
+        let settings = runs.lines.get(n);
+        let style = settings.and_then(|s| s.get("liststyle"));
+        let depth = match (settings, style) {
+            (Some(settings), Some(_)) => list_depth(settings),
+            _ => 0,
+        };
+        let skip = style.is_some_and(|s| s == "skip");
+        let stays = skip && lists.len() == depth;
+        if item && !stays {
+            out.push_str("</li>\n");
+            item = false;
+        }
+        close(&mut lists, depth, &mut out);
+        if let Some(style) = style.map(String::as_str) {
+            if !skip && lists.len() == depth && lists.last() != Some(&style) {
+                close(&mut lists, depth - 1, &mut out);
+            }
+            while lists.len() < depth {
+                let style = if skip { "disc" } else { style };
+                out.push_str(&html_list(style).0);
+                lists.push(style);
+            }
+            if !skip {
+                let index = settings.and_then(|s| s.get("listindex"));
+                match index {
+                    Some(index) => out.push_str(&format!("<li value=\"{index}\">")),
+                    None => out.push_str("<li>\n"),
+                }
+                item = true;
+            }
+            out.push_str(paragraph);
+            out.push('\n');
+        } else {
+            if out.ends_with("</p>") {
+                out.push('\n');
+            }
+            out.push_str(paragraph);
+        }
+    }
+    if item {
+        out.push_str("</li>\n");
+    }
+    close(&mut lists, 0, &mut out);
+    out
+}
+
+/// The tags around a list of this style.
+fn html_list(style: &str) -> (String, &'static str) {
+    let kind = match style {
+        "disc" | "circle" | "square" => return (format!("<ul type=\"{style}\">\n"), "</ul>"),
+        "lower latin" => "a",
+        "upper latin" => "A",
+        "lower roman" => "i",
+        "upper roman" => "I",
+        _ => "1",
+    };
+    (format!("<ol type=\"{kind}\">\n"), "</ol>")
+}
+
+/// htmlText with a `<p>` on each line of its own and nothing around them, a
+/// list's settings among its attributes (PAR-10): the form stack files keep,
+/// where each line of a field is a line of the file.
+pub fn one_paragraph_a_line(html: &str) -> std::borrow::Cow<'_, str> {
+    if !html.contains("<ul") && !html.contains("<ol") {
+        return html.into();
+    }
+    let (text, runs) = from_html(html);
+    html_paragraphs(&text, &runs, true).join("\n").into()
+}
+
+/// Each line as a `<p>`; `lists` says whether its list settings are among
+/// its attributes.
+fn html_paragraphs(text: &str, runs: &Runs, lists: bool) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
     let styles = runs.per_char(chars.len());
     let mut lines = Vec::new();
@@ -652,6 +975,7 @@ pub fn to_html(text: &str, runs: &Runs) -> String {
             let settings: String = runs
                 .line(lines.len())
                 .iter()
+                .filter(|(key, _)| lists || *key == "listindent" || !is_list_attribute(key))
                 .map(|(key, value)| format!(" {key}=\"{}\"", escape(value)))
                 .collect();
             lines.push(format!("<p{settings}>{line}</p>"));
@@ -675,7 +999,7 @@ pub fn to_html(text: &str, runs: &Runs) -> String {
         }
         i = j;
     }
-    lines.join("\n")
+    lines
 }
 
 fn entity(name: &str) -> Option<char> {
@@ -765,7 +1089,10 @@ fn attributes(tag: &str) -> Vec<(String, String)> {
 /// Read htmlText into text and runs (STY-4). `<p>` elements are lines; if
 /// there are none, line feeds in the text are. Unknown tags are skipped.
 pub fn from_html(html: &str) -> (String, Runs) {
-    let paragraphs = html.to_lowercase().contains("<p");
+    let paragraphs = {
+        let html = html.to_lowercase();
+        ["<p", "<li>", "<li "].iter().any(|tag| html.contains(tag))
+    };
     let mut text = String::new();
     let mut chars: Vec<Style> = Vec::new();
     // Where each paragraph starts, as a line from 0, and its settings
@@ -777,30 +1104,59 @@ pub fn from_html(html: &str) -> (String, Runs) {
     let mut stack: Vec<(String, Style)> = Vec::new();
     let mut current = Style::new();
     let mut first_paragraph = true;
+    // The styles of the lists it is in (PAR-10); where an item began, until
+    // its first paragraph does; the number a list starts from; and whether
+    // this is between items or after a list, where text begins a line.
+    let mut lists: Vec<&'static str> = Vec::new();
+    let mut item_at: Option<usize> = None;
+    let mut index: Option<String> = None;
+    let mut between = false;
     let add = |s: &str, style: &Style, text: &mut String, chars: &mut Vec<Style>| {
         for c in s.chars() {
             text.push(c);
             chars.push(style.clone());
         }
     };
+    let list_line = |lists: &[&str], style: &str| {
+        let mut line = Style::new();
+        if !lists.is_empty() {
+            line.insert("liststyle".into(), style.into());
+            line.insert("listdepth".into(), lists.len().min(16).to_string());
+        }
+        line
+    };
+    macro_rules! begin_line {
+        ($settings:expr) => {{
+            if !first_paragraph {
+                add("\n", &Style::new(), &mut text, &mut chars);
+            }
+            first_paragraph = false;
+            between = false;
+            line += text[counted..].matches('\n').count();
+            counted = text.len();
+            paragraph_starts.push((line, $settings));
+            current = Style::new();
+            stack.clear();
+        }};
+    }
     let mut rest = html;
     while !rest.is_empty() {
-        let Some(lt) = rest.find('<') else {
-            let piece = if paragraphs {
-                unescape(&rest.replace(['\n', '\r'], ""))
-            } else {
-                unescape(rest)
-            };
-            add(&piece, &current, &mut text, &mut chars);
-            break;
-        };
+        let lt = rest.find('<').unwrap_or(rest.len());
         if lt > 0 {
             let piece = if paragraphs {
                 unescape(&rest[..lt].replace(['\n', '\r'], ""))
             } else {
                 unescape(&rest[..lt])
             };
-            add(&piece, &current, &mut text, &mut chars);
+            if !(between && piece.trim().is_empty()) {
+                if between {
+                    begin_line!(list_line(&lists, "skip"));
+                }
+                add(&piece, &current, &mut text, &mut chars);
+            }
+        }
+        if lt == rest.len() {
+            break;
         }
         let Some(gt) = rest[lt..].find('>') else {
             add(&unescape(&rest[lt..]), &current, &mut text, &mut chars);
@@ -816,25 +1172,61 @@ pub fn from_html(html: &str) -> (String, Runs) {
         let name = body.split_whitespace().next().unwrap_or("").to_lowercase();
         match (name.as_str(), closing) {
             ("p", false) => {
-                if !first_paragraph {
-                    add("\n", &Style::new(), &mut text, &mut chars);
-                }
-                first_paragraph = false;
-                let mut settings = Style::new();
+                // An item's first paragraph is the item; the others go on
+                // with it.
+                let in_item = item_at.take() == Some(text.len());
+                let mut settings = match paragraph_starts.last() {
+                    Some((_, item)) if in_item => item.clone(),
+                    _ => list_line(&lists, "skip"),
+                };
                 for (key, value) in attributes(body) {
                     if is_line_attribute(&key) {
                         // OpenXTalk reads what isn't a number as 0.
-                        let value = line_value(&key, &value).unwrap_or_else(|_| "0".into());
+                        let bad = if is_list_attribute(&key) { "" } else { "0" };
+                        let value = line_value(&key, &value).unwrap_or_else(|_| bad.into());
                         settings.insert(key, value);
                     }
                 }
                 settings.retain(|_, value| !value.is_empty());
-                line += text[counted..].matches('\n').count();
-                counted = text.len();
-                paragraph_starts.push((line, settings));
-                current = Style::new();
-                stack.clear();
+                settle_list(&mut settings);
+                match paragraph_starts.last_mut() {
+                    Some(item) if in_item => item.1 = settings,
+                    _ => begin_line!(settings),
+                }
             }
+            ("ul" | "ol", false) => {
+                let given = |name: &str| attributes(body).into_iter().find(|(k, _)| k == name);
+                let kind = given("type").map(|(_, v)| v).unwrap_or_default();
+                lists.push(match (name.as_str(), kind.as_str()) {
+                    (_, "circle") => "circle",
+                    (_, "square") => "square",
+                    (_, "a") => "lower latin",
+                    (_, "A") => "upper latin",
+                    (_, "i") => "lower roman",
+                    (_, "I") => "upper roman",
+                    ("ol", _) => "decimal",
+                    _ => "disc",
+                });
+                index = given("start").map(|(_, v)| v);
+                (item_at, between) = (None, true);
+            }
+            ("ul" | "ol", true) => {
+                lists.pop();
+                (item_at, index, between) = (None, None, true);
+            }
+            ("li", false) => {
+                let mut settings = list_line(&lists, lists.last().unwrap_or(&""));
+                let value = attributes(body).into_iter().find(|(k, _)| k == "value");
+                let value = value.map(|(_, v)| v).or(index.take());
+                if let Some(Ok(n)) = value.map(|v| line_value("listindex", &v)) {
+                    if !n.is_empty() && !settings.is_empty() {
+                        settings.insert("listindex".into(), n);
+                    }
+                }
+                begin_line!(settings);
+                item_at = Some(text.len());
+            }
+            ("li", true) => (item_at, between) = (None, true),
             ("p", true) => {
                 current = Style::new();
                 stack.clear();
@@ -940,7 +1332,14 @@ pub fn from_html(html: &str) -> (String, Runs) {
     if paragraph_starts.iter().any(|(_, s)| !s.is_empty()) {
         lines = vec![Style::new(); text.matches('\n').count() + 1];
         for (start, settings) in paragraph_starts {
-            lines[start..].fill(settings);
+            // What follows a line break inside an item has no marker.
+            let mut rest = settings.clone();
+            if rest.contains_key("liststyle") {
+                rest.insert("liststyle".into(), "skip".into());
+                rest.remove("listindex");
+            }
+            lines[start..].fill(rest);
+            lines[start] = settings;
         }
     }
     (text, Runs::from_chars(chars).with_lines(lines))
@@ -1042,6 +1441,10 @@ fn line_settings(paragraph: &Value) -> Result<Style, XtError> {
                 out.insert(key.to_string(), value);
             }
         }
+        if out.contains_key("listdepth") {
+            out.entry("liststyle".into()).or_insert("disc".into());
+        }
+        settle_list(&mut out);
     }
     Ok(out)
 }

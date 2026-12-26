@@ -141,7 +141,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `labelWidth`, `titleWidth`, `menuMouseButton`, `showHilite`, `hiliteBorder`, `hiliteFill` | MC, LC, OXT | More of a button's look and menus | planned | |
 | `firstIndent` | LC 1.0, OXT | How far in the first row of a field's lines starts, for the field or one line | built | PAR-1 to PAR-6 |
 | `leftIndent`, `rightIndent`, `spaceAbove`, `spaceBelow` | LC 5.5, OXT | Indents and space of single lines of a field | built | PAR-1 to PAR-6 |
-| `listStyle`, `listDepth`, `listIndent` | LC 5.5, OXT | Bullets and numbers before single lines of a field | planned | |
+| `listStyle`, `listDepth`, `listIndent`, `listIndex` | LC 5.5, OXT | Bullets and numbers before single lines of a field | built | PAR-7 to PAR-11; the OXT Dictionary has no `listIndex` |
 | `cursorMovement`, `threeDHilite`, `autoTab` in a scrolling field | LC, OXT | More of a field's text | planned | |
 | `radioBehavior`, `hilitedButton`, `hilitedButtonId`, `hilitedButtonName` | LC, OXT | A group's radio buttons as one set; which is hilited | built | GRP-4, GRP-5 |
 | `vScrollbar`, `hScrollbar`, `vScroll`, `hScroll` on groups | MC, LC, OXT | A scrolling group | built | SCL-3 |

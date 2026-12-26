@@ -761,7 +761,7 @@ command tpClearAll
          end try
       end repeat
       -- the paragraph properties
-      repeat for each item tProp in "textAlign,leftIndent,firstIndent,rightIndent,spaceAbove,spaceBelow"
+      repeat for each item tProp in "textAlign,listStyle,listIndent,listIndex,leftIndent,firstIndent,rightIndent,spaceAbove,spaceBelow"
          try
             do ("set the" && tProp && "of tObj to empty")
          catch tErr
@@ -780,7 +780,7 @@ command tpClearAll
             try
                if the text of tObj is not empty then
                   put "char 1 to -1 of " & tObj into tChunk
-                  repeat for each item tProp in "textFont,textSize,textStyle,textColor,backgroundColor,textShift,linkText,textAlign,leftIndent,firstIndent,rightIndent,spaceAbove,spaceBelow"
+                  repeat for each item tProp in "textFont,textSize,textStyle,textColor,backgroundColor,textShift,linkText,textAlign,listStyle,listIndent,listIndex,leftIndent,firstIndent,rightIndent,spaceAbove,spaceBelow"
                      try
                         do ("set the" && tProp && "of tChunk to empty")
                      catch tErr

@@ -9227,7 +9227,11 @@ impl Interpreter {
         for (n, line) in text.split('\n').enumerate() {
             let line_settings = settings.map(|s| s.line(n)).unwrap_or_default();
             let of = |key: &str| line_settings.get(key).and_then(|v| v.parse::<f64>().ok());
-            let sides = of("leftindent").unwrap_or(0.0) + of("rightindent").unwrap_or(0.0);
+            let mut sides = of("leftindent").unwrap_or(0.0) + of("rightindent").unwrap_or(0.0);
+            // A list's levels (PAR-9).
+            if let Some(depth) = of("listdepth") {
+                sides += depth * of("listindent").unwrap_or(crate::styles::LIST_INDENT as f64);
+            }
             let room = (room - sides).max(size);
             let long = line.chars().count() as f64 * size / 2.0
                 + of("firstindent").unwrap_or(if is_field { first } else { 0.0 });
@@ -12699,9 +12703,14 @@ impl Interpreter {
             item.set("runs", Value::from(runs));
             // Its lines' settings (PAR-5), by line number, those that set any.
             let mut lines = Array::new();
+            let marks = crate::styles::list_marks(&obj.styles.lines);
             for (n, settings) in obj.styles.lines.iter().enumerate() {
                 if !settings.is_empty() {
                     let mut s = Array::new();
+                    // Its bullet or number (PAR-9), empty for `skip`.
+                    if let Some(Some(mark)) = marks.get(n) {
+                        s.set("marker", Value::from(mark.text.clone()));
+                    }
                     for (key, value) in settings {
                         s.set(key, Value::from(value.clone()));
                     }
@@ -13321,7 +13330,9 @@ impl Interpreter {
     fn only_lines_have(&self, id: ObjId, name: &str) -> Result<(), XtError> {
         let key = name.to_lowercase();
         let field = self.world.get(id).map(|o| o.kind) == Some(ObjKind::Field);
-        if field && key != "firstindent" && crate::styles::is_line_attribute(&key) {
+        let mut names = crate::styles::LINE_ATTRIBUTES.iter();
+        let name = names.find(|(k, _)| *k == key && *k != "firstindent");
+        if let (true, Some((_, name))) = (field, name) {
             return Err(XtError::new(format!(
                 "The {name} belongs to the lines of a field, not to the field: say the {name} of line 1 to -1 of it"
             )));

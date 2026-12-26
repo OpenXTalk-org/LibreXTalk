@@ -298,7 +298,11 @@ function describePart(part, originLeft, originTop) {
         if (part.lines || (first && !part.scriptColors)) {
           d.tag = "div";
           d.runs ??= [{ text: d.text, css: {}, link: null }];
-          d.lineCss = (n) => lineCss({ firstindent: first, ...part.lines?.[n] });
+          // Settings for lines 1 to n with none left out come as a list,
+          // which JavaScript counts from 0.
+          const settings = (n) => (Array.isArray(part.lines) ? part.lines[n - 1] : part.lines?.[n]);
+          d.lineCss = (n) => lineCss({ firstindent: first, ...settings(n) });
+          d.lineMark = (n) => settings(n)?.marker;
         }
       }
       // A script, drawn in colors (IDE-8): the color of each kind of word.
@@ -3347,7 +3351,29 @@ export function lineCss(settings) {
     const pixels = Number(settings[key]);
     if (pixels) css[name] = `${pixels}px`;
   }
-  return css;
+  return { ...css, ...listCss(settings) };
+}
+
+/**
+ * How a line of a list looks (PAR-9): its text stands a level in for each
+ * depth, 24 pixels or its listIndent, and its marker a level before it,
+ * drawn by the page, so it is no part of the text. The line's firstIndent
+ * has no place in a list.
+ */
+export const LIST_INDENT = 24;
+
+export function listCss(settings) {
+  if (settings.marker === undefined) return {};
+  const indent = Number(settings.listindent ?? LIST_INDENT) || 0;
+  const left = (Number(settings.leftindent) || 0) + indent * (Number(settings.listdepth) || 1);
+  return { textIndent: `${-indent}px`, marginLeft: `${left}px` };
+}
+
+/** Give a line's block its marker, as wide as the level it stands in. */
+function markLine(block, mark) {
+  if (mark === undefined) return;
+  block.dataset.marker = mark;
+  block.style.setProperty("--xt-marker", block.style.textIndent.replace("-", "") || "0px");
 }
 
 /** Cut runs into lines, each run with the return that ends its line. */
@@ -3374,7 +3400,7 @@ function linesOf(runs) {
  * return too, so the text is the same; a block shows no empty line for the
  * return at its end.
  */
-function styledField(doc, el, runs, lineCss = null) {
+function styledField(doc, el, runs, lineCss = null, lineMark = null) {
   el.classList.add("xt-styled");
   el.setAttribute("role", "textbox");
   el.setAttribute("aria-multiline", "true");
@@ -3395,6 +3421,7 @@ function styledField(doc, el, runs, lineCss = null) {
       const block = doc.createElement("div");
       block.className = "xt-line";
       Object.assign(block.style, lineCss(i + 1));
+      markLine(block, lineMark?.(i + 1));
       for (const run of line) addRun(block, run);
       // The caret needs a place in an empty last line, and the line a height.
       if (!line.length) block.append(doc.createTextNode(""), doc.createElement("br"));
@@ -4401,7 +4428,10 @@ function listField(doc, el, d, events) {
     row.setAttribute("role", isList ? "option" : "row");
     if (isList) row.setAttribute("aria-selected", String(line.hilited));
     if (line.hilited) row.classList.add("xt-hilited");
-    if (d.lineCss) Object.assign(row.style, d.lineCss(i + 1));
+    if (d.lineCss) {
+      Object.assign(row.style, d.lineCss(i + 1));
+      markLine(row, d.lineMark(i + 1));
+    }
     fill(row, line.text);
     el.append(row);
   }
@@ -6415,7 +6445,7 @@ function build(doc, d, events) {
         break;
       }
       if (d.runs) {
-        styledField(doc, el, d.runs, d.lineCss);
+        styledField(doc, el, d.runs, d.lineCss, d.lineMark);
         // Clicking link text in a locked field sends linkClicked with the
         // link (STY-8), as LiveCode does: on the release, after a press on
         // the same link (remembered apart from the element, which a redraw

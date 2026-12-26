@@ -62,14 +62,26 @@ of flags and the values, in this order, each there if its flag is set:
 | 7 | tabStops | a count, then a word each |
 | 8, 13 | backgroundColor, borderColor | four bytes each |
 | 15 | padding | a byte |
-| none | hidden, tabAlign | a word after all the rest |
+| none | listIndex, hidden, tabAlign | a word of flags after all the rest (listIndex is 4), then their values |
 
 Assumed, not seen: files older than format 7000 order them the same way.
 
+## Lists (PAR-7 to PAR-11, observed 2026-12-26)
+
+- A line's style and depth are one word in the file: the style from 1 (disc,
+  circle, square, decimal, lower latin, upper latin, lower roman, upper roman,
+  skip) in bits 2 to 5, the depth less 1 in bits 6 to 9.
+- The text stands at depth times the listIndent (24 when unset), and the
+  marker one step before it; a leftIndent moves both.
+- OpenXTalk's own slips that aren't followed: `lower latin` counts y, az, aa
+  (z is skipped, and 52 and 53 are `bz` and `ba`); a firstIndent on a list's
+  line draws the marker over the text; the RTFText of circle, square, and disc
+  lines shares one list.
+- A marker wider than its level pushes the text on, where OpenXTalk draws one
+  over the other.
+- RTFText loses a listIndex of 1 that starts a list again.
+
 ## Left out
 
-`listStyle`, `listDepth`, and `listIndent`: the model would hold them as they
-are, but they need markers drawn and numbered by depth, and htmlText writes
-them as nested `<ul>` and `<ol>` around the paragraphs, which is a form of
-its own to write and read. Alignment, borders, colors, tab stops, and
-`hidden` of single lines are separate work too. Importing them leaves a note.
+Alignment, borders, colors, tab stops, and `hidden` of single lines are
+separate work. Importing them leaves a note.
