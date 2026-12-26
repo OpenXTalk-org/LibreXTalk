@@ -4081,6 +4081,14 @@ put "set up"`);
   // engine needn't work out every step (GEO-1).
   await page.eval(`for (let w = 301; w <= 340; w++) xtNative.windowMoved(${await page.eval(seq("Main"))}, "130,150," + w + ",200")`);
   await page.waitFor(`${told("Main")}.content === "130,150,340,200"`, { what: "Main to take the last size" });
+  // The app sends each size as a script of its own, faster than a stack may
+  // answer them: those that wait are skipped, not worked out in turn.
+  const sizes = `sent.filter((m) => m.op === "stackWindow" && m.title === "Main").length`;
+  const sizesBefore = await page.eval(sizes);
+  await page.eval(`(() => { const { port1, port2 } = new MessageChannel(); port1.onmessage = ({ data: w }) => xtNative.windowMoved(${await page.eval(seq("Main"))}, "130,150," + w + ",200"); for (let w = 341; w <= 380; w++) port2.postMessage(w); })()`);
+  await page.waitFor(`${told("Main")}.content === "130,150,380,200"`, { what: "Main to take the last of many sizes" });
+  const answered = (await page.eval(sizes)) - sizesBefore;
+  assert.ok(answered <= 10, `40 sizes were worked out in ${answered} steps`);
   // A stack that puts its size back on a resize (the Tools palette fitting
   // itself to its tools) tells the app again, though it told it that size
   // before.

@@ -35,6 +35,9 @@
 
 local sTplKey, sTplTool, sTplSig
 local sPressKey, sPressTime, sShapeClick
+-- The window's width and height the last layout came to, and the width of
+-- a column in it: measured anew by each layout, not by each step of a drag.
+local sLayoutSize, sPitch
 
 on openStack
    -- Built again when the tools change: cBuilt names the set this file's
@@ -66,12 +69,31 @@ on resizeStack pNewWidth, pNewHeight
    if tNew is not toolsCols() then
       toolsSetCols tNew
    else
-      toolsLayout
+      -- The tools stay where they are, so only the window goes back: a
+      -- drag asks for this many times a second.
+      toolsFitWindow
    end if
    toolsFitScreen
    toolsKeepOnScreen
    set the defaultStack to tOld
 end resizeStack
+
+-- The window at the size the last layout came to.
+command toolsFitWindow
+   local tTL
+   if sLayoutSize is empty then
+      toolsLayout
+      exit toolsFitWindow
+   end if
+   lock screen
+   lock messages
+   put the topLeft of this stack into tTL
+   set the width of this stack to item 1 of sLayoutSize
+   set the height of this stack to item 2 of sLayoutSize
+   set the topLeft of this stack to tTL
+   unlock messages
+   unlock screen
+end toolsFitWindow
 
 -- Taller than the screen it is on, the palette takes more columns until
 -- it fits, so its lower right corner can be reached.
@@ -1111,6 +1133,7 @@ end toolsSetCols
 command toolsLayout
    local tDefs, tLine, tA, tSec, tLastSec, tClosed, tY, tCol, tX, tName, tRect, tPath, tSw, tCols, tW, tH, tTL, tP
    put toolsCols() into tCols
+   put empty into sPitch
    put toolsPitch() into tP
    put 8 + tCols * tP into tW
    put the cClosed of this stack into tClosed
@@ -1183,6 +1206,7 @@ command toolsLayout
    end repeat
    if tCol > 0 then add 28 to tY
    put tY + 18 into tH
+   put tW & "," & tH into sLayoutSize
    put the topLeft of this stack into tTL
    set the width of this stack to tW
    set the height of this stack to tH
@@ -1339,6 +1363,7 @@ end toolsMakeWidget
 
 function toolsPitch
    local tDefs, tLine, tA, tMax, tW
+   if sPitch is not empty then return sPitch
    if not (there is a button "browse" of this card) then
       return 112
    end if
@@ -1352,7 +1377,8 @@ function toolsPitch
          put tW into tMax
       end if
    end repeat
-   return 26 + trunc(tMax) + 1 + 6 + 4
+   put 26 + trunc(tMax) + 1 + 6 + 4 into sPitch
+   return sPitch
 end toolsPitch
 
 function toolsSnapDist pScale

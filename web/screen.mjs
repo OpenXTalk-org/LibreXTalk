@@ -796,7 +796,12 @@ export class Screen {
     const waiting = sys.pending;
     sys.pending = { rect, resized: (sys.pending?.resized ?? false) || ew !== w || eh !== h };
     if (waiting) return;
-    this.enqueue(() => {
+    this.enqueue(async () => {
+      // The places the app sent while the last one was worked out are still
+      // on their way here: they come first, or each would be worked out in
+      // turn, and a stack slower than the mouse (the Tools palette) would
+      // fall further behind the longer the drag.
+      await new Promise((done) => after(0, done));
       const { rect: latest, resized } = sys.pending;
       sys.pending = null;
       return resized ? this.host.resizeWindow(ref, latest) : this.host.moveWindow(ref, latest);
