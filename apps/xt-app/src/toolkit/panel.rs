@@ -82,8 +82,8 @@ fn ready() -> bool {
     let panel = PalettePanel::class();
     let known = AnyClass::get(TAO_WINDOW).filter(|tao| {
         tao.superclass() == Some(NSWindow::class())
-            && NSPanel::class().instance_size() == NSWindow::class().instance_size()
             && tao.instance_size() == panel.instance_size()
+            && flag_place(tao).is_some_and(|at| Some(at) == flag_place(panel))
     });
     let Some(tao) = known else {
         eprintln!("xt-app: palettes keep an ordinary title bar: tao's windows aren't as expected");
@@ -101,11 +101,20 @@ fn ready() -> bool {
     }
 }
 
+/// Where a class made with `define_class!` keeps what it adds: `tao`'s one
+/// flag, and the room for it here. AppKit's own parts of the object come
+/// first, so the same place in both means a panel has nothing where `tao`
+/// writes. (The sizes alone don't say so: they are rounded up, and small
+/// parts fit in what the rounding leaves, as on macOS 26.)
+fn flag_place(class: &AnyClass) -> Option<isize> {
+    Some(class.instance_variable(c"ivars")?.offset())
+}
+
 /// `alloc` for `tao`'s window class.
 ///
 /// SAFETY of the empty panel in place of the empty window: a panel is a
 /// window with nothing more in the object, and `PalettePanel` has room for
-/// `tao`'s one flag in the same place (`ready` checked the sizes), so every
+/// `tao`'s one flag in the same place (`ready` checked), so every
 /// method `tao` and `wry` call is there and finds what it needs. `tao`'s own
 /// methods for the class only say whether the window can have the keyboard,
 /// as `PalettePanel`'s do, and let its background drag it, which no window
@@ -135,14 +144,21 @@ pub fn titled(slim: bool) -> NSWindowStyleMask {
 mod tests {
     use super::*;
 
+    define_class!(
+        // SAFETY: NSWindow allows subclasses, and this one isn't dropped.
+        #[unsafe(super(NSWindow, NSResponder, NSObject))]
+        #[thread_kind = objc2::MainThreadOnly]
+        #[name = "XTWindowAsTaoMakesIt"]
+        #[ivars = AtomicBool]
+        struct AsTao;
+    );
+
     #[test]
-    fn a_panel_has_nothing_more_in_it_than_a_window() {
-        // STA-30: or `ready` would leave every palette as it was. `tao`'s
-        // class adds one flag, as this one does.
-        assert_eq!(
-            NSPanel::class().instance_size(),
-            NSWindow::class().instance_size()
-        );
-        assert!(PalettePanel::class().instance_size() > NSPanel::class().instance_size());
+    fn a_panel_has_room_for_the_flag_where_tao_keeps_it() {
+        // STA-30: or `ready` would leave every palette as it was.
+        let (window, panel) = (AsTao::class(), PalettePanel::class());
+        assert!(flag_place(window).is_some());
+        assert_eq!(flag_place(window), flag_place(panel));
+        assert_eq!(window.instance_size(), panel.instance_size());
     }
 }
