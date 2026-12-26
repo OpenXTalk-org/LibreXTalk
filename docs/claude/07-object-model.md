@@ -127,6 +127,7 @@
   The whole order, from front scripts to the built-ins, what each way of sending reports, and where foreign code (an FFI) will join, is in `docs/design/message-path.md` (2026-12-11, maintainer).
   `choose <name> tool` and `the tool` (TL-1).
   With the pointer tool the mouse selects, moves, and resizes controls, Delete deletes them, and `undo` and `redo` go through up to 100 steps (EDM-1 to EDM-11, 2026-12-04, `interp/edit.rs`, `stdlib/edit.xt`); other tools are only remembered.
+  EDM-15 (maintainer, 2026-12-26): choosing Browse deselects everything, whatever tool was in use, a paint selection too; an `editMode` stays until it is set to `none`.
   Option-click (Alt-click) selects a control whose `cantSelect` would make it act as in Browse (EDM-13, 2026-12-05): `EditEvent::Press { any: true }`, caught by the page before the control sees the press or the click.
   The backend reports presses and boxes (`edit_event`), and the engine holds back the person's clicks and keys (`edit_holds_back`).
   Assumed: choosing another tool lets go of the selection, and a control whose `cantSelect` is true inside a selectable group isn't usable on the page.
