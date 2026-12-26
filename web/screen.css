@@ -145,15 +145,15 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-backdrop { position: absolute; inset: 0; }
 /* List fields (LFD-1): a row a line; the chosen ones hilited. */
 .xt-list { overflow: auto; cursor: default; user-select: none; }
-.xt-list-row { white-space: pre; overflow: hidden; text-overflow: clip; padding: 0 2px; }
+.xt-list-row { white-space: pre; overflow: hidden; text-overflow: clip; padding: 0 var(--xt-room-right, 2px) 0 var(--xt-room-left, 2px); }
 .xt-list-row.xt-hilited { background: var(--xt-selection, Highlight); color: HighlightText; }
 /* Tables (TBL-1, TBL-2): cells at the tab stops; grid lines in the border
    color, as OpenXTalk draws them; a header row from the colNames. */
 .xt-list-row { position: relative; }
-.xt-cell { position: absolute; top: 0; bottom: 0; overflow: hidden; white-space: pre; padding: 0 3px; box-sizing: border-box; }
+.xt-cell { position: absolute; top: 0; bottom: 0; overflow: hidden; white-space: pre; padding: 0; box-sizing: border-box; }
 .xt-hgrid .xt-list-row { border-bottom: 1px solid var(--xt-grid, currentColor); }
-.xt-vgrid .xt-cell { border-left: 1px solid var(--xt-grid, currentColor); }
-.xt-vgrid .xt-cell[data-column="1"] { border-left: none; }
+.xt-vgrid .xt-cell { border-left: 1px solid var(--xt-grid, currentColor); padding-left: 4px; }
+.xt-vgrid .xt-cell[data-column="1"] { border-left: none; padding-left: 5px; }
 /* A table's row grows with soft returns in its cells (TBL-11); the cell
    being edited (TBL-9). */
 .xt-list-row { white-space: pre; }
@@ -280,6 +280,8 @@ button:disabled { opacity: .5; cursor: default; }
 /* hiliteFill false (BTN-18): only the text changes. */
 .xt-button.xt-keep-fill:not(:disabled):is(.xt-hilite, .xt-autohilite:active) { color: var(--xt-hilite-text, var(--accent)) !important; }
 label.xt-button { display: flex; align-items: center; gap: 4px; }
+/* The box is 13 pixels wide at the rect's edge, as in OXT (MRG-2). */
+label.xt-button > input { flex: none; width: 13px; height: 13px; margin: 0; }
 /* Button styles (BTN-4), as HyperCard drew them. Colors the engine gives
    are inline (THM-5) and win over these. */
 .xt-button.xt-bstyle-transparent { border-color: transparent; background: transparent; border-radius: 0; }
@@ -317,7 +319,7 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
    a field's ground, and a raised arrow, unlike an option menu's one face. */
 .xt-button.xt-menumode-combobox { display: flex; align-items: stretch; padding: 0; overflow: hidden; user-select: text; -webkit-user-select: text; }
 .xt-button.xt-menumode-combobox:focus-within { outline: 2px solid var(--accent); outline-offset: 0; }
-.xt-combo-text { flex: 1; min-width: 0; width: 0; box-sizing: border-box; border: 0; outline: 0; margin: 0; padding: 0 5px;
+.xt-combo-text { flex: 1; min-width: 0; width: 0; box-sizing: border-box; border: 0; outline: 0; margin: 0; padding: 0 7px;
   font: inherit; color: inherit; text-align: inherit; background: var(--xt-combo-ground, #ffffff); }
 .xt-combo-arrow { flex: none; width: 20px; box-sizing: border-box; margin: 0; padding: 0; border: 0;
   border-left: 1px solid var(--xt-border, #b8b8be); font: inherit; color: inherit; background: transparent; }

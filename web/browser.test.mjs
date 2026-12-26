@@ -1772,6 +1772,70 @@ put ready
   assert.deepEqual(await look([[69, 60], [111, 60], [71, 60]]), ["shadow", "shadow", "bottom"]);
 });
 
+test("text is as far in from its rect as in OpenXTalk", { skip }, async () => {
+  // MRG-2 (observed in OXT-Beyond 9.7.1, 2026-12-26): the margin, and what
+  // the borderWidth is over 2; a field's is 4 less above and below.
+  const page = await pageWith(`create field "Plain"
+create field "Bare"
+set the showBorder of field "Bare" to false
+create field "Thick"
+set the borderWidth of field "Thick" to 6
+create field "Own"
+set the margins of field "Own" to "20,10,6,5"
+create button "Go"
+create button "Far"
+set the margins of button "Far" to "30,4,4,4"
+create button "Check"
+set the style of button "Check" to "checkBox"
+create field "List"
+set the text of field "List" to "one"
+set the listBehavior of field "List" to true
+set the lockText of field "List" to true
+create field "Table"
+set the text of field "Table" to "one" & tab & "two"
+set the lockText of field "Table" to true
+set the tabStops of field "Table" to "40"
+repeat with n = 1 to the number of controls
+  set the rect of control n to 20,20,140,64
+  set the textSize of control n to 12
+end repeat
+put the formattedHeight of field "Own" && the formattedHeight of field "Plain"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  const edges = async (name) =>
+    JSON.parse(
+      await page.eval(`JSON.stringify((() => {
+        const s = getComputedStyle(document.querySelector('[data-name="${name}"]'));
+        return ["Left", "Top", "Right", "Bottom"].map((e) => Math.round(parseFloat(s["padding" + e]) + parseFloat(s["border" + e + "Width"])));
+      })())`),
+    );
+  assert.deepEqual(await edges("Plain"), [8, 4, 8, 4]);
+  assert.deepEqual(await edges("Bare"), [8, 4, 8, 4]);
+  assert.deepEqual(await edges("Thick"), [12, 8, 12, 8]);
+  assert.deepEqual(await edges("Own"), [20, 6, 6, 1]);
+  assert.deepEqual((await edges("Go")).filter((_, i) => i % 2 === 0), [4, 4]);
+  assert.deepEqual((await edges("Far")).filter((_, i) => i % 2 === 0), [30, 4]);
+  // Where the words themselves start, from the rect's left and top.
+  const starts = async (name, word) =>
+    JSON.parse(
+      await page.eval(`JSON.stringify((() => {
+        const el = document.querySelector('[data-name="${name}"]');
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) if (walk.currentNode.data.includes("${word}")) break;
+        const range = document.createRange();
+        range.selectNodeContents(walk.currentNode);
+        return Math.round(range.getBoundingClientRect().left - el.getBoundingClientRect().left);
+      })())`),
+    );
+  assert.equal(await starts("Check", "Check"), 21);
+  assert.equal(await starts("List", "one"), 8);
+  assert.equal(await starts("Table", "one"), 8);
+  assert.equal(await starts("Table", "two"), 48);
+  // Two lines of 16 would be 40; one of 16 is 24, and 16 + 6 + 1.
+  assert.ok((await messages(page)).includes("23 24"), String(await messages(page)));
+});
+
 test("a shadow stays inside the rect, however small the control", { skip }, async () => {
   // PRT-21 (maintainer, 2026-12-20): a browser makes no box smaller than its
   // borders and padding, which pushed the shadow of a small one outside.
@@ -2292,9 +2356,9 @@ set the rect of button "B" to 20,200,80,220
   await waitForMessage(page, "Under");
 });
 
-test("a field without a border has its whole rect for its text", { skip }, async () => {
-  // FDR-1: showBorder false takes the border and the inset away; opaque
-  // false shows what is behind the field.
+test("a field without a border is see-through, its text where it was", { skip }, async () => {
+  // FDR-1: showBorder false takes the border away and not the margins, as in
+  // OXT (MRG-2); opaque false shows what is behind the field.
   const page = await pageWith(`
 create field "L"
 set the rect of field "L" to "20,20,60,32"
@@ -2309,7 +2373,7 @@ set the rect of field "F" to "20,60,120,90"
     return [s.borderTopStyle, s.paddingTop, s.backgroundColor];
   }))`);
   const [l, f] = JSON.parse(look);
-  assert.deepEqual(l, ["none", "0px", "rgba(0, 0, 0, 0)"], "no border, no inset, see-through");
+  assert.deepEqual(l, ["none", "4px", "rgba(0, 0, 0, 0)"], "no border, see-through");
   assert.equal(f[0], "solid", "a field shows its border by default");
 });
 
@@ -5028,6 +5092,28 @@ test("the Tour's Pictures card shows its classic Mac picture", { skip }, async (
   const [sun, sky] = JSON.parse(await page.eval(sample));
   assert.deepEqual(sun, [250, 200, 40, 255]);
   assert.deepEqual(sky, [110, 170, 235, 255]);
+});
+
+test("the Tour shows styled text as the array it is", { skip }, async () => {
+  // STY-5, TRV-1: the Array button opens the styledText in an arrayEditor.
+  const file = join(dir, "tour-runs.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  await page.click({ selector: ".xt-top [data-link]", text: "Styled text" });
+  await page.waitFor(`document.querySelector('.xt-top [data-name="Array"]')`, { what: "the Styled text card" });
+  // Let the push effect finish, so the click lands on the new card.
+  await new Promise((r) => setTimeout(r, 800));
+  await page.click('.xt-top [data-name="Array"]');
+  const tree = `document.querySelector('.xt-top [data-name="Runs"]')`;
+  await page.waitFor(`/runs[^]*text\\s*quick/.test(${tree}?.textContent ?? "")`, { what: "the runs" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-runs.png`, Buffer.from(data, "base64"));
+  }
+  // Another button's text takes its place.
+  await page.click('.xt-top [data-name="HTML"]');
+  await page.waitFor(`!${tree}?.offsetWidth`, { what: "the array to go" });
 });
 
 test("the page opens the Tour, whose buttons work there and in a standalone", { skip }, async () => {

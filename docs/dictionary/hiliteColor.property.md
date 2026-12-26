@@ -3,8 +3,8 @@ name: hiliteColor
 type: property
 layer: object model
 status: built
-synonyms: highlightColor, highliteColor, hiliteColour, highlightColour, highliteColour
-rules: CLR-1 to CLR-5, PRP-8, THM-1, THM-2
+synonyms: highlightColor, highliteColor, hiliteColour, highlightColour, highliteColour, thirdColor
+rules: CLR-1 to CLR-5, PRP-8, THM-1, THM-2, CLR-23
 compat: LiveCode
 platforms: all
 ---

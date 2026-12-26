@@ -1190,3 +1190,46 @@ put the visited of button "b"
 "#);
     assert_eq!(out, ["false", "true", "false", "false"]);
 }
+
+/// MRG-1 (observed in OXT-Beyond 9.7.1, 2026-12-26): the margins are one
+/// number, or four when the sides differ: left, top, right, bottom.
+#[test]
+fn mrg_1_each_side_has_its_margin() {
+    let out = run(
+        "create field \"f\"\ncreate button \"b\"\n\
+         put the margins of field \"f\" && the leftMargin of field \"f\" && the topMargin of button \"b\"\n\
+         set the leftMargin of field \"f\" to 20\nput the margins of field \"f\"\n\
+         set the margins of field \"f\" to 5\nput the margins of field \"f\" && the leftMargin of field \"f\"\n\
+         set the margins of field \"f\" to \"1,2,3,4\"\n\
+         put the leftMargin of field \"f\" && the topMargin of field \"f\" && the rightMargin of field \"f\" && the bottomMargin of field \"f\"\n\
+         set the properties of button \"b\" to the properties of field \"f\"\nput the margins of button 1\n\
+         set the margins of field \"f\" to \"7,7,7,7\"\nput the margins of field \"f\"\n\
+         set the leftMargin of field \"f\" to 2.6\nput the margins of field \"f\"\n\
+         put the customKeys of field \"f\" is empty",
+    );
+    assert_eq!(
+        out,
+        ["8 8 4", "20,8,8,8", "5 5", "1 2 3 4", "1,2,3,4", "7", "3,7,7,7", "true"]
+    );
+    for wrong in [
+        "set the margins of field 1 to \"1,2\"",
+        "set the topMargin of field 1 to \"abc\"",
+    ] {
+        let mut host = Capture::default();
+        let script = format!("create field \"f\"\n{wrong}");
+        assert!(Interpreter::new().run_source(&script, &mut host).is_err());
+    }
+}
+
+/// CLR-23 (observed in OXT-Beyond 9.7.1, 2026-12-26): each line of the
+/// colors has a name of its own, and hilitedIcon is hiliteIcon.
+#[test]
+fn clr_23_the_colors_by_number() {
+    let out = run(
+        "create button \"b\"\nset the firstColor of button \"b\" to \"red\"\n\
+         set the secondColor of button \"b\" to \"blue\"\nset the focusColor of button \"b\" to \"green\"\n\
+         put the foregroundColor of button \"b\" && the backgroundColor of button \"b\" && the eighthColor of button \"b\"\n\
+         set the hilitedIcon of button \"b\" to 12\nput the hiliteIcon of button \"b\"",
+    );
+    assert_eq!(out, ["red blue green", "12"]);
+}

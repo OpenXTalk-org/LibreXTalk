@@ -203,7 +203,7 @@ function describePart(part, originLeft, originTop) {
       // for a picture at the left.
       const align = String(props.textalign ?? "").toLowerCase();
       if (["left", "center", "right"].includes(align)) d.style.textAlign = align;
-      if (align === "left" && Number(props.leftmargin) > 0) d.style.paddingLeft = `${Number(props.leftmargin)}px`;
+      if (style === "menu" && align === "left" && Number(props.leftmargin ?? 4) !== 4) d.style.paddingLeft = `${Number(props.leftmargin)}px`;
       if (style === "menu") {
         // A menu button (CLAUDE.md 5.24): its items come parsed from the engine.
         d.menu = menuItems(part.menu);
@@ -383,8 +383,13 @@ function describePart(part, originLeft, originTop) {
         }
       }
       // The line height while it is fixed (TBL-4).
-      if (props.textheight && props.fixedlineheight !== "false" && props.fixedlineheight !== false) {
-        d.style.lineHeight = `${Number(props.textheight)}px`;
+      // With no textHeight it is 4/3 of the textSize, as in OXT; but styled
+      // text with a size of its own in it keeps the room that needs (MRG-2).
+      if (props.fixedlineheight === undefined || isTrue(props.fixedlineheight)) {
+        const sized = d.runs?.some((run) => run.css.fontSize) || part.lines;
+        const usual = sized ? 0 : Math.floor(((Number(props.textsize) || 12) * 4) / 3);
+        const height = Number(props.textheight) || usual;
+        if (height) d.style.lineHeight = `${height}px`;
       }
       if (props.textalign) d.style.textAlign = props.textalign;
       if (isTrue(props.dontwrap)) d.style.whiteSpace = "pre";
@@ -625,7 +630,7 @@ function describePart(part, originLeft, originTop) {
       d.tag = "div";
   }
   applyColors(d, part);
-  fitInside(d);
+  placeText(d, props);
   d.effects = effectsFilter(props, d.box);
   Object.assign(d, blending(props));
   // GRD-5: a graphic's fill and line gradients; any other part's
@@ -745,12 +750,11 @@ function applyColors(d, part) {
       d.style.caretColor = c.forecolor;
       d.vars["--xt-selection"] = c.hilitecolor;
       d.vars["--xt-grid"] = c.bordercolor;
-      // A field whose showBorder is false has no border, and its text has
-      // the whole rect; one whose opaque is false shows what is behind it
+      // A field whose showBorder is false has no border, its text where it
+      // was (MRG-2); one whose opaque is false shows what is behind it
       // (FDR-1), as a label in a palette needs.
       if (props.showborder !== undefined && !isTrue(props.showborder)) {
         d.style.border = "none";
-        d.style.padding = "0";
       }
       if (props.opaque !== undefined && !isTrue(props.opaque)) d.style.background = "transparent";
       dropShadow(d, props, c, String(props.style ?? "").toLowerCase());
@@ -909,27 +913,71 @@ function applyEdges(d, part, c) {
 }
 
 /**
- * Keep a small button or field within its box (PRT-21). A browser makes no
- * box smaller than its borders and padding, so they shrink to the room there
- * is; what they are otherwise is in screen.css.
+ * MRG-2 (observed in OXT-Beyond 9.7.1, 2026-12-26): how far in from its rect
+ * a field's or button's text is: left, top, right, and bottom. It is the
+ * margin, and what the borderWidth is over 2, shown or not; a field's text
+ * is 4 pixels nearer its top and bottom than that.
  */
-function fitInside(d) {
-  if (!["button", "field"].includes(d.kind) || d.input) return;
+export function textRoom(kind, props) {
+  const number = (value, other) => (String(value ?? "").trim() !== "" && Number.isFinite(Number(value)) ? Number(value) : other);
+  const field = kind === "field";
+  const all = number(props.margins, field ? 8 : 4);
+  const border = number(props.borderwidth, 2) - 2;
+  return ["left", "top", "right", "bottom"].map((side, i) => number(props[`${side}margin`], all) + border - (field && i % 2 ? 4 : 0));
+}
+
+/**
+ * Put a field's or button's text where its margins say (MRG-2), within its
+ * box (PRT-21): a browser makes no box smaller than its borders and padding,
+ * so they shrink to the room there is. Menu buttons and those with an icon
+ * have spacing of their own (screen.css).
+ */
+function placeText(d, props) {
+  if (!["button", "field"].includes(d.kind)) return;
+  if (d.input) {
+    // The box, 13 pixels wide, then the margin twice, then the label.
+    const [left, , right] = textRoom("button", { ...props, borderwidth: 2 });
+    d.style.gap = `${Math.max(0, 2 * left)}px`;
+    d.style.paddingRight = `${Math.max(0, right)}px`;
+    return;
+  }
   const { width, height } = d.box;
   const pixels = (value, usual) => (value === undefined ? usual : parseFloat(value) || 0);
   const wanted = pixels(d.style.borderWidth ?? d.style.border, 1);
   // Whole pixels: a browser rounds a border thinner than one up to one.
   const border = Math.min(wanted, Math.max(0, Math.floor(Math.min(width, height) / 2)));
   if (border < wanted) d.style.borderWidth = `${border}px`;
-  const sides = d.kind === "field" ? 3 : d.menuMode === "pulldown" ? 8 : 6;
-  const around = pixels(d.style.padding, undefined);
   const across = Math.max(0, width - 2 * border);
   const down = Math.max(0, height - 2 * border);
-  if (pixels(d.style.paddingLeft, around ?? sides) + (around ?? sides) > across) {
-    d.style.paddingLeft = d.style.paddingRight = `${Math.min(around ?? sides, across / 2)}px`;
+  if (d.menuMode || d.icon) {
+    const sides = d.menuMode === "pulldown" ? 8 : 6;
+    if (pixels(d.style.paddingLeft, sides) + sides > across) d.style.paddingLeft = d.style.paddingRight = `${Math.min(sides, across / 2)}px`;
+    return;
   }
-  const above = around ?? (d.kind === "field" ? 3 : 0);
-  if (2 * above > down) d.style.paddingTop = d.style.paddingBottom = `${down / 2}px`;
+  let [left, top, right, bottom] = textRoom(d.kind, props).map((n) => Math.max(0, n - border));
+  if (left + right > across) [left, right] = [left, right].map((n) => (n * across) / (left + right));
+  if (d.kind === "button") {
+    // A button's label is in the middle of what its margins leave, which
+    // the difference between them says; a small button has room for no more.
+    // Its formattedHeight has them whole.
+    d.fullRoom = [top, bottom].map((n) => `${n}px`);
+    [top, bottom] = [Math.max(0, top - bottom), Math.max(0, bottom - top)];
+  } else {
+    // The room below gives way to a line of text, or a field one line high
+    // would scroll by it.
+    d.fullRoom = [top, bottom].map((n) => `${n}px`);
+    const line = parseFloat(d.style.lineHeight) || Math.ceil(((Number(props.textsize) || 12) * 4) / 3);
+    bottom = Math.min(bottom, Math.max(0, down - top - line));
+  }
+  if (top + bottom > down) [top, bottom] = [top, bottom].map((n) => (n * down) / (top + bottom));
+  // A list's rows are hilited from edge to edge, so the room is in them.
+  if (d.rows) {
+    d.vars["--xt-room-left"] = `${left}px`;
+    d.vars["--xt-room-right"] = `${right}px`;
+    d.rows.left = left;
+    left = right = 0;
+  }
+  d.style.padding = [top, right, bottom, left].map((n) => `${n}px`).join(" ");
 }
 
 /** Can a pattern be put in an SVG picture, which loads nothing from elsewhere? */
@@ -1009,6 +1057,7 @@ export function measurePart(container, part) {
   // get one, and where scrollbars take room its height would be counted.
   Object.assign(el.style, { visibility: "hidden", height: d.kind === "field" ? "auto" : "max-content", overflow: "hidden" });
   if (d.kind !== "field") el.style.width = "max-content";
+  if (d.fullRoom) [el.style.paddingTop, el.style.paddingBottom] = d.fullRoom;
   (container.querySelector(".xt-card") ?? container).append(el);
   try {
     // `measureText` (MSR-2): the text alone, in the control's font, with no
@@ -4461,7 +4510,7 @@ function listField(doc, el, d, events) {
       const cell = doc.createElement("span");
       cell.className = "xt-cell";
       cell.dataset.column = String(c + 1);
-      cell.style.left = `${columns[c].left}px`;
+      cell.style.left = `${(d.rows.left ?? 0) + columns[c].left}px`;
       cell.style.width = `${columns[c].width}px`;
       if (align[c]) cell.style.textAlign = align[c];
       // A soft return, numToChar(11), breaks a line inside its cell

@@ -29,7 +29,6 @@ beeppitch
 beepsound
 blindtyping
 blinkrate
-bottommargin
 boundingbox
 breakpoints
 brush
@@ -106,7 +105,6 @@ editmenus
 editscripts
 effective
 effectrate
-eighthcolor
 emacskeybindings
 enabledtracks
 encoding
@@ -124,11 +122,9 @@ externalcommands
 externalfunctions
 externalpackages
 externals
-fifthcolor
 filetype
 fillback
 fillfore
-firstcolor
 flagged
 flaggedranges
 folder
@@ -142,7 +138,6 @@ formattedtext
 formattedtop
 formattedwidth
 formsensitive
-fourthcolor
 framerate
 freesize
 ftpproxy
@@ -157,7 +152,6 @@ hcstack
 hidebackdrop
 hideconsolewindows
 hidepalettes
-hilitedicon
 home
 hotspots
 htmltext
@@ -181,7 +175,6 @@ labelwidth
 layercliprect
 layermode
 leftbalance
-leftmargin
 libraries
 linedel
 linedelimiter
@@ -318,7 +311,6 @@ revruntimebehaviour
 revscriptdescription
 revunplacedgroupids
 rightbalance
-rightmargin
 rowdel
 rowdelimiter
 rtftext
@@ -337,7 +329,6 @@ scriptonly
 scriptparsingerrors
 scriptstatus
 scroll
-secondcolor
 securemode
 securitycategories
 securitypermissions
@@ -352,7 +343,6 @@ sessioncookiesecure
 sessionid
 sessionlifetime
 sessionsavepath
-seventhcolor
 shellcommand
 short
 showbadge
@@ -362,7 +352,6 @@ showicon
 showinvisibles
 showpen
 showselection
-sixthcolor
 size
 slices
 sockettimeoutinterval
@@ -393,14 +382,12 @@ textdata
 textshift
 theme
 themeclass
-thirdcolor
 threedhilite
 thumbcolor
 tilt
 timescale
 titlewidth
 tooltipdelay
-topmargin
 traceabort
 tracedelay
 tracereturn

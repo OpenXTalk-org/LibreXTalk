@@ -694,6 +694,8 @@ command toolsBuildSwatches
       set the showBorder of tG to false
       set the opaque of tG to false
       set the textSize of tG to 8
+      -- No room to spare around such small text.
+      set the margins of tG to "0,4,0,4"
       set the textAlign of tG to "center"
       set the foregroundColor of tG to "40,40,40"
       set the text of tG to tA[3]
@@ -742,8 +744,7 @@ command toolsBuildSwatches
          set the textSize of tG to 10
          set the textStyle of tG to "bold"
          set the textAlign of tG to "left"
-         set the leftMargin of tG to 0
-         set the rightMargin of tG to 0
+         set the margins of tG to "0,4,0,4"
          set the foregroundColor of tG to "40,40,40"
          set the rect of tG to "20,6,44,20"
          set the cSwatch of tG to tKey
@@ -2066,7 +2067,7 @@ end toolsSync
         <xt-graphic id="9444" name="sw card fill" backcolor="246,246,246" cswatch="fill" forecolor="150,150,150" opaque="true" rect="8,468,52,508" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9445" name="sw color fill" backcolor="255,255,255" cswatch="fill" forecolor="170,170,170" opaque="true" rect="12,471,48,491" threed="false"></xt-graphic>
         <xt-graphic id="9446" name="sw slash fill" cswatch="fill" forecolor="220,30,30" linesize="2" points="14,489&#10;46,473" rect="13,472,47,490" xt-style="line" threed="false"></xt-graphic>
-        <xt-field id="9447" name="sw label fill" cswatch="fill" forecolor="40,40,40" locktext="true" opaque="false" rect="10,494,50,506" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false">
+        <xt-field id="9447" name="sw label fill" cswatch="fill" bottommargin="4" forecolor="40,40,40" leftmargin="0" locktext="true" opaque="false" rect="10,494,50,506" rightmargin="0" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false" topmargin="4">
           <p>FILL</p>
         </xt-field>
       </xt-group>
@@ -2074,7 +2075,7 @@ end toolsSync
         <xt-graphic id="9449" name="sw card stroke" backcolor="246,246,246" cswatch="stroke" forecolor="150,150,150" opaque="true" rect="58,468,102,508" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9450" name="sw color stroke" backcolor="0,0,0" cswatch="stroke" forecolor="170,170,170" opaque="true" rect="62,471,98,491" threed="false"></xt-graphic>
         <xt-graphic id="9451" name="sw slash stroke" cswatch="stroke" forecolor="220,30,30" linesize="2" points="64,489&#10;96,473" rect="63,472,97,490" xt-style="line" threed="false" visible="false"></xt-graphic>
-        <xt-field id="9452" name="sw label stroke" cswatch="stroke" forecolor="40,40,40" locktext="true" opaque="false" rect="60,494,100,506" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false">
+        <xt-field id="9452" name="sw label stroke" cswatch="stroke" bottommargin="4" forecolor="40,40,40" leftmargin="0" locktext="true" opaque="false" rect="60,494,100,506" rightmargin="0" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false" topmargin="4">
           <p>STROKE</p>
         </xt-field>
       </xt-group>
@@ -2082,11 +2083,11 @@ end toolsSync
         <xt-graphic id="9454" name="sw card gline" backcolor="246,246,246" blendlevel="100" cswatch="gline" forecolor="150,150,150" opaque="true" rect="108,468,152,508" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9455" name="sw color gline" backcolor="255,255,255" cswatch="gline" forecolor="170,170,170" opaque="true" rect="112,471,148,491" threed="false" visible="false"></xt-graphic>
         <xt-graphic id="9456" name="sw slash gline" cswatch="gline" forecolor="220,30,30" linesize="2" points="114,489&#10;146,473" rect="113,472,147,490" xt-style="line" threed="false" visible="false"></xt-graphic>
-        <xt-field id="9457" name="sw label gline" cswatch="gline" forecolor="235,235,235" locktext="true" opaque="false" rect="110,494,150,506" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false" visible="false">
+        <xt-field id="9457" name="sw label gline" cswatch="gline" bottommargin="4" forecolor="235,235,235" leftmargin="0" locktext="true" opaque="false" rect="110,494,150,506" rightmargin="0" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false" topmargin="4" visible="false">
           <p>LINE W</p>
         </xt-field>
         <xt-graphic id="9458" xt-part="svgIcon" name="sw icon gline" cswatch="gline" forecolor="235,235,235" iconpresetname="" linesize="0" maintainaspectratio="true" rect="114,473,130,489" svgpath="M32,6.38H0v-3c0,0,26.05,0,27.74,0s4.26,0,4.26,0V6.38z M32,1.5H0V0c0,0,25.35,0,27.25,0S32,0,32,0V1.5z M32,14.53H0v-6c0,0,27.92,0,28.85,0s3.15,0,3.15,0V14.53z M32,25.8H0v-9c0,0,27.96,0,29.65,0c1.69,0,2.35,0,2.35,0V25.8z" threed="false"></xt-graphic>
-        <xt-field id="9459" name="sw value gline" cswatch="gline" forecolor="235,235,235" leftmargin="0" locktext="true" opaque="false" rect="131,474,151,488" rightmargin="0" showborder="false" xt-style="transparent" textsize="10" textstyle="bold" threed="false">
+        <xt-field id="9459" name="sw value gline" cswatch="gline" bottommargin="4" forecolor="235,235,235" leftmargin="0" locktext="true" opaque="false" rect="131,474,151,488" rightmargin="0" showborder="false" xt-style="transparent" textsize="10" textstyle="bold" threed="false" topmargin="4">
           <p>5 ▾</p>
         </xt-field>
       </xt-group>
@@ -2094,11 +2095,11 @@ end toolsSync
         <xt-graphic id="9461" name="sw card gborder" backcolor="246,246,246" blendlevel="100" cswatch="gborder" forecolor="150,150,150" opaque="true" rect="158,468,202,508" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9462" name="sw color gborder" backcolor="255,255,255" cswatch="gborder" forecolor="170,170,170" opaque="true" rect="162,471,198,491" threed="false" visible="false"></xt-graphic>
         <xt-graphic id="9463" name="sw slash gborder" cswatch="gborder" forecolor="220,30,30" linesize="2" points="164,489&#10;196,473" rect="163,472,197,490" xt-style="line" threed="false" visible="false"></xt-graphic>
-        <xt-field id="9464" name="sw label gborder" cswatch="gborder" forecolor="235,235,235" locktext="true" opaque="false" rect="160,494,200,506" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false" visible="false">
+        <xt-field id="9464" name="sw label gborder" cswatch="gborder" bottommargin="4" forecolor="235,235,235" leftmargin="0" locktext="true" opaque="false" rect="160,494,200,506" rightmargin="0" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false" topmargin="4" visible="false">
           <p>BDR W</p>
         </xt-field>
         <xt-graphic id="9465" xt-part="svgIcon" name="sw icon gborder" cswatch="gborder" forecolor="235,235,235" iconpresetname="" linesize="0" maintainaspectratio="true" rect="164,473,180,489" svgpath="M32,6.38H0v-3c0,0,26.05,0,27.74,0s4.26,0,4.26,0V6.38z M32,1.5H0V0c0,0,25.35,0,27.25,0S32,0,32,0V1.5z M32,14.53H0v-6c0,0,27.92,0,28.85,0s3.15,0,3.15,0V14.53z M32,25.8H0v-9c0,0,27.96,0,29.65,0c1.69,0,2.35,0,2.35,0V25.8z" threed="false"></xt-graphic>
-        <xt-field id="9466" name="sw value gborder" cswatch="gborder" forecolor="235,235,235" leftmargin="0" locktext="true" opaque="false" rect="181,474,201,488" rightmargin="0" showborder="false" xt-style="transparent" textsize="10" textstyle="bold" threed="false">
+        <xt-field id="9466" name="sw value gborder" cswatch="gborder" bottommargin="4" forecolor="235,235,235" leftmargin="0" locktext="true" opaque="false" rect="181,474,201,488" rightmargin="0" showborder="false" xt-style="transparent" textsize="10" textstyle="bold" threed="false" topmargin="4">
           <p>3 ▾</p>
         </xt-field>
       </xt-group>
@@ -2108,7 +2109,7 @@ end toolsSync
         <xt-graphic id="9469" name="sw card brush" backcolor="246,246,246" cswatch="brush" forecolor="150,150,150" opaque="true" rect="8,662,52,702" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9470" name="sw color brush" backcolor="255,255,255" cswatch="brush" forecolor="170,170,170" opaque="true" rect="12,665,48,685" threed="false"></xt-graphic>
         <xt-graphic id="9471" name="sw slash brush" cswatch="brush" forecolor="220,30,30" linesize="2" points="14,683&#10;46,667" rect="13,666,47,684" xt-style="line" threed="false" visible="false"></xt-graphic>
-        <xt-field id="9472" name="sw label brush" cswatch="brush" forecolor="40,40,40" locktext="true" opaque="false" rect="10,688,50,700" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false">
+        <xt-field id="9472" name="sw label brush" cswatch="brush" bottommargin="4" forecolor="40,40,40" leftmargin="0" locktext="true" opaque="false" rect="10,688,50,700" rightmargin="0" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false" topmargin="4">
           <p>BRUSH</p>
         </xt-field>
       </xt-group>
@@ -2116,7 +2117,7 @@ end toolsSync
         <xt-graphic id="9474" name="sw card pen" backcolor="246,246,246" cswatch="pen" forecolor="150,150,150" opaque="true" rect="58,662,102,702" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9475" name="sw color pen" backcolor="0,0,0" cswatch="pen" forecolor="170,170,170" opaque="true" rect="62,665,98,685" threed="false"></xt-graphic>
         <xt-graphic id="9476" name="sw slash pen" cswatch="pen" forecolor="220,30,30" linesize="2" points="64,683&#10;96,667" rect="63,666,97,684" xt-style="line" threed="false" visible="false"></xt-graphic>
-        <xt-field id="9477" name="sw label pen" cswatch="pen" forecolor="40,40,40" locktext="true" opaque="false" rect="60,688,100,700" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false">
+        <xt-field id="9477" name="sw label pen" cswatch="pen" bottommargin="4" forecolor="40,40,40" leftmargin="0" locktext="true" opaque="false" rect="60,688,100,700" rightmargin="0" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false" topmargin="4">
           <p>PEN</p>
         </xt-field>
       </xt-group>
@@ -2124,11 +2125,11 @@ end toolsSync
         <xt-graphic id="9479" name="sw card plsize" backcolor="246,246,246" blendlevel="100" cswatch="plsize" forecolor="150,150,150" opaque="true" rect="108,662,152,702" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9480" name="sw color plsize" backcolor="255,255,255" cswatch="plsize" forecolor="170,170,170" opaque="true" rect="112,665,148,685" threed="false" visible="false"></xt-graphic>
         <xt-graphic id="9481" name="sw slash plsize" cswatch="plsize" forecolor="220,30,30" linesize="2" points="114,683&#10;146,667" rect="113,666,147,684" xt-style="line" threed="false" visible="false"></xt-graphic>
-        <xt-field id="9482" name="sw label plsize" cswatch="plsize" forecolor="235,235,235" locktext="true" opaque="false" rect="110,688,150,700" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false" visible="false">
+        <xt-field id="9482" name="sw label plsize" cswatch="plsize" bottommargin="4" forecolor="235,235,235" leftmargin="0" locktext="true" opaque="false" rect="110,688,150,700" rightmargin="0" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false" topmargin="4" visible="false">
           <p>LINE W</p>
         </xt-field>
         <xt-graphic id="9483" xt-part="svgIcon" name="sw icon plsize" cswatch="plsize" forecolor="235,235,235" iconpresetname="" linesize="0" maintainaspectratio="true" rect="114,667,130,683" svgpath="M32,6.38H0v-3c0,0,26.05,0,27.74,0s4.26,0,4.26,0V6.38z M32,1.5H0V0c0,0,25.35,0,27.25,0S32,0,32,0V1.5z M32,14.53H0v-6c0,0,27.92,0,28.85,0s3.15,0,3.15,0V14.53z M32,25.8H0v-9c0,0,27.96,0,29.65,0c1.69,0,2.35,0,2.35,0V25.8z" threed="false"></xt-graphic>
-        <xt-field id="9484" name="sw value plsize" cswatch="plsize" forecolor="235,235,235" leftmargin="0" locktext="true" opaque="false" rect="131,668,151,682" rightmargin="0" showborder="false" xt-style="transparent" textsize="10" textstyle="bold" threed="false">
+        <xt-field id="9484" name="sw value plsize" cswatch="plsize" bottommargin="4" forecolor="235,235,235" leftmargin="0" locktext="true" opaque="false" rect="131,668,151,682" rightmargin="0" showborder="false" xt-style="transparent" textsize="10" textstyle="bold" threed="false" topmargin="4">
           <p>2 ▾</p>
         </xt-field>
       </xt-group>
@@ -2136,7 +2137,7 @@ end toolsSync
         <xt-graphic id="9486" name="sw card pfilled" backcolor="246,246,246" blendlevel="100" cswatch="pfilled" forecolor="150,150,150" opaque="true" rect="158,662,202,702" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9487" name="sw color pfilled" backcolor="255,255,255" cswatch="pfilled" forecolor="170,170,170" opaque="true" rect="162,665,198,685" threed="false" visible="false"></xt-graphic>
         <xt-graphic id="9488" name="sw slash pfilled" cswatch="pfilled" forecolor="220,30,30" linesize="2" points="164,683&#10;196,667" rect="163,666,197,684" xt-style="line" threed="false" visible="false"></xt-graphic>
-        <xt-field id="9489" name="sw label pfilled" cswatch="pfilled" forecolor="235,235,235" locktext="true" opaque="false" rect="160,688,200,700" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false">
+        <xt-field id="9489" name="sw label pfilled" cswatch="pfilled" bottommargin="4" forecolor="235,235,235" leftmargin="0" locktext="true" opaque="false" rect="160,688,200,700" rightmargin="0" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false" topmargin="4">
           <p>FILLED</p>
         </xt-field>
         <xt-graphic id="9490" name="sw filled pfilled" backcolor="235,235,235" cswatch="pfilled" forecolor="235,235,235" linesize="2" opaque="true" rect="172,668,188,682" threed="false"></xt-graphic>
@@ -2145,7 +2146,7 @@ end toolsSync
         <xt-graphic id="9492" name="sw card brushshape" backcolor="246,246,246" blendlevel="100" cswatch="brushshape" forecolor="150,150,150" opaque="true" rect="8,708,52,748" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9493" name="sw color brushshape" backcolor="255,255,255" cswatch="brushshape" forecolor="170,170,170" opaque="true" rect="12,711,48,731" threed="false" visible="false"></xt-graphic>
         <xt-graphic id="9494" name="sw slash brushshape" cswatch="brushshape" forecolor="220,30,30" linesize="2" points="14,729&#10;46,713" rect="13,712,47,730" xt-style="line" threed="false" visible="false"></xt-graphic>
-        <xt-field id="9495" name="sw label brushshape" cswatch="brushshape" forecolor="235,235,235" locktext="true" opaque="false" rect="10,734,50,746" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false">
+        <xt-field id="9495" name="sw label brushshape" cswatch="brushshape" bottommargin="4" forecolor="235,235,235" leftmargin="0" locktext="true" opaque="false" rect="10,734,50,746" rightmargin="0" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false" topmargin="4">
           <p>BRUSH #</p>
         </xt-field>
         <xt-image id="9496" name="sw shape brushshape" cswatch="brushshape" locklocation="true" rect="20,711,40,731" svgxml="&lt;svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>&lt;path fill='rgb(235,235,235)' d='M28 1h1v1h-1zM27 2h3v1h-3zM26 3h5v1h-5zM25 4h5v1h-5zM24 5h5v1h-5zM23 6h5v1h-5zM22 7h5v1h-5zM21 8h5v1h-5zM20 9h5v1h-5zM19 10h5v1h-5zM18 11h5v1h-5zM17 12h5v1h-5zM16 13h5v1h-5zM15 14h5v1h-5zM14 15h5v1h-5zM13 16h5v1h-5zM12 17h5v1h-5zM11 18h5v1h-5zM10 19h5v1h-5zM9 20h5v1h-5zM8 21h5v1h-5zM7 22h5v1h-5zM6 23h5v1h-5zM5 24h5v1h-5zM4 25h5v1h-5zM3 26h5v1h-5zM2 27h5v1h-5zM3 28h3v1h-3zM4 29h1v1h-1z'/>&lt;/svg>" threed="false"></xt-image>
@@ -2154,7 +2155,7 @@ end toolsSync
         <xt-graphic id="9498" name="sw card sprayshape" backcolor="246,246,246" blendlevel="100" cswatch="sprayshape" forecolor="150,150,150" opaque="true" rect="58,708,102,748" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9499" name="sw color sprayshape" backcolor="255,255,255" cswatch="sprayshape" forecolor="170,170,170" opaque="true" rect="62,711,98,731" threed="false" visible="false"></xt-graphic>
         <xt-graphic id="9500" name="sw slash sprayshape" cswatch="sprayshape" forecolor="220,30,30" linesize="2" points="64,729&#10;96,713" rect="63,712,97,730" xt-style="line" threed="false" visible="false"></xt-graphic>
-        <xt-field id="9501" name="sw label sprayshape" cswatch="sprayshape" forecolor="235,235,235" locktext="true" opaque="false" rect="60,734,100,746" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false">
+        <xt-field id="9501" name="sw label sprayshape" cswatch="sprayshape" bottommargin="4" forecolor="235,235,235" leftmargin="0" locktext="true" opaque="false" rect="60,734,100,746" rightmargin="0" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false" topmargin="4">
           <p>SPRAY #</p>
         </xt-field>
         <xt-image id="9502" name="sw shape sprayshape" cswatch="sprayshape" locklocation="true" rect="70,711,90,731" svgxml="&lt;svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>&lt;path fill='rgb(235,235,235)' d='M15 5h1v1h-1zM19 6h1v1h-1zM23 8h1v1h-1zM12 9h1v1h-1zM20 11h1v1h-1zM25 11h1v1h-1zM15 12h1v1h-1zM9 13h1v1h-1zM27 14h1v1h-1zM7 15h1v1h-1zM20 15h1v1h-1zM15 16h1v1h-1zM11 17h1v1h-1zM22 19h1v1h-1zM26 19h1v1h-1zM8 21h1v1h-1zM12 21h1v1h-1zM16 21h1v1h-1zM26 21h1v1h-1zM20 22h1v1h-1zM12 26h1v1h-1zM23 26h1v1h-1zM20 27h1v1h-1zM17 28h1v1h-1z'/>&lt;/svg>" threed="false"></xt-image>
@@ -2163,7 +2164,7 @@ end toolsSync
         <xt-graphic id="9504" name="sw card erasershape" backcolor="246,246,246" blendlevel="100" cswatch="erasershape" forecolor="150,150,150" opaque="true" rect="108,708,152,748" xt-style="roundRect" threed="false"></xt-graphic>
         <xt-graphic id="9505" name="sw color erasershape" backcolor="255,255,255" cswatch="erasershape" forecolor="170,170,170" opaque="true" rect="112,711,148,731" threed="false" visible="false"></xt-graphic>
         <xt-graphic id="9506" name="sw slash erasershape" cswatch="erasershape" forecolor="220,30,30" linesize="2" points="114,729&#10;146,713" rect="113,712,147,730" xt-style="line" threed="false" visible="false"></xt-graphic>
-        <xt-field id="9507" name="sw label erasershape" cswatch="erasershape" forecolor="235,235,235" locktext="true" opaque="false" rect="110,734,150,746" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false">
+        <xt-field id="9507" name="sw label erasershape" cswatch="erasershape" bottommargin="4" forecolor="235,235,235" leftmargin="0" locktext="true" opaque="false" rect="110,734,150,746" rightmargin="0" showborder="false" xt-style="transparent" textalign="center" textsize="8" threed="false" topmargin="4">
           <p>ERASE #</p>
         </xt-field>
         <xt-image id="9508" name="sw shape erasershape" cswatch="erasershape" locklocation="true" rect="120,711,140,731" svgxml="&lt;svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>&lt;path fill='rgb(235,235,235)' d='M3 3h26v1h-26zM3 4h26v1h-26zM3 5h26v1h-26zM3 6h26v1h-26zM3 7h26v1h-26zM3 8h26v1h-26zM3 9h26v1h-26zM3 10h26v1h-26zM3 11h26v1h-26zM3 12h26v1h-26zM3 13h26v1h-26zM3 14h26v1h-26zM3 15h26v1h-26zM3 16h26v1h-26zM3 17h26v1h-26zM3 18h26v1h-26zM3 19h26v1h-26zM3 20h26v1h-26zM3 21h26v1h-26zM3 22h26v1h-26zM3 23h26v1h-26zM3 24h26v1h-26zM3 25h26v1h-26zM3 26h26v1h-26zM3 27h26v1h-26zM3 28h26v1h-26z'/>&lt;/svg>" threed="false"></xt-image>

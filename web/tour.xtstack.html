@@ -81,13 +81,21 @@ on mouseUp
       if field "Styled" contains "fox" then replace "fox" with "cat" in field "Styled"
       else replace "cat" with "fox" in field "Styled"
       break
+    case "Array"
+      -- The text as the engine gives it to a script: a line, its runs, and
+      -- what each run sets (STY-5). Click a triangle to look inside.
+      set the visible of arrayEditor "Runs" to not the visible of arrayEditor "Runs"
+      break
     case "HTML"
+      hide arrayEditor "Runs"
       put the htmlText of field "Styled" into field "Source"
       break
     case "Markdown"
+      hide arrayEditor "Runs"
       put the markdownText of field "Styled" into field "Source"
       break
     case "RTF"
+      hide arrayEditor "Runs"
       put the RTFText of field "Styled" into field "Source"
       break
     case "Play tune"
@@ -194,7 +202,16 @@ on mouseUp
       set the filename of webVideo "Site video" to it
       break
   end switch
+  -- The array follows what the other buttons do to the text.
+  if there is an arrayEditor "Runs" then showRuns
 end mouseUp
+
+-- The styledText of the field, as a tree, open at the first line's runs.
+on showRuns
+  if not the visible of arrayEditor "Runs" then exit showRuns
+  set the arrayData of arrayEditor "Runs" to the styledText of field "Styled"
+  set the hilitedElement of arrayEditor "Runs" to "1,runs,2,style,textStyle"
+end showRuns
 
 -- Sent to the ball when a move without waiting brings it to the end.
 on moveStopped
@@ -339,9 +356,11 @@ end lookDark
     <xt-button id="56" name="HTML" rect="16,146,106,172"></xt-button>
     <xt-button id="57" name="Markdown" rect="112,146,202,172"></xt-button>
     <xt-button id="58" name="RTF" rect="208,146,298,172"></xt-button>
+    <xt-button id="423" name="Array" rect="304,146,394,172"></xt-button>
     <xt-field id="59" name="Source" locktext="true" rect="16,178,484,250" vscrollbar="true">
       <p></p>
     </xt-field>
+    <xt-field id="424" xt-part="arrayEditor" name="Runs" dontwrap="true" listbehavior="true" locktext="true" rect="16,178,484,250" tabstops="160" visible="false" vscrollbar="true"></xt-field>
   </xt-card>
   <xt-card id="60" xt-background="1" name="Music">
     <xt-field id="61" name="About music" locktext="true" rect="16,12,484,38">
@@ -658,7 +677,7 @@ command paintPattern
   markTool
 end paintPattern
 </script>
-    <xt-field id="191" name="About painting" locktext="true" rect="16,6,484,44">
+    <xt-field id="191" name="About painting" locktext="true" rect="16,5,484,45">
       <p>Paint here, or let a script paint. The tools look a bit like HyperCard's, if you squint. Mirrors repeat strokes; Draw Multiple leaves copies.</p>
     </xt-field>
     <xt-graphic id="203" name="Frame" xt-style="rectangle" filled="true" backcolor="white" rect="15,49,257,237"></xt-graphic>
@@ -766,7 +785,7 @@ on mouseUp
   end if
 end mouseUp
 </script>
-    <xt-field id="401" name="About brushes" locktext="true" rect="16,6,484,44">
+    <xt-field id="401" name="About brushes" locktext="true" rect="16,5,484,45">
       <p>Tonal brushes leave texture: each covers part of a pixel. A pattern paints its picture, tiled. Click one, then paint here.</p>
     </xt-field>
     <xt-graphic id="402" name="Frame" xt-style="rectangle" filled="true" backcolor="white" rect="15,49,257,237"></xt-graphic>
@@ -784,7 +803,7 @@ end mouseUp
     <xt-image id="414" name="tonal 210011" locklocation="true" rect="412,86,444,118" tooltip="hatching (210011)"></xt-image>
     <xt-image id="415" name="tonal 210012" locklocation="true" rect="448,86,480,118" tooltip="cloud (210012)"></xt-image>
     <xt-graphic id="416" name="Chosen" xt-style="rectangle" filled="false" forecolor="47,111,222" linesize="2" rect="268,50,300,82"></xt-graphic>
-    <xt-field id="417" name="Patterns label" locktext="true" opaque="false" showborder="false" rect="268,124,484,140" textsize="11"><p>Patterns (brushPattern):</p></xt-field>
+    <xt-field id="417" name="Patterns label" locktext="true" leftmargin="0" topmargin="4" rightmargin="0" bottommargin="4" opaque="false" showborder="false" rect="268,124,484,140" textsize="11"><p>Patterns (brushPattern):</p></xt-field>
     <xt-graphic id="418" name="pattern 3" xt-style="rectangle" filled="true" backpattern="3" forecolor="150,150,150" rect="268,142,300,174" tooltip="Paint with MetaCard's pattern 3"></xt-graphic>
     <xt-graphic id="419" name="pattern 15" xt-style="rectangle" filled="true" backpattern="15" forecolor="150,150,150" rect="304,142,336,174" tooltip="Paint with MetaCard's pattern 15"></xt-graphic>
     <xt-button id="420" name="No pattern" rect="344,146,484,170"></xt-button>
@@ -891,7 +910,7 @@ function ballGIF
   return base64Decode(tData)
 end ballGIF
 </script>
-    <xt-field id="261" name="About image tools" locktext="true" rect="16,6,484,44">
+    <xt-field id="261" name="About image tools" locktext="true" rect="16,5,484,45">
       <p>Take a picture of the shapes, then flip, rotate, or recolor it. The ball is an animated GIF: stop it, or step through its frames.</p>
     </xt-field>
     <xt-group id="262" name="Shapes" locklocation="true" rect="16,56,126,166">
@@ -917,7 +936,7 @@ on closeCard
   pass closeCard
 end closeCard
 </script>
-    <xt-field id="121" name="About editing" locktext="true" rect="16,12,484,66">
+    <xt-field id="121" name="About editing" locktext="true" rect="16,11,484,67">
       <p>Press Edit or browse, then click a shape, or drag a box around some. Drag them, or a handle; Delete and Command-Z undo work too. Clone, group, or ungroup them.</p>
     </xt-field>
     <xt-graphic id="122" name="Disc" backcolor="#e94b3c" rect="30,84,90,144" xt-style="oval"></xt-graphic>
@@ -1137,7 +1156,7 @@ command showSettings pEffect
   put pEffect into field "Settings"
 end showSettings
 </script>
-    <xt-field id="231" name="About effects" locktext="true" rect="16,8,484,46">
+    <xt-field id="231" name="About effects" locktext="true" rect="16,7,484,47">
       <p>Shadows, glows, and overlays on any object, as OpenXTalk keeps them: each effect is an array of settings.</p>
     </xt-field>
     <xt-graphic id="232" name="Shape" backcolor="#2f6fde" opaque="true" xt-style="roundRect" rect="40,70,170,160"></xt-graphic>
@@ -1193,7 +1212,7 @@ on mouseUp
   end if
 end mouseUp
 </script>
-    <xt-field id="241" name="About gradients" locktext="true" rect="16,8,484,46">
+    <xt-field id="241" name="About gradients" locktext="true" rect="16,7,484,47">
       <p>Drag the handles to move the gradient. Click the ramp to add a color, drag a stop to move it, or drag it down to take it away.</p>
     </xt-field>
     <xt-graphic id="242" name="Fill" opaque="true" forecolor="#555555" rect="16,56,316,186"></xt-graphic>
@@ -1363,7 +1382,7 @@ on mouseUp
   end switch
 end mouseUp
 </script>
-    <xt-field id="171" name="About windows" locktext="true" rect="16,8,484,50">
+    <xt-field id="171" name="About windows" locktext="true" leftmargin="4" rightmargin="4" rect="16,8,484,50">
       <p>Zoom this card inside its window, or draw the whole window smaller; scripts see the same sizes either way. The screens, and how far the window may be resized.</p>
     </xt-field>
     <xt-button id="172" name="Zoom card" rect="16,60,166,88"></xt-button>
@@ -1421,7 +1440,7 @@ on closeCell pRow, pColumn
   put "Row" && pRow & ", column" && pColumn && "is now" && quote & cell pRow, pColumn of field "Sheet" & quote & "." into field "Answer"
 end closeCell
 </script>
-    <xt-field id="181" name="About tables" locktext="true" rect="16,8,484,50">
+    <xt-field id="181" name="About tables" locktext="true" leftmargin="4" rightmargin="4" rect="16,8,484,50">
       <p>A table: click a cell to edit it, then Tab or Return to move on (Shift-Return breaks a line inside a cell). Data grids in OpenXTalk stacks open as tables like this.</p>
     </xt-field>
     <xt-field id="182" xt-part="dataSheet" name="Sheet" colnames="Fruit&#10;Color&#10;Price" dontwrap="true" hgrid="true" mediatalkaddressing="true" rect="16,58,316,170" xt-style="table" tabstops="100" textheight="17" vgrid="true">

@@ -1321,6 +1321,8 @@ on xtMakeScriptEditor pEd
   set the lockText of field "Line Numbers" to true
   set the dontWrap of field "Line Numbers" to true
   set the textAlign of field "Line Numbers" to "right"
+  -- A narrow column: less room at its sides, the same above as the script.
+  set the margins of field "Line Numbers" to "4,8,4,8"
   xtUseScriptText the long id of field "Line Numbers", pEd
   set the textColor of field "Line Numbers" to "128,128,128"
   set the script of field "Line Numbers" to "on selectionChanged; xtGoToNumberedLine; end selectionChanged"
