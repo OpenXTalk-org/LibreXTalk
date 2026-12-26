@@ -2204,6 +2204,41 @@ set the rect of field "Plain" to 20,60,180,81"#,
     assert_eq!(bars("Plain"), (String::new(), String::new()));
 }
 
+/// OXT-30, STF-1: a scrollbar's thumbSize, steps, and showValue, and a
+/// stack's stackFiles, there and back. The file is OXT-Beyond's own.
+#[test]
+fn oxt_30_a_scrollbars_thumb_and_the_stackfiles_are_kept() {
+    let check = |read: &PartNode| {
+        assert_eq!(prop(read, "stackfiles"), "Foo,foo.rev\nBar,/tmp/bar.rev");
+        let card = read.children.iter().find(|c| c.kind == "card").unwrap();
+        let bar = |name: &str| {
+            let found = card.children.iter().find(|c| prop(c, "name") == name);
+            let bar = found.unwrap();
+            [
+                "thumbposition",
+                "thumbsize",
+                "lineincrement",
+                "pageincrement",
+                "showvalue",
+            ]
+            .map(|p| prop(bar, p))
+            .join(" ")
+        };
+        assert_eq!(bar("a"), "50 25 2 15 ");
+        assert_eq!(bar("b"), "    ");
+        assert!(bar("d").ends_with(" true"), "{}", bar("d"));
+        let d = card.children.iter().find(|c| prop(c, "name") == "d");
+        assert_eq!(prop(d.unwrap(), "style"), "scale");
+    };
+    let read = decode(include_bytes!(
+        "../tests/oxt2/scrollbars-stackfiles.oxtstack"
+    ))
+    .unwrap();
+    check(&read);
+    let (bytes, _) = crate::oxt_write::write_stack(&read, 7000).unwrap();
+    check(&decode(&bytes).unwrap());
+}
+
 /// OXT-28: a 16-bit audioClip of format 0 is high byte first (found in the
 /// maintainer's Piano Widget demo, whose piano notes were noise when read as
 /// format 2 is). The same clip as in OXT-24, marked and ordered that way,

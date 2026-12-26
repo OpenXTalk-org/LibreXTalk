@@ -352,16 +352,28 @@ function describePart(part, originLeft, originTop) {
       // The field's own textStyle; its runs add to it (STY-3).
       if (props.textstyle) Object.assign(d.style, runCss({ textstyle: props.textstyle }));
       break;
-    case "scrollbar":
+    case "scrollbar": {
       d.tag = "input";
       d.min = Number(props.startvalue ?? 0);
       d.max = Number(props.endvalue ?? 100);
       d.value = Number(props.thumbposition ?? 0);
+      // SCB-3: its steps, OpenXTalk's shares of the range unless set, and
+      // how much of the range its thumb covers, once a script said.
+      const range = Math.abs(d.max - d.min);
+      const given = (v) => (v === undefined || v === null || String(v).trim() === "" ? undefined : Number(v));
+      d.line = given(props.lineincrement) ?? Math.max(range / 128, Math.min(1, range));
+      d.page = given(props.pageincrement) ?? range / 8;
+      d.thumbSize = given(props.thumbsize);
+      if (d.thumbSize !== undefined) d.thumbSize = Math.min(range, Math.max(0, d.thumbSize));
+      d.numberFormat = String(part.valueFormat ?? "").slice(1);
       // SCB-2: its shape says which way it goes, as in OXT.
       d.vertical = d.box.height >= d.box.width;
       // SCB-1: a standard scrollbar, a "scale" slider, or a "progress" bar.
       d.scrollStyle = ["scale", "progress"].includes(String(props.style ?? "").toLowerCase()) ? String(props.style).toLowerCase() : "scrollbar";
+      // SCB-5: only a scale shows its value.
+      d.showValue = d.scrollStyle === "scale" && isTrue(props.showvalue);
       break;
+    }
     case "image": {
       // The picture kept in the stack (a data: address from the engine,
       // BIN-9, or a Blob URL, IMG-23), else the file it names.
@@ -2705,7 +2717,15 @@ function drawnBeside(container, last, now, events) {
   for (const [old, d] of found) {
     const drawn = build(doc, d, events);
     drawn.inert = old.inert;
+    // The keyboard stays with a part drawn again (EVT-3), so a held arrow
+    // key goes on moving a slider; the person never left it.
+    const focused = old === doc.activeElement;
     old.replaceWith(drawn);
+    if (focused) {
+      restoring = true;
+      drawn.focus();
+      restoring = false;
+    }
     if (drawn.classList.contains("xt-field") || drawn.classList.contains("xt-scrolls")) placeScroll(drawn, events);
     for (const inner of drawn.querySelectorAll?.(".xt-field, .xt-scrolls") ?? []) placeScroll(inner, events);
   }
@@ -6527,16 +6547,23 @@ const THUMB = 18;
  */
 function buildSlider(el, d, events) {
   // SCB-1: the thumb is round on a scale, long on a scrollbar (a fifth of
-  // its length, at least 24 pixels), and a progress bar has none.
+  // its length, at least 24 pixels), and a progress bar has none. SCB-3: a
+  // scrollbar's thumbSize says how much of the range its thumb covers; the
+  // thumb goes only as far as leaves room for that.
+  const range = Math.abs(d.max - d.min);
+  const sized = d.scrollStyle === "scrollbar" && d.thumbSize !== undefined && range > 0;
+  const share = sized ? Math.min(1, d.thumbSize / range) : 1 / 5;
   const across = d.vertical ? d.box.width : d.box.height;
   const along = d.vertical ? d.box.height : d.box.width;
   const thumb =
-    d.scrollStyle === "progress" ? 0 : d.scrollStyle === "scrollbar" ? Math.min(along, Math.max(24, Math.round(along / 5))) : Math.min(THUMB, across);
+    d.scrollStyle === "progress" ? 0 : d.scrollStyle === "scrollbar" ? Math.min(along, Math.max(24, Math.round(along * share))) : Math.min(THUMB, across);
   el.type = "range";
   el.classList.add("xt-slider", `xt-sb-${d.scrollStyle}`);
   el.style.setProperty("--xt-across", `${across}px`);
   el.min = String(d.min);
-  el.max = String(d.max);
+  el.max = String(sized ? d.max - d.thumbSize : d.max);
+  // Fractions, when a script set some, as in a range from 0 to 1.
+  el.step = "any";
   el.value = String(d.value);
   el.disabled = !d.enabled;
   if (d.vertical) {
@@ -6545,6 +6572,7 @@ function buildSlider(el, d, events) {
   }
   el.style.setProperty("--xt-thumb", `${thumb}px`);
   if (d.accent) el.style.setProperty("--xt-accent", d.accent);
+  if (d.showValue) showsValue(el, d);
   fillSlider(el);
   // A progress bar shows a value; only a script moves it (SCB-1).
   if (d.scrollStyle === "progress") {
@@ -6557,6 +6585,27 @@ function buildSlider(el, d, events) {
     return;
   }
   el.addEventListener("input", () => sliderMoved(el, d.ref, events));
+  // SCB-3: the arrow keys go by the lineIncrement and Page Up and Page Down
+  // by the pageIncrement, each with its message.
+  el.addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // Up is back on a scrollbar, and more on a slider, as sliders have it.
+    const back = d.scrollStyle === "scrollbar" || d.vertical ? -1 : 1;
+    const [step, message] =
+      {
+        ArrowLeft: [-d.line, "scrollbarLineDec"],
+        ArrowRight: [d.line, "scrollbarLineInc"],
+        ArrowUp: back < 0 ? [-d.line, "scrollbarLineDec"] : [d.line, "scrollbarLineInc"],
+        ArrowDown: back < 0 ? [d.line, "scrollbarLineInc"] : [-d.line, "scrollbarLineDec"],
+        PageUp: back < 0 ? [-d.page, "scrollbarPageDec"] : [d.page, "scrollbarPageInc"],
+        PageDown: back < 0 ? [d.page, "scrollbarPageInc"] : [-d.page, "scrollbarPageDec"],
+        Home: [-Infinity, "scrollbarBeginning"],
+        End: [Infinity, "scrollbarEnd"],
+      }[e.key] ?? [];
+    if (!message) return;
+    e.preventDefault();
+    stepSlider(el, d, step, message, events);
+  });
   // The browser's own drag ends when a script that shows the value redraws
   // the card, and its thumb with it. So the page follows the pointer, and
   // finds the slider shown now by its reference.
@@ -6576,6 +6625,71 @@ function sliderPart(el) {
 /** Fill the track up to the thumb. */
 function fillSlider(el) {
   el.style.setProperty("--xt-at", String(sliderPart(el)));
+  el.xtShowValue?.();
+}
+
+/**
+ * SCB-5: a scale's value, under the thumb, or to its right on a vertical
+ * one, as OpenXTalk's dictionary has it. A range input can't hold text, so
+ * the text is a small picture behind the track, which moves aside for it.
+ */
+function showsValue(el, d) {
+  const size = 11;
+  if (d.vertical) el.style.paddingRight = `${Math.max(0, d.box.width - THUMB)}px`;
+  else el.style.paddingBottom = `${size + 2}px`;
+  el.style.boxSizing = "border-box";
+  el.xtShowValue = () => {
+    const text = escapeXml(shownNumber(Number(el.value), d.numberFormat));
+    const at = sliderPart(el);
+    const { width, height } = d.box;
+    const color = escapeXml(el.isConnected ? getComputedStyle(el).color : "gray");
+    // Kept inside the box at both ends.
+    const half = (text.length * size * 0.6) / 2;
+    const x = d.vertical ? THUMB + 2 : Math.min(width - half, Math.max(half, THUMB / 2 + at * (width - THUMB)));
+    const y = d.vertical ? Math.min(height - 2, THUMB / 2 + at * (height - THUMB) + size / 3) : height - 2;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><text x="${x}" y="${y}" font-family="system-ui, sans-serif" font-size="${size}" fill="${color}" text-anchor="${d.vertical ? "start" : "middle"}">${text}</text></svg>`;
+    el.style.background = `url("data:image/svg+xml,${encodeURIComponent(svg)}") no-repeat 0 0 border-box`;
+    el.dataset.shows = shownNumber(Number(el.value), d.numberFormat);
+  };
+  // Its color is known once it is on the card.
+  queueMicrotask(() => el.isConnected && el.xtShowValue());
+}
+
+/** Text as it goes in a picture's XML. */
+function escapeXml(text) {
+  return String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+
+/** A number by a numberFormat such as `0.00` or `#.##` (FMT). */
+function shownNumber(n, format) {
+  const [whole, part = ""] = (format || "0.######").split(".");
+  const least = part.replace(/[^0]/g, "").length;
+  return n.toLocaleString("en-US", {
+    useGrouping: false,
+    minimumIntegerDigits: Math.max(1, whole.replace(/[^0]/g, "").length),
+    minimumFractionDigits: least,
+    maximumFractionDigits: Math.max(least, part.length),
+  });
+}
+
+/**
+ * Move a slider by a step (SCB-3), and tell its script with the step's own
+ * message, or `scrollbarDrag` when nothing handles that one, as OpenXTalk's
+ * dictionary describes.
+ */
+function stepSlider(el, d, step, message, events) {
+  const [min, max, value] = [el.min, el.max, el.value].map(Number);
+  const next = String(Math.min(max, Math.max(min, sliderValue(d, value + step, min, max))));
+  if (next === el.value) return;
+  el.value = next;
+  sliderMoved(el, d.ref, events, events.heard?.(d.ref, message) ? message : "scrollbarDrag");
+}
+
+/** Whole numbers, except across a short range, which has fractions. */
+function sliderValue(d, value, min, max) {
+  const range = Math.abs(d.max - d.min);
+  if (range >= 10 || value <= min || value >= max) return Number.isInteger(value) || range < 10 ? value : Math.round(value);
+  return Number(value.toPrecision(4));
 }
 
 /** Follow the pointer from a press on a slider to its release (SLD-2). */
@@ -6593,13 +6707,18 @@ function dragSlider(el, d, thumb, start, events) {
   // brings the thumb there.
   const [at, room] = along(el, start);
   const off = at - sliderPart(el) * room;
-  const held = Math.abs(off) <= (thumb * zoomOf(el)) / 2 ? off : 0;
+  const onThumb = Math.abs(off) <= (thumb * zoomOf(el)) / 2;
+  // SCB-3: beside a scrollbar's thumb, a press goes a page that way, and
+  // goes on while it is held, until the thumb is under the pointer.
+  if (d.scrollStyle === "scrollbar" && !onThumb) return pageSlider(el, d, thumb, start, off > 0, { shown, along, events });
+  const held = onThumb ? off : 0;
   const follow = (e) => {
     const now = shown();
     if (!now) return;
     const [place, length] = along(now, e);
     const part = length > 0 ? Math.min(1, Math.max(0, (place - held) / length)) : 0;
-    const value = String(Math.round(d.min + part * (d.max - d.min)));
+    const [min, max] = [Number(now.min), Number(now.max)];
+    const value = String(sliderValue(d, min + part * (max - min), min, max));
     if (value === now.value) return;
     now.value = value;
     sliderMoved(now, d.ref, events);
@@ -6620,30 +6739,65 @@ function dragSlider(el, d, thumb, start, events) {
   follow(start);
 }
 
+/** A press beside a scrollbar's thumb: a page at a time (SCB-3). */
+function pageSlider(el, d, thumb, start, forward, { shown, along, events }) {
+  const doc = el.ownerDocument;
+  let pointer = start;
+  const step = () => {
+    const now = shown();
+    if (!now) return;
+    const [at, room] = along(now, pointer);
+    const off = at - sliderPart(now) * room;
+    // The thumb is there, or the pointer went to its other side.
+    if (forward ? off <= (thumb * zoomOf(now)) / 2 : off >= -(thumb * zoomOf(now)) / 2) return;
+    stepSlider(now, d, forward ? d.page : -d.page, forward ? "scrollbarPageInc" : "scrollbarPageDec", events);
+  };
+  const still = (e) => e.preventDefault();
+  const moved = (e) => (pointer = e);
+  // As a held key repeats: a pause first, then steadily.
+  let timer = setTimeout(function again() {
+    step();
+    timer = setTimeout(again, 80);
+  }, 400);
+  const done = () => {
+    clearTimeout(timer);
+    doc.removeEventListener("mousedown", still, true);
+    doc.removeEventListener("pointermove", moved);
+    doc.removeEventListener("pointerup", done);
+    doc.removeEventListener("pointercancel", done);
+  };
+  doc.addEventListener("mousedown", still, true);
+  doc.addEventListener("pointermove", moved);
+  doc.addEventListener("pointerup", done);
+  doc.addEventListener("pointercancel", done);
+  step();
+}
+
 /** Sliders whose `scrollbarDrag` is running, with the value to send next. */
 const sliding = new Map();
 
 /**
  * The person moved a slider: its thumbPosition follows at once, and its
- * script gets `scrollbarDrag` with the value (SLD-2). While a handler runs
+ * script gets `scrollbarDrag` with the value (SLD-2), or the message of the
+ * step it took (SCB-3). While a handler runs
  * only the newest value waits, so a fast drag never piles up messages.
  */
-function sliderMoved(el, ref, events) {
+function sliderMoved(el, ref, events, message = "scrollbarDrag") {
   fillSlider(el);
   if (sliding.has(ref)) {
-    sliding.set(ref, el.value);
+    sliding.set(ref, [el.value, message]);
     return;
   }
-  const tell = (value) => {
+  const tell = (value, message) => {
     sliding.set(ref, null);
     events.set(ref, "thumbPosition", value);
-    Promise.resolve(events.send(ref, "scrollbarDrag", [value])).finally(() => {
+    Promise.resolve(events.send(ref, message, [value])).finally(() => {
       const next = sliding.get(ref);
       sliding.delete(ref);
-      if (next !== null && next !== undefined && next !== value) tell(next);
+      if (next && next[0] !== value) tell(...next);
     });
   };
-  tell(el.value);
+  tell(el.value, message);
 }
 
 /**

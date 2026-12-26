@@ -3987,6 +3987,18 @@ impl World {
                 let tall = b - t >= r - l;
                 return Ok(if tall { "vertical" } else { "horizontal" }.to_string());
             }
+            // SCB-3: not set, OpenXTalk's shares of the whole range.
+            "thumbsize" | "pageincrement" | "lineincrement" if obj.kind == ObjKind::Scrollbar => {
+                let (start, end) = self.scrollbar_range(id);
+                let range = (end - start).abs();
+                let own = obj.props.get(&key).and_then(|v| to_number(v.text()).ok());
+                return Ok(format_number(match (key.as_str(), own) {
+                    ("thumbsize", Some(n)) => n.min(range),
+                    (_, Some(n)) => n,
+                    ("lineincrement", None) => range / 128.0,
+                    (_, None) => range / 8.0,
+                }));
+            }
             // SYN-4: invisible (inv) is the opposite of visible, as in
             // OpenXTalk; only visible is kept.
             "invisible" => {
@@ -4618,6 +4630,32 @@ impl World {
             };
             return self.set_prop(id, "enabled", if on { "false" } else { "true" });
         }
+        // SCB-3, SCB-4: the thumb's size and steps, and the thumb kept in range.
+        if kind == ObjKind::Scrollbar {
+            let size = matches!(
+                key.as_str(),
+                "thumbsize" | "pageincrement" | "lineincrement"
+            );
+            let ranges = matches!(key.as_str(), "startvalue" | "endvalue" | "thumbposition");
+            if (size || ranges || key == "style") && !value.trim().is_empty() {
+                if size {
+                    let n = to_number(value).map_err(|_| {
+                        XtError::new(format!("The {name} is a number, not \"{value}\""))
+                    })?;
+                    // Observed: a step loses its sign. A thumb's size has none to
+                    // lose here (OXT-Beyond keeps a negative one).
+                    let n = if key == "thumbsize" {
+                        n.max(0.0)
+                    } else {
+                        n.abs()
+                    };
+                    self.set_prop_plain(id, &key, &format_number(n))?;
+                } else {
+                    self.set_prop_plain(id, name, value)?;
+                }
+                return self.keep_thumb_in_range(id);
+            }
+        }
         // MHC-15: a card's or background's showPict shows and hides its
         // picture, as `show card picture` does in HyperCard.
         if key == "showpict" && matches!(kind, ObjKind::Card | ObjKind::Background) {
@@ -4664,6 +4702,38 @@ impl World {
                     }
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// A scrollbar's startValue and endValue, as numbers.
+    fn scrollbar_range(&self, id: ObjId) -> (f64, f64) {
+        let number = |name, other| {
+            let text = self.get_prop(id, name).unwrap_or_default();
+            to_number(&text).unwrap_or(other)
+        };
+        (number("startvalue", 0.0), number("endvalue", 100.0))
+    }
+
+    /// SCB-4 (observed in OXT-Beyond, 2026-12-25): the thumbPosition stays
+    /// between the startValue and the endValue; a standard scrollbar's goes
+    /// only as far as leaves room for its thumb, once its thumbSize is set.
+    fn keep_thumb_in_range(&mut self, id: ObjId) -> Result<(), XtError> {
+        let Ok(thumb) = to_number(&self.get_prop(id, "thumbposition")?) else {
+            return Ok(());
+        };
+        let (start, end) = self.scrollbar_range(id);
+        let own = |name: &str| self.get(id).and_then(|o| o.props.get(name));
+        let bar = !matches!(
+            self.get_prop(id, "style")?.trim().to_lowercase().as_str(),
+            "scale" | "progress"
+        );
+        let size = own("thumbsize").and_then(|v| to_number(v.text()).ok());
+        let room = size.filter(|_| bar).unwrap_or(0.0);
+        let (low, high) = (start.min(end), start.max(end));
+        let kept = thumb.min(high - room).max(low);
+        if kept != thumb {
+            self.set_prop_plain(id, "thumbposition", &format_number(kept))?;
         }
         Ok(())
     }
@@ -5082,6 +5152,10 @@ impl World {
                 }
             }
             return Ok(());
+        }
+        // STF-1: the last line's end isn't kept, as observed.
+        if key == "stackfiles" && kind == ObjKind::Stack && value.ends_with('\n') {
+            return self.set_prop_plain(id, name, value.trim_end_matches('\n'));
         }
         if key == "filename" && kind == ObjKind::Stack {
             self.files.insert(id, value.to_string());

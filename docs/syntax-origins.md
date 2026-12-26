@@ -135,8 +135,11 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `radioBehavior`, `hilitedButton`, `hilitedButtonId`, `hilitedButtonName` | LC, OXT | A group's radio buttons as one set; which is hilited | built | GRP-4, GRP-5 |
 | `vScrollbar`, `hScrollbar`, `vScroll`, `hScroll` on groups | MC, LC, OXT | A scrolling group | built | SCL-3 |
 | `tabGroupBehavior`, `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll` | LC, OXT | Groups | planned | |
-| `lineInc`, `pageInc`, `thumbSize`, `showValue` | MC, LC, OXT | Scrollbar controls | planned | |
-| `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `stackFiles`, `cantAbort` | MC, LC, OXT | Stacks | planned | |
+| `lineInc`, `pageInc`, `thumbSize`, `showValue` | MC, LC, OXT | A scrollbar's steps, how much its thumb covers, and a scale's value in view | built | SCB-3 to SCB-5 |
+| `stackFiles` | MC, LC, OXT | The files of stacks a stack's scripts name | built | STF-1 |
+| `the stacks`, `the directories`, `fontSizes`, `fontStyles` | MC, LC, OXT | Files of the stacks in memory; the folders; a font's sizes and styles | built | LST-3, FLD-5, FNT-7 |
+| `eventShiftKey` and the other `event...Key` functions | LC 8.1, OXT | The modifier keys when the message came | built | KEY-13 |
+| `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `cantAbort` | MC, LC, OXT | Stacks | planned | |
 | `destroyStack`, `destroyWindow` | MC 1.0; LC, OXT | Take a closed stack's file out of memory; free its window | destroyStack built, destroyWindow kept with no effect | WIN-45 |
 | `gradientRampEditor` (`com.livecode.widget.gradientrampeditor`), `gradientStops`, `selectedStop`, `gradientStopsChanged`, `selectedStopChanged` | LC, OXT | The Gradient Ramp Editor widget, as a scripted stand-in drawn by the page (GRE-1 to GRE-4) | built | |
 | `piano` (`org.openxtalk.widget.pianowidget`), `lowOctave`, `highOctave`, `octaveCount`, `hilitedNotes`, `addHilitedNotes`, `unhiliteNotes`, `hilitedNotesRefresh`, `colorNotes`, `chordFormula`, `chordPreset`, `chordPresets`, `lockToScale`, `lockToTonicWithScale`, `naturalsColor`, `whiteKeysColor`, `accidentalsColor`, `blackKeysColor`, `clickedHiliteColor`, `noteOn`, `noteOff` | OXT (the maintainer's Piano Widget 1.3.7, an OpenXTalk extension) | A keyboard of MIDI notes that sends noteOn and noteOff, ported as a standard kind drawn by the page (PNO-1 to PNO-11) | built | |
