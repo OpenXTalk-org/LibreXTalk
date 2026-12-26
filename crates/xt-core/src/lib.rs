@@ -33,6 +33,7 @@ pub mod markdown;
 pub mod menus;
 pub mod music;
 mod objects;
+mod oxt_search;
 pub mod sound_file;
 pub use objects::PATTERN_PROPS;
 pub mod paint;

@@ -1027,6 +1027,25 @@ test("a loop waiting for the sound ends when the page hears it end (SND-11)", as
   assert.deepEqual(ui.out, ["ended done"]);
 });
 
+test("a searchField saved in OpenXTalk's format is one again when opened", async () => {
+  // OXT-33, OXT-34: a group in the file, with what it is as custom properties.
+  const first = await host({}, new StackLibrary(new FakeStorage()));
+  await first.h.run(`create stack "Oxt"
+set the defaultStack to "Oxt"
+create searchField "Find"
+set the text of button "Find" to "Apple" & return & "Banana"
+set the iconPath of button "Find" to "M0,0 L10,5 L0,10 Z"
+set the rect of button "Find" to "20,20,200,46"
+save stack "Oxt" as "find.oxtstack"`);
+  const bytes = first.library.openBytes("find.oxtstack");
+  const { h, ui } = await host({ file: { name: "find.oxtstack", text: new TextDecoder().decode(bytes), bytes } });
+  await h.run(`answer file "Pick a stack"
+open stack it
+put the name of button 1 && the menuMode of button 1 && line 2 of the text of button 1
+put the iconPath of button 1 & "[" & the customKeys of button 1 & "]" && the rect of button 1 && the number of controls`);
+  assert.deepEqual(ui.out, ['searchField "Find" comboBox Banana', "M0,0 L10,5 L0,10 Z[] 20,20,200,46 1"]);
+});
+
 test("a binary OpenXTalk stack opens from the bytes the person picked", async () => {
   // OXT-5: the page hands the engine the file's bytes, not text, which
   // would spoil a binary stack.
