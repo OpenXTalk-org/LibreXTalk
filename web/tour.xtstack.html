@@ -295,7 +295,7 @@ end lookDark
     <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15" vscrollbar="true">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the View menu, or a link:</p>
-      <p>New: <a href="Fields">Fields</a> and their kinds, <a href="Buttons">Buttons</a> as HyperCard drew them, <a href="Image tools">Image tools</a>, <a href="Effects">Effects</a>, <a href="Gradients">Gradients</a>, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors and <a href="Brushes">tonal brushes</a>, and <a href="Tables">Tables</a></p>
+      <p>New: <a href="Fields">Fields</a> and their kinds, <a href="Buttons">Buttons</a> as HyperCard drew them, <a href="Image tools">Image tools</a>, <a href="Effects">Effects</a>, <a href="Gradients">Gradients</a>, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors and <a href="Brushes">tonal brushes</a>, <a href="Tables">Tables</a>, and <a href="Speech and data">Speech and data</a></p>
       <p><a href="Windows">Windows</a> that zoom and scale, <a href="Pictures">Pictures</a> and icons, <a href="Editing">Editing</a> with the mouse, and <a href="Paths">Paths</a> with curves</p>
       <p><a href="Parts">Parts</a> written in xTalk, <a href="Colors">Colors</a> in every form, <a href="Styled text">Styled text</a>, <a href="Music">Music</a>, and <a href="Motion">Motion</a></p>
       <p><a href="More">More</a>: dialogs, dates, and timers, the <a href="Web">Web</a>, and <a href="Try the language">scripts to try</a></p>
@@ -1583,6 +1583,64 @@ end mouseUp
     </xt-field>
     <xt-button id="276" name="Array Editor" rect="128,258,372,282"></xt-button>
     <xt-field id="277" xt-part="arrayEditor" name="Tree" dontwrap="true" listbehavior="true" locktext="true" rect="16,148,484,250" tabstops="120" visible="false" vscrollbar="true"></xt-field>
+  </xt-card>
+  <xt-card id="430" xt-background="1" name="Speech and data">
+    <script type="text/x-xtalk">
+-- Speech with the system's own voices (TTS-1), a document read as XML and
+-- asked with XPath (XML-8), and a small database in memory (DB-6).
+on mouseUp
+  switch the short name of the target
+    case "Speak"
+      speak field "Words"
+      break
+    case "Stop"
+      stopSpeech
+      break
+    case "Ask XML"
+      askXML
+      break
+    case "Ask a database"
+      askDatabase
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+
+on askXML
+  put "<pets><pet age='4'>Rex</pet><pet age='9'>Tom</pet></pets>" into tText
+  put XMLCreateTree(tText, true, true, false) into tTree
+  put "The document: " & tText & return into tOut
+  put "//pet: " & XMLDataFromXPathQuery(tTree, "//pet", comma) & return after tOut
+  put "//pet[@age > 5]: " & XMLDataFromXPathQuery(tTree, "//pet[@age > 5]") after tOut
+  XMLDeleteTree tTree
+  put tOut into field "Found"
+end askXML
+
+on askDatabase
+  put openDatabase("sqlite", ":memory:") into tDB
+  if tDB is not an integer then
+    -- A page built without the database module says so.
+    put tDB into field "Found"
+    exit askDatabase
+  end if
+  executeSQL tDB, "create table pets (name text, age integer)"
+  executeSQL tDB, "insert into pets values ('Rex', 4), ('Tom', 9), ('Ada', 2)"
+  put "Pets by age:" & return & dataFromQuery(tab, return, tDB, "select name, age from pets order by age") into field "Found"
+  closeDatabase tDB
+end askDatabase
+</script>
+    <xt-field id="431" name="About speech" locktext="true" rect="16,12,484,48">
+      <p>Speech with your system's own voices, and scripts that ask an XML document or an SQL database.</p>
+    </xt-field>
+    <xt-field id="432" name="Words" rect="16,56,484,84">
+      <p>Hello from libreXTalk.</p>
+    </xt-field>
+    <xt-button id="433" name="Speak" rect="16,92,126,116"></xt-button>
+    <xt-button id="434" name="Stop" rect="134,92,244,116"></xt-button>
+    <xt-button id="435" name="Ask XML" rect="16,124,126,148"></xt-button>
+    <xt-button id="436" name="Ask a database" rect="134,124,244,148"></xt-button>
+    <xt-field id="437" name="Found" locktext="true" vscrollbar="true" rect="16,156,484,250"></xt-field>
   </xt-card>
   <xt-card id="140" xt-background="1" name="Try the language">
     <script type="text/x-xtalk">

@@ -104,3 +104,15 @@ end xtReplaceClip
 private function xtIsMovieKind pKind
   return pKind is among the items of "mp4,webm,avi,mpeg"
 end xtIsMovieKind
+
+-- PLY-14: a play sentence as a MIDI file, as the General Music library's
+-- makeSMF writes one: the path gets ".mid" if it doesn't end in it.
+on makeSMF pSentence, pTempo, pInstrument, pPath
+  local tData, tProblem
+  if pPath is empty then throw "makeSMF needs the path of the file to write"
+  if not (pPath ends with ".mid") then put ".mid" after pPath
+  put playSentenceToMIDIData(pSentence, pTempo, pInstrument) into tData
+  put tData into URL ("binfile:" & pPath)
+  put the result into tProblem
+  if tProblem is not empty then throw "makeSMF:" && tProblem
+end makeSMF

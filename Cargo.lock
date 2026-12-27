@@ -468,13 +468,14 @@ dependencies = [
 
 [[package]]
 name = "xt-cli"
-version = "26.0.0-beta.3"
+version = "26.0.0-beta.4"
 dependencies = [
  "rustyline",
  "xt-compress",
  "xt-core",
  "xt-database",
  "xt-image",
+ "xt-midi",
  "xt-outline",
  "xt-speech",
  "xt-stackfile",
@@ -483,7 +484,7 @@ dependencies = [
 
 [[package]]
 name = "xt-compress"
-version = "26.0.0-beta.3"
+version = "26.0.0-beta.4"
 dependencies = [
  "miniz_oxide",
  "xt-core",
@@ -491,11 +492,12 @@ dependencies = [
 
 [[package]]
 name = "xt-core"
-version = "26.0.0-beta.3"
+version = "26.0.0-beta.4"
 dependencies = [
  "xt-compress",
  "xt-database",
  "xt-image",
+ "xt-midi",
  "xt-outline",
  "xt-speech",
  "xt-xml",
@@ -503,7 +505,7 @@ dependencies = [
 
 [[package]]
 name = "xt-database"
-version = "26.0.0-beta.3"
+version = "26.0.0-beta.4"
 dependencies = [
  "rusqlite",
  "xt-core",
@@ -511,7 +513,7 @@ dependencies = [
 
 [[package]]
 name = "xt-database-web"
-version = "26.0.0-beta.3"
+version = "26.0.0-beta.4"
 dependencies = [
  "rsqlite-vfs",
  "xt-core",
@@ -520,7 +522,7 @@ dependencies = [
 
 [[package]]
 name = "xt-image"
-version = "26.0.0-beta.3"
+version = "26.0.0-beta.4"
 dependencies = [
  "gif",
  "image-webp",
@@ -532,11 +534,11 @@ dependencies = [
 
 [[package]]
 name = "xt-macfile"
-version = "26.0.0-beta.3"
+version = "26.0.0-beta.4"
 
 [[package]]
 name = "xt-mhc-stak"
-version = "26.0.0-beta.3"
+version = "26.0.0-beta.4"
 dependencies = [
  "xt-core",
  "xt-image",
@@ -544,8 +546,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "xt-midi"
+version = "26.0.0-beta.4"
+dependencies = [
+ "xt-core",
+]
+
+[[package]]
 name = "xt-outline"
-version = "26.0.0-beta.3"
+version = "26.0.0-beta.4"
 dependencies = [
  "skrifa",
  "xt-core",
@@ -553,7 +562,7 @@ dependencies = [
 
 [[package]]
 name = "xt-speech"
-version = "26.0.0-beta.3"
+version = "26.0.0-beta.4"
 dependencies = [
  "objc2",
  "objc2-foundation",
@@ -562,7 +571,7 @@ dependencies = [
 
 [[package]]
 name = "xt-stackfile"
-version = "26.0.0-beta.3"
+version = "26.0.0-beta.4"
 dependencies = [
  "xt-compress",
  "xt-core",
@@ -572,12 +581,13 @@ dependencies = [
 
 [[package]]
 name = "xt-wasm"
-version = "26.0.0-beta.3"
+version = "26.0.0-beta.4"
 dependencies = [
  "xt-compress",
  "xt-core",
  "xt-database",
  "xt-image",
+ "xt-midi",
  "xt-outline",
  "xt-speech",
  "xt-stackfile",
@@ -586,7 +596,7 @@ dependencies = [
 
 [[package]]
 name = "xt-xml"
-version = "26.0.0-beta.3"
+version = "26.0.0-beta.4"
 dependencies = [
  "xt-core",
 ]
