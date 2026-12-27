@@ -14,6 +14,7 @@ xt-stackfile = { path = "../xt-stackfile", features = ["outside-tool"] }
 xt-compress = { path = "../xt-compress" }
 xt-image = { path = "../xt-image" }
 xt-xml = { path = "../xt-xml" }
+xt-speech = { path = "../xt-speech" }
 # Optional (DB-1): SQLite is C, so this needs a C compiler; build with
 # --no-default-features to do without it.
 xt-database = { path = "../xt-database", optional = true }

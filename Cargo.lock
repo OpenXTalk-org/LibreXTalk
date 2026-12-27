@@ -411,6 +411,7 @@ dependencies = [
  "xt-database",
  "xt-image",
  "xt-outline",
+ "xt-speech",
  "xt-stackfile",
  "xt-xml",
 ]
@@ -431,6 +432,7 @@ dependencies = [
  "xt-database",
  "xt-image",
  "xt-outline",
+ "xt-speech",
  "xt-xml",
 ]
 
@@ -476,6 +478,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "xt-speech"
+version = "26.0.0-beta.3"
+dependencies = [
+ "xt-core",
+]
+
+[[package]]
 name = "xt-stackfile"
 version = "26.0.0-beta.3"
 dependencies = [
@@ -494,6 +503,7 @@ dependencies = [
  "xt-database",
  "xt-image",
  "xt-outline",
+ "xt-speech",
  "xt-stackfile",
  "xt-xml",
 ]

@@ -16,6 +16,7 @@ import { APART_FROM, PictureUrls } from "./picture-urls.mjs";
 import { acceptFor, playableWav, wavSamples } from "./ui.mjs";
 import { fontStack, setPseudoFonts } from "./fonts.mjs";
 import { NativeApp, systemMenus } from "./native.mjs";
+import { PageSpeech } from "./speech.mjs";
 import { describeWindows, findShortcut } from "./backend.mjs";
 import { withoutNativeFrame } from "./screen.mjs";
 
@@ -1262,6 +1263,77 @@ test("in a native app, databases are the app's (FGN-1, DB-1)", async () => {
   // An error stops the script, and `try` catches it.
   await h.run("try\ncloseDatabase 9\ncatch e\nput e\nend try");
   assert.equal(ui.out.at(-1), "revdberr,no");
+});
+
+test("speak uses the browser's voices (TTS-1 to TTS-4)", async () => {
+  const said = [];
+  const voices = [
+    { name: "Samantha", lang: "en-US" },
+    { name: "Eddy (English (US))", lang: "en-US" },
+    { name: "Amélie", lang: "fr-CA" },
+  ];
+  const synth = {
+    speaking: false,
+    pending: false,
+    getVoices: () => voices,
+    speak(u) {
+      said.push(u);
+      this.speaking = true;
+    },
+    cancel() {
+      this.speaking = false;
+    },
+  };
+  class Utterance {
+    constructor(text) {
+      this.text = text;
+    }
+  }
+  const { h, ui } = await host();
+  // A browser that can't speak: the result says so, and nothing stops.
+  await h.run('speak "x"\nput the result\nput isSpeaking() & "|" & speechVoices() & "|"');
+  assert.deepEqual(ui.out.splice(0), ["Text to speech isn't available in this browser", "false||"]);
+  h.speech = PageSpeech.find({ speechSynthesis: synth, SpeechSynthesisUtterance: Utterance });
+  await h.run(`speak "Hé" && "you"
+    put isSpeaking()
+    stopSpeech
+    put revIsSpeaking()
+    put speechVoices()
+    put speechVoices("female")
+    speak "a" with voice "eddy"
+    speak "b" with female voice
+    setSpeechVoice "Amélie"
+    setSpeechSpeed 90
+    setSpeechPitch 84
+    setSpeechVolume 50
+    put getSpeechVolume()
+    revSpeak "c"
+    setSpeechVoice "nobody"
+    speak "d"
+    try
+      setSpeechSpeed "fast"
+    catch e
+      put e
+    end try`);
+  assert.deepEqual(ui.out, [
+    "true",
+    "false",
+    "Samantha\nEddy (English (US))\nAmélie",
+    "Samantha",
+    "50",
+    'setSpeechSpeed: "fast" is not a number',
+  ]);
+  assert.deepEqual(
+    said.map((u) => [u.text, u.voice?.name, u.rate, u.pitch, u.volume]),
+    [
+      ["Hé you", undefined, undefined, undefined, 1],
+      ["a", "Eddy (English (US))", undefined, undefined, 1],
+      ["b", "Samantha", undefined, undefined, 1],
+      ["c", "Amélie", 0.5, 2, 0.5],
+      ["d", undefined, 0.5, 2, 0.5],
+    ],
+  );
+  assert.equal(PageSpeech.find({}), null);
 });
 
 test("in a native app on macOS, answer and ask are the system's alerts (STA-20)", async () => {

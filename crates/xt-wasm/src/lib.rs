@@ -571,6 +571,7 @@ impl Default for Engine {
         xt_image::register(&mut interp);
         xt_xml::register(&mut interp);
         xt_database::register(&mut interp);
+        xt_speech::register(&mut interp);
         // OUT-5: text outlines are an add-in a build may leave out (the
         // `outlines` feature); without it, `textOutlines` says so.
         #[cfg(feature = "outlines")]

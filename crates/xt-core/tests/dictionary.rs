@@ -208,6 +208,7 @@ fn engine_with_modules() -> Interpreter {
     xt_xml::register(&mut engine);
     xt_outline::register(&mut engine);
     xt_database::register(&mut engine);
+    xt_speech::register(&mut engine);
     engine
 }
 

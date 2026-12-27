@@ -30,6 +30,7 @@
 // In a native app (STA-5) there are real files: `native` (native.mjs) shows
 // the system's file dialogs, and full paths are on the disk.
 
+import { PageSpeech } from "./speech.mjs";
 import { after } from "./timer.mjs";
 import { acceptFor } from "./ui.mjs";
 
@@ -350,6 +351,12 @@ export class BrowserHost {
       // FGN-1, DB-1: a library outside the engine, which only the native app
       // has so far.
       foreign: async (req) => {
+        // TTS-1: the browser speaks, or the app where its web view can't.
+        if (req.library === "speech") {
+          this.speech ??= PageSpeech.find(globalThis);
+          if (this.speech) return this.speech.call(req.name, req.args);
+          if (!this.native) return PageSpeech.none(req.name);
+        }
         if (!this.native) throw new Error(`${req.name}: a web page has no ${req.library} library yet; the libreXTalk app and xt do`);
         return this.native.foreign(req.library, req.name, req.args);
       },

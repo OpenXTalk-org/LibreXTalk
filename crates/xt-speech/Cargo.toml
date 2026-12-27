@@ -1,0 +1,15 @@
+[package]
+name = "xt-speech"
+description = "Text to speech for libreXTalk, by the voices each system has"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+xt-core = { path = "../xt-core" }
+
+# Without `system` there is only the list of functions, for an engine whose
+# host speaks some other way, as a web page does.
+[features]
+default = ["system"]
+system = []

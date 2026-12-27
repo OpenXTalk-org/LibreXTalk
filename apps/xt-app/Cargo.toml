@@ -15,6 +15,8 @@ publish = false
 xt-core = { path = "../../crates/xt-core" }
 # Databases for scripts (DB-1): SQLite, which is C and needs a C compiler.
 xt-database = { path = "../../crates/xt-database" }
+# Speech where the web view has none (TTS-1), as on Linux.
+xt-speech = { path = "../../crates/xt-speech" }
 # MAF-18: StuffIt archives the engine can't read open with the user's unar.
 xt-stackfile = { path = "../../crates/xt-stackfile", features = ["outside-tool"] }
 

@@ -279,3 +279,5 @@ Most of the code was written by an AI assistant (Claude) working with the mainta
 | OXT-Beyond 9.7.1, sandbox runs, 2026-12-26: what the database functions and commands gave for SQLite databases in memory | observed behavior | *observed behavior*: DB-1 to DB-5 |
 | MediaTalk Reference, Oracle Media Objects 1.0.4.9, hypercard.org mirror, its index of 421 entries (no database words); MetaCard Guide (the maintainer's copy), searched for database words; 2026-12-26 | docs | *docs only*: `docs/syntax-origins.md` |
 | SQLite, through the crates `rusqlite` 0.44.0 and `libsqlite3-sys` 0.41.0 | public domain; MIT | *dependency*: `crates/xt-database` |
+| OXT-Beyond 9.7.1's Dictionary, 2026-12-26: `revSpeak` and the other speech commands and functions | docs | *docs only*: TTS-1 to TTS-3 |
+| A HyperCard sound tutorial (`hcsound.html`, "Teach Yourself HyperCard", MacFormat CD 46, discmaster.textfiles.com), as a web search quoted it, 2026-12-26: `speak ... with female voice`, `with voice otis` | docs | *docs only*: TTS-4 |
