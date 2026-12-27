@@ -224,7 +224,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     /// A folder with a bank and a `fluidsynth` that makes no sound: it
-    /// writes down what it is given and takes a while.
+    /// writes down what it is given and takes a while. `printf`, as the
+    /// `echo` of Linux's sh takes the first word, `-n`, for its own.
     fn pretend(name: &str, seconds: &str) -> (PathBuf, FluidSynth) {
         let folder = std::env::temp_dir().join(format!("xt-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
@@ -233,7 +234,7 @@ mod tests {
         let program = folder.join("fluidsynth");
         let log = folder.join("log");
         let script = format!(
-            "#!/bin/sh\necho \"$@\" >> '{}'\nexec sleep {seconds}\n",
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nexec sleep {seconds}\n",
             log.display()
         );
         std::fs::write(&program, script).unwrap();
@@ -251,6 +252,19 @@ mod tests {
         log.lines().count()
     }
 
+    /// Wait until it has started this often, but not forever.
+    fn until_started(folder: &Path, times: usize) {
+        let since = Instant::now();
+        while starts(folder) < times {
+            assert!(
+                since.elapsed() < Duration::from_secs(30),
+                "started {} times, not {times}",
+                starts(folder)
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     #[test]
     fn sbk_15_the_program_plays_a_file_and_is_stopped() {
         let (folder, player) = pretend("stop", "30");
@@ -258,9 +272,7 @@ mod tests {
         assert_eq!(player.load(&song(), Some(&bank)), Ok(2.0));
         assert!(!player.is_playing());
         player.start(false);
-        while starts(&folder) == 0 {
-            thread::sleep(Duration::from_millis(10));
-        }
+        until_started(&folder, 1);
         assert!(player.is_playing());
         let log = std::fs::read_to_string(folder.join("log")).unwrap();
         assert!(log.starts_with(&format!("-n -i -q {} ", bank.display())));
@@ -288,9 +300,7 @@ mod tests {
         assert!(!player.is_playing());
         assert_eq!(starts(&folder), 1);
         player.start(true);
-        while starts(&folder) < 4 {
-            thread::sleep(Duration::from_millis(10));
-        }
+        until_started(&folder, 4);
         player.finish();
         assert!(!player.is_playing());
         std::fs::remove_dir_all(folder).unwrap();
