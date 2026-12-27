@@ -1242,6 +1242,8 @@ export class Screen {
       ...Object.fromEntries(Object.entries(this.native?.folders ?? {}).map(([name, path]) => [`folder.${name.toLowerCase()}`, String(path)])),
       ...(this.native ? { currentFolder: VFS_MOUNT } : {}),
       ...this.native?.music,
+      // ENV-1: `$PATH` and the others.
+      ...Object.fromEntries(Object.entries(this.native?.environment ?? {}).map(([name, value]) => [`env.${name}`, String(value)])),
       ...this.#systemColors(),
     };
   }

@@ -189,6 +189,7 @@ fn slug(name: &str) -> String {
         "<=" => "less-or-equal",
         ">=" => "greater-or-equal",
         "&" => "concatenate",
+        "$" => "dollar",
         "&&" => "concatenate-with-space",
         "+" => "plus",
         "-" => "minus",

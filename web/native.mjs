@@ -37,12 +37,14 @@ export class NativeApp {
   #shown = "";
   #media = new Map();
 
-  constructor({ key, menus, alerts = false, windows = false, popups = false, clipboard = false, shell = false, folders = {}, music = {} }, page) {
+  constructor({ key, menus, alerts = false, windows = false, popups = false, clipboard = false, shell = false, folders = {}, music = {}, environment = {} }, page) {
     this.#key = key;
     /** The system's folders by `specialFolderPath` name (VFS-3). */
     this.folders = folders && typeof folders === "object" ? folders : {};
     /** The sound bank and MIDI player the system has (SBK-7), as host info. */
     this.music = music && typeof music === "object" ? music : {};
+    /** The app's environment variables, for `$NAME` (ENV-1). */
+    this.environment = environment && typeof environment === "object" ? environment : {};
     this.#page = page;
     /** Where the system shows menus: "screen", "window", or "" (it doesn't). */
     this.menus = menus;
@@ -154,9 +156,10 @@ export class NativeApp {
   }
 
   /** SHL-1: run a shell command in the app; the status, a line break, and
-   *  what it wrote. */
-  shell(command, shell = "shell") {
-    return this.#ask("shell", { command, shell });
+   *  what it wrote. It gets the environment variables scripts changed
+   *  (ENV-2), as the engine writes them. */
+  shell(command, shell = "shell", environment = "") {
+    return this.#ask("shell", { command, shell, environment });
   }
 
   /** FGN-1: call a library in the app, such as the database's. */

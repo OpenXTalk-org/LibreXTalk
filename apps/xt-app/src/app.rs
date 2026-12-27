@@ -51,10 +51,68 @@ pub fn give_key(page: &str, key: &str, shell: bool) -> String {
     // SHL-2: whether shell commands start allowed, for the page to tell
     // its engine; the app still checks every one.
     let script = format!(
-        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS},popups:{POPUPS},clipboard:{CLIPBOARD},shell:{shell},folders:{folders},music:{music}}};</script>",
-        folders = files::special_folders()
+        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS},popups:{POPUPS},clipboard:{CLIPBOARD},shell:{shell},folders:{folders},music:{music},environment:{environment}}};</script>",
+        folders = files::special_folders(),
+        environment = environment(shell)
     );
     page.replacen("<head>", &script, 1)
+}
+
+/// ENV-4: `$PATH`, with the folders where Homebrew (Apple Silicon's, then
+/// Intel's) and MacPorts put commands. An app opened from the Finder gets
+/// only the system's own four, though Terminal has these. They go last, so
+/// the system's commands are still found first, and only where they exist.
+fn path_with(path: &str, exists: impl Fn(&str) -> bool) -> String {
+    const MORE: &[&str] = &[
+        "/opt/homebrew/bin",
+        "/opt/homebrew/sbin",
+        "/usr/local/bin",
+        "/usr/local/sbin",
+        "/opt/local/bin",
+        "/opt/local/sbin",
+    ];
+    let has: Vec<&str> = path.split(':').filter(|p| !p.is_empty()).collect();
+    let missing = MORE.iter().filter(|m| !has.contains(m) && exists(m));
+    let mut all: Vec<&str> = has.clone();
+    all.extend(missing);
+    all.join(":")
+}
+
+/// This app's `$PATH`, where it isn't the system's as it is.
+fn app_path() -> Option<String> {
+    let path = std::env::var("PATH").ok()?;
+    cfg!(target_os = "macos").then(|| path_with(&path, |p| std::path::Path::new(p).is_dir()))
+}
+
+/// The app's environment variables as a JavaScript object (ENV-1). They can
+/// hold passwords and keys, and a stack may come from anywhere, so all of
+/// them only where the stack may run shell commands, which can read them
+/// anyway; else the few that say where things are and who uses the computer.
+fn environment(all: bool) -> String {
+    const PLAIN: &[&str] = &[
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "SHELL",
+        "LANG",
+        "TMPDIR",
+        "USERPROFILE",
+        "USERNAME",
+        "TEMP",
+    ];
+    let shown = |name: &str| all || PLAIN.iter().any(|p| name.eq_ignore_ascii_case(p));
+    let entries: Vec<String> = std::env::vars_os()
+        .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
+        .filter(|(name, _)| shown(name))
+        .map(|(name, value)| match name.as_str() {
+            "PATH" => (name, app_path().unwrap_or(value)),
+            _ => (name, value),
+        })
+        .map(|(name, value)| format!("{}:{}", js_string(&name), js_string(&value)))
+        .collect();
+    // A value can't end the page's script.
+    format!("{{{}}}", entries.join(",")).replace('<', "\\u003c")
 }
 
 /// The script that gives the page its answer. `Ok` holds JavaScript.
@@ -347,13 +405,19 @@ impl App {
                     page(reply(id, Err("Shell commands aren't allowed: turn them on with File > Allow Shell Commands".into())));
                 } else {
                     let command = field(&request, "command").to_string();
+                    let mut environment =
+                        xt_core::environment_from_wire(field(&request, "environment"));
+                    // What the script sees as `$PATH`, unless it changed it.
+                    if let Some(path) = app_path() {
+                        environment.entry("PATH".into()).or_insert(Some(path));
+                    }
                     // SHL-3: `do ... as bash` names its shell; `shell()` doesn't.
                     let shell = match field(&request, "shell") {
                         "" => "shell".to_string(),
                         name => name.to_string(),
                     };
                     thread::spawn(move || {
-                        let answer = xt_core::run_shell_command(&shell, &command)
+                        let answer = xt_core::run_shell_command(&shell, &command, &environment)
                             .map(|out| js_string(&format!("{}\n{}", out.status, out.stdout)))
                             .map_err(|e| e.message);
                         page(reply(id, answer));
@@ -732,6 +796,26 @@ mod tests {
         let page = give_key("<html><head><script>x</script></head></html>", "abc", false);
         assert!(page.starts_with("<html><head><script>window.xtNativeApp={key:\"abc\""));
         assert!(page.contains("shell:false,folders:{"));
+        // ENV-1: a stack that may not run shell commands doesn't get what
+        // could be a secret; the plain ones it does.
+        assert!(environment(false).to_uppercase().contains("\"PATH\":"));
+        assert!(!environment(false).contains("CARGO"));
+        assert!(environment(true).contains("CARGO"));
+        assert!(!environment(true).contains('<'));
+    }
+
+    #[test]
+    fn the_path_has_homebrews_folders_last() {
+        // ENV-4: only those that exist, and none twice.
+        let all = |_: &str| true;
+        assert_eq!(
+            path_with("/usr/bin:/bin", |p| p.starts_with("/usr/local")),
+            "/usr/bin:/bin:/usr/local/bin:/usr/local/sbin"
+        );
+        let whole = path_with("/usr/local/bin:/usr/bin", all);
+        assert!(whole.starts_with("/usr/local/bin:/usr/bin:/opt/homebrew/bin:"));
+        assert_eq!(whole.matches("/usr/local/bin").count(), 1);
+        assert_eq!(path_with("/usr/bin", |_| false), "/usr/bin");
     }
 
     #[test]

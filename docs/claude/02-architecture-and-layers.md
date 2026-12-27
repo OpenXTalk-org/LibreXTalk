@@ -258,6 +258,12 @@ Example: `examples/sockets.xt`, a server and a client in one script.
   SYS-8: `the processID` and `the openProcessIDs` (0 for one that has ended); `the openProcesses` is now in the order opened, as OXT has both.
   Not yet: a process opened for write leaving the list by itself when it ends, as OXT's dictionary says.
   SYS-9: `the commandName` and `the commandArguments`, `commandArguments(n)`: in `xt run file words`, the words after the file but for `xt`'s own options.
+**Environment variables (ENV-1 to ENV-3, maintainer, 2026-12-27: "the way they do with Community Engine"; observed in OXT-Beyond 9.7.1 with a variable of our own):**
+  ENV-1: `$NAME` reads one, any case, empty if not set; the host gives them all once, when a script first runs (`Host::env_vars`), and they are among `the globalNames`.
+  ENV-2: they are global variables in every handler with no declaration; a change goes to every program started after it (`Host::set_env_vars`, `shell::set_environment`), empty stays set, and `delete variable` unsets. The engine keeps the changes itself and never changes its own process's environment, which isn't safe while threads run.
+  ENV-3: `$0`, `$1`, ... are the command line's words, never given to other programs.
+  ENV-4 (maintainer, 2026-12-27): in the Mac app, `$PATH` has Homebrew's (Apple Silicon, then Intel) and MacPorts' folders added at the end, where they exist, as the Finder gives an app only the system's; `xt` keeps the shell's.
+  In the native app the page gets all of them only where shell commands are allowed at the start; else a short list without secrets (`environment` in `apps/xt-app/src/app.rs`).
 
 ### 5.7 Strict and lenient modes (Open, design in progress)
 

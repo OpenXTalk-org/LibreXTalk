@@ -5950,13 +5950,10 @@ impl Parser {
                 Ok(Expr::Literal(n))
             }
             TokenKind::Word(w) if w.starts_with('$') => {
-                // `$HOME`: the environment variable, asked of the host
-                // (ENV-1). A handler name can't start with `$`.
+                // `$HOME`: an environment variable (ENV-1), which is a
+                // global variable in every handler (ENV-2).
                 self.pos += 1;
-                Ok(Expr::Call {
-                    name: "$env".to_string(),
-                    args: vec![Expr::Literal(w[1..].to_string())],
-                })
+                Ok(Expr::Var(w))
             }
             TokenKind::Word(w) => {
                 // `url "file:notes.txt"` (URL-1): only with a value after it,

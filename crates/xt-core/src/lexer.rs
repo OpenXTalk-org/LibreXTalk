@@ -211,9 +211,10 @@ pub(crate) fn lex_line(
         } else if c == '$'
             && chars
                 .get(i + 1)
-                .is_some_and(|c| c.is_alphabetic() || *c == '_')
+                .is_some_and(|c| c.is_alphanumeric() || *c == '_')
         {
-            // `$HOME`: an environment variable (ENV-1), one word with its `$`.
+            // `$HOME`: an environment variable (ENV-1), one word with its
+            // `$`; `$1` is a word of the command line (ENV-3).
             i += 1;
             while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
                 i += 1;

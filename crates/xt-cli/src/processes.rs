@@ -59,6 +59,8 @@ pub struct Processes {
     rx: Receiver<Output>,
     stdin_buffer: Vec<u8>,
     stdin_ended: bool,
+    /// What scripts changed of the environment (ENV-2).
+    pub environment: xt_core::Environment,
 }
 
 impl Default for Processes {
@@ -73,6 +75,7 @@ impl Default for Processes {
             rx,
             stdin_buffer: Vec::new(),
             stdin_ended: false,
+            environment: Default::default(),
         }
     }
 }
@@ -178,7 +181,7 @@ impl Processes {
                 Ok(StreamReply::default())
             }
             ProcessRequest::Launch { what, kind, with } => {
-                launch(&what, kind, with.as_deref())?;
+                launch(&what, kind, with.as_deref(), &self.environment)?;
                 Ok(StreamReply::default())
             }
             ProcessRequest::List => {
@@ -253,6 +256,7 @@ impl Processes {
         let writes = matches!(mode, OpenMode::Write | OpenMode::Append | OpenMode::Update);
         let reads = matches!(mode, OpenMode::Read | OpenMode::Update);
         let mut command = shell_command(&name);
+        xt_core::set_environment(&mut command, &self.environment);
         if mode == OpenMode::Neither {
             detached(command)?;
             return Ok(StreamReply::default());
@@ -438,9 +442,14 @@ impl Processes {
 
 /// `launch` (STR-5): a program, a document in its program (or the one
 /// `with` names), or a web address in the browser, each left running.
-fn launch(what: &str, kind: LaunchKind, with: Option<&str>) -> Result<(), XtError> {
+fn launch(
+    what: &str,
+    kind: LaunchKind,
+    with: Option<&str>,
+    environment: &xt_core::Environment,
+) -> Result<(), XtError> {
     let mac = cfg!(target_os = "macos");
-    let command = match (kind, with) {
+    let mut command = match (kind, with) {
         // A document or address in a program the script names.
         (LaunchKind::Document | LaunchKind::Url, Some(app)) if mac => {
             let mut c = Command::new("open");
@@ -476,5 +485,6 @@ fn launch(what: &str, kind: LaunchKind, with: Option<&str>) -> Result<(), XtErro
         }
         (LaunchKind::App, _) => Command::new(what),
     };
+    xt_core::set_environment(&mut command, environment);
     detached(command)
 }
