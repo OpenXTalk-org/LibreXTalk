@@ -44,6 +44,7 @@ pub struct Child {
     /// Whether it can have a palette's slim title bar (STA-30).
     panel: bool,
     hides: bool,
+    floats: bool,
     /// The content's place and size last set or seen, rounded, so a place
     /// the person dragged it to isn't sent back to it.
     content: String,
@@ -138,6 +139,7 @@ pub fn open<T: 'static>(
         kind: WindowKind::Normal,
         panel,
         hides: false,
+        floats: false,
         content: String::new(),
         reported: Vec::new(),
         resizable: true,
@@ -168,7 +170,7 @@ pub fn update(children: &Children, w: StackWindow) {
     if child.window.title() != w.title {
         child.window.set_title(&w.title);
     }
-    if child.kind != w.kind || child.hides != w.hides {
+    if child.kind != w.kind || child.hides != w.hides || child.floats != w.floats {
         // WIN-53: back to the frame, the menu bar, and the Dock it had,
         // before its next kind is set.
         if child.kind == WindowKind::Fullscreen {
@@ -177,6 +179,7 @@ pub fn update(children: &Children, w: StackWindow) {
         }
         child.kind = w.kind;
         child.hides = w.hides;
+        child.floats = w.floats;
         set_kind(child);
     }
     if w.kind == WindowKind::Fullscreen {
@@ -364,7 +367,7 @@ fn set_kind(child: &mut Child) {
         WindowKind::Normal | WindowKind::Fullscreen => (NSNormalWindowLevel, false),
         // Above the stacks while the app is in front; hidden while another
         // program is, so it never covers that program's windows.
-        WindowKind::Palette => (NSFloatingWindowLevel, true),
+        WindowKind::Palette => (NSFloatingWindowLevel, !child.floats),
         WindowKind::Modal => (NSModalPanelWindowLevel, true),
         WindowKind::Menu => (NSPopUpMenuWindowLevel, true),
         // Behind every other window; hidden while another program is in

@@ -1156,6 +1156,62 @@ set the script of field "B" to "on tabKey; put stay; end tabKey"
   assert.ok(await page.eval(`document.activeElement === document.querySelectorAll(".xt-field")[1]`), "B kept the focus");
 });
 
+test("the page says how text wraps, where it is, and the color under the mouse", { skip }, async () => {
+  // TXT-9, SEL-21, EVT-26.
+  const page = await pageWith(`
+create field "F"
+set the rect of field "F" to "20,20,120,200"
+put "alpha beta gamma delta epsilon" & return & return & "last" into field "F"
+create graphic "Red"
+set the style of graphic "Red" to "rectangle"
+set the rect of graphic "Red" to "200,20,300,120"
+set the filled of graphic "Red" to true
+set the backColor of graphic "Red" to "255,0,0"
+put the formattedText of field "F" into tText
+set the text of field "F" to empty
+set the formattedText of field "F" to tText
+put replaceText(tText, return, "/")
+put replaceText(the text of field "F", return, "/")
+find "last"
+put the foundLoc into tLast
+find "beta"
+put (item 2 of tLast - item 2 of the foundLoc > 30) && (the foundLoc is within the rect of field "F")
+set the script of graphic "Red" to "on mouseUp; put the mouseColor; end mouseUp"
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const said = JSON.parse(await page.eval("JSON.stringify(window.xtUi.puts)"));
+  const wrapped = said.find((m) => m.includes("///"));
+  assert.match(wrapped, /^alpha beta.*\/.*epsilon\/\/\/\/last$/, JSON.stringify(said));
+  assert.ok(wrapped.split("////")[0].includes("/"), wrapped);
+  assert.ok(said.includes("alpha beta gamma delta epsilon//last"), "unwrapped again");
+  assert.ok(said.includes("true true"), JSON.stringify(said));
+  await page.click('[data-name="Red"]');
+  await waitForMessage(page, "255,0,0");
+});
+
+test("a windowShape cuts the window out, and a system window is in front", { skip }, async () => {
+  // WIN-54, WIN-55.
+  const page = await pageWith(`
+create image "Hole"
+set the rect of image "Hole" to "0,0,100,80"
+set the svgXML of image "Hole" to "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 80'><circle cx='50' cy='40' r='40'/></svg>"
+set the windowShape of this stack to the id of image "Hole"
+create stack "Float"
+set the systemWindow of stack "Float" to true
+put "set up"`);
+  await waitForMessage(page, "set up");
+  await page.waitFor(`document.querySelector(".xt-window.xt-shaped .xt-card")`, { what: "the shaped window" });
+  const look = JSON.parse(await page.eval(`JSON.stringify((() => {
+    const w = document.querySelector(".xt-window.xt-shaped");
+    const s = getComputedStyle(w.querySelector(".xt-card"));
+    return { mask: (s.maskImage || s.webkitMaskImage).slice(0, 9), size: s.maskSize || s.webkitMaskSize, bar: w.querySelector(".xt-titlebar").hidden, modes: [...document.querySelectorAll(".xt-window")].map((x) => x.className) };
+  })())`));
+  assert.equal(look.mask, 'url("data');
+  assert.equal(look.size, "100px 80px");
+  assert.equal(look.bar, true);
+  assert.match(look.modes.at(-1), /xt-mode-palette/);
+});
+
 test("a tab group is one stop for Tab, and the arrows go through it", { skip }, async () => {
   // GRP-8.
   const page = await pageWith(`
@@ -1208,7 +1264,7 @@ put "set up"`);
 });
 
 test("a menu button's title is beside it, and its mouse button opens it", { skip }, async () => {
-  // BTN-20, BTN-21, LFD-6.
+  // BTN-22, BTN-21, LFD-6.
   const page = await pageWith(`
 create button "Size"
 set the style of button "Size" to "menu"

@@ -149,6 +149,7 @@ fn read_stack_window(request: &Value) -> Option<StackWindow> {
         asked: read_rect(field(request, "asked"))?,
         kind,
         hides: field(request, "hides") == "true",
+        floats: field(request, "floats") == "true",
         title: field(request, "title").to_string(),
         content: read_rect(field(request, "content"))?,
         // Resizable unless the page says not; no limits unless it gives them.

@@ -129,6 +129,9 @@ pub struct StackWindow {
     pub kind: WindowKind,
     /// For the backdrop: hidden while another program is in front (BDR-2).
     pub hides: bool,
+    /// A systemWindow (WIN-54): above every program's windows, also while
+    /// another program is in front.
+    pub floats: bool,
     pub title: String,
     /// Where its content goes: left, top, width, height.
     pub content: [f64; 4],

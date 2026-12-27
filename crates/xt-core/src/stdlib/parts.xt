@@ -69,6 +69,12 @@ part stack plural stacks, windows synonyms window, wd
   -- WIN-50, WIN-51: covering the whole screen, and how it fills it. The
   -- fullscreen isn't kept here or saved: the engine has it.
   property fullscreen default false type boolean
+  -- WIN-55: the id of an image whose opaque part is the window's shape; 0
+  -- for the usual one.
+  property windowShape default 0 type integer
+  -- Kept for old stacks: a window always shows its changes while it is
+  -- resized, as in OpenXTalk.
+  property liveResizing default false type boolean
   property fullscreenMode default "" choices ",exactFit,letterbox,noBorder,noScale,showAll"
   -- The font and size of scripts edited in this stack (IDE-7), over the
   -- global ones; empty uses those.
@@ -236,7 +242,7 @@ part button plural buttons, btns synonyms btn
   property accelText default ""
   -- How many items a menu shows before it scrolls (BTN-13).
   property menuLines default 5 type integer
-  -- Which mouse button opens its menu: 0 for any (BTN-20).
+  -- Which mouse button opens its menu: 0 for any (BTN-22).
   property menuMouseButton default 0 choices "0,1,2,3"
   -- Room taken from its left for its name, beside an option menu or a
   -- combo box (BTN-21).

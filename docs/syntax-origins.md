@@ -60,7 +60,7 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `linkColor`, `linkHiliteColor`, `linkVisitedColor`, `underlineLinks` | LC, OXT | How link text is drawn: global, or a stack's own | built (global defaults to check) | STY-10 |
 | `clickStack` | MC, LC, OXT; not in HC 2.2 to 2.4 | The long name of the stack last clicked in | built | EVT-14 |
 | `controlAtLoc(point)` | LC 6.0, OXT; not in HC | The control at a point on the card, as `control N` | built | EVT-15 |
-| `controlAtScreenLoc(point)` | LC 6.0, OXT | The same at a point on the screen | planned | |
+| `controlAtScreenLoc(point)` | LC 6.0, OXT | The same at a point on the screen | built | WIN-39 |
 | `clickControl`, `clickObject`, `cardImage` | in no dialect we have checked (OXT, HC 2.2 to 2.4) | — | not planned: use `controlAtLoc(the clickLoc)`, `the target`, or `export snapshot` | |
 | `dragStart`, `dragEnd`, `dragEnter`, `dragMove`, `dragLeave`, `dragDrop`, `the dragData`, `dragSource`, `dragDestination`, `dropChunk` | LC 2.0, OXT; not in HC | Drag and drop, out of and onto controls | built | DRG-1 to DRG-5 |
 | `dragAction`, `allowableDragActions`, `dragImage`, `dragDelta` | LC 2.9, OXT | What a drag does, how it looks, and how far it takes to start | built | DRG-4 |
@@ -141,7 +141,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `popup button` | LC, OXT | Opens a button's text as a menu from a script | built | MNU-30 |
 | `tearOff` | libreXTalk, after HyperCard's tear-off Tools menu | A stack's menu can be dragged off to stay as a palette | built | MNU-29 |
 | `titleWidth`, `labelWidth` | HC 2.0 (`titleWidth`); MC (`labelWidth`), LC, OXT | Room at the left of a menu button for its name | built | BTN-21 |
-| `menuMouseButton` | LC, OXT | Which mouse button opens a menu button | built | BTN-20 |
+| `menuMouseButton` | LC, OXT | Which mouse button opens a menu button | built | BTN-22 |
 | `showHilite`, `hiliteBorder`, `hiliteFill` | MC, LC, OXT | How a hilited button is drawn | built | BTN-18 |
 | `firstIndent` | LC 1.0, OXT | How far in the first row of a field's lines starts, for the field or one line | built | PAR-1 to PAR-6 |
 | `leftIndent`, `rightIndent`, `spaceAbove`, `spaceBelow` | LC 5.5, OXT | Indents and space of single lines of a field | built | PAR-1 to PAR-6 |
@@ -171,7 +171,8 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `revXMLSetMaxEntityAmplification` | OXT-Beyond 0.2.10 | Limits what entities may stand for | not planned yet | ours is fixed at 10 MB (XML-4) |
 | `open printing to pdf` | LC 4.5, OXT | Print cards into a PDF file | built, pages as pictures (web page, native app) | PRN-6 |
 | `printMargins`, `printGutters`, `printScale`, `printRowsFirst`, `printCardBorders`, `printPaperSize`, `printPaperOrientation`, `printTitle` | MC, LC, OXT | How cards go on the page | built | PRN-3 |
-| `systemWindow`, `windowShape`, `liveResizing` | MC, LC, OXT | Stacks | planned | |
+| `systemWindow` | LC (Revolution 2.1), OXT | A window in front of every program | built | WIN-54; not yet in front of other programs on Windows and Linux |
+| `liveResizing` | LC (Revolution 2.1), OXT | Whether a window shows its changes as it is resized | built | WIN-56: kept, changes nothing, as in OXT |
 | `cantAbort`, `allowInterrupts`, `interrupt` | MC 1.0; LC, OXT | Keep a script from being stopped by a key; whether the person tried | built | INT-1 to INT-3 |
 | `destroyStack`, `destroyWindow` | MC 1.0; LC, OXT | Take a closed stack's file out of memory; free its window | destroyStack built, destroyWindow kept with no effect | WIN-45 |
 | `gradientRampEditor` (`com.livecode.widget.gradientrampeditor`), `gradientStops`, `selectedStop`, `gradientStopsChanged`, `selectedStopChanged` | LC, OXT | The Gradient Ramp Editor widget, as a scripted stand-in drawn by the page (GRE-1 to GRE-4) | built | |
@@ -297,7 +298,7 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `the effective filename` | LiveCode (OXT Dictionary) | A stack's file, or its main stack's | built | PKG-5 |
 | a second bare `else` | MC (its IDE), OXT (observed 2026-12-17) | Skipped; its block joins the first `else` | built | CTL-22 |
 | `send <message>, <value>, ...` | MC (its IDE), OXT (observed 2026-12-17) | More parameters after commas | built | HND-23 |
-| `windowShape` | MC, LC, OXT | A stack's window takes an image's shape | planned (maintainer, 2026-12-17) | |
+| `windowShape` | MC, LC, OXT | A stack's window takes an image's shape | partial: not the Mac app's separate windows | WIN-55 |
 | `the mode` as a number | MC, LC 1.0, OXT | 0 closed to 13 drawer | built (0 to 9) | WIN-2 |
 | `controlAtLoc`, `controlAtScreenLoc` | LC 6.0, OXT | The control at a point | built | WIN-39 |
 | `globalLoc`, `localLoc` | MC, LC, OXT | Window points to screen points and back | built | WIN-39 |
@@ -402,4 +403,6 @@ HyperCard's own externals (XCMDs and XFCNs), which stacks call by name; libreXTa
 | `selectedButton` | HC 2.x | The hilited button of a family | built | SEL-18 |
 | `selectedImage` | MC 2.0 | The image the select tool chose in | built | SEL-19 |
 | `selectedLines`, `hilitedText`, `topWindow` | OXT (not in its Dictionary) | Other names of `selectedLine`, `selectedText`, `topStack` | built | SEL-17, WIN-47 |
-| `selectedLoc`, `foundLoc`, `mouseColor` | MC 1.0 | Where the selection and the found text are; the color under the pointer | planned: the page must measure text or read a pixel | |
+| `selectedLoc`, `foundLoc` | MC 1.0 | Where the selection and the found text are | built | SEL-21 |
+| `mouseColor` | MC 1.0 | The color under the pointer | built | EVT-26 |
+| `formattedText` | MC 1.0 | A field's text as it wraps | built | TXT-9; a chunk's not yet |

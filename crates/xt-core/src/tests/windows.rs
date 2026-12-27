@@ -1881,8 +1881,63 @@ put the number of lines of the keys of tAll"
 }
 
 #[test]
+fn a_system_window_is_one_of_the_decorations() {
+    // WIN-54; WIN-55's shape and the liveResizing are only kept here.
+    assert_eq!(
+        run("create stack \"Tool\"
+put the systemWindow of stack \"Tool\" && the windowShape of stack \"Tool\" && the liveResizing of stack \"Tool\"
+set the decorations of stack \"Tool\" to \"title,close\"
+set the systemWindow of stack \"Tool\" to true
+put the decorations of stack \"Tool\"
+set the decorations of stack \"Tool\" to \"title\"
+put the systemWindow of stack \"Tool\""),
+        vec!["false 0 false", "title,close,system", "false"]
+    );
+}
+
+#[test]
+fn formatted_text_wraps_and_unwraps() {
+    // TXT-9: estimated here, 6 pixels a letter of size 12.
+    let out = run("create field \"F\"
+set the rect of field \"F\" to 0,0,80,100
+put \"one two three four\" & return & \"five\" into field \"F\"
+put the formattedText of field \"F\" into tText
+put tText
+set the formattedText of field \"F\" to tText
+put the text of field \"F\"");
+    let wrapped = &out[0];
+    assert!(wrapped.ends_with("four\n\nfive"), "{wrapped:?}");
+    assert!(
+        wrapped.split("\n\n").next().unwrap().contains('\n'),
+        "{wrapped:?}"
+    );
+    assert_eq!(out[1], "one two three four\nfive");
+}
+
+#[test]
+fn the_places_of_the_selection_and_of_found_text() {
+    // SEL-21: estimated here; empty with nothing selected or found.
+    let out = run("create field \"F\"
+set the rect of field \"F\" to 20,30,220,130
+put \"one\" & return & \"two\" into field \"F\"
+put \"[\" & the foundLoc & the selectedLoc & \"]\"
+find \"one\"
+put the foundLoc into tOne
+find \"two\"
+put (item 1 of the foundLoc = item 1 of tOne) && (item 2 of the foundLoc > item 2 of tOne)
+select char 2 of field \"F\"
+put (item 1 of the selectedLoc > item 1 of tOne) && (item 2 of the selectedLoc = item 2 of tOne)
+put selectedLoc() is the selectedLoc");
+    assert_eq!(out, ["[]", "true true", "true true", "true"]);
+    // EVT-26: there is no picture to take the color from.
+    assert!(run_err("put the mouseColor")
+        .message
+        .contains("doesn't draw"));
+}
+
+#[test]
 fn a_menu_buttons_title_and_mouse_button() {
-    // BTN-20, BTN-21: labelWidth is another name for the titleWidth.
+    // BTN-21, BTN-22: labelWidth is another name for the titleWidth.
     assert_eq!(
         run("create button \"b\"
 put the titleWidth of button \"b\" && the menuMouseButton of button \"b\"

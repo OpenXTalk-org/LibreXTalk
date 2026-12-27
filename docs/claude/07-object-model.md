@@ -102,7 +102,9 @@
   SEL-17 (observed, though its Dictionary has neither): `the selectedLines` is the selectedLine, and `the hilitedText` the selectedText.
   SEL-18 (observed): `the selectedButton of [card | background] family n` is `card button 3` or `bkgnd button 2` (`xtSelectedButton` in `stdlib/cards.xt`); without a layer it is the card's.
   SEL-19 (from its Dictionary; only the empty answer observed): `the selectedImage` is the image the select tool or lasso chose something in.
-  Not built: `the selectedLoc`, `the foundLoc`, and `the mouseColor`, which need the page to measure text or read a pixel.
+  SEL-21 (2026-12-26, from LiveCode's Dictionary): `the selectedLoc` and `the foundLoc` are the top left of the first character, in the card's coordinates; the page measures it (`measurechar` in the `measure` request), and without one it is estimated.
+  EVT-26 (2026-12-26): `the mouseColor` is a snapshot of the one pixel under the pointer on the current card; empty off the card.
+  TXT-9 (2026-12-26, from LiveCode's Dictionary): a field's `formattedText` has a return at each row's end and two for a real one, laid out by the page (`measurelines`); setting it unwraps. Not yet: a chunk's, and list bullets.
 - **Drag and drop (built 2026-11-29, DRG-1, DRG-2), names as remembered from LiveCode:**
   `the dragData` (an array by type: `text`, `files` one per line, `html`), read whole or as `the dragData["files"]`, and settable, also by key (`the NAME[key]` for a global array property); `the acceptDrop`, `the dragAction` (`copy`, `move`, `link`, `none`), `the dragSource`, `the dragDestination` (DRG-1).
   A backend calls `Interpreter::set_drag` (data, destination), sends `dragEnter`, reads `drag_state` (accepted, action), sends `dragMove`, `dragLeave`, and on a drop `dragDrop`, then `end_drag`; a field accepts dropped text unless a handler says otherwise; dropped files count as chosen by the person (URL-3) (DRG-2).
@@ -364,7 +366,7 @@ FLP-3: `autoTab`: Return on an unlocked field's last visible line goes to the ne
 FLP-4: `textDirection`: auto, ltr, rtl.
 FLP-5: `dontSearch`: `find` leaves the field out unless the search names it.
 PRP-8 gains the short forms `lockLoc` and `mark`.
-BTN-20 (2026-12-26, from LiveCode's Dictionary): `menuMouseButton` says which mouse button opens a menu button: 0 any, 1 left, 2 middle, 3 right or Control-click; the keyboard always does.
+BTN-22 (2026-12-26, from LiveCode's Dictionary): `menuMouseButton` says which mouse button opens a menu button: 0 any, 1 left, 2 middle, 3 right or Control-click; the keyboard always does.
 BTN-21 (2026-12-26, from LiveCode's Dictionary): `titleWidth` (`labelWidth`) is room taken from the left of an option menu or combo box, where its name is drawn while showName is true; both file formats keep it.
 LFD-6 (2026-12-26, from LiveCode's Dictionary): `threeDHilite` draws a list's chosen lines with a sunken edge (bottomColor, topColor) and no fill.
 GRP-8 (2026-12-26, from LiveCode's Dictionary): in a group whose `tabGroupBehavior` is true Tab stops once, at its first unlocked field, and the arrow keys go from field to field; `arrowKey` is sent first and can refuse.

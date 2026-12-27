@@ -1222,8 +1222,19 @@ enum Waiting {
         text: String,
         mode: String,
     },
+    /// A field's text as it wraps (TXT-9).
+    FormattedText {
+        field: ObjId,
+    },
+    /// Where a character is (SEL-21).
+    CharPlace {
+        field: ObjId,
+        at: usize,
+    },
     /// Drawing an object (SNP-1).
     Snapshot,
+    /// Drawing the pixel under the pointer (EVT-26).
+    MouseColor,
     /// The print dialog (PRN-4), or a PDF for this file (PRN-6).
     Print {
         pdf: Option<String>,
@@ -1274,7 +1285,9 @@ impl Waiting {
                 "the command's status and output (HostReply::Script)"
             }
             Waiting::Measure { .. } | Waiting::MeasureText { .. } => "a size (HostReply::Text)",
-            Waiting::Snapshot => "the picture (HostReply::Read)",
+            Waiting::FormattedText { .. } => "wrapped text (HostReply::Text)",
+            Waiting::CharPlace { .. } => "a place (HostReply::Text)",
+            Waiting::Snapshot | Waiting::MouseColor => "the picture (HostReply::Read)",
             Waiting::Print { .. } => "the printing's result (HostReply::Read)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
             Waiting::Revert { .. } | Waiting::Open { .. } => "an opened stack (HostReply::Opened)",
@@ -1290,6 +1303,9 @@ impl Waiting {
                 | (Waiting::Text { .. }, HostReply::Text(_))
                 | (Waiting::Measure { .. }, HostReply::Text(_))
                 | (Waiting::MeasureText { .. }, HostReply::Text(_))
+                | (Waiting::FormattedText { .. }, HostReply::Text(_))
+                | (Waiting::CharPlace { .. }, HostReply::Text(_))
+                | (Waiting::MouseColor, HostReply::Read(_))
                 | (Waiting::ReadUrl { .. }, HostReply::Read(_))
                 | (Waiting::WriteUrl { .. }, HostReply::Saved(_))
                 | (Waiting::Exists { .. }, HostReply::Script(_))
@@ -3236,6 +3252,53 @@ impl Interpreter {
                         .filter_map(|id| self.world.ref_string(*id))
                         .collect();
                     self.push(refs.join("\n"));
+                }
+                // SEL-21: where the text selected, or found, begins.
+                "selectedloc" | "foundloc" => {
+                    let range = match name.as_str() {
+                        "selectedloc" => self.selection,
+                        _ => self.found,
+                    };
+                    let Some((field, at, _)) = range else {
+                        self.push("");
+                        return Ok(Flow::Continue);
+                    };
+                    let mut control = self.view_of(field, false, &look_of(host))?;
+                    if let Value::Array(a) = &mut control {
+                        Rc::make_mut(a).set("measurechar", Value::from(at.to_string()));
+                    }
+                    match host.measure(&control) {
+                        Pending::Ready(place) => {
+                            let value = self.char_place(field, at, place);
+                            self.push(value);
+                        }
+                        Pending::Later => {
+                            return Ok(self.wait_for(Waiting::CharPlace { field, at }))
+                        }
+                    }
+                }
+                // EVT-26: a picture of the one pixel under the pointer, which
+                // is empty when the pointer isn't on the card.
+                "mousecolor" => {
+                    let (x, y) = self.mouse_loc;
+                    let card = self.world.current_card.ok_or_else(object_gone)?;
+                    let stack = self.world.stack_of(card).ok_or_else(object_gone)?;
+                    let size = self.stack_size(stack)?;
+                    let side = |s: &str| s.parse::<f64>().unwrap_or(0.0);
+                    let [w, h] = [side(&size[0]), side(&size[1])];
+                    if x < 0 || y < 0 || x as f64 >= w || y as f64 >= h {
+                        self.push("");
+                        return Ok(Flow::Continue);
+                    }
+                    let rect = format!("{x},{y},{},{}", x + 1, y + 1);
+                    let request = self.snapshot_request(card, &rect, "", true, &look_of(host))?;
+                    match host.snapshot(&request) {
+                        Pending::Ready(png) => {
+                            let value = self.first_pixel(&png?)?;
+                            self.push(value);
+                        }
+                        Pending::Later => return Ok(self.wait_for(Waiting::MouseColor)),
+                    }
                 }
                 "foundtext" | "foundchunk" | "foundline" | "foundfield" => {
                     let what = &name["found".len()..];
@@ -5420,6 +5483,22 @@ impl Interpreter {
                             self.push(value);
                         }
                         Pending::Later => return Ok(self.wait_for(Waiting::Measure { id, width })),
+                    }
+                } else if name.eq_ignore_ascii_case("formattedtext")
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Field)
+                {
+                    let mut control = self.view_of(id, false, &look_of(host))?;
+                    if let Value::Array(a) = &mut control {
+                        Rc::make_mut(a).set("measurelines", Value::from("true"));
+                    }
+                    match host.measure(&control) {
+                        Pending::Ready(text) => {
+                            let value = self.wrapped_text(id, text);
+                            self.push(value);
+                        }
+                        Pending::Later => {
+                            return Ok(self.wait_for(Waiting::FormattedText { field: id }))
+                        }
                     }
                 } else if name.eq_ignore_ascii_case("properties") {
                     let array = self.world.properties(id)?;
@@ -9744,7 +9823,19 @@ impl Interpreter {
                 let value = self.text_measure(id, &text, &mode, size);
                 self.push(value);
             }
+            (Waiting::FormattedText { field }, HostReply::Text(text)) => {
+                let value = self.wrapped_text(field, text);
+                self.push(value);
+            }
+            (Waiting::CharPlace { field, at }, HostReply::Text(place)) => {
+                let value = self.char_place(field, at, place);
+                self.push(value);
+            }
             (Waiting::Snapshot, HostReply::Read(png)) => self.push(png?),
+            (Waiting::MouseColor, HostReply::Read(png)) => {
+                let value = self.first_pixel(&png?)?;
+                self.push(value);
+            }
             // The PDF is made; writing it may be another wait.
             (Waiting::Print { pdf }, HostReply::Read(done)) => {
                 if let Some(waiting) = self.printed(done, pdf, host)? {
@@ -12245,6 +12336,74 @@ impl Interpreter {
         Some((row, along))
     }
 
+    /// TXT-9: a field's text with a line end where each row ends, and two
+    /// where a line does: as the host laid it out, or estimated.
+    fn wrapped_text(&self, field: ObjId, host: Option<String>) -> String {
+        if let Some(text) = host {
+            return text;
+        }
+        let prop = |name: &str| self.world.get_prop(field, name).unwrap_or_default();
+        let number = |name: &str| prop(name).trim().parse::<f64>().ok();
+        let size = number("textsize").filter(|s| *s > 0.0).unwrap_or(12.0);
+        let [left, _, right, _] = self.world.text_room(field);
+        // Half the text's size a letter, and broken between words.
+        let room = (number("width").unwrap_or(0.0) - left - right) / (size / 2.0);
+        let room = match prop("dontwrap") == "true" {
+            true => f64::INFINITY,
+            false => room.max(1.0),
+        };
+        let wrap = |line: &str| {
+            let (mut out, mut used) = (String::new(), 0);
+            for word in line.split(' ') {
+                let long = word.chars().count();
+                if !out.is_empty() {
+                    let fits = (used + 1 + long) as f64 <= room;
+                    out.push(if fits { ' ' } else { '\n' });
+                    used = if fits { used + 1 } else { 0 };
+                }
+                out.push_str(word);
+                used += long;
+            }
+            out
+        };
+        let text = prop("text");
+        let out = text.split('\n').map(wrap).collect::<Vec<_>>().join("\n\n");
+        out.replace('\u{b}', "\n")
+    }
+
+    /// SEL-21: where a character of a field is on the card, as `x,y`. The
+    /// host tells it from the field's top left, as if it weren't scrolled.
+    fn char_place(&self, field: ObjId, at: usize, host: Option<String>) -> String {
+        let prop = |name: &str| self.world.get_prop(field, name).unwrap_or_default();
+        let number = |name: &str| prop(name).trim().parse::<f64>().ok();
+        let told = host.and_then(|p| {
+            let (x, y) = p.split_once(',')?;
+            Some((x.trim().parse::<f64>().ok()?, y.trim().parse::<f64>().ok()?))
+        });
+        let (x, y) = told.unwrap_or_else(|| {
+            let size = number("textsize").filter(|s| *s > 0.0).unwrap_or(12.0);
+            let height = number("textheight").filter(|h| *h > 0.0);
+            let [left, top, _, _] = self.world.text_room(field);
+            let rows = self.field_rows(field);
+            let row = rows.iter().rposition(|r| r.1 <= at).unwrap_or(0);
+            let along = at - rows.get(row).map_or(0, |r| r.1).min(at);
+            let down = row as f64 * height.unwrap_or(size * 4.0 / 3.0);
+            (left + along as f64 * size / 2.0, top + down)
+        });
+        let [l, t, _, _] = rect_numbers(&prop("rect")).unwrap_or_default();
+        let x = l as f64 + x - number("hscroll").unwrap_or(0.0);
+        let y = t as f64 + y - number("vscroll").unwrap_or(0.0);
+        format!("{:.0},{:.0}", x, y)
+    }
+
+    /// EVT-26: the color of a picture's first pixel, as `r,g,b`.
+    fn first_pixel(&self, png: &[u8]) -> Result<String, XtError> {
+        let codec = self.codec.as_ref();
+        let codec = codec.ok_or_else(|| XtError::new("This engine can't read pictures"))?;
+        let [r, g, b, _] = codec.decode(png).map_err(XtError::new)?.get(0, 0);
+        Ok(format!("{r},{g},{b}"))
+    }
+
     /// EVT-23: the character a click at this point lands before (from 0),
     /// or none below the text.
     fn field_char_at(&self, field: ObjId, at: (i64, i64)) -> Option<usize> {
@@ -12881,6 +13040,17 @@ impl Interpreter {
                 window.set("fullscreen", Value::from("true"));
                 let mode = self.world.get_prop(stack, "fullscreenmode")?;
                 window.set("fullscreenMode", Value::from(mode));
+            }
+            // WIN-55: the picture whose opaque part is the window's shape.
+            let shape = self.world.get_prop(stack, "windowshape")?;
+            if let Some(number) = shape.parse::<i64>().ok().filter(|n| *n != 0) {
+                let own = self.world.find_by_id(ObjKind::Image, number, Some(stack));
+                let image = own.or_else(|| self.image_by_id(card, number));
+                let src = image.and_then(|i| Some((self.image_src(i)?, self.rect_of(i)?)));
+                if let Some((src, [l, t, r, b])) = src {
+                    window.set("shape", Value::from(src));
+                    window.set("shapeSize", Value::from(format!("{},{}", r - l, b - t)));
+                }
             }
             if is_menu && self.world.get_prop(stack, "tearoff")? == "true" {
                 window.set("tearOff", Value::from("true"));

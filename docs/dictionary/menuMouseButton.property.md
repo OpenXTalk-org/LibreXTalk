@@ -4,7 +4,7 @@ type: property
 layer: object model, backend
 status: built
 synonyms:
-rules: BTN-20
+rules: BTN-22
 compat: LiveCode, OpenXTalk
 platforms: all
 ---
