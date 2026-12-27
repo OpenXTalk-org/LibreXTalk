@@ -9,12 +9,16 @@
 //! differently on purpose.
 
 mod names;
+#[cfg(feature = "system")]
+mod player;
 mod sentence;
 mod smf;
 #[cfg(feature = "system")]
 mod system;
 
 pub use names::instrument;
+#[cfg(feature = "system")]
+pub use player::{Offer, Player};
 pub use sentence::{read, read_on, Event, Song, What, DRUMS, TICKS};
 pub use smf::write;
 #[cfg(feature = "system")]

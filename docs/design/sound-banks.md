@@ -39,6 +39,11 @@ The goal is General MIDI playback on every platform without making the engine or
 - **SBK-11, HyperTalk's play always works with nothing added** (maintainer, 2026-12-22): `play` with a play sentence, in the built-in voices or with an audioClip as the instrument (SBK-8), is rendered by the engine's own sample player in `xt-core`, on every platform and in every build; no module or bank is needed for it.
 - **SBK-6, through the Host trait:** the engine asks the host to play notes or a MIDI sequence with a bank, and stays without I/O; each host picks its synth by SBK-1 and SBK-2.
 
+- **SBK-12, players are modules, and replaceable** (maintainer, 2026-12-27: as "just about everything else that's 'extra'", with FFI in mind): whatever plays MIDI data follows one contract, `Player` in `crates/xt-midi/src/player.rs` (load data with a bank, start, stop, place, length, rate, wait for the end).
+  Each is a module of its own, listed in order; the first that works plays, and a build or a program built on libreXTalk chooses its own list. With none, the engine's own voices play (SBK-11).
+  RustySynth (SBK-2) and the Windows synth will be two more; so will a C library such as FluidSynth, through `xt-ffi`, with nothing above it changing.
+  From a script, a library in use can already take over by handling `xtPlayMusic` (the notes) or `xtPlayMIDI` (the data). Not yet: a script's player hearing `play stop`, telling `the sound`, or a script choosing among players; those come with FFI, when a player can be written in xTalk.
+
 ## Trade-offs
 
 - A stack sounds different on macOS, Windows, and elsewhere, as the banks differ; the notes and timing are the same.
