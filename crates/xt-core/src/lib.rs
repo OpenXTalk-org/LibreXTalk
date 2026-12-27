@@ -50,7 +50,10 @@ mod shell;
 mod topics;
 /// Running a shell command, for a host that runs them on the engine's
 /// behalf (SHL-1): the native app, for the engine in its web view.
-pub use shell::{run_blocking as run_shell_command, Output as ShellOutput};
+pub use shell::{
+    environment_from_wire, environment_to_wire, run_blocking as run_shell_command, set_environment,
+    Environment, Output as ShellOutput,
+};
 pub mod completion;
 pub mod script_colors;
 pub mod stdlib;

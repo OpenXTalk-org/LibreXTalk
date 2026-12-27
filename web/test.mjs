@@ -1242,7 +1242,10 @@ test("in a native app, shell commands run in the app while allowed (SHL-1, SHL-2
   h.setHostInfo({ allowShell: String(h.native.shellAllowed) });
   await h.run('put shell("ls -l") & "|" & the result');
   assert.deepEqual(ui.out, ["ran ls -l\n|0"]);
-  assert.deepEqual(page.asked.at(-1), { key: "k", id: 2, op: "shell", command: "ls -l", shell: "shell" });
+  assert.deepEqual(page.asked.at(-1), { key: "k", id: 2, op: "shell", command: "ls -l", shell: "shell", environment: "" });
+  // ENV-2: what scripts set goes along.
+  await h.run('put "/my/bin" into $PATH\nget shell("ls")');
+  assert.equal(page.asked.at(-1).environment, "PATH=/my/bin");
   // SHL-3: `do ... as <shell>`, its output in it.
   await h.run('do "pwd" as bash\nput it & "|" & the result');
   assert.equal(ui.out.at(-1), "ran pwd\n|0");

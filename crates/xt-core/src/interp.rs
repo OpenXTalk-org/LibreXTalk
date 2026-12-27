@@ -612,11 +612,19 @@ pub trait Host {
         false
     }
 
-    /// An environment variable of the program, for `$NAME` (ENV-1). The
-    /// default knows none, so it is empty.
-    fn env_var(&mut self, name: &str) -> Option<String> {
-        let _ = name;
-        None
+    /// The environment variables of the program, each with its value, for
+    /// `$NAME` (ENV-1), and the words of the command line that started it,
+    /// named `0` (the program), `1`, `2`, ... (ENV-3). Asked once. The
+    /// default knows none.
+    fn env_vars(&mut self) -> Vec<(String, String)> {
+        Vec::new()
+    }
+
+    /// A script changed environment variables (ENV-2): all it has changed
+    /// so far, for the programs this host starts. Those the engine starts
+    /// get them already.
+    fn set_env_vars(&mut self, changed: &shell::Environment) {
+        let _ = changed;
     }
 
     /// Make a folder, and the folders above it that are missing (URL-5).
@@ -1609,6 +1617,12 @@ pub struct Interpreter {
     timers: Vec<Timer>,
     next_timer: u64,
     globals: HashMap<String, Value>,
+    /// The host's environment variables are among the globals (ENV-1).
+    environment_read: bool,
+    /// Those that scripts changed (ENV-2), and the names of the ones changed
+    /// since the host was last told.
+    environment: shell::Environment,
+    environment_changed: Vec<String>,
     /// Each global as it was first declared, by lowercase name, for `the
     /// globals` (LST-1): the variable is found whatever its case.
     global_names: HashMap<String, String>,
@@ -1915,6 +1929,9 @@ impl Interpreter {
             timers: Vec::new(),
             next_timer: 1,
             globals: HashMap::new(),
+            environment_read: false,
+            environment: Default::default(),
+            environment_changed: Vec::new(),
             global_names: HashMap::new(),
             main_locals: HashMap::new(),
             loose_locals: HashSet::new(),
@@ -2216,7 +2233,7 @@ impl Interpreter {
             .main_locals
             .iter()
             .chain(self.globals.iter())
-            .filter(|(name, _)| !name.starts_with('#'))
+            .filter(|(name, _)| !name.starts_with(['#', '$']))
             .map(|(k, v)| (k.clone(), describe_value(v)))
             .collect();
         list.sort();
@@ -2227,6 +2244,9 @@ impl Interpreter {
 
     fn run_inner(&mut self, host: &mut dyn Host) -> Result<Status, XtError> {
         self.turn_used = 0;
+        if !self.environment_read {
+            self.read_environment(host);
+        }
         if self.stop_asked && !self.is_waiting() {
             self.stop_asked = false;
             self.abort();
@@ -2234,6 +2254,10 @@ impl Interpreter {
         loop {
             if !self.to_place.is_empty() {
                 self.place_new_stacks(host);
+            }
+            // ENV-2: before anything that could start a program.
+            if !self.environment_changed.is_empty() {
+                self.tell_environment(host);
             }
             let (op, line) = match self.frames.last() {
                 None => {
@@ -5194,7 +5218,7 @@ impl Interpreter {
                         }
                         return Ok(Flow::Continue);
                     }
-                    let job = shell::spawn(&shell, &script)?;
+                    let job = shell::spawn(&shell, &script, &self.environment)?;
                     self.frame_mut().job = Some(job);
                 }
                 let polled = match self.frame_mut().job.as_mut() {
@@ -7331,15 +7355,6 @@ impl Interpreter {
                         return Ok(());
                     }
                 }
-                // `$HOME` (ENV-1).
-                if name == "$env" {
-                    let value = args
-                        .first()
-                        .and_then(|n| host.env_var(n.text()))
-                        .unwrap_or_default();
-                    self.push(Value::from(value));
-                    return Ok(());
-                }
                 // `shell(command)` runs a command and waits for it.
                 // `files(path)` and `folders(path)` (FLD-2), as LiveCode 8
                 // has them; with no path, the default folder.
@@ -7402,7 +7417,7 @@ impl Interpreter {
                         }
                         return Ok(());
                     }
-                    let output = shell::run_blocking("shell", command)?;
+                    let output = shell::run_blocking("shell", command, &self.environment)?;
                     self.result = output.status.to_string().into();
                     self.push(output.stdout);
                     return Ok(());
@@ -15439,6 +15454,10 @@ impl Interpreter {
     // ----- variables -------------------------------------------------------
 
     fn lookup_var(&self, key: &str) -> Option<Value> {
+        // ENV-2: global everywhere, with no declaration; empty if not set.
+        if key.starts_with('$') {
+            return Some(self.globals.get(key).cloned().unwrap_or_default());
+        }
         let frame = self.frames.last()?;
         if frame.globals.contains(key) {
             self.globals.get(key).cloned()
@@ -15577,6 +15596,44 @@ impl Interpreter {
         self.lookup_var(&name.to_lowercase())
             .or_else(|| value.map(Value::Text))
             .unwrap_or_else(|| Value::Text(name.to_string()))
+    }
+
+    /// The program's environment (ENV-1) and the words it was started with
+    /// (ENV-3), as global variables.
+    fn read_environment(&mut self, host: &mut dyn Host) {
+        self.environment_read = true;
+        for (name, value) in host.env_vars() {
+            let name = format!("${name}");
+            let key = name.to_lowercase();
+            self.global_names.entry(key.clone()).or_insert(name);
+            self.globals.entry(key).or_insert_with(|| value.into());
+        }
+    }
+
+    /// Note a change to an environment variable, by the name as written.
+    fn environment_touched(&mut self, name: &str) {
+        let key = name.to_lowercase();
+        self.global_names
+            .entry(key.clone())
+            .or_insert_with(|| name.to_string());
+        self.environment_changed.push(key);
+    }
+
+    /// ENV-2: the programs scripts start have what scripts changed.
+    fn tell_environment(&mut self, host: &mut dyn Host) {
+        for key in std::mem::take(&mut self.environment_changed) {
+            let value = self.globals.get(&key).map(|v| v.text().to_string());
+            let name = match value {
+                Some(_) => self.global_names.get(&key).cloned(),
+                None => self.global_names.remove(&key),
+            };
+            let name = name.unwrap_or(key)[1..].to_string();
+            // `$1` is the command line's, no environment variable.
+            if !name.starts_with(|c: char| c.is_ascii_digit()) {
+                self.environment.insert(name, value);
+            }
+        }
+        host.set_env_vars(&self.environment);
     }
 
     /// The names of the running handler's variables (LST-2): parameters,
@@ -15823,11 +15880,20 @@ impl Interpreter {
         Ok(())
     }
 
+    /// Is this variable, about to change, a global here?
+    fn is_global(&mut self, name: &str, key: &str) -> bool {
+        if key.starts_with('$') {
+            self.environment_touched(name);
+            return true;
+        }
+        self.frames.last().is_some_and(|f| f.globals.contains(key))
+    }
+
     /// Take a variable's value out of it, leaving it unset. The value is
     /// empty if the variable was never set.
     fn take_var(&mut self, name: &str) -> Value {
         let key = name.to_lowercase();
-        let is_global = self.frames.last().is_some_and(|f| f.globals.contains(&key));
+        let is_global = self.is_global(name, &key);
         let taken = if is_global {
             self.globals.remove(&key)
         } else if let Some(place) = self.script_local(&key) {
@@ -15859,7 +15925,7 @@ impl Interpreter {
     fn write_var(&mut self, name: &str, value: impl Into<Value>) {
         let value = value.into();
         let key = name.to_lowercase();
-        let is_global = self.frames.last().is_some_and(|f| f.globals.contains(&key));
+        let is_global = self.is_global(name, &key);
         if is_global {
             self.globals.insert(key, value);
         } else if let Some(place) = self.script_local(&key) {

@@ -399,6 +399,7 @@ HyperCard's own externals (XCMDs and XFCNs), which stacks call by name; libreXTa
 | `the hostName` | LiveCode 1.0 | The computer's name | built | SYS-7 |
 | `the processID`, `the openProcessIDs` | LiveCode 1.0 | Process numbers | built | SYS-8 |
 | `the commandName`, `the commandArguments` | LiveCode 7.1 | How the program was started | built | SYS-9 |
+| `$PATH`, `$HOME`, ...; `$0`, `$1`, ... | MetaCard 1.0 (OXT Dictionary: 1.0) | Environment variables and the command line, as global variables | built | ENV-1 to ENV-3 |
 | `relayer` | LC 6.0 | Move a control beside another, or to the front or back of a card or group | built | LYR-1 |
 | `filter keys of`, `filter elements of` | LC 8.1 | Keep an array's elements by key or value | built | FLT-2 |
 | `filter ... where` | LC 9.5 | Keep what passes a test on `each` | built | FLT-3 |

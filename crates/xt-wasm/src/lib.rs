@@ -63,6 +63,8 @@ struct WebHost {
     /// data in base64, and whether to stop the one playing first.
     sounds: Vec<Json>,
     stop_sound: bool,
+    /// The environment variables scripts changed (ENV-2), as text.
+    environment: String,
     /// The sound playing, until the page says it ended (`xt_sound_done`).
     sound: Option<String>,
     /// Warnings since the last answer (WRN-1), for the page's console.
@@ -224,6 +226,20 @@ impl Host for WebHost {
             fields.push(("line", Json::Number(line as f64)));
         }
         self.warnings.push(Json::object(fields));
+    }
+
+    /// ENV-1: the app's, as its page gives them, named `env.<NAME>`; a
+    /// browser has none.
+    fn env_vars(&mut self) -> Vec<(String, String)> {
+        let named = |(key, value): (&String, &String)| {
+            Some((key.strip_prefix("env.")?.to_string(), value.clone()))
+        };
+        self.info.iter().filter_map(named).collect()
+    }
+
+    /// ENV-2: they go with each shell command.
+    fn set_env_vars(&mut self, changed: &xt_core::Environment) {
+        self.environment = xt_core::environment_to_wire(changed);
     }
 
     fn host_info(&mut self, key: &str) -> Option<String> {
@@ -392,6 +408,7 @@ impl Host for WebHost {
             ("kind", Json::from("shell")),
             ("shell", Json::from(shell)),
             ("command", Json::from(command)),
+            ("environment", Json::from(self.environment.as_str())),
         ])))
     }
 

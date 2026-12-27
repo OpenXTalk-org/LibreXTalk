@@ -524,9 +524,20 @@ impl Host for StdoutHost {
         self.processes.call(call)
     }
 
-    /// `$HOME` (ENV-1): this process's environment.
-    fn env_var(&mut self, name: &str) -> Option<String> {
-        std::env::var(name).ok()
+    /// `$HOME` (ENV-1): this process's environment, and `$1` (ENV-3).
+    fn env_vars(&mut self) -> Vec<(String, String)> {
+        let text = |t: std::ffi::OsString| t.into_string().ok();
+        let program = std::env::args_os().next().and_then(text);
+        let words = program.into_iter().chain(self.arguments.iter().cloned());
+        std::env::vars_os()
+            .filter_map(|(name, value)| Some((text(name)?, text(value)?)))
+            .chain(words.enumerate().map(|(n, word)| (n.to_string(), word)))
+            .collect()
+    }
+
+    /// ENV-2: for `open process` and `launch`.
+    fn set_env_vars(&mut self, changed: &xt_core::Environment) {
+        self.processes.environment = changed.clone();
     }
 
     /// `create folder` (URL-5): with the folders above it, like `mkdir -p`.

@@ -197,3 +197,106 @@ put the machine of button "b""#,
     .out;
     assert_eq!(out, ["[]", "0", "lathe"]);
 }
+
+/// ENV-1 to ENV-3: a host with a small environment, which writes down what
+/// it is told of changes.
+#[derive(Default)]
+struct Surroundings {
+    out: Vec<String>,
+    told: Vec<String>,
+}
+
+impl Host for Surroundings {
+    fn message(&mut self, text: &str) {
+        self.out.push(text.to_string());
+    }
+    fn env_vars(&mut self) -> Vec<(String, String)> {
+        [("PATH", "/bin:/usr/bin"), ("0", "xt"), ("1", "two words")]
+            .map(|(n, v)| (n.to_string(), v.to_string()))
+            .to_vec()
+    }
+    fn set_env_vars(&mut self, changed: &crate::Environment) {
+        self.told
+            .push(crate::environment_to_wire(changed).replace('\0', "|"));
+    }
+}
+
+fn in_surroundings(src: &str) -> Surroundings {
+    let mut host = Surroundings::default();
+    Interpreter::new().run_source(src, &mut host).unwrap();
+    host
+}
+
+#[test]
+fn environment_variables_are_global_variables() {
+    // ENV-2, as observed in OXT-Beyond 9.7.1 (2026-12-27): with no
+    // declaration, in any handler, and in any case.
+    let host = in_surroundings(
+        r#"
+put $PATH && $path && word 2 of $1 && $0 && "[" & $NOT_SET & "]"
+put "/my/bin:" & $PATH into $PATH
+put inHandler()
+put "hello" into $XT_NEW
+put " there" after $XT_NEW
+put "J" into char 1 of $XT_NEW
+add 2 to $XT_COUNT
+do "add 1 to $XT_COUNT"
+put $XT_NEW && $XT_COUNT && value("$XT_COUNT")
+put the globalNames
+put empty into $XT_NEW
+delete variable $XT_COUNT
+put "[" & $XT_NEW & $XT_COUNT & "]" && the globalNames
+put 5 into $1
+put $1
+function inHandler
+  return char 1 to 8 of $PATH
+end inHandler"#,
+    );
+    assert_eq!(
+        host.out,
+        [
+            "/bin:/usr/bin /bin:/usr/bin words xt []",
+            "/my/bin:",
+            "Jello there 3 3",
+            "$0,$1,$PATH,$XT_COUNT,$XT_NEW",
+            "[] $0,$1,$PATH,$XT_NEW",
+            "5",
+        ]
+    );
+    // The host knows each change before the next thing runs. Empty is set
+    // and empty; deleted is gone; `$1` is no environment variable.
+    assert_eq!(host.told[0], "PATH=/my/bin:/bin:/usr/bin");
+    assert_eq!(
+        host.told.last().unwrap(),
+        "PATH=/my/bin:/bin:/usr/bin|XT_COUNT|XT_NEW="
+    );
+}
+
+#[test]
+fn changes_to_the_environment_go_there_and_back_as_text() {
+    let mut changed = crate::Environment::new();
+    changed.insert("A".into(), Some("x=y\nz".into()));
+    changed.insert("B".into(), None);
+    changed.insert("C".into(), Some(String::new()));
+    let text = crate::environment_to_wire(&changed);
+    assert_eq!(crate::environment_from_wire(&text), changed);
+    assert!(crate::environment_from_wire("").is_empty());
+}
+
+/// A shell command and a process get what the script set.
+#[cfg(unix)]
+#[test]
+fn shell_commands_get_the_changed_environment() {
+    let out = run_full(
+        r#"
+put "a b" into $XT_TEST_VARIABLE
+put shell("echo [$XT_TEST_VARIABLE]")
+do "echo $XT_TEST_VARIABLE" as "sh"
+put it
+delete variable $XT_TEST_VARIABLE
+put shell("echo ${XT_TEST_VARIABLE-gone}")"#,
+    )
+    .out;
+    let lines: Vec<&str> = out.iter().map(|l| l.trim_end()).collect();
+    assert_eq!(lines, ["[a b]", "a b", "gone"]);
+}
