@@ -26,14 +26,12 @@ const PLAYERS: &[Offer] = &[
 /// is named, and which player there is.
 pub fn host_info(key: &str) -> Option<String> {
     match key {
-        // Only a bank something here can play; else the engine names its
-        // own voices (SBK-13).
-        "defaultSoundBank" => PLAYERS.first().map(|player| {
-            let bank = sound_banks().into_iter().next();
-            bank.map_or(player.name.to_string(), |b| {
-                b.to_string_lossy().into_owned()
-            })
-        }),
+        // Only a bank something here can play; with none, the engine says
+        // `internal` (SBK-13).
+        "defaultSoundBank" if PLAYERS.is_empty() => None,
+        "defaultSoundBank" => sound_banks()
+            .first()
+            .map(|b| b.to_string_lossy().into_owned()),
         "midiPlayer" => PLAYERS.first().map(|p| p.name.to_string()),
         _ => None,
     }
@@ -84,7 +82,7 @@ impl Music {
             "soundBanks" => {
                 let banks = sound_banks();
                 let mut paths: Vec<_> = banks.iter().map(|p| p.to_string_lossy()).collect();
-                paths.push(foreign::OWN_VOICES.into());
+                paths.push(foreign::INTERNAL_BANK.into());
                 Ok(Value::from(paths.join("\n")))
             }
             "xtStopMIDI" => {

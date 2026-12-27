@@ -371,7 +371,7 @@ export class BrowserHost {
         // and an empty answer has the engine's own voices play the notes.
         if (req.library === "music") {
           if (this.native) return this.#nativeMidi(req);
-          return req.name === "soundBanks" ? `t${btoa("libreXTalk Voices")}` : "t";
+          return req.name === "soundBanks" ? `t${btoa("internal")}` : "t";
         }
         if (!this.native && req.library === "database") return this.#database(req.name, req.args);
         if (!this.native) throw new Error(`${req.name}: a web page has no ${req.library} library; the libreXTalk app and xt do`);

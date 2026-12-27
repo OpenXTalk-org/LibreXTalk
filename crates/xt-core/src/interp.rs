@@ -2772,13 +2772,13 @@ impl Interpreter {
                     self.push(v.unwrap_or_default());
                 }
                 // SBK-7: until a script sets one, the bank the host plays
-                // with; SBK-13: with none, our own voices, never empty.
+                // with; SBK-13: with no file, `internal`, never empty.
                 "defaultsoundbank" => {
                     let set = self.hints.get("defaultsoundbank").cloned();
                     let found = || {
                         host.host_info("defaultSoundBank")
                             .filter(|b| !b.is_empty())
-                            .unwrap_or_else(|| crate::foreign::OWN_VOICES.to_string())
+                            .unwrap_or_else(|| crate::foreign::INTERNAL_BANK.to_string())
                     };
                     self.push(set.filter(|b| !b.is_empty()).unwrap_or_else(found));
                 }

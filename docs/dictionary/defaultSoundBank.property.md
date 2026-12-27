@@ -17,12 +17,12 @@ The sound bank `play` uses for instruments when it names none.
 
 ```syntax
 the defaultSoundBank
-set the defaultSoundBank to <path or name>
+set the defaultSoundBank to <path or "internal">
 ```
 
 ## Description
 
-Until it is set, it is the bank that plays here; set it to empty to go back to that. It is never empty. A bank is a file's path, or a name where the sounds are in no file: `libreXTalk Voices` is the built-in voices, which are always there. On macOS it starts as the system's own General MIDI bank (see [`soundBanks`](soundBanks.function.md)); where nothing can play a bank, as on Windows, Linux, and web pages for now, it is `libreXTalk Voices`.
+Until it is set, it is the bank that plays here; set it to empty to go back to that. It is never empty: it is a file's path, or `internal`, the sounds the player has itself, in no file. On macOS it starts as the system's own General MIDI bank (see [`soundBanks`](soundBanks.function.md)). Where nothing can play a bank, as on Windows, Linux, and web pages for now, it is `internal`, and the built-in voices play.
 
 `from soundBank` in [`play`](play.command.md) uses another bank for that music alone, and doesn't change this.
 

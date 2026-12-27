@@ -133,29 +133,34 @@ fn ply_15_without_a_synthesizer_our_own_voices_play() {
     );
     assert_eq!(band.played, ["flute"]);
     assert!(!band.said[0].contains("avmidiplay"), "{:?}", band.said);
-    assert!(
-        band.said[0].starts_with("[libreXTalk Voices"),
-        "{:?}",
-        band.said
-    );
+    assert!(band.said[0].starts_with("[internal"), "{:?}", band.said);
 }
 
-/// SBK-13: our own voices are a bank with a name, where a synthesizer is
-/// too, and a name in any case will do.
+/// SBK-13: `internal`, in any case, is the player's own sounds, as with no
+/// bank; where there is no player, our own voices.
 #[test]
-fn sbk_13_our_own_voices_are_a_bank() {
-    let band = run(
-        true,
-        r#"play "c4q" with instrument "Flute" from soundBank "librextalk voices"
-set the defaultSoundBank to "libreXTalk Voices"
-play "c4q" with instrument "Acoustic Grand Piano"
+fn sbk_13_internal_is_a_bank_with_no_file() {
+    let script = r#"set the defaultSoundBank to "/my/Grand.sf2"
+play "c4q" with instrument "Flute" from soundBank "Internal"
+play "c4q" with instrument "Flute" from soundBank empty
+set the defaultSoundBank to "internal"
 put the defaultSoundBank
+play "c4q" with instrument "Flute"
 set the defaultSoundBank to empty
-put the defaultSoundBank"#,
+put the defaultSoundBank"#;
+    let band = run(true, script);
+    assert_eq!(
+        band.asked,
+        [
+            "xtPlayMIDI patch 74 channel 1 [] false",
+            "xtPlayMIDIWith patch 74 channel 1 [/my/Grand.sf2] false",
+            "xtPlayMIDI patch 74 channel 1 [] false",
+        ]
     );
-    assert_eq!(band.played, ["flute", "piano"]);
-    assert!(band.asked.is_empty(), "{:?}", band.asked);
-    assert_eq!(band.said, ["libreXTalk Voices", "/banks/first.dls"]);
+    assert_eq!(band.said, ["internal", "/banks/first.dls"]);
+    let without = run(false, script);
+    assert_eq!(without.said, ["internal", "internal"]);
+    assert_eq!(without.played, ["flute"; 3]);
 }
 
 #[test]
