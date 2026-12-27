@@ -45,7 +45,7 @@ pub fn length(mut data: &[u8]) -> Option<f64> {
     if division & 0x8000 != 0 {
         let frames = f64::from(-((division >> 8) as u8 as i8 as i32));
         let ticks = frames * f64::from(division & 0xFF);
-        return (ticks > 0.0).then(|| end as f64 / ticks);
+        return (ticks > 0.0).then_some(end as f64 / ticks);
     }
     if division == 0 {
         return None;
