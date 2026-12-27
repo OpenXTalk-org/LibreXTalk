@@ -324,6 +324,7 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   SBK-12 (maintainer, 2026-12-27): players are replaceable modules with one contract (`Player` in `crates/xt-midi/src/player.rs`), the first that works in a list being used, so a synthesizer of ours or a C library through FFI can be added without changing anything above it.
   SBK-13 (maintainer, 2026-12-27): `the defaultSoundBank` is never empty: a bank is a file's path or `internal`, the sounds the player has itself (our own voices where there is no player); it names only a file that can play there.
   SBK-14 (2026-12-27): in a web page, and in the native app where its system has no player, `web/music.mjs` plays with webaudio-tinysynth (`web/vendor/`, Apache-2.0, unchanged), loaded at the first instrument from `xt-synth.js` beside the page (`tools/synth.mjs`); a standalone carries it, with its license, only if `usesInstruments` finds such words in its stack's text.
+  Heard in Safari on macOS (maintainer, 2026-12-27); measured in Chrome; Firefox not tried.
   Later: standalone settings to choose each such module (automatic, always, never) and the banks to include.
 - **PLY-16:** `playPMD`, `PerformMusicData`, and each `playPMD_*` keep their names over `play`, last in the message path, so a loaded General Music library comes first; imports don't change scripts that use them.
 - **PLY-17:** the AVMIDIPlayer extension's commands are ours on macOS, and `the loadedExtensions` has its id there, so that library plays unchanged.
