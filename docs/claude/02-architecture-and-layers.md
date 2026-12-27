@@ -330,9 +330,13 @@ A declaration maps a pattern of literal words and typed slots to a handler call.
   TTS-1: one speech at a time, in the background, through `say` (macOS), the .NET speech classes in PowerShell (Windows), `spd-say` or else `espeak-ng` (Linux, FreeBSD), or the browser's `speechSynthesis`; with none, `the result` says so.
   On Linux Speech Dispatcher comes first because it speaks with whatever voice the person set up (maintainer: eSpeak is poor): Piper and RHVoice both work through it, so neither is bundled or known by name.
   The native app's page speaks itself where its web view can, and asks the app where it can't.
-  TTS-2: voices by name; an unknown one is the system's own; genders come from the system on Windows, elsewhere from a short list of known names.
+  TTS-2: voices by name; an unknown one is the system's own; genders come from the system on Windows and through Apple's APIs, elsewhere from a short list of known names.
   TTS-3: speed 1 to 300 words a minute, pitch 30 to 127, volume 0 to 100, each turned into the system's own scale; they count from the next `speak`.
   TTS-4: HyperCard's `with voice <name>` and `with male|female voice` are for that text only.
+  TTS-5 (2026-12-26): on macOS, `AVSpeechSynthesizer` (10.14 and later) speaks, else `NSSpeechSynthesizer`, else `say`, chosen while the program runs; the older one also speaks below 119 words a minute, which the newest doesn't go down to.
+  Observed on macOS 15: in a program with no event loop an `AVSpeechSynthesizer` speaks only its first text, so each text gets a new one; `xt run` waits for the end of the speech, which stops with the program.
+**Fallback backends** (maintainer, 2026-12-26): a feature of the system tries the newest API first, then older ones, then a command-line tool, such as `arecord` for recording sound on Linux; the C Speech Manager is left out, as `NSSpeechSynthesizer` is on every macOS we run on.
+**`unsafe`** (maintainer, 2026-12-26) is allowed in small modules that talk to the operating system, never in the engine, each use with a `SAFETY` comment saying why it is right; the first is `crates/xt-speech/src/apple.rs`.
   Tried for real only on macOS; Windows and Linux are tested as far as the commands they run.
 
 **Motivating example: `speak` (`XTStdLibrary_mac.xt`).**

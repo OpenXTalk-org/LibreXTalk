@@ -3214,7 +3214,8 @@ put "ready"`);
   // Shift-drag from a quarter to three quarters: about 500 to 1500.
   await press(0.25, 0.75, 8);
   await page.waitFor(`(window.xtUi?.puts ?? []).some((m) => /^chose (4|5)\\d\\d,1(4|5)\\d\\d$/.test(m))`, { what: "selectionChanged" });
-  assert.equal(await page.eval(`document.querySelector(".xt-player-selection").hidden`), false);
+  // Drawn on the next frame, so it may come just after the message.
+  await page.waitFor(`document.querySelector(".xt-player-selection").hidden === false`, { what: "the selection shown" });
 });
 
 test("dropping text on a card sends dragEnter and dragDrop with the dragData", { skip }, async () => {

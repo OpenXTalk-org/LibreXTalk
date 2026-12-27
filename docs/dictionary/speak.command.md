@@ -26,7 +26,8 @@ The script goes on while the computer speaks. A new `speak` stops the one before
 
 It uses the voices the system or the browser has, and brings none of its own. `with` chooses the voice for this text only, as in HyperCard; [`setSpeechVoice`](setSpeechVoice.command.md) chooses it for all. A voice that isn't there gives the system's own. Where nothing can speak, `the result` says so.
 
-- **macOS and Windows:** the system's voices.
+- **macOS:** the system's voices, through Apple's newest speech API that works there, else the `say` command.
+- **Windows:** the system's voices.
 - **Linux:** `spd-say`, from Speech Dispatcher, with whichever voice is set up there. That is often eSpeak, which sounds like a robot; set Speech Dispatcher up with Piper or RHVoice for better ones. Without it, `espeak-ng`.
 - **A web page:** the browser's voices. A browser may stay silent until the person has clicked in the page.
 
