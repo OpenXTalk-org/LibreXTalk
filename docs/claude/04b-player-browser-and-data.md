@@ -315,7 +315,14 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
 - **Play sentences as MIDI (PLY-14, 2026-12-26), in the crate `xt-midi`** (a native function, LIB-6; no dependency): `playSentenceToMIDIData` reads the General Music library's notation (`docs/design/play-notation.md`) and gives a format 0 MIDI file, and `makeSMF` (`stdlib/media.xt`) writes one.
   Taken as proposed in the design's open questions, for the maintainer to confirm: capitals don't matter, the tempo is exactly 60,000,000 microseconds over the beats, and both names are the library's own.
   Other differences on purpose: instruments count from 1 in every bank (128 is the last of the first bank), a note ends before the same one begins again, no SMPTE offset is written, and a seventeenth part shares a channel.
-  Not yet: `play` itself reading the added forms, playing through `AVMIDIPlayer` (SBK-1), reading MIDI files, and the timed event list.
+  Not yet: reading MIDI files, and the timed event list.
+- **`play` with instruments (PLY-15, maintainer, 2026-12-27):** `with instrument`, `from soundBank`, and `on channel` make the parser call `xtPlayMusic` (`stdlib/media.xt`), as `move` calls `xtMove`; without them `play` is as it was.
+  The notes become MIDI data, which goes to the host as a foreign call (FGN-1, library `music`).
+  An instrument is a name, part of a name (the first with it, as in the General Music library), or a number from 1.
+  SBK-1 on macOS: `crates/xt-midi/src/apple.rs` plays with `AVMIDIPlayer`, on a thread of its own, loaded while the program runs; Windows, Linux, and web pages have no synthesizer yet, and the nearest of our own voices plays (SBK-11).
+  SBK-7: `the defaultSoundBank` is the first of `soundBanks()` until set; a named bank needs the permission for files (URL-3).
+- **PLY-16:** `playPMD`, `PerformMusicData`, and each `playPMD_*` keep their names over `play`, last in the message path, so a loaded General Music library comes first; imports don't change scripts that use them.
+- **PLY-17:** the AVMIDIPlayer extension's commands are ours on macOS, and `the loadedExtensions` has its id there, so that library plays unchanged.
 - **revXML built (2026-12-26, XML-1 to XML-10), in the crate `xt-xml`** (native functions, LIB-6; its parser is hand-written, no dependency; the web engine grew by about 90 KB). Matched from the Dictionary and from OXT-Beyond 9.7.1's results.
   XML-1: `revXMLCreateTree`, `...WithNamespaces`, and both `...FromFile` (in `stdlib/xml.xt`, as native functions can't read files); UTF-8, UTF-16 by its byte order mark, and ISO-8859-1 by its first line.
   XML-2: spaces between elements are dropped until the element has had other text; `xml:space="preserve"` keeps them.

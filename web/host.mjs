@@ -316,8 +316,14 @@ export class BrowserHost {
       },
       // `play` (SND-2): one sound at a time; `done` tells the engine it
       // ended, for `the sound`.
-      play: (sound, done) => (ui.play ? ui.play(sound, done) : done()),
-      stopSound: () => ui.stopSound?.(),
+      play: (sound, done) => {
+        this.#stopMidi();
+        return ui.play ? ui.play(sound, done) : done();
+      },
+      stopSound: () => {
+        ui.stopSound?.();
+        this.#stopMidi();
+      },
       // A script that waits (`wait`, the steps of `move`) shows what it
       // has done so far first, as HyperCard and LiveCode do: so a card
       // change and its visual effect are seen at once, not when the whole
@@ -360,6 +366,11 @@ export class BrowserHost {
           this.speech ??= PageSpeech.find(globalThis);
           if (this.speech) return this.speech.call(req.name, req.args);
           if (!this.native) return PageSpeech.none(req.name);
+        }
+        // SBK-1: the app's system plays MIDI. A page has nothing for it yet,
+        // and an empty answer has the engine's own voices play the notes.
+        if (req.library === "music") {
+          return this.native ? this.#nativeMidi(req) : "t";
         }
         if (!this.native && req.library === "database") return this.#database(req.name, req.args);
         if (!this.native) throw new Error(`${req.name}: a web page has no ${req.library} library; the libreXTalk app and xt do`);
@@ -451,6 +462,36 @@ export class BrowserHost {
         return onDisk(path) ? this.native.write(path, req.data, append) : library.writeFile(store(path), req.data, req.append);
       },
     };
+  }
+
+  /** End the app's MIDI music, if any. The next call waits for that. */
+  #stopMidi() {
+    if (!this.midi) return;
+    clearTimeout(this.midi.timer);
+    this.midi = null;
+    this.midiStopped = this.native?.foreign("music", "xtStopMIDI", "").catch(() => {});
+  }
+
+  /** A call to the app's MIDI player; `the sound` is done when it ends. */
+  async #nativeMidi({ name, args }) {
+    await this.midiStopped;
+    if (!name.startsWith("xtPlayMIDI")) return this.native.foreign("music", name, args);
+    const playing = { timer: 0 };
+    this.midi = playing;
+    const done = (seconds) => {
+      playing.timer = setTimeout(() => this.engine.soundDone("MIDI"), seconds * 1000);
+    };
+    try {
+      const answer = await this.native.foreign("music", name, args);
+      const looping = atob(args.split(",")[2]?.slice(1) ?? "") === "true";
+      const seconds = Number(atob(answer.slice(1)));
+      if (!looping && answer.startsWith("t") && seconds > 0) done(seconds);
+      if (answer.startsWith("e")) done(0);
+      return answer;
+    } catch (e) {
+      done(0);
+      throw e;
+    }
   }
 
   /** DB-6: SQLite in the page, loaded when a script opens a database. */

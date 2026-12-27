@@ -8,39 +8,142 @@
 //! `docs/design/play-notation.md`, whose section 6 lists what is done
 //! differently on purpose.
 
+mod names;
 mod sentence;
 mod smf;
+#[cfg(feature = "system")]
+mod system;
 
-pub use sentence::{read, Event, Song, What, DRUMS, TICKS};
+pub use names::instrument;
+pub use sentence::{read, read_on, Event, Song, What, DRUMS, TICKS};
 pub use smf::write;
+#[cfg(feature = "system")]
+pub use system::{host_info, Music};
 
+use xt_core::foreign::ForeignFn;
 use xt_core::{Interpreter, Value, XtError};
+
+/// The library's name in a `ForeignCall`.
+pub const LIBRARY: &str = "music";
+
+const fn function(name: &'static str, synonym: &'static str) -> ForeignFn {
+    ForeignFn {
+        name,
+        synonym,
+        files: false,
+        path: None,
+        variables: None,
+    }
+}
+
+/// The same with a file among its arguments: a sound bank's path.
+const fn with_bank(name: &'static str) -> ForeignFn {
+    ForeignFn {
+        files: true,
+        path: Some(1),
+        ..function(name, name)
+    }
+}
+
+/// What the host answers for (FGN-1). The `xt` ones take the MIDI data, a
+/// bank's path, and whether it loops, and give the seconds it lasts, or
+/// empty where nothing can play it. The others are the names of the
+/// maintainer's AVMIDIPlayer extension for OpenXTalk (PLY-17).
+pub const FUNCTIONS: &[ForeignFn] = &[
+    function("soundBanks", "scanStdSoundBankDirectories"),
+    function("xtPlayMIDI", "xtPlayMIDI"),
+    with_bank("xtPlayMIDIWith"),
+    with_bank("xtLoadMIDI"),
+    function("xtStopMIDI", "xtStopMIDI"),
+    function("AVMIDIPlayerPlay", "AVMIDIPlayerPlay"),
+    function("AVMIDIPlayerStop", "AVMIDIPlayerStop"),
+    function("AVMIDIPlayerIsPlaying", "AVMIDIPlayerIsPlaying"),
+    function("AVMIDIPlayerSetRate", "AVMIDIPlayerSetRate"),
+    function("AVMIDIPlayerDuration", "AVMIDIPlayerDuration"),
+    function(
+        "AVMIDIPlayerGetCurrentPosition",
+        "AVMIDIPlayerGetCurrentPosition",
+    ),
+    function(
+        "AVMIDIPlayerSetCurrentPosition",
+        "AVMIDIPlayerSetCurrentPosition",
+    ),
+];
 
 /// The default tempo, in quarter notes a minute, as `play`'s.
 const TEMPO: f64 = 120.0;
 
 /// Add the functions to an engine's standard library.
 pub fn register(interp: &mut Interpreter) {
+    interp.register_foreign(LIBRARY, FUNCTIONS);
     interp.register_native("playSentenceToMIDIData", |args| {
-        if args.is_empty() || args.len() > 3 {
+        if args.is_empty() || args.len() > 4 {
             return Err(XtError::new(
-                "playSentenceToMIDIData takes a play sentence, then a tempo and an instrument number if you like",
+                "playSentenceToMIDIData takes a play sentence, then a tempo, an instrument, and a channel if you like",
             ));
         }
-        let number = |at: usize, name: &str, or: f64| match args.get(at).map(|v| v.text().trim()) {
-            None | Some("") => Ok(or),
+        let given = |at: usize| args.get(at).map(|v| v.text().trim()).filter(|t| !t.is_empty());
+        let tempo = match given(1) {
+            None => TEMPO,
             Some(text) => text
                 .parse::<f64>()
                 .ok()
-                .filter(|n| n.is_finite())
-                .ok_or_else(|| XtError::new(format!("The {name} must be a number, not \"{text}\""))),
+                .filter(|t| t.is_finite() && *t > 0.0)
+                .ok_or_else(|| XtError::new(format!("The tempo must be a number above 0, not \"{text}\"")))?,
         };
-        let tempo = number(1, "tempo", TEMPO)?;
-        if tempo <= 0.0 {
-            return Err(XtError::new(format!("The tempo must be above 0, not {tempo}")));
-        }
-        let instrument = number(2, "instrument", 1.0)?.clamp(0.0, 32_767.0) as u32;
-        let song = read(args[0].text(), tempo, instrument);
+        let number = match given(2) {
+            None => 1,
+            Some(text) => instrument(text)
+                .ok_or_else(|| XtError::new(format!("There is no General MIDI instrument \"{text}\"")))?,
+        };
+        let channel = match given(3) {
+            None => None,
+            Some(text) => Some(
+                text.parse::<u8>()
+                    .ok()
+                    .filter(|c| (1..=16).contains(c))
+                    .ok_or_else(|| XtError::new(format!("A MIDI channel is 1 to 16, not \"{text}\"")))?
+                    - 1,
+            ),
+        };
+        let song = read_on(args[0].text(), tempo, number, channel);
         Ok(Value::from(write(&song)))
+    });
+    let text = |args: &[Value], at: usize| {
+        args.get(at)
+            .map(|v| v.text().trim().to_string())
+            .unwrap_or_default()
+    };
+    let is_drums = |t: &str| {
+        ["ch10", "drums", "true"]
+            .iter()
+            .any(|d| t.eq_ignore_ascii_case(d))
+    };
+    interp.register_native("midiNoteNumToName", move |args| {
+        let note = text(args, 0).parse::<u8>().ok().filter(|n| *n < 128);
+        Ok(note
+            .map(|n| names::note_name(n, &text(args, 1)))
+            .unwrap_or_default()
+            .into())
+    });
+    interp.register_native("midiNoteNameToNum", move |args| {
+        Ok(names::note_number(&text(args, 0)).to_string().into())
+    });
+    interp.register_native("gsInstrumentNumber", move |args| {
+        let number = instrument(&text(args, 0));
+        Ok(number.map(|n| n.to_string()).unwrap_or_default().into())
+    });
+    interp.register_native("gsPatchNumToName", move |args| {
+        let program = text(args, 0).parse::<usize>().ok();
+        Ok(program
+            .map(|n| names::patch_name(n, is_drums(&text(args, 1))))
+            .unwrap_or_default()
+            .into())
+    });
+    interp.register_native("gsInstrumentNames", move |args| {
+        let drums = is_drums(&text(args, 0));
+        let all: Vec<String> = (0..128).map(|n| names::patch_name(n, drums)).collect();
+        let csv = text(args, 1).eq_ignore_ascii_case("csv");
+        Ok(all.join(if csv { "," } else { "\n" }).into())
     });
 }

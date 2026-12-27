@@ -71,6 +71,7 @@ fn main() {
         let app = app::App {
             databases: Default::default(),
             speech: Default::default(),
+            music: Default::default(),
             key: key.clone(),
             shell: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(shell)),
         };

@@ -400,6 +400,10 @@ impl Host for WebHost {
     /// with `xt_reply_script` (`foreign::answer_to_wire`) or
     /// `xt_reply_failed`.
     fn call_foreign(&mut self, call: &ForeignCall) -> Pending<Result<Value, XtError>> {
+        // `the sound` while MIDI plays (SND-2); the page says when it ends.
+        if call.name.starts_with("xtPlayMIDI") {
+            self.sound = Some("MIDI".to_string());
+        }
         self.later(Json::object([
             ("kind", Json::from("foreign")),
             ("library", Json::from(call.library)),

@@ -1,9 +1,21 @@
 [package]
 name = "xt-midi"
-description = "Play sentences as MIDI data, for libreXTalk's standard library"
+description = "Play sentences as MIDI data, for libreXTalk's standard library, and the system's own synthesizer to play it"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
 xt-core = { path = "../xt-core" }
+
+# Without `system` nothing here plays: a web page's engine only makes the
+# data, and its host answers for the rest.
+[features]
+default = ["system"]
+system = ["dep:objc2", "dep:objc2-foundation"]
+
+# Apple's MIDI player (SBK-1), called as the speech library calls Apple's
+# speech (TTS-5), with the same versions.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6.5", optional = true }
+objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSBundle", "NSData", "NSError", "NSObject", "NSString", "NSURL"] }

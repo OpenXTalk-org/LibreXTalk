@@ -30,6 +30,8 @@ use xt_core::{
 struct StdoutHost {
     /// Text to speech (TTS-1).
     speech: xt_speech::Speech,
+    /// The system's synthesizer (SBK-1).
+    music: xt_midi::Music,
     /// Open databases (DB-1).
     #[cfg(feature = "databases")]
     databases: xt_database::Databases,
@@ -436,6 +438,7 @@ impl Host for StdoutHost {
         Pending::Ready(match call.library {
             #[cfg(feature = "databases")]
             xt_database::LIBRARY => self.databases.call(call),
+            xt_midi::LIBRARY => self.music.call(call),
             _ => self.speech.call(call),
         })
     }
@@ -599,14 +602,20 @@ impl Host for StdoutHost {
 
     /// `play` (SND-2): the system's sound player, in the background.
     fn play(&mut self, sound: &xt_core::Sound) -> Result<(), XtError> {
+        // One sound at a time (SND-2).
+        self.music.stop();
         self.speaker.play(sound)
     }
 
     fn stop_sound(&mut self) {
         self.speaker.stop();
+        self.music.stop();
     }
 
     fn sound(&mut self) -> String {
+        if self.music.is_playing() {
+            return "MIDI".into();
+        }
         self.speaker.sound()
     }
 
@@ -656,6 +665,7 @@ impl Host for StdoutHost {
             "appearance" => appearance(),
             "systemVersion" => system_version(),
             "randomSeed" => random_seed(),
+            "defaultSoundBank" | "midiPlayer" => xt_midi::host_info(key),
             // Asked for once: listing fonts takes a moment (FNT-1).
             "fontNames" => Some(self.fonts.get_or_insert_with(fonts::load).join("\n")),
             _ => key
@@ -897,6 +907,7 @@ fn run_file(path: &str, arguments: Vec<String>, allow_shell: bool, warnings: boo
     register_modules(&mut interp);
     let mut host = StdoutHost {
         speech: Default::default(),
+        music: Default::default(),
         #[cfg(feature = "databases")]
         databases: Default::default(),
         arguments,
@@ -922,6 +933,7 @@ fn run_file(path: &str, arguments: Vec<String>, allow_shell: bool, warnings: boo
     }
     // A script that ends with `speak` is heard to the end (TTS-5).
     host.speech.finish();
+    host.music.finish();
 }
 
 enum ReplLoadError {
@@ -1008,6 +1020,7 @@ fn repl(max_level: u8) {
     // At the prompt you are the one typing, so shell commands are allowed.
     let mut host = StdoutHost {
         speech: Default::default(),
+        music: Default::default(),
         #[cfg(feature = "databases")]
         databases: Default::default(),
         arguments: Vec::new(),
@@ -1268,6 +1281,7 @@ mod tests {
     fn test_host() -> StdoutHost {
         StdoutHost {
             speech: Default::default(),
+            music: Default::default(),
             #[cfg(feature = "databases")]
             databases: Default::default(),
             arguments: Vec::new(),

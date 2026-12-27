@@ -46,3 +46,11 @@ The goal is General MIDI playback on every platform without making the engine or
 - The DLS reader translates DLS articulations to the synth's SoundFont terms, which don't match exactly, so a DLS bank can sound slightly different than on macOS or Windows.
 - Whether RustySynth reads SF3 itself is unchecked (a separate crate, rustysynth-ext, adds it); this is settled when the module is built.
 - The module's WebAssembly size is measured when it is built, and it is loaded only when a stack plays music.
+
+## The play command and playPMD (maintainer, 2026-12-27)
+
+- **Wording:** `play "c4q (e g)h" with instrument "Nylon Guitar" from soundBank tPath on channel 3`; the maintainer chose `from soundBank`. What HyperTalk scripts say today doesn't change.
+- **The bank:** with none named, `the defaultSoundBank`, which starts as the first bank found (on macOS most likely CoreAudio's Roland `.dls`).
+- **The instrument:** a General MIDI or GS patch's name or number; part of a name is the first with it, as `lineOffset` finds it in the General Music library (maintainer: "Distorted" is Distorted Guitar).
+- **playPMD** and `PerformMusicData` keep their names, in the standard library, over `play`; each `playPMD_*` plays with the system's synthesizer (built 2026-12-27 for macOS, PLY-15 to PLY-17). A stack that loads the General Music library uses that library's handlers, which come first in the message path.
+- To make that library play here unchanged, `avmidiplay`'s commands are ours, and it is among `the loadedExtensions`.

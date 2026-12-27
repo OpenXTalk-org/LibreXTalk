@@ -16,14 +16,14 @@ Notes written as text, as [`play`](play.command.md) takes them, as the data of a
 ## Syntax
 
 ```syntax
-playSentenceToMIDIData(<notes> [, <tempo> [, <instrument>]])
+playSentenceToMIDIData(<notes> [, <tempo> [, <instrument> [, <channel>]]])
 ```
 
 ## Description
 
-The tempo is in quarter notes a minute, 120 if none is given. The instrument is a General MIDI number from 1 (a piano), which is also the default; 16384 and a kit's number is a drum kit. Nothing is played: put the data into a file with [`makeSMF`](makeSMF.command.md), or into `URL "binfile:..."`.
+The tempo is in quarter notes a minute, 120 if none is given. The instrument is a General MIDI name or number from 1 (a piano), which is also the default; 16384 and a kit's number is a drum kit. The channel, 1 to 16, is the first part's. Nothing is played: put the data into a file with [`makeSMF`](makeSMF.command.md), or into `URL "binfile:..."`.
 
-Notes are written as for `play`, and capitals don't matter: `c4q e. g#5h r`. These forms come on top; `play` itself doesn't know them yet:
+Notes are written as for `play`, and capitals don't matter: `c4q e. g#5h r`. These forms come on top; `play` knows them when it names an instrument, a sound bank, or a channel:
 
 - `(c4 e g)h` is a chord.
 - `cq@5` sounds for 5 tenths of its length, `cqv8` is 8 tenths as loud as can be. Both carry on to the next notes. `cqe` ties a quarter to an eighth, and `cq5` is one of five in the time of four.

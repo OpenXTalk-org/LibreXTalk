@@ -17,6 +17,7 @@ xt-core = { path = "../../crates/xt-core" }
 xt-database = { path = "../../crates/xt-database" }
 # Speech where the web view has none (TTS-1), as on Linux.
 xt-speech = { path = "../../crates/xt-speech" }
+xt-midi = { path = "../../crates/xt-midi" }
 # MAF-18: StuffIt archives the engine can't read open with the user's unar.
 xt-stackfile = { path = "../../crates/xt-stackfile", features = ["outside-tool"] }
 
