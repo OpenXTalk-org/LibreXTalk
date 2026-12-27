@@ -3292,9 +3292,23 @@ set the script of player "Tick" to "on playStarted; put the timeScale of me; end
 put "ready"`);
   await waitForMessage(page, "ready");
   await page.waitFor(`Number.isFinite(document.querySelector("video.xt-player-media")?.duration)`, { what: "the media", timeout: 10000 });
+  await page.eval(`window.pauses = 0; document.querySelector("video.xt-player-media").addEventListener("pause", () => { window.pauses += 1; });`);
   await page.click('.xt-player-bar [aria-label="Play"]');
   await waitForMessage(page, "1000", 10000);
-  await page.click('.xt-player-bar [aria-label="Pause"]');
+  // PLY-1: it goes on playing, through redraws, till Pause is clicked.
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 60, y: 60 });
+  await page.waitFor(`document.querySelector("video.xt-player-media").currentTime > 0.3`, { what: "the player playing on" });
+  assert.equal(await page.eval("window.pauses"), 0);
+  // PLY-4: a press on the icon lasting some frames still counts, though the
+  // controller redraws each frame while it plays.
+  const pause = await page.center('.xt-player-bar [aria-label="Pause"]');
+  await page.mouse("mousePressed", pause.x - 3, pause.y);
+  await page.eval("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))))");
+  await page.mouse("mouseReleased", pause.x - 3, pause.y);
+  // The browser tells of it (its "pause" event) a moment after it stops.
+  await page.waitFor(`window.pauses > 0 && document.querySelector("video.xt-player-media").paused`, { what: "the player paused" });
+  assert.ok((await page.eval(`document.querySelector("video.xt-player-media").currentTime`)) < 1.9);
+  assert.equal(await page.eval("window.pauses"), 1);
   const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-player-track").getBoundingClientRect())`));
   const press = async (fromF, toF, modifiers = 0) => {
     const y = r.y + r.height / 2;
