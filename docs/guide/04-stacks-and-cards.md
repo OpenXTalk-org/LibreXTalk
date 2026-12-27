@@ -203,7 +203,7 @@ true
 
 ## Saving for OpenXTalk
 
-[`save`](../dictionary/save.command.md) picks the format from the file name: `.xtstack.html` is libreXTalk's own, and `.livecode`, `.oxtstack`, or `.rev` is OpenXTalk's, which OpenXTalk and LiveCode open. In the IDE, File > Save Stack As... asks which.
+[`save`](../dictionary/save.command.md) picks the format from the file name: `.xtstack.html` is libreXTalk's own, and `.livecode`, `.oxtstack`, or `.rev` is OpenXTalk's, which OpenXTalk and LiveCode open. Music your scripts play with an instrument is saved as `playPMD` there, which needs the General Music library. In the IDE, File > Save Stack As... asks which.
 
 ```xtalk norun
 save this stack as "My Stack.livecode"

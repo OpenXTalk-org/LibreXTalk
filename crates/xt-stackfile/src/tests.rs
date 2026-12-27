@@ -2901,3 +2901,27 @@ copy field 1"#,
         "<p>one <plain>two</plain> three</p>"
     );
 }
+
+/// OXT-35: a stack saved for OpenXTalk says its music as `playPMD`, with a
+/// note; the stack itself, and our own format, keep it as written.
+#[test]
+fn oxt_35_a_saved_stack_plays_with_playpmd() {
+    let mut stack = decode(include_bytes!(
+        "../tests/oxt2/scrollbars-stackfiles.oxtstack"
+    ))
+    .unwrap();
+    let script = "on openStack\n  play \"c4q e\" with instrument \"Flute\"\nend openStack";
+    stack.script = script.to_string();
+    let (bytes, notes) = crate::oxt_write::write_stack(&stack, 8100).unwrap();
+    assert!(
+        notes.iter().any(|n| n.contains("1 line with play")),
+        "{notes:?}"
+    );
+    assert_eq!(stack.script, script);
+    let back = decode(&bytes).unwrap();
+    assert!(
+        back.script.contains("  playPMD \"Flute\", \"c4q e\"\n"),
+        "{}",
+        back.script
+    );
+}

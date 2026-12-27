@@ -8,6 +8,7 @@
 //! reads a block that holds only the newest form, and writes one itself for
 //! a widget. So this writes that one, format 8100, whose text is Unicode.
 
+use crate::oxt_play;
 use xt_core::styles::{Runs, Style};
 use xt_core::{color, styles, Array, PartNode, Value, XtError};
 
@@ -244,6 +245,7 @@ fn write_one_stack(
     if let Some(f) = w.file.take() {
         notes.extend(f.notes);
     }
+    notes.extend(w.music.notes());
     Ok(())
 }
 
@@ -438,6 +440,8 @@ struct Writer {
     fonts: Vec<(String, u16, u16)>,
     /// OXT-20: writing a stack file, not the clipboard.
     file: Option<File>,
+    /// Lines of music said OpenXTalk's way (OXT-35).
+    music: oxt_play::Changed,
 }
 
 /// OXT-20: what writing a whole stack file needs beyond the clipboard's.
@@ -509,7 +513,7 @@ impl Writer {
             out.u16(height);
         }
         if !node.script.is_empty() {
-            out.string(&node.script);
+            out.string(&oxt_play::for_oxt(&node.script, &mut self.music));
         }
         let colors: Vec<(usize, color::Color, String)> = COLORS
             .iter()
@@ -1458,7 +1462,7 @@ impl Writer {
                                    // (0 to 65535) sets bits 16 and 0 and follows the thumb as text; a
                                    // thumb's place (bit 14) is there with a range or a place of its own.
         let range = (start, end) != (0.0, 65535.0);
-        // OXT-30: its thumb's size and steps, when they are its own.
+        // OXT-35: its thumb's size and steps, when they are its own.
         let steps = ["thumbsize", "lineincrement", "pageincrement"]
             .map(|name| props.text(name).trim().parse::<f64>().ok());
         let has_thumb = range || given.is_some() || steps.iter().any(Option::is_some);

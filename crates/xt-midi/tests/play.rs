@@ -170,6 +170,7 @@ fn ply_16_playpmd_tells_its_arguments_apart() {
         r#"playPMD "tempo 90", "c4q e", "Distorted", "/my/Grand.sf2"
 playPMD "/my/Grand.dls", "Flute", "c4q e"
 playPMD "c4q e"
+playPMD 25, "tempo 90", "c4q", "/my/Grand.sf2"
 playPMD "c", "Banjo"
 PerformMusicData "60 62", "Pan Flute"
 playPMD_AVMIDIPlayer "c4q", 120, 1
@@ -182,6 +183,7 @@ playPMD "Boing", "c4q""#,
             "xtPlayMIDIWith patch 31 channel 1 [/my/Grand.sf2] false",
             "xtPlayMIDIWith patch 74 channel 1 [/my/Grand.dls] false",
             "xtPlayMIDI patch 1 channel 1 [] false",
+            "xtPlayMIDIWith patch 25 channel 1 [/my/Grand.sf2] false",
             "xtPlayMIDI patch 106 channel 1 [] false",
             "xtPlayMIDI patch 76 channel 1 [] false",
             "xtPlayMIDI patch 1 channel 1 [] false",

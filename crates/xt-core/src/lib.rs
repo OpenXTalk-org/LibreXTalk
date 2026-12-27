@@ -142,5 +142,5 @@ pub mod names {
         crate::objects::property_names()
     }
 }
-pub use parser::{parse_script, parse_script_hc};
+pub use parser::{music_forms, parse_script, parse_script_hc, MusicForm, Span};
 pub use value::{Array, Bytes, Kind as ValueKind, Value};

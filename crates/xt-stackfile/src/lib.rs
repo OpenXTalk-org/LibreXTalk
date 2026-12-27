@@ -16,6 +16,7 @@
 
 pub mod html;
 pub mod oxt;
+mod oxt_play;
 pub mod oxt_write;
 
 pub use xt_core::{PartNode, XtError};
