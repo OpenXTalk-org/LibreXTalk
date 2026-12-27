@@ -21,7 +21,7 @@ speechVoices([{"male" | "female" | "neuter"}])
 
 ## Description
 
-With a gender, only the voices known to have it: macOS, browsers, and Speech Dispatcher don't tell, so there it goes by well-known names and leaves out the others.
+With a gender, only the voices known to have it: browsers and Speech Dispatcher don't tell, so there it goes by well-known names and leaves out the others.
 
 ## Examples
 

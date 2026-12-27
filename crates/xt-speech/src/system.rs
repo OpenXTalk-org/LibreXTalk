@@ -1,7 +1,7 @@
 //! Speaking through the system's own programs, one at a time and in the
 //! background, so the script goes on:
 //!
-//! - macOS: `say`, with every voice in System Settings.
+//! - macOS: Apple's speech APIs (`apple.rs`), else `say`.
 //! - Windows: the .NET speech classes, through PowerShell.
 //! - Linux and FreeBSD: `spd-say` (Speech Dispatcher), which speaks with
 //!   whichever engine and voice the person set up, so better voices than
@@ -11,6 +11,10 @@
 //! The text goes in through standard input and the settings as separate
 //! arguments or variables, never inside a command line a shell reads, so
 //! nothing in them can run.
+
+#[cfg(target_os = "macos")]
+#[path = "apple.rs"]
+mod apple;
 
 use std::io::Write;
 use std::process::{Child, Command, Stdio};
@@ -22,25 +26,31 @@ use xt_core::{Value, XtError};
 /// What can speak here.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Engine {
+    /// macOS's own APIs (TTS-5).
+    #[cfg(target_os = "macos")]
+    Apple,
     Say,
     Windows,
     Dispatcher,
     Espeak(&'static str),
 }
 
-/// A voice: its name, and `male`, `female`, `neuter`, or empty if unknown.
-#[derive(Debug, Clone, PartialEq)]
+/// A voice.
+#[derive(Debug, Clone, Default, PartialEq)]
 struct Voice {
     name: String,
+    /// `male`, `female`, `neuter`, or empty if unknown.
     gender: &'static str,
+    /// Such as `en-US`, or empty if unknown.
+    language: String,
+    /// What the system calls it, where that isn't its name.
+    id: String,
 }
 
 /// How to speak; `None` is the system's own setting (TTS-3).
 #[derive(Debug, Clone, Default)]
 struct Settings {
-    voice: Option<String>,
-    /// `male` or `female`, where the engine can choose by that alone.
-    gender: &'static str,
+    voice: Option<Voice>,
     /// Words a minute.
     speed: Option<f64>,
     /// 30 to 127, 60 being middle C, as OpenXTalk has it.
@@ -56,6 +66,11 @@ pub struct Speech {
     voices: Option<Vec<Voice>>,
     settings: Settings,
     speaking: Option<Child>,
+    #[cfg(target_os = "macos")]
+    apple: Option<apple::Apple>,
+    /// The older API, for what the newest can't do.
+    #[cfg(target_os = "macos")]
+    slow: Option<apple::Apple>,
 }
 
 impl Speech {
@@ -126,15 +141,9 @@ impl Speech {
                 if !text(1).trim().is_empty() {
                     settings.voice = self.find_voice(engine, text(1));
                 }
-                settings.gender = match text(2).trim().to_lowercase().as_str() {
-                    "male" => "male",
-                    "female" => "female",
-                    _ => "",
-                };
-                if !settings.gender.is_empty() {
-                    let all = self.voices(engine);
-                    let one = all.iter().find(|v| v.gender == settings.gender);
-                    settings.voice = one.map(|v| v.name.clone());
+                let gender = text(2).trim().to_lowercase();
+                if !gender.is_empty() {
+                    settings.voice = self.voice_of(engine, &gender);
                 }
                 self.stop();
                 if !text(0).trim().is_empty() {
@@ -150,16 +159,67 @@ impl Speech {
 
     fn engine(&mut self) -> Option<Engine> {
         if self.engine.is_none() {
+            #[cfg(target_os = "macos")]
+            {
+                self.apple = apple::Apple::find();
+                if self.apple.is_some() {
+                    self.engine = Some(Engine::Apple);
+                    return self.engine;
+                }
+            }
             self.engine = find_engine();
         }
         self.engine
     }
 
     fn voices(&mut self, engine: Engine) -> &[Voice] {
+        if self.voices.is_none() {
+            #[cfg(target_os = "macos")]
+            if let Some(apple) = &self.apple {
+                self.voices = Some(apple.voices());
+            }
+        }
         self.voices.get_or_insert_with(|| list_voices(engine))
     }
 
-    fn find_voice(&mut self, engine: Engine, name: &str) -> Option<String> {
+    /// The first voice of a gender, in the person's language if there is one.
+    fn voice_of(&mut self, engine: Engine, gender: &str) -> Option<Voice> {
+        // Speech Dispatcher and eSpeak choose by gender themselves: a voice
+        // without a name.
+        if matches!(engine, Engine::Dispatcher | Engine::Espeak(_)) {
+            let gender = ["male", "female"].into_iter().find(|g| *g == gender)?;
+            return Some(Voice {
+                gender,
+                ..Voice::default()
+            });
+        }
+        let language = self.language();
+        let of_it = self.voices(engine).iter().filter(|v| v.gender == gender);
+        let rank = |v: &&Voice| match language.get(..2) {
+            _ if !language.is_empty() && v.language == language => 0,
+            Some(short) if v.language.starts_with(short) => 1,
+            _ => 2,
+        };
+        of_it.min_by_key(rank).cloned()
+    }
+
+    fn language(&self) -> String {
+        #[cfg(target_os = "macos")]
+        if let Some(apple) = &self.apple {
+            if !apple.language.is_empty() {
+                return apple.language.clone();
+            }
+        }
+        // `en_US.UTF-8`
+        let set = std::env::var("LANG").unwrap_or_default();
+        let language = set.split('.').next().unwrap_or_default().replace('_', "-");
+        if language.len() < 2 || language == "POSIX" {
+            return "en-US".into();
+        }
+        language
+    }
+
+    fn find_voice(&mut self, engine: Engine, name: &str) -> Option<Voice> {
         let name = name.trim();
         let voices = self.voices(engine);
         let found = voices.iter().find(|v| v.name.eq_ignore_ascii_case(name));
@@ -170,10 +230,17 @@ impl Speech {
                 .iter()
                 .find(|v| v.name.to_lowercase().starts_with(&start))
         });
-        found.map(|v| v.name.clone())
+        found.cloned()
     }
 
     fn speak(&mut self, engine: Engine, text: &str, with: &Settings) -> std::io::Result<()> {
+        #[cfg(target_os = "macos")]
+        if engine == Engine::Apple {
+            if self.speak_by_api(text, with) {
+                return Ok(());
+            }
+            return self.speak(Engine::Say, text, with);
+        }
         let mut command = command(engine, with);
         let mut child = command
             .stdin(Stdio::piped())
@@ -191,12 +258,54 @@ impl Speech {
         Ok(())
     }
 
+    /// With the newest API, or the older one for a speed the newest doesn't
+    /// go down to (TTS-5).
+    #[cfg(target_os = "macos")]
+    fn speak_by_api(&mut self, text: &str, with: &Settings) -> bool {
+        if with.speed.is_some_and(|s| s < apple::AV_SLOWEST) {
+            if self.slow.is_none() {
+                self.slow = apple::Apple::with(apple::Api::NsSpeech);
+            }
+            if let Some(slow) = &self.slow {
+                let mut with = with.clone();
+                // The two may know a voice by different ids.
+                with.voice = with.voice.and_then(|wanted| {
+                    let mut all = slow.voices().into_iter();
+                    all.find(|v| v.name == wanted.name)
+                });
+                return slow.speak(text, &with);
+            }
+        }
+        self.apple.as_ref().is_some_and(|a| a.speak(text, with))
+    }
+
+    /// Wait for the end of the speech, for a program about to end itself:
+    /// Apple's APIs stop with the program, where `say` would go on.
+    pub fn finish(&mut self) {
+        #[cfg(target_os = "macos")]
+        while self.speaking.is_none() && self.is_speaking() {
+            thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
+
     fn is_speaking(&mut self) -> bool {
+        #[cfg(target_os = "macos")]
+        if [&self.apple, &self.slow]
+            .into_iter()
+            .flatten()
+            .any(|a| a.is_speaking())
+        {
+            return true;
+        }
         let child = self.speaking.as_mut();
         child.is_some_and(|c| matches!(c.try_wait(), Ok(None)))
     }
 
     fn stop(&mut self) {
+        #[cfg(target_os = "macos")]
+        for apple in [&self.apple, &self.slow].into_iter().flatten() {
+            apple.stop();
+        }
         let was = self.is_speaking();
         if let Some(mut child) = self.speaking.take() {
             let _ = child.kill();
@@ -285,15 +394,22 @@ fn powershell(script: &str) -> Command {
     command
 }
 
+/// OpenXTalk's pitch, 60 being a voice's usual one, as octaves up or down.
+fn octaves(pitch: f64) -> f64 {
+    ((pitch - 60.0) / 24.0).clamp(-1.0, 1.0)
+}
+
 /// The program that speaks what it reads from its input.
 fn command(engine: Engine, with: &Settings) -> Command {
-    // Half as high to twice as high, from OpenXTalk's scale.
-    let octaves = with.pitch.map(|p| ((p - 60.0) / 24.0).clamp(-1.0, 1.0));
+    let octaves = with.pitch.map(octaves);
     match engine {
+        // Never asked for: its own thread speaks.
+        #[cfg(target_os = "macos")]
+        Engine::Apple => quiet("say"),
         Engine::Say => {
             let mut c = quiet("say");
             if let Some(voice) = &with.voice {
-                c.args(["-v", voice]);
+                c.args(["-v", &voice.name]);
             }
             if let Some(speed) = with.speed {
                 c.args(["-r", &format!("{speed:.0}")]);
@@ -307,7 +423,7 @@ fn command(engine: Engine, with: &Settings) -> Command {
                 c.env_remove(name);
             }
             if let Some(voice) = &with.voice {
-                c.env("XT_VOICE", voice);
+                c.env("XT_VOICE", &voice.name);
             }
             if let Some(speed) = with.speed {
                 // -10 to 10, a third as fast to three times as fast.
@@ -330,9 +446,10 @@ fn command(engine: Engine, with: &Settings) -> Command {
             // It ends when the speaking does, and reads its input.
             c.args(["--wait", "--pipe-mode"]);
             if let Some(voice) = &with.voice {
-                c.args(["--synthesis-voice", voice]);
-            } else if !with.gender.is_empty() {
-                c.args(["--voice-type", &format!("{}1", with.gender)]);
+                match voice.name.as_str() {
+                    "" => c.args(["--voice-type", &format!("{}1", voice.gender)]),
+                    name => c.args(["--synthesis-voice", name]),
+                };
             }
             if let Some(speed) = with.speed {
                 let rate = 100.0 * (speed / 180.0).ln() / 3f64.ln();
@@ -350,9 +467,14 @@ fn command(engine: Engine, with: &Settings) -> Command {
             let mut c = quiet(program);
             c.arg("--stdin");
             if let Some(voice) = &with.voice {
-                c.args(["-v", voice]);
-            } else if with.gender == "female" {
-                c.args(["-v", "+f2"]);
+                c.args([
+                    "-v",
+                    match (voice.name.as_str(), voice.gender) {
+                        ("", "female") => "+f2",
+                        ("", _) => "+m1",
+                        (name, _) => name,
+                    },
+                ]);
             }
             if let Some(speed) = with.speed {
                 c.args(["-s", &format!("{speed:.0}")]);
@@ -389,6 +511,8 @@ fn list_voices(engine: Engine) -> Vec<Voice> {
             c.args(["-v", "?"]);
             (c, say_voice)
         }
+        #[cfg(target_os = "macos")]
+        Engine::Apple => return Vec::new(),
         Engine::Windows => (powershell(WINDOWS_VOICES), windows_voice),
         Engine::Dispatcher => {
             let mut c = quiet("spd-say");
@@ -418,10 +542,14 @@ fn list_voices(engine: Engine) -> Vec<Voice> {
 /// have spaces, so the language before the `#` ends it.
 fn say_voice(line: &str) -> Option<Voice> {
     let (start, _) = line.split_once('#')?;
-    let (name, _) = start.trim_end().rsplit_once(char::is_whitespace)?;
+    let (name, language) = start.trim_end().rsplit_once(char::is_whitespace)?;
     let name = name.trim().to_string();
-    let gender = mac_gender(&name);
-    (!name.is_empty()).then_some(Voice { name, gender })
+    (!name.is_empty()).then(|| Voice {
+        gender: mac_gender(&name),
+        language: language.replace('_', "-"),
+        name,
+        ..Voice::default()
+    })
 }
 
 /// `say` doesn't tell a voice's gender. These are the English voices people
@@ -451,6 +579,7 @@ fn windows_voice(line: &str) -> Option<Voice> {
             "Neutral" => "neuter",
             _ => "",
         },
+        ..Voice::default()
     })
 }
 
@@ -462,7 +591,8 @@ fn dispatcher_voice(line: &str) -> Option<Voice> {
     let name = line[..end].trim();
     (!name.is_empty() && name != "NAME").then(|| Voice {
         name: name.to_string(),
-        gender: "",
+        language: language.to_string(),
+        ..Voice::default()
     })
 }
 
@@ -479,6 +609,8 @@ fn espeak_voice(line: &str) -> Option<Voice> {
             "F" => "female",
             _ => "",
         },
+        language: columns.get(1)?.to_string(),
+        ..Voice::default()
     })
 }
 
@@ -531,8 +663,10 @@ mod tests {
     #[test]
     fn tts_3_settings_for_each_system() {
         let with = Settings {
-            voice: Some("Al".into()),
-            gender: "",
+            voice: Some(Voice {
+                name: "Al".into(),
+                ..Voice::default()
+            }),
             speed: Some(180.0),
             pitch: Some(72.0),
             volume: Some(50.0),
@@ -557,6 +691,22 @@ mod tests {
         assert_eq!(set("XT_VOICE").as_deref(), Some("Al"));
         assert_eq!(set("XT_RATE").as_deref(), Some("0"));
         assert_eq!(set("XT_PITCH").as_deref(), Some("+41%"));
+        // Only a gender (TTS-4).
+        let female = Settings {
+            voice: Some(Voice {
+                gender: "female",
+                ..Voice::default()
+            }),
+            ..Settings::default()
+        };
+        assert_eq!(
+            arguments(Engine::Dispatcher, &female),
+            "--wait --pipe-mode --voice-type female1"
+        );
+        assert_eq!(
+            arguments(Engine::Espeak("espeak"), &female),
+            "--stdin -v +f2"
+        );
         // Nothing set: the system's own settings.
         assert_eq!(arguments(Engine::Say, &Settings::default()), "-f -");
         assert_eq!(prefix(Engine::Say, &Settings::default()), "");
@@ -591,5 +741,10 @@ mod tests {
         assert_eq!(call("isSpeaking", &[]), "true");
         assert_eq!(call("stopSpeech", &[]), "");
         assert_eq!(call("isSpeaking", &[]), "false");
+        // Slower than the newest API goes: the older one speaks (TTS-5).
+        assert_eq!(call("setSpeechSpeed", &["40"]), "");
+        assert_eq!(call("speak", &["One, two, three.", "", "female"]), "");
+        assert_eq!(call("isSpeaking", &[]), "true");
+        assert_eq!(call("stopSpeech", &[]), "");
     }
 }

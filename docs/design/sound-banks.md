@@ -8,6 +8,9 @@ The goal is General MIDI playback on every platform without making the engine or
 
 - **SBK-1, the system's own synth where there is one** (maintainer, 2026-12-22: "that keeps the bulk down"): on macOS, Apple's AVFoundation audio (its sampler and MIDI player), which plays SoundFont 2 and DLS banks and has Apple's GS bank built in; on Windows, the system's MIDI synth (the Microsoft GS Wavetable Synth, with the Roland GS Sound Set in `gm.dls`).
   Nothing is bundled for these: the banks are the system's, used where they are installed (CLAUDE.md section 4, rule 3: we never ship them).
+  For macOS the maintainer named `AVMIDIPlayer` (2026-12-26): it plays a MIDI file, or the same bytes from memory, with an SF2 or DLS bank, or with the system's own bank if none is given, and has play, stop, its place, its length, and its rate.
+  That suits play sentences written as MIDI (`play-notation.md`, from the maintainer's General Music library); playing single notes live needs `AVAudioUnitSampler`.
+  It would go in a small module as speech does (TTS-5), with the engine's own sample player (SBK-11) as the fallback.
 - **SBK-2, our own synth elsewhere:** on Linux, the BSDs, and the web, playback is RustySynth (MIT, pure Rust, no dependencies), built as an add-in module outside `xt-core`, as the text-outline module is (OUT-1).
   A build without it plays `play`'s sampled voices as now.
 - **SBK-3, where the bank comes from:** a stack's own bank (a file or URL it names) comes first; then, on Linux and the BSDs, the first SoundFont found in the usual folders (such as `/usr/share/sounds/sf2`, `/usr/share/soundfonts`, and the same under `/usr/local`); on the web, the default bank (SBK-5), loaded only when a stack plays music.

@@ -203,6 +203,11 @@ allow = [
     "rusqlite@0.44.0",
     "shlex@2.0.1",
     "vcpkg@0.2.15",
+    # Apple's APIs (xt-speech, on macOS): objc2 and objc2-encode are MIT;
+    # objc2-foundation MIT OR Zlib OR Apache-2.0.
+    "objc2@0.6.5",
+    "objc2-encode@4.1.0",
+    "objc2-foundation@0.3.2",
     # Used only while building those: MIT OR Apache-2.0, but synstructure is
     # MIT, unicode-ident also Unicode-3.0, and yoke-derive and
     # zerofrom-derive Unicode-3.0.

@@ -920,6 +920,8 @@ fn run_file(path: &str, arguments: Vec<String>, allow_shell: bool, warnings: boo
         report_error(&source, &err, true);
         process::exit(1);
     }
+    // A script that ends with `speak` is heard to the end (TTS-5).
+    host.speech.finish();
 }
 
 enum ReplLoadError {

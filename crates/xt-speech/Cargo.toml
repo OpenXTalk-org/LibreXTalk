@@ -12,4 +12,10 @@ xt-core = { path = "../xt-core" }
 # host speaks some other way, as a web page does.
 [features]
 default = ["system"]
-system = []
+system = ["dep:objc2", "dep:objc2-foundation"]
+
+# Apple's speech APIs (TTS-5): calling Objective-C, MIT and Zlib OR Apache-2.0
+# OR MIT. The versions the native app has.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6.5", optional = true }
+objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSArray", "NSBundle", "NSDictionary", "NSEnumerator", "NSObject", "NSString", "NSValue"] }

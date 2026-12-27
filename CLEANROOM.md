@@ -280,4 +280,6 @@ Most of the code was written by an AI assistant (Claude) working with the mainta
 | MediaTalk Reference, Oracle Media Objects 1.0.4.9, hypercard.org mirror, its index of 421 entries (no database words); MetaCard Guide (the maintainer's copy), searched for database words; 2026-12-26 | docs | *docs only*: `docs/syntax-origins.md` |
 | SQLite, through the crates `rusqlite` 0.44.0 and `libsqlite3-sys` 0.41.0 | public domain; MIT | *dependency*: `crates/xt-database` |
 | OXT-Beyond 9.7.1's Dictionary, 2026-12-26: `revSpeak` and the other speech commands and functions | docs | *docs only*: TTS-1 to TTS-3 |
+| Apple's headers `AVSpeechSynthesis.h`, `AVMIDIPlayer.h`, and `NSSpeechSynthesizer.h` (macOS SDK), read 2026-12-26; and how the speech APIs behave on macOS 15, measured with small programs of our own at volume 0 | the SDK's license; nothing copied | *docs only*: names and types of the calls (TTS-5, SBK-1) |
+| `objc2` 0.6.5, `objc2-encode` 4.1.0, `objc2-foundation` 0.3.2 (crates.io) | MIT; objc2-foundation MIT OR Zlib OR Apache-2.0 | dependencies of `xt-speech` on macOS (TTS-5) |
 | A HyperCard sound tutorial (`hcsound.html`, "Teach Yourself HyperCard", MacFormat CD 46, discmaster.textfiles.com), as a web search quoted it, 2026-12-26: `speak ... with female voice`, `with voice otis` | docs | *docs only*: TTS-4 |
