@@ -335,6 +335,7 @@ allow = [
     "xt-image",
     "xt-macfile",
     "xt-mhc-stak",
+    "xt-midi",
     "xt-speech",
     "xt-stackfile",
     "yoke@0.8.4",
