@@ -22,7 +22,7 @@ set the defaultSoundBank to <path or "internal">
 
 ## Description
 
-Until it is set, it is the bank that plays here; set it to empty to go back to that. It is never empty: it is a file's path, or `internal`, the sounds the player has itself, in no file. On macOS it starts as the system's own General MIDI bank (see [`soundBanks`](soundBanks.function.md)). Where nothing can play a bank, as on Windows, Linux, and web pages for now, it is `internal`, and the built-in voices play.
+Until it is set, it is the bank that plays here; set it to empty to go back to that. It is never empty: it is a file's path, or `internal`, the sounds the player has itself, in no file. On macOS it starts as the system's own General MIDI bank (see [`soundBanks`](soundBanks.function.md)). Where nothing can play a bank file, as on Windows, Linux, and web pages for now, it is `internal`.
 
 `from soundBank` in [`play`](play.command.md) uses another bank for that music alone, and doesn't change this.
 

@@ -46,7 +46,9 @@ The goal is General MIDI playback on every platform without making the engine or
 - **SBK-13, a bank is a path or `internal`** (maintainer, 2026-12-27: "the defaultSoundBank should always return something", though a player may make its sounds itself): `the defaultSoundBank` is never empty, and names what really plays.
   `internal` (the maintainer's word) is whatever plays, with its own sounds: the system's bank on macOS, TinySynth's synthesis in the browser, the engine's voices where there is nothing else. It is always the last of `soundBanks()`, and works wherever a path does.
   Setting `the defaultSoundBank` to empty goes back to what it was at first; `from soundBank` with empty is as if it weren't written, as in the General Music library.
-- **SBK-14, the browser's players** (agreed 2026-12-27, not built): webaudio-tinysynth (g200kg, Apache-2.0, 43 KB, synthesized General MIDI) when no bank is named, RustySynth when one is.
+- **SBK-14, the browser's players** (maintainer, 2026-12-27): webaudio-tinysynth (g200kg, Apache-2.0, 43 KB, synthesized General MIDI) when no bank is named (built 2026-12-27), RustySynth when one is (not built; until then a named bank plays TinySynth's own sounds).
+  It takes the place of SBK-5's default bank as what a page plays at first.
+  Its own MIDI file player rounds the tempo down, so `web/music.mjs` reads the file and sends each message with its time.
   A standalone page carries only what its stack's scripts use, as for databases (DB-6). Later, standalone settings choose for each such module: automatic, always, or never; and which banks go in.
 
 ## Trade-offs

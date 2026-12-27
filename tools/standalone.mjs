@@ -45,8 +45,10 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { at, buildPage, idePage, PICTURES } from "./bundler.mjs";
 import { usesDatabases } from "../web/database.mjs";
+import { usesInstruments } from "../web/music.mjs";
 import { countPictures, usedPictures } from "../web/pictures.mjs";
 import { databaseText } from "./database.mjs";
+import { synthText } from "./synth.mjs";
 import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
 import { buildPage as guidePage } from "./guide.mjs";
 
@@ -63,11 +65,16 @@ if ((!input && !ide) || (oneWindow && !ide) || (allowShell && (!native || ide)))
   process.exit(2);
 }
 let name, stem, html;
+/** SBK-14: the page's instruments; a Mac app has the system's instead. */
+function instruments() {
+  return native && process.platform === "darwin" ? "" : synthText();
+}
+
 if (ide) {
   // The one-window build is an app of its own, so both can be installed.
   name = oneWindow ? "the IDE in one window" : "the IDE";
   stem = oneWindow ? "libreXTalk One Window" : "libreXTalk";
-  html = await idePage({ XT_DICTIONARY_TEXT: dictionaryPage(readEntries()), XT_GUIDE_TEXT: guidePage(), XT_ONE_WINDOW: oneWindow });
+  html = await idePage({ XT_DICTIONARY_TEXT: dictionaryPage(readEntries()), XT_GUIDE_TEXT: guidePage(), XT_SYNTH_TEXT: await instruments(), XT_ONE_WINDOW: oneWindow });
 } else {
   const bytes = await readFile(resolve(input));
   let text;
@@ -89,7 +96,10 @@ if (ide) {
     database = (await databaseText()) ?? "";
     console.log(database ? "It carries SQLite, as it opens databases." : "It opens databases, but SQLite isn't built (tools/database.mjs), so they won't work.");
   }
-  html = await buildPage("web/player.html", { XT_STACK_NAME: name, XT_STACK_TEXT: text, XT_PICTURES: pictures, XT_DATABASE_TEXT: database });
+  // SBK-14: the instruments too, if it plays any.
+  const synth = usesInstruments(text) ? await instruments() : "";
+  if (synth) console.log("It carries a small synthesizer, as it plays instruments.");
+  html = await buildPage("web/player.html", { XT_STACK_NAME: name, XT_STACK_TEXT: text, XT_PICTURES: pictures, XT_DATABASE_TEXT: database, XT_SYNTH_TEXT: synth });
   // SHL-2: the app runs shell commands for this stack's scripts, with no
   // asking; the mark must open the page, where a stack's text can't be.
   if (allowShell) html = "<!-- xt-allow-shell -->\n" + html;

@@ -149,7 +149,7 @@ The palette is told once, when your script has finished, so however much the scr
 
 ## Playing music
 
-[`play`](../dictionary/play.command.md) plays notes: a letter, an octave (`4` begins at middle C), and a length (`w` whole, `h` half, `q` quarter, `e` eighth). Name an instrument, and on macOS the system's own synthesizer plays it, chords in parentheses too:
+[`play`](../dictionary/play.command.md) plays notes: a letter, an octave (`4` begins at middle C), and a length (`w` whole, `h` half, `q` quarter, `e` eighth). Name an instrument, and a synthesizer plays it, chords in parentheses too. On macOS it is the system's own; in a web page it is a small one, which sounds more electronic:
 
 ```xtalk norun
 play "flute" "c5q d e c"
@@ -170,7 +170,7 @@ Electric Grand Piano
 31
 ```
 
-To hear them from a sound bank of your own, add `from soundBank "/path/to/Bank.sf2"`, or set [`the defaultSoundBank`](../dictionary/defaultSoundBank.property.md) once.
+On macOS, to hear them from a sound bank of your own, add `from soundBank "/path/to/Bank.sf2"`, or set [`the defaultSoundBank`](../dictionary/defaultSoundBank.property.md) once.
 
 ## Speaking
 

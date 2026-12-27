@@ -5,7 +5,7 @@ layer: engine, host
 status: built
 synonyms:
 helpers: xtPlayMusic
-rules: SND-2, SND-3, SND-4, SND-5, SND-6, SND-7, SND-8, SND-9, SND-10, PLY-15
+rules: SND-2, SND-3, SND-4, SND-5, SND-6, SND-7, SND-8, SND-9, SND-10, PLY-15, SBK-14
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -48,7 +48,7 @@ A sound that can't be found or played puts the reason in `the result` (`can't fi
 - The channel is 1 to 16; 10 is the drums' in General MIDI.
 - The notes may have all that [`playSentenceToMIDIData`](playSentenceToMIDIData.function.md) knows: chords, `(c e g)h`, several parts, loudness, pedal, and more.
 
-This plays on macOS for now, in `xt` and the app. Elsewhere, and in web pages, the nearest built-in voice plays the notes it can read. [`the sound`](sound.function.md) is `MIDI` while it plays.
+On macOS, `xt` and the app play with the system's synthesizer. A web page has a small one of its own (webaudio-tinysynth), which makes all 128 instruments itself: they sound more electronic, and it can't load a sound bank yet, so it plays its own sounds in place of a named one. The page loads it when a stack first plays an instrument, and a standalone web page carries it only if its scripts do. In `xt` on Windows and Linux, the nearest built-in voice plays the notes it can read. [`the sound`](sound.function.md) is `MIDI` while it plays.
 
 `xt` plays sounds with the system's own player: `afplay` on macOS; `paplay`, `aplay`, or `ffplay` on Linux; PowerShell on Windows (WAV only). A web page plays them with an `<audio>` element, which browsers allow only after the person has clicked or typed in the page. A host with no sound plays nothing.
 
