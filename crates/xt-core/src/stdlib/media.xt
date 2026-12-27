@@ -154,6 +154,9 @@ on playPMD
     if tOne is empty then next repeat
     if the paramCount is 1 then
       put tOne into tNotes
+    else if i is 1 and tOne is an integer and tOne > 0 and tOne < 128 then
+      -- A number is an instrument only here; after this it is a note.
+      put tOne into tInstrument
     else if tOne is "Boing" or tOne is "HyperBoing" then
       put "boing" into tInstrument
     else if word 1 of tOne is "tempo" then

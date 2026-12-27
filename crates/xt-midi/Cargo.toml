@@ -7,15 +7,20 @@ license.workspace = true
 
 [dependencies]
 xt-core = { path = "../xt-core" }
+xt-synth = { path = "../xt-synth", optional = true }
 
 # Without `system` nothing here plays: a web page's engine only makes the
 # data, and its host answers for the rest.
 [features]
-default = ["system"]
+default = ["system", "synth"]
 system = ["dep:objc2", "dep:objc2-foundation"]
+# SBK-2: our own synthesizer, for SoundFont 2 banks. A build without it is
+# smaller, and goes on to the `fluidsynth` program.
+synth = ["system", "dep:xt-synth"]
 
 # Apple's MIDI player (SBK-1), called as the speech library calls Apple's
 # speech (TTS-5), with the same versions.
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2 = { version = "0.6.5", optional = true }
+# `exception`: AVMIDIPlayer throws one for a damaged sound bank.
+objc2 = { version = "0.6.5", optional = true, features = ["exception"] }
 objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSBundle", "NSData", "NSError", "NSObject", "NSString", "NSURL"] }

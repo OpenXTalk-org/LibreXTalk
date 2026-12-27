@@ -12,7 +12,7 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { synthScript } from "./synth.mjs";
+import { bankScript, synthScript } from "./synth.mjs";
 import { databaseScript } from "./database.mjs";
 import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
 import { buildPage as guidePage } from "./guide.mjs";
@@ -58,6 +58,12 @@ const server = createServer(async (req, res) => {
     if (url.pathname === "/web/xt-synth.js") {
       res.writeHead(200, { "Content-Type": TYPES[".mjs"], "Cache-Control": "no-store" });
       res.end(await synthScript());
+      return;
+    }
+    if (url.pathname === "/web/xt-soundbank.js") {
+      const script = await bankScript();
+      res.writeHead(script ? 200 : 404, { "Content-Type": TYPES[".mjs"], "Cache-Control": "no-store" });
+      res.end(script ?? "Build xt-synth first (tools/synth.mjs)");
       return;
     }
     let path = normalize(join(root, decodeURIComponent(url.pathname)));

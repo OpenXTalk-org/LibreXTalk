@@ -1,6 +1,6 @@
 # Sound banks and MIDI playback (design)
 
-Status: **agreed, not built, 2026-12-22** (maintainer).
+Status: **agreed 2026-12-22** (maintainer); **built in part, 2026-12-27**: SBK-1 on macOS, SBK-2, and SBK-12 to SBK-15.
 This is how roadmap item G3 (music, `the soundBanks`) gets its instruments.
 The goal is General MIDI playback on every platform without making the engine or the web page much bigger.
 
@@ -13,6 +13,9 @@ The goal is General MIDI playback on every platform without making the engine or
   It would go in a small module as speech does (TTS-5), with the engine's own sample player (SBK-11) as the fallback.
 - **SBK-2, our own synth elsewhere:** on Linux, the BSDs, and the web, playback is RustySynth (MIT, pure Rust, no dependencies), built as an add-in module outside `xt-core`, as the text-outline module is (OUT-1).
   A build without it plays `play`'s sampled voices as now.
+  Built 2026-12-27: the crate `crates/xt-synth` (RustySynth 1.3.8), used by `crates/xt-midi/src/rusty.rs` in `xt` and the app (the feature `synth`), and by web pages as a WebAssembly module (145 KB, 56 KB compressed).
+  In `xt` and the app it makes the whole piece into a sound file first, about 400 times as fast as it plays, and the system's program for sounds plays that; so a loop has a short gap, and going to a place or a new rate begins a new file.
+  Windows has it too, for SoundFonts; its own synthesizer (SBK-1) isn't built.
 - **SBK-3, where the bank comes from:** a stack's own bank (a file or URL it names) comes first; then, on Linux and the BSDs, the first SoundFont found in the usual folders (such as `/usr/share/sounds/sf2`, `/usr/share/soundfonts`, and the same under `/usr/local`); on the web, the default bank (SBK-5), loaded only when a stack plays music.
   With no bank, `play` uses its sampled voice and the host gets a warning.
 - **SBK-4, Windows and a stack's own bank:** the Windows system synth can't load another bank, so a stack that brings its own SoundFont plays it through the RustySynth module there too.
@@ -40,16 +43,16 @@ The goal is General MIDI playback on every platform without making the engine or
 - **SBK-6, through the Host trait:** the engine asks the host to play notes or a MIDI sequence with a bank, and stays without I/O; each host picks its synth by SBK-1 and SBK-2.
 
 - **SBK-12, players are modules, and replaceable** (maintainer, 2026-12-27: as "just about everything else that's 'extra'", with FFI in mind): whatever plays MIDI data follows one contract, `Player` in `crates/xt-midi/src/player.rs` (load data with a bank, start, stop, place, length, rate, wait for the end).
-  Each is a module of its own, listed in order; the first that works plays, and a build or a program built on libreXTalk chooses its own list. With none, the engine's own voices play (SBK-11).
-  RustySynth (SBK-2) and the Windows synth will be two more; so will a C library such as FluidSynth, through `xt-ffi`, with nothing above it changing.
+  Each is a module of its own, listed in order; the first that can play it plays, with the bank named, or else the first bank it reads (2026-12-27: Windows has only a DLS bank, which RustySynth can't read), and a build or a program built on libreXTalk chooses its own list. With none, the engine's own voices play (SBK-11).
+  The Windows synth will be one more; so will a C library such as FluidSynth, through `xt-ffi`, with nothing above it changing.
   From a script, a library in use can already take over by handling `xtPlayMusic` (the notes) or `xtPlayMIDI` (the data). Not yet: a script's player hearing `play stop`, telling `the sound`, or a script choosing among players; those come with FFI, when a player can be written in xTalk.
 - **SBK-13, a bank is a path or `internal`** (maintainer, 2026-12-27: "the defaultSoundBank should always return something", though a player may make its sounds itself): `the defaultSoundBank` is never empty, and names what really plays.
   `internal` (the maintainer's word) is whatever plays, with its own sounds: the system's bank on macOS, TinySynth's synthesis in the browser, the engine's voices where there is nothing else. It is always the last of `soundBanks()`, and works wherever a path does.
   Setting `the defaultSoundBank` to empty goes back to what it was at first; `from soundBank` with empty is as if it weren't written, as in the General Music library.
-- **SBK-15, a command-line synthesizer as a fallback** (maintainer, 2026-12-27, not built): FluidSynth, if it is installed and on the `PATH`, is one more player (SBK-12), run as a separate program and never bundled (it is LGPL; CLAUDE.md section 4, rule 4).
+- **SBK-15, a command-line synthesizer as a fallback** (maintainer, 2026-12-27; built 2026-12-27, `crates/xt-midi/src/command.rs`): FluidSynth, if it is installed and on the `PATH`, is one more player (SBK-12), run as a separate program and never bundled (it is LGPL; CLAUDE.md section 4, rule 4).
   The order: the system's own player, RustySynth, FluidSynth's command, the engine's own voices. A build without RustySynth goes straight to the command.
   It plays a MIDI file with a bank and ends when stopped; it can't start in the middle, so going to a place and changing the rate aren't there.
-- **SBK-14, the browser's players** (maintainer, 2026-12-27): webaudio-tinysynth (g200kg, Apache-2.0, 43 KB, synthesized General MIDI) when no bank is named (built 2026-12-27), RustySynth when one is (not built; until then a named bank plays TinySynth's own sounds).
+- **SBK-14, the browser's players** (maintainer, 2026-12-27): webaudio-tinysynth (g200kg, Apache-2.0, 43 KB, synthesized General MIDI) when no bank is named (built 2026-12-27), RustySynth when one is (built 2026-12-27; the bank is a file in the page's files, not a web address yet).
   It takes the place of SBK-5's default bank as what a page plays at first.
   Its own MIDI file player rounds the tempo down, so `web/music.mjs` reads the file and sends each message with its time.
   A standalone page carries only what its stack's scripts use, as for databases (DB-6). Later, standalone settings choose for each such module: automatic, always, or never; and which banks go in.
@@ -59,7 +62,7 @@ The goal is General MIDI playback on every platform without making the engine or
 - A stack sounds different on macOS, Windows, and elsewhere, as the banks differ; the notes and timing are the same.
 - Rendering MIDI to a sound file works with the RustySynth module; on macOS it would need AVFoundation's offline rendering, later.
 - The DLS reader translates DLS articulations to the synth's SoundFont terms, which don't match exactly, so a DLS bank can sound slightly different than on macOS or Windows.
-- Whether RustySynth reads SF3 itself is unchecked (a separate crate, rustysynth-ext, adds it); this is settled when the module is built.
+- RustySynth doesn't read SF3 (checked 2026-12-27). The fork that does, rustysynth-ext (MIT), decodes them with Symphonia, which is MPL-2.0 and outside our licenses, so SF3 waits for a permissive Ogg Vorbis decoder; the `fluidsynth` program plays them meanwhile.
 - The module's WebAssembly size is measured when it is built, and it is loaded only when a stack plays music.
 
 ## The play command and playPMD (maintainer, 2026-12-27)

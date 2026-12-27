@@ -50,5 +50,6 @@ run "formatting (cargo fmt --all)" cargo fmt --all -- --check
 run "clippy" cargo clippy --workspace --all-targets -- -D warnings
 run "the tests" cargo test --workspace --no-fail-fast
 run "the web engine" cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
+run "the sound bank player" cargo build -p xt-synth --profile wasm-release --target wasm32-unknown-unknown
 run "the page's tests" node --test web/test.mjs web/backend.test.mjs web/bundle.test.mjs web/dictionary.test.mjs crates/xt-wasm/js/test.mjs
 echo "ALL GOOD"

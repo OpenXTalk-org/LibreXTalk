@@ -26,7 +26,7 @@ use crate::toolkit::{
     Alert, Dialog, DialogKind, Events, Page, Placed, StackWindow, Toolkit, WindowKind, ALERTS,
     CLIPBOARD, MENUS, POPUPS, WINDOWS,
 };
-use crate::{files, fonts, menu, settings};
+use crate::{files, fonts, menu, settings, system};
 
 /// A key nobody can guess. Rust seeds its hash maps from the system's random
 /// numbers, so two of those hashers give it without another crate.
@@ -63,16 +63,10 @@ pub fn give_key(page: &str, key: &str, shell: bool) -> String {
 /// only the system's own four, though Terminal has these. They go last, so
 /// the system's commands are still found first, and only where they exist.
 fn path_with(path: &str, exists: impl Fn(&str) -> bool) -> String {
-    const MORE: &[&str] = &[
-        "/opt/homebrew/bin",
-        "/opt/homebrew/sbin",
-        "/usr/local/bin",
-        "/usr/local/sbin",
-        "/opt/local/bin",
-        "/opt/local/sbin",
-    ];
     let has: Vec<&str> = path.split(':').filter(|p| !p.is_empty()).collect();
-    let missing = MORE.iter().filter(|m| !has.contains(m) && exists(m));
+    let missing = system::COMMAND_FOLDERS
+        .iter()
+        .filter(|m| !has.contains(m) && exists(m));
     let mut all: Vec<&str> = has.clone();
     all.extend(missing);
     all.join(":")
@@ -461,11 +455,12 @@ impl App {
             // The engine's values can't move between threads, so that thread
             // gets the text and reads it again.
             op if files::handles(op) => {
+                let shell = self.shell.load(Ordering::SeqCst);
                 let body = body.to_string();
                 thread::spawn(move || {
                     let answer = xt_core::json::from_json(&body)
                         .map_err(|e| e.to_string())
-                        .and_then(|request| files::answer(&request));
+                        .and_then(|request| files::answer(&request, shell));
                     page(reply(id, answer));
                 });
             }

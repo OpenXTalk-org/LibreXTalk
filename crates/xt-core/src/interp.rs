@@ -750,6 +750,20 @@ pub enum SystemFact {
     /// What followed it, each but the last with a NUL after it: the one
     /// character an argument can't hold.
     CommandArguments,
+    /// Where a program is (ENV-5), looked for in these folders, one a line,
+    /// or with none in those of `ApplicationPaths`. Empty if in none.
+    ApplicationPath {
+        name: String,
+        path: String,
+        folders: String,
+    },
+    /// The program that runs the script, itself (ENV-5).
+    OwnPath,
+    /// The folders of programs (ENV-6), one a line: those of this `$PATH`,
+    /// then the ones the system has for applications.
+    ApplicationPaths {
+        path: String,
+    },
 }
 
 impl SystemFact {
@@ -764,16 +778,40 @@ impl SystemFact {
             SystemFact::ProcessId => "processID",
             SystemFact::CommandName => "commandName",
             SystemFact::CommandArguments => "commandArguments",
+            SystemFact::ApplicationPath { .. } => "applicationPath",
+            SystemFact::ApplicationPaths { .. } => "applicationPaths",
+            SystemFact::OwnPath => "ownPath",
+        }
+    }
+
+    /// What it is asked about, as one text for a request to a page.
+    pub fn about(&self) -> String {
+        match self {
+            SystemFact::DiskSpace { folder } => folder.clone(),
+            SystemFact::ApplicationPath {
+                name,
+                path,
+                folders,
+            } => format!("{name}\0{path}\0{folders}"),
+            SystemFact::ApplicationPaths { path } => path.clone(),
+            _ => String::new(),
         }
     }
 
     /// The other way round, for a program the page passes a request on to.
-    pub fn from_name(name: &str, folder: &str) -> Option<Self> {
+    pub fn from_name(name: &str, about: &str) -> Option<Self> {
+        let mut parts = about.splitn(3, '\0').map(str::to_string);
+        let mut part = || parts.next().unwrap_or_default();
         Some(match name {
-            "tempName" => SystemFact::TempName,
-            "diskSpace" => SystemFact::DiskSpace {
-                folder: folder.to_string(),
+            "applicationPath" => SystemFact::ApplicationPath {
+                name: part(),
+                path: part(),
+                folders: part(),
             },
+            "applicationPaths" => SystemFact::ApplicationPaths { path: part() },
+            "ownPath" => SystemFact::OwnPath,
+            "tempName" => SystemFact::TempName,
+            "diskSpace" => SystemFact::DiskSpace { folder: part() },
             "volumes" => SystemFact::Volumes,
             "machine" => SystemFact::Machine,
             "hostName" => SystemFact::HostName,
@@ -786,9 +824,10 @@ impl SystemFact {
 }
 
 /// Is this one of the words for facts about the system (SYS-3)? Its own
-/// name comes back, `volumes` for its synonym `drives`.
+/// name comes back, `volumes` for its synonym `drives`, `applicationPath`
+/// for `appPath` (ENV-5).
 pub(crate) fn system_word(name: &str) -> Option<&'static str> {
-    const WORDS: [&str; 9] = [
+    const WORDS: [&str; 10] = [
         "tempname",
         "diskspace",
         "volumes",
@@ -798,9 +837,13 @@ pub(crate) fn system_word(name: &str) -> Option<&'static str> {
         "openprocessids",
         "commandname",
         "commandarguments",
+        "applicationpath",
     ];
     if name.eq_ignore_ascii_case("drives") {
         return Some("volumes");
+    }
+    if name.eq_ignore_ascii_case("apppath") {
+        return Some("applicationpath");
     }
     WORDS.into_iter().find(|w| w.eq_ignore_ascii_case(name))
 }
@@ -2806,6 +2849,15 @@ impl Interpreter {
                     };
                     self.push(set.filter(|b| !b.is_empty()).unwrap_or_else(found));
                 }
+                // ENV-6: what a script set, else the host's.
+                "applicationpaths" => match self.hints.get("applicationpaths") {
+                    Some(set) if !set.is_empty() => self.push(set.clone()),
+                    _ => {
+                        if let Some(flow) = self.system_fact("applicationpaths", None, host) {
+                            return Ok(flow);
+                        }
+                    }
+                },
                 // The paint tools' settings (PNT-4) and the IDE's (SET-5),
                 // remembered.
                 n if paint_setting(n).is_some() => {
@@ -7374,12 +7426,18 @@ impl Interpreter {
                 // `volumes()`, `commandArguments(2)` (SYS-3): after the
                 // handlers, so a script's own function of the name is used.
                 if let Some(word) = system_word(name).filter(|_| wants_value) {
-                    let most = usize::from(word == "commandarguments");
+                    let finds = word == "applicationpath";
+                    let most = usize::from(finds || word == "commandarguments");
                     if args.len() > most {
                         return Err(XtError::new(format!(
                             "{name} expects {most} argument(s) but got {}",
                             args.len()
                         )));
+                    }
+                    // ENV-5: it tells which files there are, as `there is a
+                    // file` does.
+                    if finds {
+                        self.require(Capability::Files, host)?;
                     }
                     let index = args.first().map(|v| v.text().trim().to_string());
                     self.call_wait = self.system_fact(word, index, host);
@@ -12115,6 +12173,22 @@ impl Interpreter {
             "hostname" => SystemFact::HostName,
             "processid" => SystemFact::ProcessId,
             "commandname" => SystemFact::CommandName,
+            "applicationpaths" => SystemFact::ApplicationPaths {
+                path: self.stored("$PATH"),
+            },
+            // ENV-5: `appPath()` is this program; `appPath("")`, likely a
+            // variable never filled in, is empty.
+            "applicationpath" if index.is_none() => SystemFact::OwnPath,
+            // With the `$PATH` as scripts left it.
+            "applicationpath" => SystemFact::ApplicationPath {
+                name: index.clone().unwrap_or_default(),
+                path: self.stored("$PATH"),
+                folders: self
+                    .hints
+                    .get("applicationpaths")
+                    .cloned()
+                    .unwrap_or_default(),
+            },
             _ => SystemFact::CommandArguments,
         };
         let list = what == SystemFact::CommandArguments;
@@ -17166,6 +17240,8 @@ const PAINT_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     // SBK-7: the bank `play ... with instrument` uses when it names none;
     // empty for the one the host plays with.
     ("defaultSoundBank", "", SettingCheck::Any),
+    // ENV-6: where `applicationPath` looks; empty for the system's.
+    ("applicationPaths", "", SettingCheck::Any),
     ("typingRate", "100", SettingCheck::Whole(0, 65535)),
     ("syncRate", "20", SettingCheck::Whole(1, 65535)),
     // Negative: a held click on a scrollbar doesn't repeat.

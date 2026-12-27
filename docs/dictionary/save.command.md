@@ -25,7 +25,7 @@ At a restricted user level, saving to a new file (`save ... as`) needs the same 
 
 `.xtstack.html` is the text form: a web page with one `xt-` element per object. Saving again without `as` reuses the stack's file name.
 
-A name ending in `.livecode`, `.oxtstack`, or `.rev` saves in OpenXTalk's binary format (8100), which OpenXTalk and LiveCode open (OXT-20). Parts libreXTalk stands in for widgets with, such as `svgIcon` and `piano`, are saved as those widgets, with what their [`OnSave`](OnSave.message.md) gives (WID-4). What OpenXTalk's format can't hold, such as libreXTalk's own kinds of part, is left out, and the host gets a warning for each; `the result` stays empty.
+A name ending in `.livecode`, `.oxtstack`, or `.rev` saves in OpenXTalk's binary format (8100), which OpenXTalk and LiveCode open (OXT-20). Parts libreXTalk stands in for widgets with, such as `svgIcon` and `piano`, are saved as those widgets, with what their [`OnSave`](OnSave.message.md) gives (WID-4). Lines that `play` with an instrument become [`playPMD`](playPMD.command.md), which needs the General Music library there (OXT-35). What OpenXTalk's format can't hold, such as libreXTalk's own kinds of part, is left out, and the host gets a warning for each; `the result` stays empty.
 
 When the stack can't be saved, the script goes on: `the result` says why, and the host gets a warning. After a save that worked, `the result` is empty (SFM-10, as MetaCard's and LiveCode's scripts check it).
 

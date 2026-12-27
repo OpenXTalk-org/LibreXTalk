@@ -17,7 +17,7 @@ import { acceptFor, playableWav, wavSamples } from "./ui.mjs";
 import { fontStack, setPseudoFonts } from "./fonts.mjs";
 import { NativeApp, systemMenus } from "./native.mjs";
 import { databaseText } from "../tools/database.mjs";
-import { PageMusic, readMidi, usesInstruments } from "./music.mjs";
+import { BankMusic, PageMusic, readMidi, usesInstruments, usesSoundBanks } from "./music.mjs";
 import { PageSpeech } from "./speech.mjs";
 import { describeWindows, findShortcut } from "./backend.mjs";
 import { withoutNativeFrame } from "./screen.mjs";
@@ -1513,6 +1513,12 @@ put the result`;
   await app.h.run(src);
   // The page's store, the defaultFolder here, is no disk with free space.
   assert.deepEqual(app.ui.out, ["[<hostName><volumes><machine><processID>]", "2 two", "", "can't rename file"]);
+  // ENV-5: the app looks for a program; a web page has none.
+  await app.h.run('put "/a:/b" into $PATH\nput appPath("git")');
+  assert.equal(app.ui.out.at(-1), "<applicationPath>");
+  assert.equal(page.asked.at(-1).folder, "git\0/a:/b\0");
+  await h.run('put "[" & appPath("git") & appPath() & "]"');
+  assert.equal(ui.out.at(-1), "[]");
   const asked = page.asked.filter((r) => r.op === "renamePath");
   assert.deepEqual(asked.map((r) => [r.path, r.to]), [["/disk/a", "/disk/b"]]);
 });
@@ -1599,6 +1605,71 @@ test("the page's own synthesizer plays instruments (SBK-14)", async (t) => {
   t.mock.timers.tick(200);
   assert.ok(heard() >= 5, String(heard()));
   await h.run("play stop");
+});
+
+/** An AudioContext that only keeps the pieces it is given. */
+function paperContext() {
+  const context = {
+    currentTime: 0, state: "running", sampleRate: 44100, destination: {}, pieces: [],
+    createBuffer: (_, length) => ({ length, ears: [], copyToChannel(samples, ear) { this.ears[ear] = samples; } }),
+  };
+  context.createBufferSource = () => {
+    const piece = { connect() {}, stop() { piece.stopped = true; }, start(at) { piece.at = at; context.pieces.push(piece); } };
+    return piece;
+  };
+  return context;
+}
+
+test("a sound bank in the page's files plays (SBK-2, SBK-14)", async (t) => {
+  const module = await readFile(new URL("../target/wasm32-unknown-unknown/wasm-release/xt_synth.wasm", import.meta.url)).catch(() => null);
+  if (!module) return t.skip("xt-synth isn't built for the page");
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const { h, ui } = await host();
+  const context = paperContext();
+  const { instance } = await WebAssembly.instantiate(module, {});
+  h.startBankMusic = async () => new BankMusic(instance.exports, context);
+  const bank = new Uint8Array(await readFile(new URL("../crates/xt-synth/tests/sine.sf2", import.meta.url)));
+  h.library.writeFile("/sine.sf2", bank, false);
+  await h.run('play "a4h a5h" from soundBank "/sine.sf2" with instrument 1\nput the sound');
+  assert.deepEqual(ui.out.splice(0), ["MIDI"]);
+  // Only what is soon to be heard is made; the pieces follow each other.
+  const { pieces } = context;
+  assert.equal(pieces.length, 5);
+  for (let i = 1; i < 5; i += 1) assert.ok(Math.abs(pieces[i].at - pieces[i - 1].at - 0.25) < 1e-6);
+  const pitch = (piece) => {
+    const s = piece.buffer.ears[0];
+    return s.reduce((ups, x, i) => ups + (i > 0 && s[i - 1] < 0 && x >= 0 ? 1 : 0), 0) * 4;
+  };
+  assert.ok(Math.abs(pitch(pieces[1]) - 440) <= 8, String(pitch(pieces[1])));
+  for (let at = 1; at <= 12; at += 1) {
+    context.currentTime = at;
+    t.mock.timers.tick(200);
+  }
+  assert.ok(Math.abs(pitch(pieces[5]) - 880) <= 8, String(pitch(pieces[5])));
+  // Two seconds and the notes' ringing, and no more.
+  assert.equal(pieces.length, 24);
+  // The defaultSoundBank, looping; a stop ends it.
+  pieces.length = 0;
+  await h.run('set the defaultSoundBank to "/sine.sf2"\nplay "a4q" with instrument 1 looping');
+  context.currentTime = 14;
+  t.mock.timers.tick(200);
+  context.currentTime = 15;
+  t.mock.timers.tick(200);
+  const made = pieces.length;
+  assert.ok(made > 8 && pitch(pieces[made - 2]) > 400, String(made));
+  await h.run("play stop");
+  assert.ok(pieces.at(-1).stopped);
+  context.currentTime = 20;
+  t.mock.timers.tick(1000);
+  assert.equal(pieces.length, made);
+  // No such bank, and what isn't one, are said.
+  h.library.writeFile("/bad.sf2", new TextEncoder().encode("nothing"), false);
+  for (const [path, why] of [["/none.sf2", /no sound bank/], ["/bad.sf2", /not a SoundFont 2/]]) {
+    await h.run(`try\nplay "a4q" from soundBank "${path}" with instrument 1\ncatch e\nput e\nend try`);
+    assert.match(ui.out.splice(0).join(" "), why);
+  }
+  assert.ok(usesSoundBanks('play "c" from soundBank tBank') && usesSoundBanks("SET the defaultsoundbank TO x"));
+  assert.ok(!usesSoundBanks('play "c4q" with instrument 5'));
 });
 
 test("a standalone knows a stack that plays instruments (SBK-14)", () => {

@@ -1,10 +1,16 @@
-//! Playing MIDI data with the system's own synthesizer (SBK-1), and the
-//! sound banks it can use. Where there is none, `xtPlayMIDI` answers empty
-//! and the standard library plays the notes in the engine's own voices.
+//! Playing MIDI data with the system's own synthesizer (SBK-1), ours
+//! (SBK-2), or the `fluidsynth` program (SBK-15), and the sound banks they
+//! can use. Where none can play, `xtPlayMIDI` answers empty and the standard
+//! library plays the notes in the engine's own voices.
 
 #[cfg(target_os = "macos")]
 #[path = "apple.rs"]
 mod apple;
+#[path = "command.rs"]
+mod command;
+#[cfg(feature = "synth")]
+#[path = "rusty.rs"]
+mod rusty;
 
 use std::path::{Path, PathBuf};
 
@@ -12,15 +18,48 @@ use crate::player::{Offer, Player};
 use xt_core::foreign::{self, ForeignCall};
 use xt_core::{Value, XtError};
 
-/// The players in this build, the first that works being used (SBK-12). A new
-/// one is a module with a `Player`, and a line here.
+/// The players in this build, the first that can play it being used, with
+/// the bank named or one it reads (SBK-12). A new one is a module with a `Player`, and a line here.
 const PLAYERS: &[Offer] = &[
     #[cfg(target_os = "macos")]
     Offer {
         name: "AVMIDIPlayer",
+        is_there: || true,
+        reads: |_| true,
         find: apple::Apple::find,
     },
+    #[cfg(feature = "synth")]
+    Offer {
+        name: "RustySynth",
+        is_there: rusty::is_there,
+        reads: rusty::reads,
+        find: rusty::find,
+    },
+    // SBK-15: a program of the person's own, after everything built in.
+    Offer {
+        name: "FluidSynth",
+        is_there: command::is_there,
+        reads: |_| true,
+        find: command::find,
+    },
 ];
+
+/// `$PATH` as a script set it (ENV-2), for the players that are programs;
+/// none for this program's own.
+pub fn set_path(path: Option<&str>) {
+    command::set_path(path);
+}
+
+/// The player that music with no bank named would have, and its bank.
+fn offered() -> Option<(&'static Offer, PathBuf)> {
+    let banks = sound_banks();
+    let mut there = PLAYERS.iter().filter(|p| (p.is_there)());
+    there.find_map(|p| Some((p, first_bank(p, &banks)?)))
+}
+
+fn first_bank(player: &Offer, banks: &[PathBuf]) -> Option<PathBuf> {
+    banks.iter().find(|b| (player.reads)(b)).cloned()
+}
 
 /// What a script may ask the host about (LIB-4): the bank used when none
 /// is named, and which player there is.
@@ -28,19 +67,38 @@ pub fn host_info(key: &str) -> Option<String> {
     match key {
         // Only a bank something here can play; with none, the engine says
         // `internal` (SBK-13).
-        "defaultSoundBank" if PLAYERS.is_empty() => None,
-        "defaultSoundBank" => sound_banks()
-            .first()
-            .map(|b| b.to_string_lossy().into_owned()),
-        "midiPlayer" => PLAYERS.first().map(|p| p.name.to_string()),
+        "defaultSoundBank" => offered().map(|(_, bank)| bank.to_string_lossy().into_owned()),
+        // With no bank there may still be one that a script names.
+        "midiPlayer" => offered()
+            .map(|(player, _)| player)
+            .or_else(|| PLAYERS.iter().find(|p| (p.is_there)()))
+            .map(|p| p.name.to_string()),
         _ => None,
     }
 }
 
-/// The music of one program, and the player it uses.
+/// A player there may be, once it was needed: `found` is none until then,
+/// and has none if it is there and doesn't work, so it isn't tried again.
+struct Seat {
+    offer: Offer,
+    found: Option<Option<Box<dyn Player>>>,
+}
+
+impl Seat {
+    /// One that isn't there may come, as with a new `$PATH`.
+    fn player(&mut self) -> Option<&dyn Player> {
+        if self.found.is_none() && (self.offer.is_there)() {
+            self.found = Some((self.offer.find)());
+        }
+        self.found.as_ref()?.as_deref()
+    }
+}
+
+/// The music of one program, and its players.
 pub struct Music {
-    offers: Vec<Offer>,
-    player: Option<Box<dyn Player>>,
+    seats: Vec<Seat>,
+    /// Which one has the music.
+    current: Option<usize>,
 }
 
 impl Default for Music {
@@ -54,8 +112,11 @@ impl Music {
     /// used, as a program built on libreXTalk may want.
     pub fn with(offers: &[Offer]) -> Music {
         Music {
-            offers: offers.to_vec(),
-            player: None,
+            seats: offers
+                .iter()
+                .map(|&offer| Seat { offer, found: None })
+                .collect(),
+            current: None,
         }
     }
 
@@ -94,7 +155,7 @@ impl Music {
                 // xtPlayMIDI needs no permission for files, so it takes none.
                 let bank = match text(1) {
                     path if !path.is_empty() && call.name != "xtPlayMIDI" => Some(full_path(path)),
-                    _ => sound_banks().into_iter().next(),
+                    _ => None,
                 };
                 if let Some(bank) = bank.as_ref().filter(|b| !b.is_file()) {
                     return Err(XtError::new(format!(
@@ -102,14 +163,13 @@ impl Music {
                         bank.display()
                     )));
                 }
-                let Some(player) = self.player() else {
+                let Some(seconds) = self.load(&data.unwrap_or_default(), bank)? else {
                     return Ok(Value::default());
                 };
-                let seconds = player
-                    .load(&data.unwrap_or_default(), bank.as_deref())
-                    .map_err(XtError::new)?;
                 if call.name != "xtLoadMIDI" {
-                    player.start(text(2).eq_ignore_ascii_case("true"));
+                    if let Some(player) = self.playing() {
+                        player.start(text(2).eq_ignore_ascii_case("true"));
+                    }
                 }
                 Ok(Value::from(seconds.to_string()))
             }
@@ -154,29 +214,65 @@ impl Music {
         }
     }
 
-    /// The player, found when first needed. One that doesn't work isn't
-    /// tried again.
-    fn player(&mut self) -> Option<&dyn Player> {
-        if self.player.is_none() {
-            self.player = self.offers.drain(..).find_map(|offer| (offer.find)());
+    /// Give the music to the first player that can play it, with the bank
+    /// named or one it reads: its length, or none if there is no player.
+    /// The error is that of the first that tried.
+    fn load(&mut self, data: &[u8], named: Option<PathBuf>) -> Result<Option<f64>, XtError> {
+        self.stop();
+        let banks = match &named {
+            Some(_) => Vec::new(),
+            None => sound_banks(),
+        };
+        let mut problem = None;
+        for (at, seat) in self.seats.iter_mut().enumerate() {
+            let bank = named.clone().or_else(|| first_bank(&seat.offer, &banks));
+            let Some(player) = seat.player() else {
+                continue;
+            };
+            if bank.is_none() && player.needs_bank() {
+                continue;
+            }
+            match player.load(data, bank.as_deref()) {
+                Ok(seconds) => {
+                    self.current = Some(at);
+                    return Ok(Some(seconds));
+                }
+                Err(e) => {
+                    problem.get_or_insert(e);
+                }
+            }
         }
-        self.player.as_deref()
+        problem.map_or(Ok(None), |e| Err(XtError::new(e)))
+    }
+
+    /// The one that has the music.
+    fn playing(&self) -> Option<&dyn Player> {
+        self.seats.get(self.current?)?.found.as_ref()?.as_deref()
+    }
+
+    /// That one, or before any music the first there is.
+    fn player(&mut self) -> Option<&dyn Player> {
+        if self.current.is_none() {
+            let found = self.seats.iter_mut().position(|s| s.player().is_some());
+            self.current = found;
+        }
+        self.playing()
     }
 
     pub fn stop(&self) {
-        if let Some(player) = &self.player {
+        if let Some(player) = self.playing() {
             player.stop();
         }
     }
 
     pub fn is_playing(&self) -> bool {
-        self.player.as_ref().is_some_and(|p| p.is_playing())
+        self.playing().is_some_and(|p| p.is_playing())
     }
 
     /// Let what plays be heard to its end, before the program ends. What
     /// loops has none, and stops.
     pub fn finish(&self) {
-        if let Some(player) = &self.player {
+        if let Some(player) = self.playing() {
             player.finish();
         }
     }
@@ -296,10 +392,14 @@ mod tests {
         let mut music = Music::with(&[
             Offer {
                 name: "missing",
+                is_there: || false,
+                reads: |_| true,
                 find: || None,
             },
             Offer {
                 name: "paper",
+                is_there: || true,
+                reads: |_| true,
                 find: || Some(Box::new(Paper)),
             },
         ]);
@@ -327,6 +427,55 @@ mod tests {
         assert_eq!(none.call(&call).unwrap().text(), "");
     }
 
+    /// SBK-12: a player that can't use the bank named leaves it to the next;
+    /// with none that can, the first one's reason is the error.
+    #[test]
+    fn the_next_player_takes_what_the_first_cant() {
+        struct Picky;
+        impl Player for Picky {
+            fn load(&self, _: &[u8], _: Option<&Path>) -> Result<f64, String> {
+                Err("not this bank".into())
+            }
+            fn start(&self, _: bool) {}
+            fn stop(&self) {}
+            fn is_playing(&self) -> bool {
+                false
+            }
+            fn length(&self) -> f64 {
+                0.0
+            }
+            fn place(&self) -> f64 {
+                0.0
+            }
+            fn go_to(&self, _: f64) {}
+            fn set_rate(&self, _: f32) {}
+            fn finish(&self) {}
+        }
+        let picky = Offer {
+            name: "picky",
+            is_there: || true,
+            reads: |_| true,
+            find: || Some(Box::new(Picky)),
+        };
+        let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let load = |offers: &[Offer]| Music::with(offers).load(b"", Some(here.clone()));
+        assert_eq!(load(&[picky]).unwrap_err().message, "not this bank");
+        #[cfg(feature = "synth")]
+        {
+            let song = crate::write(&crate::read("c4q", 120.0, 1));
+            let bank = here.with_file_name("../xt-synth/tests/sine.sf2");
+            let offers = [
+                picky,
+                *PLAYERS.iter().find(|p| p.name == "RustySynth").unwrap(),
+            ];
+            if (offers[1].is_there)() {
+                let mut music = Music::with(&offers);
+                assert_eq!(music.load(&song, Some(bank)).unwrap(), Some(0.5));
+                assert_eq!(music.current, Some(1));
+            }
+        }
+    }
+
     /// Loads and measures; nothing is played.
     #[cfg(target_os = "macos")]
     #[test]
@@ -339,6 +488,37 @@ mod tests {
             assert!((seconds - 2.0).abs() < 0.1, "{seconds}");
         }
         assert!(apple::length(b"not music", None).is_err());
+    }
+
+    /// SBK-1: files that aren't banks once ended the whole program, by an
+    /// exception of Apple's. Loads only; nothing is played.
+    #[test]
+    fn a_damaged_bank_is_an_error() {
+        let song = crate::write(&crate::read("c4q", 120.0, 1));
+        let folder = std::env::temp_dir().join(format!("xt-banks-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let good =
+            std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../xt-synth/tests/sine.sf2"))
+                .unwrap();
+        let mut music = Music::default();
+        let mut load = |name: &str, bytes: &[u8]| {
+            let file = folder.join(name);
+            std::fs::write(&file, bytes).unwrap();
+            music.load(&song, Some(file))
+        };
+        // None where this computer has nothing that plays.
+        if load("good.sf2", &good).unwrap().is_some() {
+            for (name, bytes) in [
+                ("empty.sf2", &b""[..]),
+                ("cut.sf2", &good[..900]),
+                ("text.sf2", b"not a bank"),
+                ("junk.dls", b"RIFF\x10\0\0\0DLS junkjunk"),
+            ] {
+                assert!(load(name, bytes).is_err(), "{name}");
+            }
+            assert_eq!(load("good.sf2", &good).unwrap(), Some(0.5));
+        }
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

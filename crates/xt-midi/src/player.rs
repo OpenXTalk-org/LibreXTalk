@@ -10,6 +10,10 @@ pub trait Player: Send {
     /// Load music in place of what there is, with a sound bank or the
     /// player's own; its length in seconds.
     fn load(&self, data: &[u8], bank: Option<&Path>) -> Result<f64, String>;
+    /// It has no sounds of its own, so without a bank it can't play.
+    fn needs_bank(&self) -> bool {
+        false
+    }
     /// Play what is loaded, from where it is.
     fn start(&self, looping: bool);
     /// Stop where it is.
@@ -26,9 +30,13 @@ pub trait Player: Send {
 }
 
 /// A player there may be: its name, and how to get it, which gives none
-/// where it doesn't work.
+/// where it doesn't work. `is_there` says so without starting it.
 #[derive(Clone, Copy)]
 pub struct Offer {
     pub name: &'static str,
+    pub is_there: fn() -> bool,
+    /// Whether it plays with this bank, by a look at the file, to choose
+    /// among the banks there are when a script names none.
+    pub reads: fn(&Path) -> bool,
     pub find: fn() -> Option<Box<dyn Player>>,
 }

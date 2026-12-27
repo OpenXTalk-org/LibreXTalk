@@ -8,21 +8,29 @@
 //! `docs/design/play-notation.md`, whose section 6 lists what is done
 //! differently on purpose.
 
+#[cfg(feature = "system")]
+mod length;
 mod names;
 #[cfg(feature = "system")]
 mod player;
+#[cfg(feature = "system")]
+mod run;
 mod sentence;
 mod smf;
 #[cfg(feature = "system")]
 mod system;
 
+#[cfg(feature = "system")]
+pub use length::length;
 pub use names::instrument;
 #[cfg(feature = "system")]
 pub use player::{Offer, Player};
+#[cfg(feature = "system")]
+pub use run::sound_command;
 pub use sentence::{read, read_on, Event, Song, What, DRUMS, TICKS};
 pub use smf::write;
 #[cfg(feature = "system")]
-pub use system::{host_info, Music};
+pub use system::{host_info, set_path, Music};
 
 use xt_core::foreign::ForeignFn;
 use xt_core::{Interpreter, Value, XtError};

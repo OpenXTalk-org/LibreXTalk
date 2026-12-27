@@ -45,10 +45,10 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { at, buildPage, idePage, PICTURES } from "./bundler.mjs";
 import { usesDatabases } from "../web/database.mjs";
-import { usesInstruments } from "../web/music.mjs";
+import { usesInstruments, usesSoundBanks } from "../web/music.mjs";
 import { countPictures, usedPictures } from "../web/pictures.mjs";
 import { databaseText } from "./database.mjs";
-import { synthText } from "./synth.mjs";
+import { bankText, synthText } from "./synth.mjs";
 import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
 import { buildPage as guidePage } from "./guide.mjs";
 
@@ -99,7 +99,13 @@ if (ide) {
   // SBK-14: the instruments too, if it plays any.
   const synth = usesInstruments(text) ? await instruments() : "";
   if (synth) console.log("It carries a small synthesizer, as it plays instruments.");
-  html = await buildPage("web/player.html", { XT_STACK_NAME: name, XT_STACK_TEXT: text, XT_PICTURES: pictures, XT_DATABASE_TEXT: database, XT_SYNTH_TEXT: synth });
+  // SBK-2: and the player for sound banks. In an app the program has it.
+  let banks = "";
+  if (!native && usesSoundBanks(text)) {
+    banks = (await bankText()) ?? "";
+    console.log(banks ? "It carries RustySynth, as it uses sound banks." : "It uses sound banks, but xt-synth isn't built (tools/synth.mjs), so its small synthesizer plays instead.");
+  }
+  html = await buildPage("web/player.html", { XT_STACK_NAME: name, XT_STACK_TEXT: text, XT_PICTURES: pictures, XT_DATABASE_TEXT: database, XT_SYNTH_TEXT: synth, XT_BANK_TEXT: banks });
   // SHL-2: the app runs shell commands for this stack's scripts, with no
   // asking; the mark must open the page, where a stack's text can't be.
   if (allowShell) html = "<!-- xt-allow-shell -->\n" + html;

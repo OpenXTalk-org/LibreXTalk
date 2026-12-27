@@ -181,6 +181,6 @@ function databaseWire(text) {
   return `t${btoa(binary)}`;
 }
 
-function databaseTextOf(one) {
+export function databaseTextOf(one) {
   return one ? new TextDecoder().decode(Uint8Array.from(atob(one.slice(1)), (c) => c.charCodeAt(0))) : "";
 }

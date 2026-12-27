@@ -263,6 +263,10 @@ Example: `examples/sockets.xt`, a server and a client in one script.
   ENV-2: they are global variables in every handler with no declaration; a change goes to every program started after it (`Host::set_env_vars`, `shell::set_environment`), empty stays set, and `delete variable` unsets. The engine keeps the changes itself and never changes its own process's environment, which isn't safe while threads run.
   ENV-3: `$0`, `$1`, ... are the command line's words, never given to other programs.
   ENV-4 (maintainer, 2026-12-27): in the Mac app, `$PATH` has Homebrew's (Apple Silicon, then Intel) and MacPorts' folders added at the end, where they exist, as the Finder gives an app only the system's; `xt` keeps the shell's.
+  ENV-5, ENV-6 (maintainer, 2026-12-27; from OpenXION's dictionary): `applicationPath(name)`, short `appPath`, and `the applicationPaths`; ours looks in `$PATH` first, where OpenXION has a fixed list. `programPath` and `progPath` are left out (maintainer), and the document and file ones until something needs them. `appPath()` is the running program and `appPath("")` empty. `the appPath of` needs a quoted name, so a stack's own property still works.
+  ENV-7 (maintainer, 2026-12-27): when no folder has the program, the last resort is the person's own login shell, `command -v` or `which` (csh), and `where` on Windows (`fact_or_shell` in `system.rs`).
+  Only where shell commands are allowed, as it runs the shell's setup files; not when a script set the `applicationPaths`; three seconds at most; and only the path of a real program is taken from it, never an alias.
+  Before that, a command built into the shell `shell()` uses (`/bin/sh`, asked without setup files; a list for cmd) answers with its own name, as `command -v` does (maintainer, 2026-12-27).
   In the native app the page gets all of them only where shell commands are allowed at the start; else a short list without secrets (`environment` in `apps/xt-app/src/app.rs`).
 
 ### 5.7 Strict and lenient modes (Open, design in progress)

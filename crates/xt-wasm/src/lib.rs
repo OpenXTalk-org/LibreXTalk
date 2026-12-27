@@ -548,17 +548,14 @@ impl Host for WebHost {
     }
 
     /// `the machine` and the like (SYS-3): `{"kind": "systemFact", "what",
-    /// "folder"}`, answered with `xt_reply_script`: a page knows few of
+    /// "folder"}`, answered with `xt_reply_script` (`folder` is whatever it
+    /// is asked about): a page knows few of
     /// them, the native app around one knows them all.
     fn system_fact(&mut self, what: &xt_core::SystemFact) -> Pending<String> {
-        let folder = match what {
-            xt_core::SystemFact::DiskSpace { folder } => folder.as_str(),
-            _ => "",
-        };
         self.later(Json::object([
             ("kind", Json::from("systemFact")),
             ("what", Json::from(what.name())),
-            ("folder", Json::from(folder)),
+            ("folder", Json::from(what.about().as_str())),
         ]))
     }
 

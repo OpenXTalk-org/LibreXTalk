@@ -37,6 +37,38 @@ pub fn parse_script_hc(
     known: &[(String, String)],
     hc_words: bool,
 ) -> Result<Script, XtError> {
+    parse_noting_music(src, known, hc_words).map(|(script, _)| script)
+}
+
+/// A part of a script's text: the line and column where it begins and
+/// where it ends, counting from 0.
+pub type Span = ((usize, usize), (usize, usize));
+
+/// A `play` with an instrument, a sound bank, or a channel (PLY-15): where
+/// the statement and each of its parts are, for a save in the format of
+/// another xTalk, which says them another way (OXT-35).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MusicForm {
+    pub whole: Span,
+    pub notes: Span,
+    pub tempo: Option<Span>,
+    pub instrument: Option<Span>,
+    pub bank: Option<Span>,
+    pub channel: Option<Span>,
+    pub looping: bool,
+}
+
+/// The `play` statements of this kind in a script, in order. `known` is as
+/// for `parse_script_with`.
+pub fn music_forms(src: &str, known: &[(String, String)]) -> Result<Vec<MusicForm>, XtError> {
+    parse_noting_music(src, known, false).map(|(_, music)| music)
+}
+
+fn parse_noting_music(
+    src: &str,
+    known: &[(String, String)],
+    hc_words: bool,
+) -> Result<(Script, Vec<MusicForm>), XtError> {
     let mut tokens = lex(src)?;
     say_it_our_way(&mut tokens);
     // `line 2 of of x` is `line 2 of x`, as OpenXTalk reads it (CHK-19,
@@ -66,6 +98,7 @@ pub fn parse_script_hc(
         comma_values: false,
         in_selector: false,
         constants: HashMap::new(),
+        music: Vec::new(),
     };
     let mut script = Script {
         handlers: Vec::new(),
@@ -102,7 +135,7 @@ pub fn parse_script_hc(
             script.main.push(p.parse_statement()?);
         }
     }
-    Ok(script)
+    Ok((script, p.music))
 }
 
 /// Operators from loosest to tightest binding. An entry's text may be several
@@ -191,6 +224,8 @@ struct Parser {
     /// Constants the script declared (CST-1), by lowercase name: those of
     /// the whole script, and inside a handler its own as well.
     constants: HashMap<String, String>,
+    /// The `play` statements for a synthesizer so far (OXT-35).
+    music: Vec<MusicForm>,
 }
 
 /// The plural of a kind's name when its definition doesn't give one
@@ -324,6 +359,14 @@ fn say_it_our_way(tokens: &mut Vec<Token>) {
 
 impl Parser {
     // ----- token helpers -------------------------------------------------
+
+    /// Where the tokens from this one to the last one read are.
+    fn span_from(&self, start: usize) -> Span {
+        let place = |t: &Token| (t.line, t.col);
+        let from = self.tokens.get(start).map_or((0, 0), place);
+        let last = self.pos.checked_sub(1).and_then(|n| self.tokens.get(n));
+        (from, last.map_or(from, |t| (t.line, t.col + t.len)))
+    }
 
     fn peek(&self) -> Option<&Token> {
         self.tokens.get(self.pos)
@@ -4769,6 +4812,7 @@ impl Parser {
             // `play` (SND-2), when something follows, so a handler named
             // `play` can still be called with no arguments.
             "play" if !self.is_line_end_at(1) && !self.at_handler_start() => {
+                let play_at = self.pos;
                 self.pos += 1;
                 // `ac` and `vc` are OXT's short names (observed in
                 // OXT-Beyond, 2026-12-23: `the number of vcs`).
@@ -4820,6 +4864,9 @@ impl Parser {
                     let name = "long id".to_string();
                     what = Box::new(Expr::Prop { name, of });
                 }
+                let first_at = self.span_from(start);
+                // Where the notes, tempo, instrument, bank, and channel are.
+                let mut at: [Option<Span>; 5] = [None; 5];
                 let mut looping = false;
                 let mut tempo = None;
                 let mut notes = None;
@@ -4828,20 +4875,29 @@ impl Parser {
                 while !self.is_line_end() {
                     if self.is_word("with") && self.is_word_at(1, "instrument") {
                         self.pos += 2;
+                        let from = self.pos;
                         instrument = Some(self.parse_expr()?);
+                        at[2] = Some(self.span_from(from));
                     } else if self.is_word("from") && self.is_word_at(1, "soundbank") {
                         self.pos += 2;
+                        let from = self.pos;
                         bank = Some(self.parse_expr()?);
+                        at[3] = Some(self.span_from(from));
                     } else if self.is_word("on") && self.is_word_at(1, "channel") {
                         self.pos += 2;
+                        let from = self.pos;
                         channel = Some(self.parse_expr()?);
+                        at[4] = Some(self.span_from(from));
                     } else if self.is_word("looping") {
                         self.pos += 1;
                         looping = true;
                     } else if self.is_word("tempo") {
                         self.pos += 1;
+                        let from = self.pos;
                         tempo = Some(Box::new(self.parse_expr()?));
+                        at[1] = Some(self.span_from(from));
                     } else if notes.is_none() {
+                        let from = self.pos;
                         // An unquoted play sentence, `play harpsichord c d e`,
                         // runs to the end of the line (SND-5); anything else
                         // is an expression giving the notes.
@@ -4849,6 +4905,7 @@ impl Parser {
                             Some(text) => Expr::Literal(text),
                             None => self.parse_expr()?,
                         }));
+                        at[0] = Some(self.span_from(from));
                     } else {
                         return Err(self
                             .err_here("Expected 'looping', 'tempo', or the end of the line here"));
@@ -4858,6 +4915,20 @@ impl Parser {
                     && (instrument.is_some() || bank.is_some() || channel.is_some())
                 {
                     let given = |e: Option<Expr>| e.unwrap_or(Expr::Literal(String::new()));
+                    let [notes_at, tempo_at, instrument_at, bank_at, channel_at] = at;
+                    let form = MusicForm {
+                        whole: self.span_from(play_at),
+                        notes: notes_at.unwrap_or(first_at),
+                        tempo: tempo_at,
+                        instrument: instrument_at.or(notes_at.and(Some(first_at))),
+                        bank: bank_at,
+                        channel: channel_at,
+                        looping,
+                    };
+                    // A line that was read twice is one statement.
+                    if self.music.last().is_none_or(|m| m.whole.0 < form.whole.0) {
+                        self.music.push(form);
+                    }
                     // `play "flute" "c d e" from soundBank tBank`: with notes,
                     // what comes first is the instrument, as ever.
                     let (first, notes) = match notes {
@@ -8047,7 +8118,15 @@ impl Parser {
         // SYS-3: facts about the system. `the machine of button 1` is still
         // that button's own property.
         if let Some(word) = crate::interp::system_word(&name) {
-            if word == "commandarguments" && self.is_word_at(1, "of") {
+            // ENV-5: only with a name in quotes: `the appPath of tStack` may
+            // be a property a stack has of its own.
+            let finds = word == "applicationpath";
+            let named = finds
+                && matches!(
+                    self.tokens.get(self.pos + 2).map(|t| &t.kind),
+                    Some(TokenKind::Str(_))
+                );
+            if (named || word == "commandarguments") && self.is_word_at(1, "of") {
                 self.pos += 2;
                 let index = self.parse_primary()?;
                 return Ok(Expr::Call {
@@ -8055,7 +8134,7 @@ impl Parser {
                     args: vec![index],
                 });
             }
-            if !self.is_word_at(1, "of") {
+            if !finds && !self.is_word_at(1, "of") {
                 self.pos += 1;
                 return Ok(Expr::The(word.to_string()));
             }

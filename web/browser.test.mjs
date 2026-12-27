@@ -8312,6 +8312,55 @@ put "saved"`);
   assert.ok((await app.eval(measure))[0] > -60, "the standalone is silent");
 });
 
+test("a page plays with a sound bank from its files, and so does a standalone (SBK-2)", { skip }, async () => {
+  // As above, measured. The bank's one instrument is a sine wave, so what is
+  // heard at an A is 440 Hz and nothing else.
+  const listen = `(() => {
+    const connect = AudioNode.prototype.connect;
+    AudioBufferSourceNode.prototype.connect = function (to, ...more) {
+      if (!globalThis.bankMeter) {
+        globalThis.bankMeter = this.context.createAnalyser();
+        bankMeter.fftSize = 16384;
+      }
+      connect.call(this, bankMeter);
+      return connect.call(this, to, ...more);
+    };
+  })()`;
+  const measure = `(async () => {
+    await new Promise((r) => setTimeout(r, 900));
+    const bins = new Float32Array(bankMeter.frequencyBinCount);
+    bankMeter.getFloatFrequencyData(bins);
+    let top = 0;
+    for (let i = 1; i < bins.length; i += 1) if (bins[i] > bins[top]) top = i;
+    return [bins[top], (top * bankMeter.context.sampleRate) / bankMeter.fftSize];
+  })()`;
+  const bank = readFileSync(new URL("../crates/xt-synth/tests/sine.sf2", import.meta.url)).toString("base64");
+  const page = await pageWith(`create stack "Bank"
+create button "Go"
+set the script of button "Go" to "on mouseUp" & return & "put base64Decode(" & quote & "${bank}" & quote & ") into url " & quote & "binfile:/sine.sf2" & quote & return & "play " & quote & "a4w a4w" & quote & " from soundBank " & quote & "/sine.sf2" & quote & " with instrument 1" & return & "set the label of me to the sound" & return & "end mouseUp"
+save this stack as "bank.xtstack.html"
+put "saved"`);
+  await messages(page);
+  const plays = `[...document.querySelectorAll(".xt-button")].some((b) => b.textContent === "MIDI")`;
+  await page.eval(listen);
+  await page.click('[data-name="Go"]');
+  await page.waitFor(plays, { what: "the music to play" });
+  const [loud, pitch] = await page.eval(measure);
+  assert.ok(loud > -60 && Math.abs(pitch - 440) < 8, `${loud} dB at ${pitch} Hz`);
+  // It carries the player inside, with its license.
+  const html = await page.eval(`xtStandaloneFor("bank.xtstack.html", "", "", xtSoundBankText)`);
+  assert.ok(html.includes("Nobuaki Tanaka"));
+  const file = join(mkdtempSync(join(dir, "bank-")), "Bank.html");
+  writeFileSync(file, html);
+  const app = await browser.open(pathToFileURL(file).href);
+  await app.waitFor(`document.title === "Bank"`, { what: "the stack to open", timeout: 10000 });
+  await app.eval(listen);
+  await app.click(".xt-button");
+  await app.waitFor(plays, { what: "the music to play" });
+  const [alone, same] = await app.eval(measure);
+  assert.ok(alone > -60 && Math.abs(same - 440) < 8, `${alone} dB at ${same} Hz`);
+});
+
 test("a page opened from disk loads SQLite for a database, and so does a standalone (DB-6)", { skip }, async () => {
   // bundle.mjs wrote xt-database.js beside the page, if it is built.
   const page = await pageWith(`put openDatabase("sqlite", "/support/visits.db") into d
