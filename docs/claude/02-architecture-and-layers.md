@@ -334,7 +334,7 @@ A declaration maps a pattern of literal words and typed slots to a handler call.
   TTS-3: speed 1 to 300 words a minute, pitch 30 to 127, volume 0 to 100, each turned into the system's own scale; they count from the next `speak`.
   TTS-4: HyperCard's `with voice <name>` and `with male|female voice` are for that text only.
   TTS-5 (2026-12-26): on macOS, `AVSpeechSynthesizer` (10.14 and later) speaks, else `NSSpeechSynthesizer`, else `say`, chosen while the program runs; the older one also speaks below 119 words a minute, which the newest doesn't go down to.
-  Observed on macOS 15: in a program with no event loop an `AVSpeechSynthesizer` speaks only its first text, so each text gets a new one; `xt run` waits for the end of the speech, which stops with the program.
+  Observed on macOS 15: in a program with no event loop an `AVSpeechSynthesizer` speaks only its first text, so each text gets a new one; on macOS 26 an `NSSpeechSynthesizer` says for a moment that it isn't speaking while it is, so the end counts after a tenth of a second; `xt run` waits for the end of the speech, which stops with the program.
 **Fallback backends** (maintainer, 2026-12-26): a feature of the system tries the newest API first, then older ones, then a command-line tool, such as `arecord` for recording sound on Linux; the C Speech Manager is left out, as `NSSpeechSynthesizer` is on every macOS we run on.
 **`unsafe`** (maintainer, 2026-12-26) is allowed in small modules that talk to the operating system, never in the engine, each use with a `SAFETY` comment saying why it is right; the first is `crates/xt-speech/src/apple.rs`.
   Tried for real only on macOS; Windows and Linux are tested as far as the commands they run.

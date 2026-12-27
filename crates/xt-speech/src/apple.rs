@@ -15,7 +15,7 @@
 //! The objects live on a thread of their own and never leave it, so they
 //! need not be safe to share; the rest of the program sends it requests.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -141,6 +141,8 @@ struct Speaker {
     /// no event loop, as `xt`, one speaks only its first text and is silent
     /// for the others (observed on macOS 15, 2026-12-26).
     synthesizer: RefCell<Retained<AnyObject>>,
+    /// Something was said, and hasn't been heard to end or been stopped.
+    saying: Cell<bool>,
     /// `AVSpeechSynthesisVoice` or, for the older API, `NSSpeechSynthesizer`.
     voice_class: &'static AnyClass,
     utterance_class: Option<&'static AnyClass>,
@@ -156,6 +158,7 @@ impl Speaker {
                     api,
                     synthesizer_class,
                     synthesizer: RefCell::new(new_object(synthesizer_class)?),
+                    saying: Cell::new(false),
                     voice_class: class_of(c"AVSpeechSynthesisVoice")?,
                     utterance_class: Some(class_of(c"AVSpeechUtterance")?),
                 }
@@ -166,6 +169,7 @@ impl Speaker {
                     api,
                     synthesizer_class,
                     synthesizer: RefCell::new(new_object(synthesizer_class)?),
+                    saying: Cell::new(false),
                     voice_class: synthesizer_class,
                     utterance_class: None,
                 }
@@ -228,6 +232,12 @@ impl Speaker {
     }
 
     fn speak(&self, text: &str, with: &Settings) -> bool {
+        let started = self.start(text, with);
+        self.saying.set(started);
+        started
+    }
+
+    fn start(&self, text: &str, with: &Settings) -> bool {
         let voice = with.voice.as_ref().map(|v| NSString::from_str(&v.id));
         let volume = with.volume.map(|v| (v / 100.0) as f32);
         // Nothing to say, such as "...", never starts.
@@ -311,7 +321,7 @@ impl Speaker {
     /// speak gets its turn.
     fn has_started(&self) -> bool {
         let asked = Instant::now();
-        while !self.is_speaking() {
+        while !self.says_it_speaks() {
             if asked.elapsed() > Duration::from_secs(1) {
                 self.stop();
                 return false;
@@ -322,6 +332,7 @@ impl Speaker {
     }
 
     fn stop(&self) {
+        self.saying.set(false);
         let speaker = self.synthesizer.borrow();
         // SAFETY: `stopSpeakingAtBoundary:` takes an NSInteger, 0 being "at
         // once", and gives a BOOL; `stopSpeaking` takes and gives nothing.
@@ -337,7 +348,26 @@ impl Speaker {
         }
     }
 
+    /// NSSpeechSynthesizer can say no for a moment while it speaks (seen on
+    /// macOS 26, 2026-12-27), which would end a script's `wait until not
+    /// isSpeaking()` early. So the end counts once it has said no for a
+    /// tenth of a second, and stays the end until the next text.
     fn is_speaking(&self) -> bool {
+        if !self.saying.get() {
+            return false;
+        }
+        let asked = Instant::now();
+        while asked.elapsed() < Duration::from_millis(100) {
+            if self.says_it_speaks() {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        self.saying.set(false);
+        false
+    }
+
+    fn says_it_speaks(&self) -> bool {
         // SAFETY: both classes have `isSpeaking`, which gives a BOOL.
         unsafe { msg_send![&**self.synthesizer.borrow(), isSpeaking] }
     }
