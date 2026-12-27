@@ -39,6 +39,16 @@ The goal is General MIDI playback on every platform without making the engine or
 - **SBK-11, HyperTalk's play always works with nothing added** (maintainer, 2026-12-22): `play` with a play sentence, in the built-in voices or with an audioClip as the instrument (SBK-8), is rendered by the engine's own sample player in `xt-core`, on every platform and in every build; no module or bank is needed for it.
 - **SBK-6, through the Host trait:** the engine asks the host to play notes or a MIDI sequence with a bank, and stays without I/O; each host picks its synth by SBK-1 and SBK-2.
 
+- **SBK-12, players are modules, and replaceable** (maintainer, 2026-12-27: as "just about everything else that's 'extra'", with FFI in mind): whatever plays MIDI data follows one contract, `Player` in `crates/xt-midi/src/player.rs` (load data with a bank, start, stop, place, length, rate, wait for the end).
+  Each is a module of its own, listed in order; the first that works plays, and a build or a program built on libreXTalk chooses its own list. With none, the engine's own voices play (SBK-11).
+  RustySynth (SBK-2) and the Windows synth will be two more; so will a C library such as FluidSynth, through `xt-ffi`, with nothing above it changing.
+  From a script, a library in use can already take over by handling `xtPlayMusic` (the notes) or `xtPlayMIDI` (the data). Not yet: a script's player hearing `play stop`, telling `the sound`, or a script choosing among players; those come with FFI, when a player can be written in xTalk.
+- **SBK-13, a bank is a path or `internal`** (maintainer, 2026-12-27: "the defaultSoundBank should always return something", though a player may make its sounds itself): `the defaultSoundBank` is never empty, and names what really plays.
+  `internal` (the maintainer's word) is whatever plays, with its own sounds: the system's bank on macOS, TinySynth's synthesis in the browser, the engine's voices where there is nothing else. It is always the last of `soundBanks()`, and works wherever a path does.
+  Setting `the defaultSoundBank` to empty goes back to what it was at first; `from soundBank` with empty is as if it weren't written, as in the General Music library.
+- **SBK-14, the browser's players** (agreed 2026-12-27, not built): webaudio-tinysynth (g200kg, Apache-2.0, 43 KB, synthesized General MIDI) when no bank is named, RustySynth when one is.
+  A standalone page carries only what its stack's scripts use, as for databases (DB-6). Later, standalone settings choose for each such module: automatic, always, or never; and which banks go in.
+
 ## Trade-offs
 
 - A stack sounds different on macOS, Windows, and elsewhere, as the banks differ; the notes and timing are the same.

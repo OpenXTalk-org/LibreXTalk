@@ -16,6 +16,8 @@ use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Duration;
 
+use crate::player::Player;
+
 use objc2::encode::{Encode, Encoding, RefEncode};
 use objc2::msg_send;
 use objc2::rc::{autoreleasepool, Allocated, Retained};
@@ -34,19 +36,19 @@ struct State {
     finishing: Vec<Sender<()>>,
 }
 
-pub struct Player {
+pub struct Apple {
     requests: Sender<Request>,
 }
 
-impl Player {
-    pub fn find() -> Option<Player> {
+impl Apple {
+    pub fn find() -> Option<Box<dyn Player>> {
         let class = player_class()?;
         let (requests, incoming) = channel();
         thread::Builder::new()
             .name("music".into())
             .spawn(move || serve(class, &incoming))
             .ok()?;
-        Some(Player { requests })
+        Some(Box::new(Apple { requests }))
     }
 
     /// Have the thread do something, and wait for its answer; the default
@@ -60,9 +62,10 @@ impl Player {
         let _ = self.requests.send(request);
         answered.recv().ok().flatten().unwrap_or_default()
     }
+}
 
-    /// Load music in place of what there is; its length in seconds.
-    pub fn load(&self, data: &[u8], bank: Option<&Path>) -> Result<f64, String> {
+impl Player for Apple {
+    fn load(&self, data: &[u8], bank: Option<&Path>) -> Result<f64, String> {
         let data = data.to_vec();
         let bank = bank.map(|b| b.to_string_lossy().into_owned());
         let loaded: Option<Result<f64, String>> = self.ask(move |state| {
@@ -79,8 +82,7 @@ impl Player {
         loaded.unwrap_or_else(|| Err("The MIDI player stopped working".into()))
     }
 
-    /// Play what is loaded, from where it is.
-    pub fn start(&self, looping: bool) {
+    fn start(&self, looping: bool) {
         self.ask(move |state| {
             let playing = state.now.as_mut()?;
             playing.looping = looping;
@@ -89,35 +91,34 @@ impl Player {
         })
     }
 
-    pub fn stop(&self) {
+    fn stop(&self) {
         self.ask(|state| {
             state.stop();
             Some(())
         })
     }
 
-    pub fn is_playing(&self) -> bool {
+    fn is_playing(&self) -> bool {
         self.ask(|state| state.now.as_ref().map(|p| p.playing))
     }
 
-    pub fn length(&self) -> f64 {
+    fn length(&self) -> f64 {
         self.ask(|state| state.now.as_ref().map(Playing::length))
     }
 
-    pub fn place(&self) -> f64 {
+    fn place(&self) -> f64 {
         self.ask(|state| state.now.as_ref().map(Playing::place))
     }
 
-    pub fn go_to(&self, seconds: f64) {
+    fn go_to(&self, seconds: f64) {
         self.ask(move |state| state.now.as_ref().map(|p| p.go_to(seconds)))
     }
 
-    pub fn set_rate(&self, rate: f32) {
+    fn set_rate(&self, rate: f32) {
         self.ask(move |state| state.now.as_ref().map(|p| p.set_rate(rate)))
     }
 
-    /// Wait for the end of what plays, unless it loops.
-    pub fn finish(&self) {
+    fn finish(&self) {
         let (waiting, ended) = channel();
         let request: Request = Box::new(move |state| {
             if state.now.as_ref().is_some_and(|p| p.playing && !p.looping) {
@@ -250,7 +251,7 @@ impl State {
     }
 }
 
-/// The thread's work, until the program lets go of the `Player`.
+/// The thread's work, until the program lets go of the `Apple`.
 fn serve(class: &'static AnyClass, incoming: &Receiver<Request>) {
     let mut state = State {
         class,

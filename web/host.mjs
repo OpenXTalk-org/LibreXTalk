@@ -370,7 +370,8 @@ export class BrowserHost {
         // SBK-1: the app's system plays MIDI. A page has nothing for it yet,
         // and an empty answer has the engine's own voices play the notes.
         if (req.library === "music") {
-          return this.native ? this.#nativeMidi(req) : "t";
+          if (this.native) return this.#nativeMidi(req);
+          return req.name === "soundBanks" ? `t${btoa("internal")}` : "t";
         }
         if (!this.native && req.library === "database") return this.#database(req.name, req.args);
         if (!this.native) throw new Error(`${req.name}: a web page has no ${req.library} library; the libreXTalk app and xt do`);

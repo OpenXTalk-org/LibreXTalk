@@ -125,7 +125,8 @@ on xtPlayMusic pNotes, pTempo, pInstrument, pBank, pChannel, pLooping
   put playSentenceToMIDIData(pNotes, pTempo, pInstrument, pChannel) into tData
   play stop
   if pBank is empty then put the defaultSoundBank into pBank
-  if pBank is empty or pBank is hostInfo("defaultSoundBank") then
+  -- SBK-13: `internal` is the player's own sounds, as no bank is.
+  if pBank is empty or pBank is "internal" or pBank is hostInfo("defaultSoundBank") then
     put xtPlayMIDI(tData, empty, pLooping) into tSeconds
   else
     put xtPlayMIDIWith(tData, pBank, pLooping) into tSeconds
@@ -239,6 +240,7 @@ on AVMIDIPlayerLoad pFile, pBank
   put the result into tProblem
   if tProblem is not empty then throw "AVMIDIPlayerLoad:" && tProblem
   if pBank is empty then put the defaultSoundBank into pBank
+  if pBank is "internal" then put empty into pBank
   get xtLoadMIDI(tData, pBank)
 end AVMIDIPlayerLoad
 

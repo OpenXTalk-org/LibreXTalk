@@ -5,56 +5,60 @@
 #[cfg(target_os = "macos")]
 #[path = "apple.rs"]
 mod apple;
-#[cfg(target_os = "macos")]
-use apple::Player;
 
 use std::path::{Path, PathBuf};
 
+use crate::player::{Offer, Player};
 use xt_core::foreign::{self, ForeignCall};
 use xt_core::{Value, XtError};
 
-/// Where there is no player of the system's yet: nothing can make one, so
-/// none of this ever runs.
-#[cfg(not(target_os = "macos"))]
-enum Player {}
-
-#[cfg(not(target_os = "macos"))]
-impl Player {
-    fn load(&self, _: &[u8], _: Option<&Path>) -> Result<f64, String> {
-        match *self {}
-    }
-    fn start(&self, _: bool) {}
-    fn stop(&self) {}
-    fn length(&self) -> f64 {
-        match *self {}
-    }
-    fn place(&self) -> f64 {
-        match *self {}
-    }
-    fn go_to(&self, _: f64) {}
-    fn set_rate(&self, _: f32) {}
-}
+/// The players in this build, the first that works being used (SBK-12). A new
+/// one is a module with a `Player`, and a line here.
+const PLAYERS: &[Offer] = &[
+    #[cfg(target_os = "macos")]
+    Offer {
+        name: "AVMIDIPlayer",
+        find: apple::Apple::find,
+    },
+];
 
 /// What a script may ask the host about (LIB-4): the bank used when none
 /// is named, and which player there is.
 pub fn host_info(key: &str) -> Option<String> {
     match key {
+        // Only a bank something here can play; with none, the engine says
+        // `internal` (SBK-13).
+        "defaultSoundBank" if PLAYERS.is_empty() => None,
         "defaultSoundBank" => sound_banks()
             .first()
             .map(|b| b.to_string_lossy().into_owned()),
-        "midiPlayer" if cfg!(target_os = "macos") => Some("AVMIDIPlayer".into()),
+        "midiPlayer" => PLAYERS.first().map(|p| p.name.to_string()),
         _ => None,
     }
 }
 
-/// The MIDI player of one program.
-#[derive(Default)]
+/// The music of one program, and the player it uses.
 pub struct Music {
-    #[cfg(target_os = "macos")]
-    player: Option<Player>,
+    offers: Vec<Offer>,
+    player: Option<Box<dyn Player>>,
+}
+
+impl Default for Music {
+    fn default() -> Self {
+        Music::with(PLAYERS)
+    }
 }
 
 impl Music {
+    /// With players of the program's own choice, the first that works being
+    /// used, as a program built on libreXTalk may want.
+    pub fn with(offers: &[Offer]) -> Music {
+        Music {
+            offers: offers.to_vec(),
+            player: None,
+        }
+    }
+
     /// Answer a call that came as text (FGN-4).
     pub fn call_by_wire(&mut self, name: &str, args: &str) -> Result<String, XtError> {
         let known = crate::FUNCTIONS.iter().find(|f| f.name == name);
@@ -77,7 +81,8 @@ impl Music {
         match call.name {
             "soundBanks" => {
                 let banks = sound_banks();
-                let paths: Vec<_> = banks.iter().map(|p| p.to_string_lossy()).collect();
+                let mut paths: Vec<_> = banks.iter().map(|p| p.to_string_lossy()).collect();
+                paths.push(foreign::INTERNAL_BANK.into());
                 Ok(Value::from(paths.join("\n")))
             }
             "xtStopMIDI" => {
@@ -149,37 +154,28 @@ impl Music {
         }
     }
 
-    #[cfg(target_os = "macos")]
-    fn player(&mut self) -> Option<&Player> {
+    /// The player, found when first needed. One that doesn't work isn't
+    /// tried again.
+    fn player(&mut self) -> Option<&dyn Player> {
         if self.player.is_none() {
-            self.player = Player::find();
+            self.player = self.offers.drain(..).find_map(|offer| (offer.find)());
         }
-        self.player.as_ref()
-    }
-    #[cfg(not(target_os = "macos"))]
-    fn player(&mut self) -> Option<&Player> {
-        None
+        self.player.as_deref()
     }
 
     pub fn stop(&self) {
-        #[cfg(target_os = "macos")]
         if let Some(player) = &self.player {
             player.stop();
         }
     }
 
     pub fn is_playing(&self) -> bool {
-        #[cfg(target_os = "macos")]
-        if let Some(player) = &self.player {
-            return player.is_playing();
-        }
-        false
+        self.player.as_ref().is_some_and(|p| p.is_playing())
     }
 
     /// Let what plays be heard to its end, before the program ends. What
     /// loops has none, and stops.
     pub fn finish(&self) {
-        #[cfg(target_os = "macos")]
         if let Some(player) = &self.player {
             player.finish();
         }
@@ -258,11 +254,81 @@ pub fn sound_banks() -> Vec<PathBuf> {
     found
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    static HEARD: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    /// A player that only writes down what it is told.
+    struct Paper;
+
+    impl Player for Paper {
+        fn load(&self, data: &[u8], _: Option<&Path>) -> Result<f64, String> {
+            HEARD.lock().unwrap().push(format!("load {}", data.len()));
+            Ok(3.0)
+        }
+        fn start(&self, looping: bool) {
+            HEARD.lock().unwrap().push(format!("start {looping}"));
+        }
+        fn stop(&self) {
+            HEARD.lock().unwrap().push("stop".into());
+        }
+        fn is_playing(&self) -> bool {
+            true
+        }
+        fn length(&self) -> f64 {
+            3.0
+        }
+        fn place(&self) -> f64 {
+            1.5
+        }
+        fn go_to(&self, _: f64) {}
+        fn set_rate(&self, _: f32) {}
+        fn finish(&self) {}
+    }
+
+    /// SBK-12: another player takes the place of the system's, after one
+    /// that isn't there.
+    #[test]
+    fn a_player_can_be_replaced() {
+        let mut music = Music::with(&[
+            Offer {
+                name: "missing",
+                find: || None,
+            },
+            Offer {
+                name: "paper",
+                find: || Some(Box::new(Paper)),
+            },
+        ]);
+        let mut call = |name, args: &[&str]| {
+            let args = args.iter().map(|a| Value::from(*a)).collect();
+            let library = crate::LIBRARY;
+            let done = music.call(&ForeignCall {
+                library,
+                name,
+                args,
+            });
+            done.unwrap().text().to_string()
+        };
+        assert_eq!(call("xtPlayMIDI", &["12345", "", "true"]), "3");
+        assert_eq!(call("AVMIDIPlayerIsPlaying", &[]), "true");
+        assert_eq!(call("AVMIDIPlayerStop", &[]), "1.5");
+        assert_eq!(*HEARD.lock().unwrap(), ["load 5", "start true", "stop"]);
+        // With none at all, the answer is empty, and our own voices play.
+        let mut none = Music::with(&[]);
+        let call = ForeignCall {
+            library: crate::LIBRARY,
+            name: "xtPlayMIDI",
+            args: vec![Value::from("12345")],
+        };
+        assert_eq!(none.call(&call).unwrap().text(), "");
+    }
 
     /// Loads and measures; nothing is played.
+    #[cfg(target_os = "macos")]
     #[test]
     fn apples_player_reads_what_we_write() {
         let song = crate::read("c4q e g c5", 120.0, 25);
