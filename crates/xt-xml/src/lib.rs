@@ -1,4 +1,4 @@
-//! XML documents for libreXTalk (CLAUDE.md 5.20, rules XML-1 to XML-7): the
+//! XML documents for libreXTalk (CLAUDE.md 5.20, rules XML-1 to XML-10): the
 //! `revXML...` functions and commands of LiveCode and OpenXTalk, as native
 //! functions of the standard library (LIB-6), so scripts written for them
 //! run unchanged. Matched from OpenXTalk's Dictionary and from what
@@ -12,9 +12,11 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use xt_core::{Interpreter, Value, XtError};
+use xt_core::{Array, Interpreter, Value, XtError};
 
 mod doc;
+mod dtd;
+mod xpath;
 
 use doc::{Doc, Id, Kind};
 
@@ -310,11 +312,62 @@ fn is_word(args: &[String], at: usize, word: &str) -> bool {
         .is_some_and(|a| a.trim().eq_ignore_ascii_case(word))
 }
 
+/// What an XPath gives (XML-8), or its error.
+fn query(t: &Tree, text: &str) -> Result<xpath::Val, String> {
+    xpath::evaluate(&t.doc, t.namespaces, text)
+        .map_err(|e| format!("xmlerr, can't use the XPath \"{}\": {e}", text.trim()))
+}
+
+/// A document's `<!DOCTYPE ...>`: its place among what is before the root.
+fn doctype(t: &Tree) -> Option<usize> {
+    let mut before = t.doc.before.iter();
+    before.position(|b| b.starts_with("<!DOCTYPE"))
+}
+
+/// A DTD as text, also when it comes with its `<!DOCTYPE name [...]>`.
+fn dtd_text(text: &str) -> (Option<&str>, &str) {
+    match dtd::of_doctype(text) {
+        Some((root, inside)) => (Some(root), inside),
+        None => (None, text),
+    }
+}
+
+/// What the library sends as messages when a document is read (XML-10):
+/// a numbered array of arrays with `kind`, `name`, and `attributes`.
+fn events(t: &Tree) -> Array {
+    let mut all = Array::new();
+    let mut add = |kind: &str, name: &str, attributes: &str| {
+        let mut event = Array::new();
+        event.set("kind", Value::from(kind.to_string()));
+        event.set("name", given(name.to_string()));
+        event.set("attributes", given(attributes.to_string()));
+        all.set(&(all.len() + 1).to_string(), Value::from(event));
+    };
+    // Each node twice: at its start, and once what is in it has been seen.
+    let mut waiting: Vec<(Id, bool)> = t.doc.root.map(|r| (r, false)).into_iter().collect();
+    while let Some((id, ended)) = waiting.pop() {
+        match &t.doc.nodes[id].kind {
+            Kind::Element { .. } if ended => add("endNode", &t.name(id), ""),
+            Kind::Element { attrs, .. } => {
+                let attrs = attrs.iter();
+                let attrs = attrs.map(|a| format!("{},{}", t.attr_name(a), a.value));
+                let attrs: Vec<String> = attrs.collect();
+                add("startNode", &t.name(id), &attrs.join("\n"));
+                waiting.push((id, true));
+                let children = t.doc.nodes[id].children.iter().rev();
+                waiting.extend(children.map(|&c| (c, false)));
+            }
+            Kind::Text(text) | Kind::CData(text) | Kind::Entity { text, .. } => {
+                add("data", text, "");
+            }
+            _ => {}
+        }
+    }
+    all
+}
+
 fn create(trees: &mut Trees, args: &[Value], namespaces: bool) -> Done {
     let flag = |n: usize| is_true(args[n].text());
-    if flag(3) {
-        return Err("xmlerr, libreXTalk can't send messages while it reads XML yet".into());
-    }
     let read = Doc::read(&document_text(&args[0]), !flag(1));
     let doc = read.map_err(|e| format!("xmlerr, can't parse xml\n{e}\n"))?;
     if !flag(2) {
@@ -444,7 +497,71 @@ const ON_TREE: &[OnTree] = &[
         }
         Ok(list.join(&a[1]))
     }),
+    // expression, after each (XML-8)
+    ("XMLEvaluateXPath", 1, 2, |t, a| {
+        let between = a.get(1).map_or("\n", |b| b);
+        Ok(match query(t, &a[0])? {
+            xpath::Val::Nodes(nodes) => {
+                let paths = nodes.into_iter().map(|node| match node {
+                    xpath::Node::Document => "/".to_string(),
+                    xpath::Node::Tree(id) => t.path(id),
+                    xpath::Node::Attr(id, n) => {
+                        format!("{}/@{}", t.path(id), t.attr_name(&t.doc.attrs(id)[n]))
+                    }
+                });
+                paths.collect::<Vec<_>>().join(between)
+            }
+            other => xpath::plain(&other),
+        })
+    }),
+    // expression, after each; or after each text in a node, after each node
+    ("XMLDataFromXPathQuery", 1, 3, |t, a| {
+        let (inner, between) = match a {
+            [_, inner, between] => (inner.as_str(), between.as_str()),
+            [_, between] => ("", between.as_str()),
+            _ => ("", "\n"),
+        };
+        Ok(match query(t, &a[0])? {
+            xpath::Val::Nodes(nodes) => {
+                let texts = nodes.into_iter();
+                let texts = texts.map(|node| xpath::pieces(&t.doc, node).join(inner));
+                texts.collect::<Vec<_>>().join(between)
+            }
+            other => xpath::plain(&other),
+        })
+    }),
+    // the DTD's text; the document's own if it is empty (XML-9)
+    ("XMLValidateDTD", 1, 1, |t, a| {
+        let own = doctype(t).map(|at| t.doc.before[at].clone());
+        let text = match (a[0].trim().is_empty(), own) {
+            (false, _) => a[0].clone(),
+            (true, Some(own)) => own,
+            (true, None) => return Err("xmlerr, the document has no DTD".into()),
+        };
+        let (root, text) = dtd_text(&text);
+        let dtd = dtd::Dtd::read(text).map_err(|e| format!("xmlerr, can't read the DTD: {e}"))?;
+        let problems = dtd.problems(&t.doc, root);
+        match problems.is_empty() {
+            true => Ok(String::new()),
+            false => Err(format!(
+                "xmlerr, the document doesn't fit its DTD\n{}",
+                problems.join("\n")
+            )),
+        }
+    }),
     // Commands: what they give is `the result`.
+    ("XMLAddDTD", 1, 1, |t, a| {
+        let (root, text) = dtd_text(&a[0]);
+        dtd::Dtd::read(text).map_err(|e| format!("xmlerr, can't read the DTD: {e}"))?;
+        let name = t.doc.root.map(|r| t.doc.full_name(r));
+        let name = root.map(str::to_string).or(name).unwrap_or_default();
+        let whole = format!("<!DOCTYPE {name} [\n{}\n]>", text.trim());
+        match doctype(t) {
+            Some(at) => t.doc.before[at] = whole,
+            None => t.doc.before.push(whole),
+        }
+        Ok(String::new())
+    }),
     ("XMLAddNode", 3, 4, |t, a| {
         let to = t.element(&a[0])?;
         let id = t.new_element(a[1].trim(), &a[2])?;
@@ -579,16 +696,27 @@ pub fn register(interp: &mut Interpreter) {
     };
     let answer = |done: Done| given(done.unwrap_or_else(|e| e));
 
-    for (name, namespaces) in [
-        ("XMLCreateTree", false),
-        ("XMLCreateTreeWithNamespaces", true),
-    ] {
-        let trees = Rc::clone(&trees);
-        interp.register_native(name, move |args| {
-            counted(args.len() == 4)?;
-            Ok(answer(create(&mut trees.borrow_mut(), args, namespaces)))
-        });
-    }
+    // For the library's `XMLCreateTree` and its like (`stdlib/xml.xt`), as
+    // only a handler can send messages while a document is read (XML-10):
+    // text, strict, make a tree, namespaces.
+    let all = Rc::clone(&trees);
+    interp.register_native("xtXMLRead", move |args| {
+        counted(args.len() == 4)?;
+        let namespaces = is_true(args[3].text());
+        Ok(answer(create(&mut all.borrow_mut(), args, namespaces)))
+    });
+    let all = Rc::clone(&trees);
+    interp.register_native("xtXMLEvents", move |args| {
+        counted(args.len() == 1)?;
+        let number = args[0].text().trim().parse().unwrap_or(0);
+        let trees = all.borrow();
+        Ok(trees
+            .trees
+            .get(&number)
+            .map(events)
+            .unwrap_or_default()
+            .into())
+    });
     for &(name, least, most, function) in ON_TREE {
         let trees = Rc::clone(&trees);
         interp.register_native(name, move |args| {
@@ -626,9 +754,8 @@ pub fn register(interp: &mut Interpreter) {
     });
     // OpenXTalk's names, for scripts that come from there (maintainer,
     // 2026-12-26).
-    let ours = ["XMLCreateTree", "XMLCreateTreeWithNamespaces", "XMLTrees"];
-    let ours = ours.iter().chain(&["XMLDeleteTree", "XMLDeleteAllTrees"]);
-    for name in ours.copied().chain(ON_TREE.iter().map(|f| f.0)) {
+    let ours = ["XMLTrees", "XMLDeleteTree", "XMLDeleteAllTrees"].into_iter();
+    for name in ours.chain(ON_TREE.iter().map(|f| f.0)) {
         interp.register_native_synonym(&format!("rev{name}"), name);
     }
 }

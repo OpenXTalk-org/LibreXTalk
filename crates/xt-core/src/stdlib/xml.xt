@@ -1,5 +1,47 @@
--- XML documents from files (XML-1). The other XML functions are
--- native ones, in the xt-xml module, which can't read files itself.
+-- XML documents (XML-1): making a tree, which may send messages, and
+-- reading files. The other XML functions are native ones, in the xt-xml
+-- module, which can do neither itself.
+
+function XMLCreateTree pXML, pStrict, pTree, pMessages
+  if the paramCount is not 4 then throw "xmlerr, invalid number of arguments"
+  return xtCreateXMLTree(pXML, pStrict, pTree, pMessages, false)
+end XMLCreateTree
+
+function XMLCreateTreeWithNamespaces pXML, pStrict, pTree, pMessages
+  if the paramCount is not 4 then throw "xmlerr, invalid number of arguments"
+  return xtCreateXMLTree(pXML, pStrict, pTree, pMessages, true)
+end XMLCreateTreeWithNamespaces
+
+-- XML-10: with messages, the document is read first, so one with a mistake
+-- sends none; then the current card hears of each part of it in order.
+private function xtCreateXMLTree pXML, pStrict, pTree, pMessages, pNamespaces
+  local tTree, tEvents, tEvent
+  if pMessages is not true then return xtXMLRead(pXML, pStrict, pTree, pNamespaces)
+  put xtXMLRead(pXML, pStrict, true, pNamespaces) into tTree
+  if tTree begins with "xmlerr" then return tTree
+  put xtXMLEvents(tTree) into tEvents
+  xtTellXML "XMLStartTree", "revXMLStartTree"
+  repeat with i = 1 to the number of lines of the keys of tEvents
+    put tEvents[i] into tEvent
+    if tEvent["kind"] is "startNode" then
+      xtTellXML "XMLStartNode", "revStartXMLNode", tEvent["name"], tEvent["attributes"]
+    else if tEvent["kind"] is "data" then
+      xtTellXML "XMLStartData", "revStartXMLData", tEvent["name"]
+    else
+      xtTellXML "XMLEndNode", "revEndXMLNode", tEvent["name"]
+    end if
+  end repeat
+  xtTellXML "XMLEndTree", "revXMLEndTree"
+  if pTree is true then return tTree
+  XMLDeleteTree tTree
+  return 0
+end xtCreateXMLTree
+
+-- Our name for a message, or OpenXTalk's when nothing handles ours.
+private command xtTellXML pOurs, pTheirs, pName, pMore
+  dispatch pOurs to this card with pName, pMore
+  if it is "unhandled" then dispatch pTheirs to this card with pName, pMore
+end xtTellXML
 
 function XMLCreateTreeFromFile pFile, pStrict, pTree, pMessages
   local tData
@@ -27,6 +69,16 @@ private function xtReadXML pFile
 end xtReadXML
 
 -- OpenXTalk's names for them.
+function revXMLCreateTree pXML, pStrict, pTree, pMessages
+  if the paramCount is not 4 then throw "xmlerr, invalid number of arguments"
+  return xtCreateXMLTree(pXML, pStrict, pTree, pMessages, false)
+end revXMLCreateTree
+
+function revXMLCreateTreeWithNamespaces pXML, pStrict, pTree, pMessages
+  if the paramCount is not 4 then throw "xmlerr, invalid number of arguments"
+  return xtCreateXMLTree(pXML, pStrict, pTree, pMessages, true)
+end revXMLCreateTreeWithNamespaces
+
 function revXMLCreateTreeFromFile pFile, pStrict, pTree, pMessages
   return XMLCreateTreeFromFile(pFile, pStrict, pTree, pMessages)
 end revXMLCreateTreeFromFile

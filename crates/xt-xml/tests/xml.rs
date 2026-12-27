@@ -457,3 +457,235 @@ fn xml_1_our_names() {
     );
     assert_eq!(said.unwrap(), ["/a/c 1", "true"]);
 }
+
+const SHOP: &str = "<shop><book lang='en' id='a'><title>Low <b>Tide</b></title><price>12.50</price></book><book lang='fr' id='b'><title>Marée</title><price>40</price></book><cd/>end</shop>";
+
+/// What each XPath gives on SHOP: where, and the text there.
+#[test]
+fn xpath_finds_nodes_and_works_out_values() {
+    // XML-8, from the W3C's XPath 1.0; not compared with OpenXTalk yet.
+    let cases = [
+        (
+            "/shop/book/title",
+            "/shop/book[1]/title\n/shop/book[2]/title",
+        ),
+        ("//book[price<20]", "/shop/book[1]"),
+        ("//book[2]/@id", "/shop/book[2]/@id"),
+        ("//book[last()]/title", "/shop/book[2]/title"),
+        (
+            "//title | //cd",
+            "/shop/book[1]/title\n/shop/book[2]/title\n/shop/cd",
+        ),
+        ("//price/ancestor::*[1]", "/shop/book[1]\n/shop/book[2]"),
+        ("//cd/preceding-sibling::*[1]", "/shop/book[2]"),
+        (
+            "//b/following::price",
+            "/shop/book[1]/price\n/shop/book[2]/price",
+        ),
+        ("//cd/preceding::b", "/shop/book[1]/title/b"),
+        ("//b/..", "/shop/book[1]/title"),
+        ("(//price)[2]", "/shop/book[2]/price"),
+        ("/shop/text()", "/shop/[1]"),
+        ("//book[@lang='fr' and not(@x)]", "/shop/book[2]"),
+        ("//book[starts-with(title, 'Low')]", "/shop/book[1]"),
+        ("//Book", ""),
+        ("/", "/"),
+        // As LiveCode's Dictionary writes them.
+        ("/shop/book[price<20]/", "/shop/book[1]"),
+        ("/shop/book/[price<20]/title", "/shop/book[1]/title"),
+        // Values.
+        ("count(//book)", "2"),
+        ("sum(//price)", "52.5"),
+        ("sum(//price) div 2 - -1", "27.25"),
+        ("7 mod 3 * 2", "2"),
+        ("string(//title)", "Low Tide"),
+        ("concat(name(//@id), '-', local-name(/*))", "id-shop"),
+        ("substring('12345', 1.5, 2.6)", "234"),
+        ("substring-before('1999/04', '/')", "1999"),
+        ("translate('bar', 'abr', 'AB')", "BA"),
+        ("normalize-space('  a  b ')", "a b"),
+        ("//price > 30", "true"),
+        ("//price = 'x'", "false"),
+        ("number('1e5')", "NaN"),
+        ("round(-2.5)", "-2"),
+        ("1 div 0", "Infinity"),
+    ];
+    for (path, wanted) in cases {
+        let script = format!(
+            "put XMLCreateTree(replaceText(\"{SHOP}\", \"'\", quote), true, true, false) into t\nput XMLEvaluateXPath(t, \"{path}\")"
+        );
+        assert_eq!(run(&script).unwrap(), vec![wanted], "{path}");
+    }
+}
+
+#[test]
+fn xpath_gives_the_text_and_says_what_is_wrong() {
+    let ask = |call: &str| {
+        let script =
+            format!("put revXMLCreateTree(\"{SHOP}\", true, true, false) into t\nput {call}");
+        run(&script).unwrap().join("|")
+    };
+    assert_eq!(ask("XMLDataFromXPathQuery(t, \"//price\")"), "12.50\n40");
+    assert_eq!(ask("revXMLDataFromXPathQuery(t, \"//@id\", comma)"), "a,b");
+    let both = "XMLDataFromXPathQuery(t, \"//book\", comma, \";\")";
+    assert_eq!(
+        ask(&format!("textDecode({both}, \"UTF-8\")")),
+        "Low ,Tide,12.50;Marée,40"
+    );
+    for (bad, why) in [
+        ("//book[", "a name is missing"),
+        ("//book[1", "\"]\" is missing"),
+        ("bogus(1)", "no function bogus()"),
+        ("side::a", "no axis \"side\""),
+        ("a b", "after its end"),
+        ("1 | 2", "only nodes"),
+    ] {
+        let said = ask(&format!("revXMLEvaluateXPath(t, \"{bad}\")"));
+        assert!(said.starts_with("xmlerr") && said.contains(why), "{said}");
+    }
+    let deep = format!("{}1{}", "(".repeat(5000), ")".repeat(5000));
+    let said = ask(&format!("XMLEvaluateXPath(t, \"{deep}\")"));
+    assert!(said.contains("nested too deeply"), "{said}");
+}
+
+#[test]
+fn xpath_names_have_prefixes_only_with_namespaces() {
+    for (how, path, wanted) in [
+        ("XMLCreateTree", "//b", "/a/b"),
+        ("XMLCreateTreeWithNamespaces", "//b", ""),
+        ("XMLCreateTreeWithNamespaces", "//n:b", "/a/n:b"),
+        ("XMLCreateTreeWithNamespaces", "//n:*", "/a/n:b"),
+        ("XMLCreateTreeWithNamespaces", "namespace-uri(//n:b)", "u"),
+    ] {
+        let script = format!("put {how}(\"<a xmlns:n='u'><n:b/></a>\", true, true, false) into t\nput XMLEvaluateXPath(t, \"{path}\")");
+        assert_eq!(run(&script).unwrap(), vec![wanted], "{how} {path}");
+    }
+}
+
+/// What checking `xml` against `dtd` gives, after its first line.
+fn validate(xml: &str, dtd: &str) -> String {
+    let dtd = dtd.replace('\n', " ");
+    let script = format!("put XMLCreateTree(\"{xml}\", true, true, false) into t\nput revXMLValidateDTD(t, \"{dtd}\")");
+    let said = run(&script).unwrap().join("|");
+    match said.strip_prefix("xmlerr, the document doesn't fit its DTD\n") {
+        Some(problems) => problems.to_string(),
+        None => said,
+    }
+}
+
+#[test]
+fn a_document_is_checked_against_a_dtd() {
+    // XML-9, from the XML specification's rules.
+    let dtd = "<!-- a list --><!ENTITY % text '(#PCDATA|b)*'>
+<!ELEMENT list (head?, (item | note)+)><!ELEMENT head EMPTY>
+<!ELEMENT item %text;><!ELEMENT note ANY><!ELEMENT b (#PCDATA)>
+<!ATTLIST item id ID #REQUIRED kind (big|small) 'big' see IDREF #IMPLIED v CDATA #FIXED '1'>";
+    let ok = "<list><head/><item id='a'>x<b>y</b></item><note><b/></note><item id='c' kind='small' see='a' v='1'/></list>";
+    assert_eq!(validate(ok, dtd), "");
+    for (bad, why) in [
+        (
+            "<list><head/></list>",
+            "list: it has head, but must have (head?, (item | note)+)",
+        ),
+        ("<list>x<note/></list>", "list: text can't be in it"),
+        (
+            "<list><note/><head/></list>",
+            "list: it has note, head, but must have (head?, (item | note)+)",
+        ),
+        (
+            "<list><head>x</head><note/></list>",
+            "head: it must be empty",
+        ),
+        ("<list><item/></list>", "item: the attribute id is missing"),
+        (
+            "<list><item id='a' z='1'/></list>",
+            "item: the attribute z isn't declared",
+        ),
+        (
+            "<list><item id='a'/><item id='a'/></list>",
+            "item: the ID \"a\" is used twice",
+        ),
+        (
+            "<list><item id='a' see='q'/></list>",
+            "item: nothing has the ID \"q\"",
+        ),
+        (
+            "<list><item id='a' kind='huge'/></list>",
+            "item: kind is \"huge\", not one of big, small",
+        ),
+        ("<list><item id='a' v='2'/></list>", "item: v must be \"1\""),
+        (
+            "<list><item id='a'><note/></item></list>",
+            "item: note can't be in it",
+        ),
+        (
+            "<list><note><q/></note></list>",
+            "q: the element isn't declared",
+        ),
+    ] {
+        assert_eq!(validate(bad, dtd), why, "{bad}");
+    }
+    for (dtd, why) in [
+        ("<!ELEMENT a (b", "isn't closed"),
+        ("<!ELEMENT a (b,c|d)>", "\"|\" isn't expected"),
+        ("nonsense", "isn't a declaration"),
+        ("%x;", "has no text here"),
+        ("<!ENTITY % x '%x;'>%x;", "use each other"),
+    ] {
+        let said = validate("<a/>", dtd);
+        assert!(
+            said.starts_with("xmlerr, can't read the DTD") && said.contains(why),
+            "{said}"
+        );
+    }
+}
+
+#[test]
+fn a_long_list_is_checked_quickly() {
+    // Following every way at once keeps `(a*)*` from taking forever.
+    let xml = format!("<l>{}</l>", "<a/>".repeat(5000));
+    let start = std::time::Instant::now();
+    assert_eq!(
+        validate(&xml, "<!ELEMENT l ((a*)*, a?)><!ELEMENT a EMPTY>"),
+        ""
+    );
+    assert!(start.elapsed().as_secs() < 20);
+}
+
+#[test]
+fn a_dtd_is_added_to_a_tree() {
+    let said = run(
+        "put XMLCreateTree(\"<a><b/></a>\", true, true, false) into t
+put revXMLValidateDTD(t, empty)
+revXMLAddDTD t, \"<!ELEMENT a (b)> <!ELEMENT b EMPTY>\"
+put the result is empty
+put XMLText(t) contains \"<!DOCTYPE a [\"
+put XMLValidateDTD(t, empty) is empty
+XMLAddDTD t, \"<!ELEMENT a EMPTY>\"
+put XMLValidateDTD(t, empty)
+XMLAddDTD t, \"bad\"
+put the result",
+    )
+    .unwrap();
+    assert_eq!(said[0], "xmlerr, the document has no DTD");
+    assert_eq!(said[1..4], ["true", "true", "true"]);
+    assert!(said[4].contains("a: it must be empty") && said[4].contains("b: the element"));
+    assert!(said[5].starts_with("xmlerr, can't read the DTD"));
+}
+
+#[test]
+fn messages_are_sent_as_a_document_is_read() {
+    // XML-10, the messages' names from LiveCode's Dictionary.
+    let rev = "set the script of this card to \"on revXMLStartTree; put begin; end revXMLStartTree\" & return & \"on revStartXMLNode n, a; put n && a; end revStartXMLNode\" & return & \"on revStartXMLData d; put d; end revStartXMLData\" & return & \"on revEndXMLNode n; put slash & n; end revEndXMLNode\" & return & \"on revXMLEndTree; put done; end revXMLEndTree\"
+put revXMLCreateTree(\"<a k='1'>x<b/></a>\", true, false, true)
+put XMLTrees() is empty
+put revXMLCreateTree(\"<a><b></a>\", true, true, true) begins with \"xmlerr\"";
+    let wanted = [
+        "begin", "a k,1", "x", "b ", "/b", "/a", "done", "0", "true", "true",
+    ];
+    assert_eq!(run(rev).unwrap(), wanted);
+    // Our own names come first, and then OpenXTalk's aren't sent.
+    let ours = "set the script of this card to \"on XMLStartNode n; put n; end XMLStartNode\" & return & \"on revStartXMLNode n; put no; end revStartXMLNode\"
+get XMLCreateTree(\"<a/>\", true, false, true)";
+    assert_eq!(run(ours).unwrap(), ["a"]);
+}

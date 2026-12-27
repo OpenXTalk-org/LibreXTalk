@@ -165,7 +165,10 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `print`, `open printing`, `close printing`, `print break`, `cancel printing`, `reset printing` | HC; MC, LC, OXT | Print cards, and several as one job | built (web page, native app) | PRN-1, PRN-2, PRN-7 |
 | `revXMLCreateTree` (ours: `XMLCreateTree`) and the other `revXML` functions and commands that read, search, change, and write a tree | LC (Revolution 2.0), OXT | XML documents in memory, by number and path | built | XML-1 to XML-7 |
 | `revOpenDatabase` (ours: `openDatabase`) and the other `revDB` functions and commands for SQL and cursors | LC (Revolution 1.1), OXT; not in MetaCard's Guide or Oracle's MediaTalk Reference | SQL databases, by number | built for SQLite | DB-1 to DB-5 |
-| `revXMLValidateDTD`, `revXMLAddDTD`, `revXMLEvaluateXPath`, `revXMLDataFromXPathQuery`, `revXMLSetMaxEntityAmplification` | LC, OXT (the last OXT-Beyond 0.2.10) | Check a document against its DTD, search by XPath, limit entities | not planned yet | |
+| `revXMLEvaluateXPath`, `revXMLDataFromXPathQuery` (ours without `rev`) | LC 6.5, OXT | Search a document by XPath | built | XML-8 |
+| `revXMLValidateDTD`, `revXMLAddDTD` (ours without `rev`) | LC (Revolution 2.0), OXT | Check a document against its DTD | built | XML-9 |
+| `revXMLStartTree`, `revStartXMLNode`, `revStartXMLData`, `revEndXMLNode`, `revXMLEndTree` | LC (Revolution 2.0), OXT | Messages as a document is read | built | XML-10 |
+| `revXMLSetMaxEntityAmplification` | OXT-Beyond 0.2.10 | Limits what entities may stand for | not planned yet | ours is fixed at 10 MB (XML-4) |
 | `open printing to pdf` | LC 4.5, OXT | Print cards into a PDF file | built, pages as pictures (web page, native app) | PRN-6 |
 | `printMargins`, `printGutters`, `printScale`, `printRowsFirst`, `printCardBorders`, `printPaperSize`, `printPaperOrientation`, `printTitle` | MC, LC, OXT | How cards go on the page | built | PRN-3 |
 | `systemWindow`, `windowShape`, `liveResizing` | MC, LC, OXT | Stacks | planned | |
