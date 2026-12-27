@@ -206,6 +206,7 @@ fn engine_with_modules() -> Interpreter {
     xt_compress::register(&mut engine);
     xt_image::register(&mut engine);
     xt_xml::register(&mut engine);
+    xt_midi::register(&mut engine);
     xt_outline::register(&mut engine);
     xt_database::register(&mut engine);
     xt_speech::register(&mut engine);

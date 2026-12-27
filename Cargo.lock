@@ -475,6 +475,7 @@ dependencies = [
  "xt-core",
  "xt-database",
  "xt-image",
+ "xt-midi",
  "xt-outline",
  "xt-speech",
  "xt-stackfile",
@@ -496,6 +497,7 @@ dependencies = [
  "xt-compress",
  "xt-database",
  "xt-image",
+ "xt-midi",
  "xt-outline",
  "xt-speech",
  "xt-xml",
@@ -544,6 +546,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "xt-midi"
+version = "26.0.0-beta.3"
+dependencies = [
+ "xt-core",
+]
+
+[[package]]
 name = "xt-outline"
 version = "26.0.0-beta.3"
 dependencies = [
@@ -578,6 +587,7 @@ dependencies = [
  "xt-core",
  "xt-database",
  "xt-image",
+ "xt-midi",
  "xt-outline",
  "xt-speech",
  "xt-stackfile",

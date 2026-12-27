@@ -312,6 +312,10 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   Both are standard-library modules, built after the standard library layer exists (roadmap B), each in its own crate.
   Their file access goes through the `Host` and its permission rules.
   Matching their names and parameter order exactly is what makes them drop-in replacements.
+- **Play sentences as MIDI (PLY-14, 2026-12-26), in the crate `xt-midi`** (a native function, LIB-6; no dependency): `playSentenceToMIDIData` reads the General Music library's notation (`docs/design/play-notation.md`) and gives a format 0 MIDI file, and `makeSMF` (`stdlib/media.xt`) writes one.
+  Taken as proposed in the design's open questions, for the maintainer to confirm: capitals don't matter, the tempo is exactly 60,000,000 microseconds over the beats, and both names are the library's own.
+  Other differences on purpose: instruments count from 1 in every bank (128 is the last of the first bank), a note ends before the same one begins again, no SMPTE offset is written, and a seventeenth part shares a channel.
+  Not yet: `play` itself reading the added forms, playing through `AVMIDIPlayer` (SBK-1), reading MIDI files, and the timed event list.
 - **revXML built (2026-12-26, XML-1 to XML-10), in the crate `xt-xml`** (native functions, LIB-6; its parser is hand-written, no dependency; the web engine grew by about 90 KB). Matched from the Dictionary and from OXT-Beyond 9.7.1's results.
   XML-1: `revXMLCreateTree`, `...WithNamespaces`, and both `...FromFile` (in `stdlib/xml.xt`, as native functions can't read files); UTF-8, UTF-16 by its byte order mark, and ISO-8859-1 by its first line.
   XML-2: spaces between elements are dropped until the element has had other text; `xml:space="preserve"` keeps them.

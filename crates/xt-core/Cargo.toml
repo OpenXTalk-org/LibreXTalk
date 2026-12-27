@@ -10,6 +10,7 @@ license.workspace = true
 xt-compress = { path = "../xt-compress" }
 xt-image = { path = "../xt-image" }
 xt-xml = { path = "../xt-xml" }
+xt-midi = { path = "../xt-midi" }
 xt-speech = { path = "../xt-speech", default-features = false }
 xt-outline = { path = "../xt-outline" }
 

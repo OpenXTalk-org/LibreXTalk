@@ -1237,6 +1237,7 @@ fn register_modules(interp: &mut Interpreter) {
     xt_compress::register(interp);
     xt_image::register(interp);
     xt_xml::register(interp);
+    xt_midi::register(interp);
     xt_speech::register(interp);
     #[cfg(feature = "databases")]
     xt_database::register(interp);

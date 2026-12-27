@@ -2,7 +2,7 @@
 
 Status: **draft from the maintainer's `org.openxtalk.library.generalmusic` 1.0.0 (read whole, 2026-12-22), not yet checked against HyperCard's own play sentences or UDI's original makeSMF.**
 This is roadmap G3's notation. It is a superset of HyperTalk's `play "voice" tempo n "notes"` sentences, extended with forms that map straight onto MIDI, as UDI's makeSMF (2002, public domain) and the maintainer's changes to it do.
-Rule ids: PLY-* (to be assigned when built).
+Rule ids: PLY-14 is the reader and the MIDI file writer (built 2026-12-26, `crates/xt-midi`); the rest are assigned when built.
 
 ## Where this comes from
 
