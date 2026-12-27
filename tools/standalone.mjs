@@ -160,6 +160,9 @@ async function macApp(out, program, html) {
   // standalone is its maker's app, at 1.0 until it has a version of its own.
   const cargo = await readFile(new URL("../Cargo.toml", import.meta.url), "utf8");
   const numbers = ide ? (cargo.match(/^version = "(\d+\.\d+\.\d+)/m)?.[1] ?? "1.0") : "1.0";
+  // Shown by the Finder's Get Info (maintainer's wording, 2026-12-27; also in
+  // web/ide/about.xtstack.html). A standalone is its maker's, so has none.
+  const copyright = ide ? "\n  <key>NSHumanReadableCopyright</key><string>© 2026 Paul McClernan and contributors</string>" : "";
   const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -170,12 +173,18 @@ async function macApp(out, program, html) {
   <key>CFBundleIdentifier</key><string>${id}</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>${ide ? numbers : "1"}</string>
-  <key>CFBundleShortVersionString</key><string>${numbers}</string>
+  <key>CFBundleShortVersionString</key><string>${numbers}</string>${copyright}
   <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>
 `;
   await writeFile(join(out, "Contents", "Info.plist"), plist);
+  // STA-31: sign the finished bundle for no one in particular ("ad hoc",
+  // which needs no Apple account). The linker signs only the Apple Silicon
+  // program, not the page beside it, and macOS calls a downloaded app like
+  // that damaged, with no way to open it anyway. Last, as the signature
+  // covers the files above.
+  execFileSync("codesign", ["--force", "--deep", "--sign", "-", out], { stdio: ["ignore", "ignore", "pipe"] });
 }
 
 function escapeXml(s) {

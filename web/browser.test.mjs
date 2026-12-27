@@ -6808,8 +6808,10 @@ test("Help > About libreXTalk shows the version, the logo, and the axolotl", { s
   const page = await pageWith(`
 xtShowAbout
 put (line 2 of field "Version" of stack "About libreXTalk" is ("Version" && the version)) & "," & the mode of stack "About libreXTalk"
+put the last line of field "Version" of stack "About libreXTalk"
 `);
   await waitForMessage(page, "true,3");
+  await waitForMessage(page, "© 2026 Paul McClernan and contributors");
   await page.waitFor(`[...document.querySelectorAll('[data-name="Logo"], [data-name="Axolotl"]')].length === 2`, { what: "the logo and the axolotl" });
   if (process.env.XT_SHOT) {
     await new Promise((r) => setTimeout(r, 800));
