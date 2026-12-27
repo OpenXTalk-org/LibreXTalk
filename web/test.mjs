@@ -1513,6 +1513,12 @@ put the result`;
   await app.h.run(src);
   // The page's store, the defaultFolder here, is no disk with free space.
   assert.deepEqual(app.ui.out, ["[<hostName><volumes><machine><processID>]", "2 two", "", "can't rename file"]);
+  // ENV-5: the app looks for a program; a web page has none.
+  await app.h.run('put "/a:/b" into $PATH\nput appPath("git")');
+  assert.equal(app.ui.out.at(-1), "<applicationPath>");
+  assert.equal(page.asked.at(-1).folder, "git\0/a:/b\0");
+  await h.run('put "[" & appPath("git") & appPath() & "]"');
+  assert.equal(ui.out.at(-1), "[]");
   const asked = page.asked.filter((r) => r.op === "renamePath");
   assert.deepEqual(asked.map((r) => [r.path, r.to]), [["/disk/a", "/disk/b"]]);
 });

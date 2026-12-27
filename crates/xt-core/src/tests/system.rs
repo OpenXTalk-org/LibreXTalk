@@ -45,6 +45,9 @@ impl Host for Machine {
             SystemFact::DiskSpace { folder } => format!("free on {folder}"),
             SystemFact::Volumes => "One\nTwo".to_string(),
             SystemFact::CommandArguments => "-v\0two words\0".to_string(),
+            what @ (SystemFact::ApplicationPath { .. } | SystemFact::ApplicationPaths { .. }) => {
+                format!("{}: {}", what.name(), what.about().replace('\0', "|"))
+            }
             what => what.name().to_string(),
         };
         if self.later {
@@ -196,6 +199,40 @@ put the machine of button "b""#,
     )
     .out;
     assert_eq!(out, ["[]", "0", "lathe"]);
+}
+
+#[test]
+fn an_application_is_found_by_its_name() {
+    // ENV-5, ENV-6: with the `$PATH` and folders as the script left them;
+    // a stack's own property or handler of the name is still its own.
+    let src = r#"
+put "/a:/b" into $PATH
+put appPath("git") && the applicationPath of "git" && appPath()
+put appPath("") && the applicationPaths
+set the applicationPaths to "/c" & cr & "/d"
+put appPath("git") && the applicationPaths
+set the applicationPaths to empty
+put the applicationPaths
+create button "b"
+set the appPath of button "b" to "mine"
+put the appPath of button "b"
+put 3 into appPath
+put appPath"#;
+    let expected = [
+        "applicationPath: git|/a:/b| applicationPath: git|/a:/b| ownPath",
+        "applicationPath: |/a:/b| applicationPaths: /a:/b",
+        "applicationPath: git|/a:/b|/c\n/d /c\n/d",
+        "applicationPaths: /a:/b",
+        "mine",
+        "3",
+    ];
+    assert_eq!(on(machine(false), src), expected);
+    assert_eq!(on(machine(true), src), expected);
+    // It tells which files there are, so it needs what files need.
+    let mut host = machine(false);
+    host.level = 5;
+    let refused = Interpreter::new().run_source("put appPath(\"git\")", &mut host);
+    assert!(refused.unwrap_err().message.contains("need user level 6"));
 }
 
 /// ENV-1 to ENV-3: a host with a small environment, which writes down what

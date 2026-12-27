@@ -8047,7 +8047,15 @@ impl Parser {
         // SYS-3: facts about the system. `the machine of button 1` is still
         // that button's own property.
         if let Some(word) = crate::interp::system_word(&name) {
-            if word == "commandarguments" && self.is_word_at(1, "of") {
+            // ENV-5: only with a name in quotes: `the appPath of tStack` may
+            // be a property a stack has of its own.
+            let finds = word == "applicationpath";
+            let named = finds
+                && matches!(
+                    self.tokens.get(self.pos + 2).map(|t| &t.kind),
+                    Some(TokenKind::Str(_))
+                );
+            if (named || word == "commandarguments") && self.is_word_at(1, "of") {
                 self.pos += 2;
                 let index = self.parse_primary()?;
                 return Ok(Expr::Call {
@@ -8055,7 +8063,7 @@ impl Parser {
                     args: vec![index],
                 });
             }
-            if !self.is_word_at(1, "of") {
+            if !finds && !self.is_word_at(1, "of") {
                 self.pos += 1;
                 return Ok(Expr::The(word.to_string()));
             }

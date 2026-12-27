@@ -26,7 +26,7 @@ pub use player::{Offer, Player};
 pub use sentence::{read, read_on, Event, Song, What, DRUMS, TICKS};
 pub use smf::write;
 #[cfg(feature = "system")]
-pub use system::{host_info, Music};
+pub use system::{host_info, set_path, Music};
 
 use xt_core::foreign::ForeignFn;
 use xt_core::{Interpreter, Value, XtError};

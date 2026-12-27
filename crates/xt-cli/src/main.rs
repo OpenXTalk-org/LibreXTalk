@@ -538,6 +538,9 @@ impl Host for StdoutHost {
     /// ENV-2: for `open process` and `launch`.
     fn set_env_vars(&mut self, changed: &xt_core::Environment) {
         self.processes.environment = changed.clone();
+        // Windows spells it `Path`.
+        let path = changed.iter().find(|(n, _)| n.eq_ignore_ascii_case("PATH"));
+        xt_midi::set_path(path.map(|(_, value)| value.as_deref().unwrap_or_default()));
     }
 
     /// `create folder` (URL-5): with the folders above it, like `mkdir -p`.

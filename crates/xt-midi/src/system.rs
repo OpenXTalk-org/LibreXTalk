@@ -32,6 +32,12 @@ const PLAYERS: &[Offer] = &[
     },
 ];
 
+/// `$PATH` as a script set it (ENV-2), for the players that are programs;
+/// none for this program's own.
+pub fn set_path(path: Option<&str>) {
+    command::set_path(path);
+}
+
 /// The one that would be used.
 fn offered() -> Option<&'static Offer> {
     PLAYERS.iter().find(|p| (p.is_there)())
@@ -173,11 +179,17 @@ impl Music {
         }
     }
 
-    /// The player, found when first needed. One that doesn't work isn't
-    /// tried again.
+    /// The player, found when first needed. One that is there and doesn't
+    /// work isn't tried again; one that isn't may come, as with a new `PATH`.
     fn player(&mut self) -> Option<&dyn Player> {
         if self.player.is_none() {
-            self.player = self.offers.drain(..).find_map(|offer| (offer.find)());
+            for offer in std::mem::take(&mut self.offers) {
+                if self.player.is_none() && (offer.is_there)() {
+                    self.player = (offer.find)();
+                } else {
+                    self.offers.push(offer);
+                }
+            }
         }
         self.player.as_deref()
     }

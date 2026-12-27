@@ -6,26 +6,31 @@
 //! The program plays a file from its start to its end, so there is no
 //! going to a place and no other rate: those do nothing.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::player::Player;
 
+/// The `PATH` a script set (ENV-2), in place of this program's own.
+static SET_PATH: Mutex<Option<OsString>> = Mutex::new(None);
+
+pub fn set_path(path: Option<&str>) {
+    *lock(&SET_PATH) = path.map(OsString::from);
+}
+
 /// Where `fluidsynth` is: a folder of the `PATH`, or one where Homebrew or
 /// MacPorts puts commands, which the `PATH` of an app opened from the Finder
-/// lacks. Looked for once.
-fn program() -> Option<&'static Path> {
-    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
-    let find = || {
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        let more = ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"];
-        look_in(std::env::split_paths(&path).chain(more.iter().map(PathBuf::from)))
-    };
-    FOUND.get_or_init(find).as_deref()
+/// lacks.
+fn program() -> Option<PathBuf> {
+    let set = lock(&SET_PATH).clone();
+    let path = set.or_else(|| std::env::var_os("PATH")).unwrap_or_default();
+    let more = ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"];
+    look_in(std::env::split_paths(&path).chain(more.iter().map(PathBuf::from)))
 }
 
 /// Only whole paths: a program in the folder a stack happens to be opened
@@ -43,7 +48,7 @@ pub fn is_there() -> bool {
 }
 
 pub fn find() -> Option<Box<dyn Player>> {
-    program().map(|p| Box::new(FluidSynth::new(p)) as Box<dyn Player>)
+    program().map(|p| Box::new(FluidSynth::new(&p)) as Box<dyn Player>)
 }
 
 /// What is loaded: the music in a file of ours, and the bank.

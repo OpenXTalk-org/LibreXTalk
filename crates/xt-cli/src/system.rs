@@ -6,7 +6,7 @@
 //! Windows. Nothing here uses the network. `apps/xt-app` uses this file
 //! too, so it depends on nothing but `xt-core`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use xt_core::SystemFact;
@@ -46,6 +46,148 @@ pub fn fact(what: &SystemFact) -> String {
             .unwrap_or_default(),
         // Which of them are the script's, the program knows.
         SystemFact::CommandArguments => String::new(),
+        SystemFact::OwnPath => std::env::current_exe()
+            .map(|p| own_path(&p).to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default(),
+        SystemFact::ApplicationPaths { path } => folders_text(&application_folders(path)),
+        SystemFact::ApplicationPath {
+            name,
+            path,
+            folders,
+        } => {
+            let folders = match folders.trim() {
+                "" => application_folders(path),
+                set => set.lines().map(|f| home_folder(f.trim())).collect(),
+            };
+            find_program(name, &folders)
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_default()
+        }
+    }
+}
+
+/// The application a program is in: on macOS the `.app` around it, which is
+/// what a person sees; else itself.
+fn own_path(program: &Path) -> &Path {
+    let bundle = program
+        .parent()
+        .filter(|p| p.ends_with("Contents/MacOS"))
+        .and_then(|p| p.ancestors().nth(2))
+        .filter(|p| p.extension().is_some_and(|e| e == "app"));
+    bundle.unwrap_or(program)
+}
+
+/// Where Homebrew (Apple Silicon's, then Intel's) and MacPorts put commands
+/// (ENV-4), which the `$PATH` of an app opened from the Finder lacks.
+pub const COMMAND_FOLDERS: &[&str] = &[
+    "/opt/homebrew/bin",
+    "/opt/homebrew/sbin",
+    "/usr/local/bin",
+    "/usr/local/sbin",
+    "/opt/local/bin",
+    "/opt/local/sbin",
+];
+
+/// ENV-6: the folders of this `$PATH`, first, so a command is the one a
+/// shell would run; then the system's for applications. Only those that
+/// exist, none twice.
+fn application_folders(path: &str) -> Vec<PathBuf> {
+    let more: Vec<PathBuf> = if cfg!(target_os = "macos") {
+        let applications = [
+            "/Applications",
+            "/Applications/Utilities",
+            "~/Applications",
+            "/System/Applications",
+            "/System/Applications/Utilities",
+        ];
+        let all = COMMAND_FOLDERS.iter().chain(&applications);
+        all.map(|f| home_folder(f)).collect()
+    } else if cfg!(windows) {
+        ["ProgramFiles", "ProgramFiles(x86)"]
+            .iter()
+            .filter_map(|name| std::env::var_os(name).map(PathBuf::from))
+            .collect()
+    } else {
+        COMMAND_FOLDERS.iter().map(PathBuf::from).collect()
+    };
+    let mut found: Vec<PathBuf> = Vec::new();
+    for folder in std::env::split_paths(path).chain(more) {
+        if folder.is_absolute() && folder.is_dir() && !found.contains(&folder) {
+            found.push(folder);
+        }
+    }
+    found
+}
+
+fn folders_text(folders: &[PathBuf]) -> String {
+    let lines: Vec<String> = folders
+        .iter()
+        .map(|f| f.to_string_lossy().replace('\\', "/"))
+        .collect();
+    lines.join("\n")
+}
+
+/// `~/` is the person's own folder.
+fn home_folder(path: &str) -> PathBuf {
+    match (path.strip_prefix("~/"), std::env::var_os("HOME")) {
+        (Some(rest), Some(home)) => Path::new(&home).join(rest),
+        _ => PathBuf::from(path),
+    }
+}
+
+/// ENV-5: the first program with this name, as `which` finds it, or an
+/// application with or without its ending. A whole path is itself, if there
+/// is a program there.
+fn find_program(name: &str, folders: &[PathBuf]) -> Option<PathBuf> {
+    if name.is_empty() {
+        return None;
+    }
+    let endings: &[&str] = if cfg!(target_os = "macos") {
+        &["", ".app"]
+    } else if cfg!(windows) {
+        &["", ".exe", ".com", ".cmd", ".bat"]
+    } else {
+        &[""]
+    };
+    let at = |place: PathBuf| {
+        endings.iter().find_map(|ending| {
+            let mut path = place.clone().into_os_string();
+            path.push(ending);
+            Some(PathBuf::from(path)).filter(|p| is_program(p))
+        })
+    };
+    if Path::new(name).is_absolute() || name.starts_with("~/") {
+        return at(home_folder(name));
+    }
+    // Only a name: `../x` would leave the folders.
+    if name.contains(['/', '\\']) || name == ".." || name == "." {
+        return None;
+    }
+    folders.iter().filter(|f| f.is_absolute()).find_map(|f| {
+        // On Windows an application is mostly in a folder of its own name.
+        let own = cfg!(windows).then(|| f.join(name).join(name));
+        at(f.join(name)).or_else(|| own.and_then(&at))
+    })
+}
+
+fn is_program(path: &Path) -> bool {
+    let ending = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let Ok(about) = path.metadata() else {
+        return false;
+    };
+    if about.is_dir() {
+        return cfg!(target_os = "macos") && ending.eq_ignore_ascii_case("app");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        about.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        ["exe", "com", "cmd", "bat"]
+            .iter()
+            .any(|e| ending.eq_ignore_ascii_case(e))
     }
 }
 
@@ -248,5 +390,56 @@ mod tests {
         }
         assert!(rename(&dir.join("none"), &a).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_application_is_the_bundle_around_its_program() {
+        // ENV-5: `appPath()`.
+        let own = |p: &str| own_path(Path::new(p)).to_string_lossy().into_owned();
+        assert_eq!(own("/A/My.app/Contents/MacOS/my"), "/A/My.app");
+        assert_eq!(own("/usr/local/bin/xt"), "/usr/local/bin/xt");
+        assert!(Path::new(&fact(&SystemFact::OwnPath)).exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_is_found_in_the_first_folder_that_has_it() {
+        // ENV-5, ENV-6: only one that can run, and only by its name.
+        use std::os::unix::fs::PermissionsExt;
+        let top = std::env::temp_dir().join(format!("xt-find-{}", std::process::id()));
+        let (a, b) = (top.join("a"), top.join("b"));
+        for (folder, name, mode) in [
+            (&a, "tool", 0o644),
+            (&b, "tool", 0o755),
+            (&a, "other", 0o755),
+        ] {
+            std::fs::create_dir_all(folder).unwrap();
+            std::fs::write(folder.join(name), "").unwrap();
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(folder.join(name), mode).unwrap();
+        }
+        std::fs::create_dir_all(a.join("Pretty.app")).unwrap();
+        let folders = [PathBuf::from("."), a.clone(), b.clone()];
+        let find = |name: &str| find_program(name, &folders);
+        assert_eq!(find("tool"), Some(b.join("tool")));
+        assert_eq!(find("other"), Some(a.join("other")));
+        for none in ["", ".", "..", "../b/tool", "b/tool", "nothing"] {
+            assert_eq!(find(none), None, "{none}");
+        }
+        let whole = b.join("tool").to_string_lossy().into_owned();
+        assert_eq!(find(&whole), Some(b.join("tool")));
+        let app = cfg!(target_os = "macos").then(|| a.join("Pretty.app"));
+        assert_eq!(find("Pretty"), app);
+        // The `$PATH`'s folders come first, each once, if it is there.
+        let path = format!("{}:{}:/no/such:{}", b.display(), a.display(), b.display());
+        assert_eq!(application_folders(&path)[..2], [b, a]);
+        assert_eq!(
+            application_folders(&path)
+                .iter()
+                .filter(|f| f.ends_with("b"))
+                .count(),
+            1
+        );
+        std::fs::remove_dir_all(top).unwrap();
     }
 }

@@ -205,10 +205,12 @@ pub fn answer(request: &Value) -> Result<String, String> {
         }
         // SYS-3: a fact about the system, as text.
         "systemFact" => {
-            let folder = local_path(field(request, "folder"));
-            let what = SystemFact::from_name(field(request, "what"), &folder.to_string_lossy())
+            let what = SystemFact::from_name(field(request, "what"), field(request, "folder"))
                 .ok_or("This app doesn't know that about the system")?;
             Ok(js_string(&match what {
+                SystemFact::DiskSpace { folder } => system::fact(&SystemFact::DiskSpace {
+                    folder: local_path(&folder).to_string_lossy().into_owned(),
+                }),
                 SystemFact::CommandArguments => crate::payload::arguments().join("\0"),
                 what => system::fact(&what),
             }))
