@@ -8401,23 +8401,20 @@ function makeEmbed(doc, ref, kind, events) {
       if (item.playSelection && to > from && (video.currentTime < from || video.currentTime >= to)) video.currentTime = from;
       item.bar.show();
       if (!item.wantPaused) return;
-      item.wantPaused = false;
-      events.set(ref, "paused", "false");
+      tellPaused(item, false, events);
       events.send(ref, "playStarted");
     });
     video.addEventListener("pause", () => {
       item.bar.show();
       if (!video.ended) reportTime(item, video, events);
       if (item.wantPaused || video.ended) return;
-      item.wantPaused = true;
-      events.set(ref, "paused", "true");
+      tellPaused(item, true, events);
       events.send(ref, "playPaused");
     });
     const ended = () => {
-      item.wantPaused = true;
       reportTime(item, video, events);
       item.bar.show();
-      events.set(ref, "paused", "true");
+      tellPaused(item, true, events);
       events.send(ref, "playStopped");
     };
     video.addEventListener("ended", ended);
@@ -8500,7 +8497,8 @@ function updateEmbed(item, props, events) {
   if (item.kind === "player") {
     const video = item.video;
     const file = String(props.filename ?? "");
-    if (changed("filename", file)) {
+    const newFile = changed("filename", file);
+    if (newFile) {
       const src = events.mediaUrl ? events.mediaUrl(file) : file;
       // A native app reads the file first (STA-5), then it plays.
       st.loading = file !== "" && typeof src !== "string";
@@ -8511,7 +8509,7 @@ function updateEmbed(item, props, events) {
           if (st.filename !== file) return;
           st.loading = false;
           video.src = url;
-          if (!item.wantPaused) video.play()?.catch?.(() => events.set(item.ref, "paused", "true"));
+          if (!item.wantPaused) video.play()?.catch?.(() => tellPaused(item, true, events));
         };
         src.then(ready, (e) => console.error(e));
       }
@@ -8538,15 +8536,16 @@ function updateEmbed(item, props, events) {
     if (changed("time", time) && Number.isFinite(time)) video.currentTime = time / item.scale;
     if (changed("callbacks", String(props.callbacks ?? ""))) item.callbacks = parseCallbacks(st.callbacks);
     const paused = props.paused === undefined ? true : isTrue(props.paused);
-    item.wantPaused = paused;
-    if (paused && !video.paused) video.pause();
-    // Browsers start playing only after the person has used the page (a
-    // click); if one refuses, the player is paused again, truthfully.
-    if (!paused && video.paused && file && !st.loading) {
-      video.play()?.catch?.(() => {
-        item.wantPaused = true;
-        events.set(item.ref, "paused", "true");
-      });
+    // Only when the engine's value changes, or the file does. A person's
+    // click starts the video before the browser tells of it (its "play"
+    // event), and a redraw in between still has the old value: made to
+    // match it, the player would stop, tell so, and start again, without end.
+    if (changed("paused", paused) || newFile) {
+      item.wantPaused = paused;
+      if (paused && !video.paused) video.pause();
+      // Browsers start playing only after the person has used the page (a
+      // click); if one refuses, the player is paused again, truthfully.
+      if (!paused && video.paused && file && !st.loading) video.play()?.catch?.(() => tellPaused(item, true, events));
     }
     item.bar.show();
   } else if (item.kind === "webvideo") {
@@ -8862,6 +8861,14 @@ function updateWebVideo(item, props, events) {
   }
 }
 
+/** Tell the engine that the player paused or plays by itself, or by the
+ *  person, so the redraw doesn't do it again (PLY-1). */
+function tellPaused(item, paused, events) {
+  item.wantPaused = paused;
+  item.state.paused = paused;
+  events.set(item.ref, "paused", String(paused));
+}
+
 /** Where playing stopped, for the player's currentTime (PLY-1), in its
  *  timeScale's units (PLY-4). */
 function reportTime(item, video, events) {
@@ -8933,13 +8940,21 @@ function playerController(doc, item, events) {
   const bar = doc.createElement("div");
   bar.className = "xt-player-bar";
   const icon = (d) => `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="${d}" fill="currentColor" stroke="currentColor" stroke-width="${d === MUTED_ICON ? 1.5 : 0}"/></svg>`;
+  // Only when it changes: this is drawn every frame while it plays, and a
+  // press on an icon replaced before the release isn't a click.
+  const shownIcons = new Map();
+  const setIcon = (b, d) => {
+    if (shownIcons.get(b) === d) return;
+    shownIcons.set(b, d);
+    b.innerHTML = icon(d);
+  };
   const button = (label, d, act) => {
     const b = doc.createElement("button");
     b.type = "button";
     b.className = "xt-player-button";
     b.setAttribute("aria-label", label);
     b.title = label;
-    b.innerHTML = icon(d);
+    setIcon(b, d);
     b.addEventListener("pointerdown", (e) => e.stopPropagation());
     b.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -9060,10 +9075,10 @@ function playerController(doc, item, events) {
     chosen.hidden = !(item.showSelection && to > from) || !!span?.live;
     chosen.style.left = at(from);
     chosen.style.width = known ? `${((to - from) / length) * 100}%` : "0%";
-    play.innerHTML = icon(v.paused ? PLAY_ICON : PAUSE_ICON);
+    setIcon(play, v.paused ? PLAY_ICON : PAUSE_ICON);
     play.setAttribute("aria-label", v.paused ? "Play" : "Pause");
     play.title = v.paused ? "Play" : "Pause";
-    sound.innerHTML = icon(v.muted ? MUTED_ICON : SOUND_ICON);
+    setIcon(sound, v.muted ? MUTED_ICON : SOUND_ICON);
     if (!v.paused) show();
   };
   const show = () => {

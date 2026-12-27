@@ -25,7 +25,7 @@ The other database functions and commands take this number. A file that isn't th
 
 If it can't be opened you get a message instead of a number, so check with `is an integer`. The option `uri` lets the file be a `file:` address, such as `file:pets.db?mode=ro` to only read it. Extensions to SQLite can't be loaded.
 
-It needs user level 6, as any use of files does. Databases work in `xt` and the native apps; a web page doesn't have them yet. Only SQLite is built in, not the servers OpenXTalk can reach (MySQL, PostgreSQL, ODBC, Oracle).
+It needs user level 6, as any use of files does. In a web page SQLite is loaded when the first database is opened (about half a megabyte), and a database is one of the page's files: it lasts as long as the page, or, in the folders `specialFolderPath("support")` and `specialFolderPath("preferences")`, in the browser, which keeps about 5 MB for all of a site's files. A database picked on the person's disk is opened as a copy. Only SQLite is built in, not the servers OpenXTalk can reach (MySQL, PostgreSQL, ODBC, Oracle).
 
 ## Examples
 

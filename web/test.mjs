@@ -16,6 +16,7 @@ import { APART_FROM, PictureUrls } from "./picture-urls.mjs";
 import { acceptFor, playableWav, wavSamples } from "./ui.mjs";
 import { fontStack, setPseudoFonts } from "./fonts.mjs";
 import { NativeApp, systemMenus } from "./native.mjs";
+import { databaseText } from "../tools/database.mjs";
 import { PageSpeech } from "./speech.mjs";
 import { describeWindows, findShortcut } from "./backend.mjs";
 import { withoutNativeFrame } from "./screen.mjs";
@@ -1252,7 +1253,6 @@ test("in a native app, databases are the app's (FGN-1, DB-1)", async () => {
   const answers = { openDatabase: "tMQ==", dataFromQuery: "tQWRh", closeDatabase: `e${btoa("revdberr,no")}` };
   const page = fakeProgram({ foreign: (r) => answers[r.name] });
   const { h, ui } = await host();
-  await assert.rejects(h.run('put revOpenDatabase("sqlite", "a.db")'), /a web page has no database library yet/);
   h.native = NativeApp.find(page);
   await h.run('put openDatabase("sqlite", ":memory:") into d\nput "x" into v\nput d && dataFromQuery(,,d,"select :1", "v")');
   assert.deepEqual(ui.out, ["1 Ada"]);
@@ -2059,4 +2059,121 @@ test("a 16-bit WAV's samples are read for Web Audio, each channel apart (SND-12)
   assert.equal(rate, 44100);
   assert.deepEqual(channels.map((c) => [...c]), [[0.5, 0], [-1, 0.25]]);
   assert.equal(wavSamples(new TextEncoder().encode("ID3 an MP3 is not a WAV")), null);
+});
+
+// SQLite for the page is built apart (tools/database.mjs); CI must have it.
+const sqlite = await databaseText();
+if (!sqlite && process.env.REQUIRE_DATABASE) throw new Error("xt-database-web isn't built");
+const noSqlite = sqlite ? false : "xt-database-web isn't built (tools/database.mjs)";
+
+async function databaseHost(storage = new FakeStorage()) {
+  const library = new StackLibrary(storage);
+  const { h, ui } = await host({}, library);
+  h.databaseText = async () => sqlite;
+  return { h, ui, library };
+}
+
+test("a page without SQLite says so, and loads it only for openDatabase (DB-6)", async () => {
+  const { h, ui } = await host();
+  let asked = 0;
+  h.databaseText = async () => {
+    asked++;
+    throw new Error("not here");
+  };
+  await h.run('put "[" & openDatabases() & "]"\ntry\nexecuteSQL 1, "select 1"\ncatch e\nput e\nend try');
+  assert.equal(asked, 0);
+  await h.run('put openDatabase("sqlite", "a.db")');
+  assert.equal(asked, 1);
+  assert.equal(ui.out[0], "[]");
+  assert.match(ui.out[1], /revdberr,invalid connection id/);
+  assert.equal(ui.out[2], "revdberr,not here");
+});
+
+test("a page's databases work as xt's do, and stay in its files (DB-6)", { skip: noSqlite }, async () => {
+  const storage = new FakeStorage();
+  const { h, ui, library } = await databaseHost(storage);
+  await h.run(`put openDatabase("sqlite", "/support/my.db") into d
+executeSQL d, "create table t (id integer primary key, name text, data)"
+put "Zoë" into n
+put numToByte(0) & numToByte(255) into b
+executeSQL d, "insert into t (name, data) values (:1, :2)", "n", "*bb"
+put the result
+put textDecode(dataFromQuery(,, d, "select id, name, hex(data) from t"), "UTF-8")
+put dataFromQuery(,, d, "select date('now') > '2026', length(randomblob(8)), abs(strftime('%s', datetime('now','localtime')) - strftime('%s','now')) < 90000")
+put openDatabase("sqlite", "/no/such/folder/x.db")
+closeDatabase d
+put there is a file "/support/my.db"`);
+  assert.deepEqual(ui.out, ["1", "1\tZoë\t00FF", "1\t8\t1", "revdberr,unable to open database file", "true"]);
+  assert.equal(new TextDecoder().decode(library.readFile("/support/my.db").slice(0, 15)), "SQLite format 3");
+  // The next visit, a new page with the browser's storage.
+  const next = await databaseHost(storage);
+  await next.h.run(`put openDatabase("sqlite", "/support/my.db") into d
+put textDecode(dataFromQuery(,, d, "select name from t"), "UTF-8")
+closeDatabase d`);
+  assert.deepEqual(next.ui.out, ["Zoë"]);
+});
+
+test("a database is written back after changes, but not half way through a transaction (DB-6)", { skip: noSqlite }, async () => {
+  const { h, ui, library } = await databaseHost();
+  const size = () => library.readFile("a.db").length;
+  await h.run('global d\nput openDatabase("sqlite", "a.db") into d\nput there is a file "a.db"');
+  assert.equal(size(), 0);
+  await h.run('global d\nexecuteSQL d, "begin"\nexecuteSQL d, "create table t (x)"');
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(size(), 0, "not while the transaction is open");
+  await h.run("global d\ncommitDatabase d");
+  const committed = size();
+  assert.ok(committed > 0, "at once with commitDatabase");
+  await h.run('global d\nrepeat 500 times\nexecuteSQL d, "insert into t values (hex(randomblob(50)))"\nend repeat');
+  await new Promise((r) => setTimeout(r, 400));
+  assert.ok(size() > committed, "soon after a change");
+  // Reading the file from a script gives it as it is now.
+  await h.run('global d\nexecuteSQL d, "delete from t"\nexecuteSQL d, "vacuum"\nput the number of bytes of url "binfile:a.db"');
+  assert.deepEqual(ui.out, ["true", String(committed)]);
+  // `/a.db` is the same file, so the two see each other's changes.
+  await h.run('global d\nput openDatabase("sqlite", "/a.db") into e\nexecuteSQL e, "insert into t values (1)"\nput dataFromQuery(,, d, "select count(*) from t")');
+  assert.equal(ui.out[2], "1");
+});
+
+test("attaching a database never replaces one the page has (DB-6)", { skip: noSqlite }, async () => {
+  const { h, ui, library } = await databaseHost();
+  await h.run(`put openDatabase("sqlite", "other.db") into o
+executeSQL o, "create table precious (x)"
+executeSQL o, "insert into precious values (42)"
+closeDatabase o
+put openDatabase("sqlite", "main.db") into d
+executeSQL d, "attach database 'other.db' as o"
+put the result
+put dataFromQuery(,, d, "select x from o.precious")
+executeSQL d, "insert into o.precious values (43)"
+closeDatabase d
+put openDatabase("sqlite", "main.db") into d
+executeSQL d, "attach 'oth' || 'er.db' as o"
+put the result
+closeDatabase d
+put openDatabase("sqlite", "other.db") into o
+put dataFromQuery(",", ",", o, "select x from precious")
+closeDatabase o`);
+  assert.equal(ui.out[1], "42");
+  assert.match(ui.out[2], /not authorized/);
+  assert.equal(ui.out[3], "42,43");
+  assert.ok(library.readFile("other.db").length > 0);
+});
+
+test("a write-ahead logging database opens in a page, and a file that isn't one says so (DB-6)", { skip: noSqlite }, async () => {
+  const { h, ui, library } = await databaseHost();
+  await h.run('put openDatabase("sqlite", "w.db") into d\nexecuteSQL d, "create table t (x)"\nexecuteSQL d, "insert into t values (7)"\ncloseDatabase d');
+  const bytes = library.readFile("w.db").slice();
+  bytes.fill(2, 18, 20);
+  library.writeFile("w.db", bytes, false);
+  library.writeFile("text.db", new TextEncoder().encode("Just a note, not a database.".repeat(40)), false);
+  await h.run(`put openDatabase("sqlite", "w.db") into d
+put dataFromQuery(,, d, "select x from t")
+closeDatabase d
+put openDatabase("sqlite", "text.db") into d
+put dataFromQuery(,, d, "select x from t")
+closeDatabase d`);
+  assert.equal(ui.out[0], "7");
+  assert.match(ui.out[1], /file is not a database/);
+  assert.match(new TextDecoder().decode(library.readFile("text.db")), /^Just a note/);
 });

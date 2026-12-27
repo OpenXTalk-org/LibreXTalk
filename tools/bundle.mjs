@@ -15,6 +15,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { at, idePage } from "./bundler.mjs";
 import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
+import { databaseScript } from "./database.mjs";
 import { buildPage as guidePage } from "./guide.mjs";
 
 const out = resolve(process.argv[2] ?? at("target/web/librextalk.html"));
@@ -31,4 +32,8 @@ await writeFile(out, html);
 await writeFile(resolve(dirname(out), "dictionary.html"), dictionaryPage(readEntries()));
 // And the user guide's, which Help > User Guide shows (GDE-2).
 await writeFile(resolve(dirname(out), "guide.html"), guidePage());
+// SQLite, which the page loads when a stack opens a database (DB-6).
+const database = await databaseScript();
+if (database) await writeFile(resolve(dirname(out), "xt-database.js"), database);
+else console.log("Without databases: build xt-database-web first to have them (tools/database.mjs).");
 console.log(`Wrote ${out} (${Math.round(html.length / 1024)} KB). Open it from disk; no server needed.`);

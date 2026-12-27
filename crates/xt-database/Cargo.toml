@@ -9,7 +9,12 @@ license.workspace = true
 xt-core = { path = "../xt-core" }
 # MIT. `bundled` builds SQLite itself (public domain, C) into the program,
 # so every system has the same version; it needs a C compiler.
-rusqlite = { version = "0.44", default-features = false, features = ["bundled"], optional = true }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "hooks"], optional = true }
+
+# In a web page's module (DB-6), SQLite comes from sqlite-wasm-rs (MIT), which
+# adds the C library functions SQLite needs and a page has none of.
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+rusqlite = { version = "0.44", default-features = false, features = ["ffi-sqlite-wasm-rs"], optional = true }
 
 # Without `sqlite` there is only the list of functions, for an engine whose
 # host has the databases somewhere else.

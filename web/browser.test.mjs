@@ -3292,9 +3292,23 @@ set the script of player "Tick" to "on playStarted; put the timeScale of me; end
 put "ready"`);
   await waitForMessage(page, "ready");
   await page.waitFor(`Number.isFinite(document.querySelector("video.xt-player-media")?.duration)`, { what: "the media", timeout: 10000 });
+  await page.eval(`window.pauses = 0; document.querySelector("video.xt-player-media").addEventListener("pause", () => { window.pauses += 1; });`);
   await page.click('.xt-player-bar [aria-label="Play"]');
   await waitForMessage(page, "1000", 10000);
-  await page.click('.xt-player-bar [aria-label="Pause"]');
+  // PLY-1: it goes on playing, through redraws, till Pause is clicked.
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 60, y: 60 });
+  await page.waitFor(`document.querySelector("video.xt-player-media").currentTime > 0.3`, { what: "the player playing on" });
+  assert.equal(await page.eval("window.pauses"), 0);
+  // PLY-4: a press on the icon lasting some frames still counts, though the
+  // controller redraws each frame while it plays.
+  const pause = await page.center('.xt-player-bar [aria-label="Pause"]');
+  await page.mouse("mousePressed", pause.x - 3, pause.y);
+  await page.eval("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))))");
+  await page.mouse("mouseReleased", pause.x - 3, pause.y);
+  // The browser tells of it (its "pause" event) a moment after it stops.
+  await page.waitFor(`window.pauses > 0 && document.querySelector("video.xt-player-media").paused`, { what: "the player paused" });
+  assert.ok((await page.eval(`document.querySelector("video.xt-player-media").currentTime`)) < 1.9);
+  assert.equal(await page.eval("window.pauses"), 1);
   const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-player-track").getBoundingClientRect())`));
   const press = async (fromF, toF, modifiers = 0) => {
     const y = r.y + r.height / 2;
@@ -8120,4 +8134,33 @@ set the script of button "Delete" to "on mouseUp; delete image 1; put deleted; e
   assert.equal(await page.eval(gone(last)), false);
   await page.click('[data-name="Delete"]');
   await page.waitFor(gone(last), { what: "the last URL to be revoked" });
+});
+
+test("a page opened from disk loads SQLite for a database, and so does a standalone (DB-6)", { skip }, async () => {
+  // bundle.mjs wrote xt-database.js beside the page, if it is built.
+  const page = await pageWith(`put openDatabase("sqlite", "/support/visits.db") into d
+if d is an integer then
+executeSQL d, "create table if not exists visits (n)"
+executeSQL d, "insert into visits values (1)"
+put "visits" && dataFromQuery(,, d, "select count(*) from visits")
+closeDatabase d
+else put d
+create stack "Data"
+create button "Go"
+set the script of button "Go" to "on mouseUp" & return & "put openDatabase(" & quote & "sqlite" & quote & comma & quote & ":memory:" & quote & ") into d" & return & "set the label of me to dataFromQuery(,, d, " & quote & "select 6*7" & quote & ")" & return & "end mouseUp"
+save this stack as "data.xtstack.html"`);
+  const said = await messages(page);
+  if (said[0]?.startsWith("revdberr") && !process.env.REQUIRE_DATABASE) return;
+  assert.equal(said[0], "visits 1");
+  // The browser keeps it: a page opened again finds the record.
+  const kept = await page.eval(`Object.keys(localStorage).some((k) => k.endsWith("/support/visits.db"))`);
+  assert.equal(kept, true);
+  // A standalone of a stack that opens databases carries SQLite inside.
+  const html = await page.eval(`xtStandaloneFor("data.xtstack.html", xtDatabaseText)`);
+  const file = join(mkdtempSync(join(dir, "alone-")), "Data.html");
+  writeFileSync(file, html);
+  const app = await browser.open(pathToFileURL(file).href);
+  await app.waitFor(`document.title === "Data"`, { what: "the stack to open", timeout: 10000 });
+  await app.click(".xt-button");
+  await app.waitFor(`[...document.querySelectorAll(".xt-button")].some((b) => b.textContent === "42")`, { what: "the database's answer" });
 });

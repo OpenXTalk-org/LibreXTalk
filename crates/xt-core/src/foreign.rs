@@ -78,6 +78,11 @@ impl<T> Handles<T> {
         self.open.get_mut(&number)
     }
 
+    /// How many are open.
+    pub fn count(&self) -> usize {
+        self.open.len()
+    }
+
     /// Take it out. Rust closes it when the caller is done with it.
     pub fn remove(&mut self, number: u64) -> Option<T> {
         self.open.remove(&number)
