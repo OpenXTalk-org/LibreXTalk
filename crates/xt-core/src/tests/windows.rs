@@ -1849,6 +1849,50 @@ fn drag_and_drop_messages_and_properties() {
 }
 
 #[test]
+fn drag_data_by_the_systems_names() {
+    // DRG-7: fullDragData and rawDragData are the dragData seen other ways.
+    assert_eq!(
+        run(
+            "set the rawDragData[\"public.utf8-plain-text\"] to textEncode(\"h\u{e9}\", \"UTF-8\")
+put the dragData[\"text\"]
+put textDecode(the rawDragData[\"text/plain;charset=utf-8\"], \"UTF-8\")
+set the fullDragData[\"files\"] to \"/a b.png\"
+put the rawDragData[\"text/uri-list\"]
+put the fullDragData into tAll
+put the keys of tAll
+set the rawDragData[\"com.example.mine\"] to \"xyz\"
+put the dragData[\"com.example.mine\"]
+set the fullDragData to empty
+put the dragData into tAll
+put the number of lines of the keys of tAll"
+        ),
+        vec![
+            "h\u{e9}",
+            "h\u{e9}",
+            "file:///a%20b.png",
+            "text\nfiles",
+            "xyz",
+            "0"
+        ]
+    );
+    assert!(run_err("set the rawDragData to \"x\"")
+        .message
+        .contains("one key at a time"));
+}
+
+#[test]
+fn a_menu_buttons_title_and_mouse_button() {
+    // BTN-20, BTN-21: labelWidth is another name for the titleWidth.
+    assert_eq!(
+        run("create button \"b\"
+put the titleWidth of button \"b\" && the menuMouseButton of button \"b\"
+set the labelWidth of button \"b\" to 40
+put the titleWidth of button \"b\""),
+        vec!["0 0", "40"]
+    );
+}
+
+#[test]
 fn show_and_hide_with_an_effect_and_as_sheet() {
     // VFX-4, DLG-7
     let src = "create button \"b\"

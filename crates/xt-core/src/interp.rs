@@ -2926,10 +2926,12 @@ impl Interpreter {
                     self.push(v.unwrap_or_else(|| first.to_string()));
                 }
                 // Drag and drop (DRG-1).
-                "dragdata" => {
+                "dragdata" | "fulldragdata" => {
                     let v = Value::from(self.drag.data.clone());
                     self.push(v);
                 }
+                // The same by the system's names (DRG-7).
+                "rawdragdata" => self.push(crate::clipboard::raw_names(&self.drag.data)),
                 "acceptdrop" => self.push(bool_text(self.drag.accept)),
                 "dragaction" => {
                     let v = self.drag.action.clone();
@@ -3494,7 +3496,19 @@ impl Interpreter {
                         }
                         other => self.set_clipboard("text", other, host)?,
                     }
-                } else if name == "dragdata" {
+                } else if name == "rawdragdata" {
+                    if !value.text().is_empty() || value.is_array() {
+                        return Err(XtError::new(
+                            "The rawDragData can only be set to empty, or one key at a time",
+                        ));
+                    }
+                    self.drag.data = Array::new();
+                } else if (name == "fulldragdata" || name == "dragdata")
+                    && value.text().is_empty()
+                    && !value.is_array()
+                {
+                    self.drag.data = Array::new();
+                } else if name == "dragdata" || name == "fulldragdata" {
                     self.drag.data = match value {
                         Value::Array(a) => (*a).clone(),
                         other => {
@@ -4241,8 +4255,15 @@ impl Interpreter {
                     let found = self.pseudo_fonts.get(pseudo_font_use(&key)?).cloned();
                     self.push(found.unwrap_or_default());
                     return Ok(Flow::Continue);
-                } else if name.eq_ignore_ascii_case("dragdata") {
+                } else if is_drag_data(&name) {
                     &self.drag.data
+                } else if name.eq_ignore_ascii_case("rawdragdata") {
+                    // Either system's name for it finds it.
+                    let mut raw = crate::clipboard::raw_names(&self.drag.data);
+                    let wanted = crate::clipboard::mime_name(&key);
+                    let v = raw.remove(&wanted.to_lowercase()).unwrap_or_default();
+                    self.push(v);
+                    return Ok(Flow::Continue);
                 } else if is_clipboard_data(&name) {
                     &self.clipboard_data
                 } else {
@@ -4272,8 +4293,13 @@ impl Interpreter {
                     self.clip.raw.push((key, value.bytes().into_owned()));
                     self.clipboard_data = crate::clipboard::by_kind(&self.clip.raw);
                     self.clipboard_changed(host);
-                } else if name.eq_ignore_ascii_case("dragdata") {
+                } else if is_drag_data(&name) {
                     self.drag.data.set(&key.to_lowercase(), value);
+                } else if name.eq_ignore_ascii_case("rawdragdata") {
+                    let short = crate::clipboard::short_kinds(&key, &value);
+                    for (kind, value) in short.iter() {
+                        self.drag.data.set(kind, value.clone());
+                    }
                 } else if name.eq_ignore_ascii_case("pseudofonts") {
                     let fonts = Value::from(value.text().trim());
                     self.pseudo_fonts.set(pseudo_font_use(&key)?, fonts);
@@ -17518,6 +17544,10 @@ fn unchanged_form(mut tree: PartNode) -> PartNode {
     tree.props
         .retain(|(k, _)| !matches!(k.as_str(), "rect" | "left" | "top" | "loc" | "currentcard"));
     tree
+}
+
+fn is_drag_data(name: &str) -> bool {
+    name.eq_ignore_ascii_case("dragdata") || name.eq_ignore_ascii_case("fulldragdata")
 }
 
 fn is_clipboard_data(name: &str) -> bool {

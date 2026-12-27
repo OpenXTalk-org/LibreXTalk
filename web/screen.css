@@ -150,7 +150,9 @@ button:disabled { opacity: .5; cursor: default; }
 /* List fields (LFD-1): a row a line; the chosen ones hilited. */
 .xt-list { overflow: auto; cursor: default; user-select: none; }
 .xt-list-row { white-space: pre; overflow: hidden; text-overflow: clip; padding: 0 var(--xt-room-right, 2px) 0 var(--xt-room-left, 2px); }
-.xt-list-row.xt-hilited { background: var(--xt-selection, Highlight); color: HighlightText; }
+/* LFD-6: threeDHilite: a sunken edge around the chosen lines, no fill. */
+.xt-list.xt-hilite-3d .xt-list-row.xt-hilited { background: none; color: inherit; box-shadow: inset 1px 1px 0 var(--xt-3d-dark, rgb(0 0 0 / .45)), inset -1px -1px 0 var(--xt-3d-light, rgb(255 255 255 / .75)); }
+.xt-list:not(.xt-hilite-3d) .xt-list-row.xt-hilited { background: var(--xt-selection, Highlight); color: HighlightText; }
 /* Tables (TBL-1, TBL-2): cells at the tab stops; grid lines in the border
    color, as OpenXTalk draws them; a header row from the colNames. */
 .xt-list-row { position: relative; }
@@ -314,6 +316,9 @@ label.xt-button > input { flex: none; width: 13px; height: 13px; margin: 0; }
 /* An option menu shows its setting, with arrows up and down at its end, as
    its menu opens over it and goes both ways (MNU-45). */
 .xt-button.xt-menumode-option { display: flex; align-items: center; gap: 4px; }
+/* BTN-21: a menu button's name beside it, in the room its titleWidth takes. */
+.xt-button.xt-titled.xt-titled { overflow: visible; }
+.xt-menu-title { position: absolute; right: 100%; top: 0; bottom: 0; display: flex; align-items: center; overflow: hidden; white-space: nowrap; box-sizing: border-box; padding-right: 4px; color: inherit; }
 .xt-option-label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
 .xt-option-arrows { flex: none; display: grid; gap: 2px; }
 .xt-option-arrows::before, .xt-option-arrows::after { content: ""; border: 3.5px solid transparent; }

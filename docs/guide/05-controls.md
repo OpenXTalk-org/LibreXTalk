@@ -255,3 +255,27 @@ false
 ## Sharing one script
 
 When many controls should act alike, such as every square of a game board, give them one script with [`the behavior`](../dictionary/behavior.property.md): a button holds the script, and each control sets its behavior to that button's long id. In the behavior's handlers, `me` is the control that was clicked.
+
+## A title beside a menu
+
+An option menu shows its choice, not what the choice is for. Its [`titleWidth`](../dictionary/titleWidth.property.md) makes room at its left for its name:
+
+```xtalk
+create button "Size"
+set the style of button "Size" to "menu"
+set the menuMode of button "Size" to "option"
+set the text of button "Size" to "Small" & return & "Large"
+set the width of button "Size" to 200
+set the titleWidth of button "Size" to 60
+```
+
+## Keys with Command, Control, or Option
+
+A card or field gets [`commandKeyDown`](../dictionary/commandKeyDown.message.md) when a key is typed with Command held (Control on Windows and Linux), unless a menu has that shortcut:
+
+```xtalk
+on commandKeyDown pKey
+  if pKey is "j" then go next card
+  else pass commandKeyDown
+end commandKeyDown
+```

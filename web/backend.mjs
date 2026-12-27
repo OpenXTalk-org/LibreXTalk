@@ -218,6 +218,15 @@ function describePart(part, originLeft, originTop) {
         // option menu or a combo box, as in OpenXTalk; others show all.
         d.menuLines = ["option", "combobox"].includes(d.menuMode) ? Number(props.menulines) || 0 : 0;
         d.tag = d.menuMode === "tabbed" || d.menuMode === "combobox" ? "div" : "button";
+        // BTN-20: the mouse button that opens it; 0 is any.
+        d.menuMouseButton = Number(props.menumousebutton ?? 0) || 0;
+        // BTN-21: its name beside it, in room taken from its left.
+        const titled = ["option", "combobox"].includes(d.menuMode) ? Number(props.titlewidth ?? 0) || 0 : 0;
+        if (titled > 0) {
+          const width = Math.min(titled, Math.max(0, d.box.width - 20));
+          d.title = { text: showName ? d.name : "", width };
+          d.box = { ...d.box, left: d.box.left + width, width: d.box.width - width };
+        }
         // MNU-43: a combo box shows what was typed or chosen, which may be
         // nothing, so it falls back on neither its name nor its first item.
         if (d.menuMode === "combobox") {
@@ -371,6 +380,8 @@ function describePart(part, originLeft, originTop) {
           if (d.text === "") d.list = editable ? [{ text: "", hilited: false }] : [];
           d.rows = {
             isList,
+            // LFD-6: the sunken edge of its chosen lines.
+            sunken: isList && isTrue(props.threedhilite) ? [props.bottomcolor || "", props.topcolor || ""] : null,
             editable,
             columns: stops.length ? tabColumns(stops, r.width) : null,
             align: String(props.tabalign ?? "").split(",").map((a) => a.trim().toLowerCase()),
@@ -614,6 +625,8 @@ function describePart(part, originLeft, originTop) {
     case "group":
       d.tag = "div";
       d.children = (part.parts ? Object.values(part.parts) : []).map((c) => describePart(c, r.left, r.top));
+      // GRP-8: Tab stops once in it, and the arrows go through it.
+      d.tabGroup = isTrue(props.tabgroupbehavior);
       // GRP-7: a group that keeps to a rect cuts off what reaches past it.
       if (isTrue(props.clipstorect) || (props.boundingrect && !isTrue(props.locklocation))) d.style.overflow = "clip";
       // SCL-3: a group with a scrollbar scrolls what is in it, and is put
@@ -4628,6 +4641,12 @@ function listField(doc, el, d, events) {
   el.classList.add("xt-list");
   if (hGrid) el.classList.add("xt-hgrid");
   if (vGrid) el.classList.add("xt-vgrid");
+  if (d.rows.sunken) {
+    el.classList.add("xt-hilite-3d");
+    const [dark, light] = d.rows.sunken;
+    if (dark) el.style.setProperty("--xt-3d-dark", cssColor(dark));
+    if (light) el.style.setProperty("--xt-3d-light", cssColor(light));
+  }
   el.tabIndex = 0;
   el.setAttribute("role", isList ? "listbox" : "table");
   // A line's cells, one at each column (the rest of a line past the last
@@ -4925,7 +4944,14 @@ function fieldMessages(el, ref, events, { property = "text", onReturn = null, wi
       const here = doc.querySelector(`[data-ref="${CSS.escape(ref)}"]`) ?? el;
       const card = here?.closest(".xt-card");
       if (!card) return;
-      const fields = [...card.querySelectorAll(".xt-field, .xt-menumode-combobox")].filter((f) => !f.hidden && !f.disabled);
+      const all = typingStops(card);
+      // GRP-8: a tab group counts once, by its first field; the rest of
+      // the one this field is in are passed by.
+      const mine = tabGroup(here);
+      const fields = all.filter((f) => {
+        const group = tabGroup(f);
+        return f === here || !group || (group !== mine && all.find((o) => tabGroup(o) === group) === f);
+      });
       const at = fields.indexOf(here);
       if (fields.length) fields[(at + (back ? -1 : 1) + fields.length) % fields.length].focus();
       return;
@@ -4958,6 +4984,16 @@ function fieldMessages(el, ref, events, { property = "text", onReturn = null, wi
       return;
     }
     const arrow = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" }[e.key];
+    if (arrow && !e.shiftKey && tabGroup(el)) {
+      // GRP-8: to the next field of the group, or the one before.
+      e.preventDefault();
+      if (!(await events.key(ref, "arrowKey", [arrow]))) return;
+      const here = el.ownerDocument.querySelector(`[data-ref="${CSS.escape(ref)}"]`) ?? el;
+      const fields = typingStops(tabGroup(here) ?? here);
+      const step = arrow === "left" || arrow === "up" ? -1 : 1;
+      if (fields.length) fields[(fields.indexOf(here) + step + fields.length) % fields.length].focus();
+      return;
+    }
     if (arrow && !e.shiftKey) {
       // arrowKey goes to the field (KEY-5). The caret moves at once, as the
       // browser moves it (it knows where wrapped lines break); if a handler
@@ -5014,6 +5050,36 @@ function fieldMessages(el, ref, events, { property = "text", onReturn = null, wi
     if (typed === "\n" && field.querySelector(".xt-line")) events.redraw?.();
   }
   return leave;
+}
+
+/** The fields and combo boxes in an element that Tab stops at, in order. */
+function typingStops(within) {
+  return [...within.querySelectorAll(".xt-field, .xt-menumode-combobox")].filter((f) => !f.hidden && !f.disabled);
+}
+
+/** The group with tabGroupBehavior a control is in (GRP-8), or null. */
+function tabGroup(el) {
+  return el?.closest('[data-tab-group="true"]') ?? null;
+}
+
+/**
+ * KEY-14: what a character typed with a modifier key held sends, as
+ * [message, character], or null: commandKeyDown with Command, or Control
+ * where there is no Command key; controlKeyDown with a Mac's Control; and
+ * optionKeyDown with Option or Alt. AltGr types ordinary characters, and
+ * keys that type none (Return, the arrows, a dead key) have their own.
+ */
+export function modifierMessage(e, mac = isMacPlatform()) {
+  if (e.isComposing || [...String(e.key ?? "")].length !== 1 || e.getModifierState?.("AltGraph")) return null;
+  if (mac ? e.metaKey : e.ctrlKey) return ["commandKeyDown", e.key];
+  if (mac && e.ctrlKey) return ["controlKeyDown", e.key];
+  if (e.altKey) return ["optionKeyDown", e.key];
+  return null;
+}
+
+/** Type a character into a field as the person does (KEY-14). */
+export function typeInto(field, text) {
+  return insertAsTyped(field, text);
 }
 
 /**
@@ -5393,6 +5459,14 @@ function buildMenuButton(doc, el, d, events) {
   }
   el.classList.add(`xt-menumode-${d.menuMode}`);
   if (d.flatMenu) el.classList.add("xt-flat-menu");
+  if (d.title) {
+    const title = doc.createElement("span");
+    title.className = "xt-menu-title";
+    title.style.width = `${d.title.width}px`;
+    title.textContent = d.title.text;
+    el.classList.add("xt-titled");
+    el.append(title);
+  }
   if (d.menuMode === "combobox") return buildComboBox(doc, el, d, events);
   el.type = "button";
   el.disabled = !d.enabled;
@@ -5419,6 +5493,7 @@ function buildMenuButton(doc, el, d, events) {
     arrow.setAttribute("aria-hidden", "true");
     el.append(label, arrow);
   } else {
+    // (Only option menus and combo boxes have a title.)
     el.textContent = `${d.label}${d.menuMode === "cascade" ? " \u25b8" : ""}`;
   }
   // Leaving a field that was typed in can redraw the card between the
@@ -5431,9 +5506,23 @@ function buildMenuButton(doc, el, d, events) {
   el.addEventListener("pointerup", (e) => {
     const pressed = pressedMenu;
     pressedMenu = null;
-    if (e.button === 0 && pressed?.ref === d.ref && pressed.el !== el) open(e, true);
+    if (e.button === 0 && pressed?.ref === d.ref && pressed.el !== el && opensWith(1)) open(e, true);
   });
-  el.addEventListener("click", (e) => open(e, e.detail > 0));
+  // BTN-20: with the menuMouseButton 0 any button opens it. The keyboard's
+  // click, which has no count, always does.
+  const opensWith = (button) => d.enabled && [0, button].includes(d.menuMouseButton);
+  el.addEventListener("click", (e) => {
+    if (e.detail === 0 || opensWith(1)) open(e, e.detail > 0);
+  });
+  // A right click, or Control-click on a Mac; and the middle button.
+  el.addEventListener("contextmenu", (e) => {
+    if (!opensWith(3) || el.closest(".xt-editing")) return;
+    e.preventDefault();
+    open(e, true);
+  });
+  el.addEventListener("auxclick", (e) => {
+    if (e.button === 1 && opensWith(2) && !el.closest(".xt-editing")) open(e, true);
+  });
   function open(e, byMouse) {
     if (d.stackMenu) return events.send(d.ref, "xtOpenStackMenu");
     // The system's own, where the app has them (MNU-32): not cut to this
@@ -7096,6 +7185,7 @@ function build(doc, d, events) {
       break;
     case "group":
       if (d.clear) el.classList.add("xt-group-clear");
+      if (d.tabGroup) el.dataset.tabGroup = "true";
       for (const child of d.children) el.append(build(doc, child, events));
       if (d.scrolls) {
         el.classList.add("xt-scrolls");
@@ -8024,6 +8114,28 @@ export function changeText(docs, ref, events, text, before, selected) {
   return true;
 }
 
+/**
+ * FLP-3: is there room in a field, as it is scrolled now, for another line
+ * below the one the caret is on? Lines may wrap, so the text before the
+ * caret is laid out in a copy as wide as the field's.
+ */
+function roomForLine(el) {
+  const doc = el.ownerDocument;
+  const text = String(el.value ?? el.textContent ?? "");
+  const css = doc.defaultView.getComputedStyle(el);
+  const copy = doc.createElement("div");
+  for (const name of SCRIPT_LAYER_STYLES) copy.style[name] = css[name];
+  Object.assign(copy.style, { position: "absolute", visibility: "hidden", boxSizing: "border-box", width: `${el.clientWidth}px`, height: "auto" });
+  // A character at the end gives an empty last line its height.
+  copy.textContent = `${text.slice(0, el.selectionEnd ?? text.length)}\u200b`;
+  el.parentNode.append(copy);
+  const bottom = copy.offsetHeight - parseFloat(css.paddingBottom || 0);
+  const line = parseFloat(css.lineHeight) || parseFloat(css.fontSize) * 1.25;
+  copy.remove();
+  // Half a pixel, as sizes are rounded.
+  return bottom + line <= el.scrollTop + el.clientHeight + 0.5;
+}
+
 /** A field's lines, text direction, scrollbars, and autoTab (FLP-1 to FLP-4). */
 function fieldExtras(doc, el, d) {
   if (d.showLines) {
@@ -8040,9 +8152,8 @@ function fieldExtras(doc, el, d) {
   if (d.autoTab && !d.readOnly) {
     el.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
-      const text = el.value ?? el.textContent ?? "";
-      if (text.indexOf("\n", el.selectionEnd ?? text.length) !== -1) return;
-      // On the last line: on to the next field Tab would reach.
+      if (roomForLine(el)) return;
+      // On the last visible line: on to the next field Tab would reach.
       const card = el.closest(".xt-card") ?? doc;
       const fields = [...card.querySelectorAll(".xt-field")].filter((f) => f.tabIndex >= 0 && !f.hidden);
       const next = fields[(fields.indexOf(el) + 1) % fields.length];

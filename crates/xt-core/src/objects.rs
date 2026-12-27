@@ -693,6 +693,8 @@ pub fn canonical_prop(key: &str) -> String {
     let american = key.replace("colour", "color");
     let canonical = match american.as_str() {
         "foregroundcolor" | "textcolor" => "forecolor",
+        // BTN-21: HyperCard's name, and MetaCard's.
+        "labelwidth" => "titlewidth",
         // PRP-14: OpenXTalk's dictionary gives userProperties as a synonym.
         "userproperties" => "customkeys",
         // BHV-1: parentScript is OpenXTalk's old name for the behavior.

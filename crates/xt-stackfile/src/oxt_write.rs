@@ -769,7 +769,8 @@ impl Writer {
         on(&mut f, 23, !items.is_empty());
         let lines = props.whole("menulines", 5);
         on(&mut f, 26, lines != 5);
-        let label_width = props.text("labelwidth").trim().parse::<usize>().ok();
+        let label_width = props.text("titlewidth");
+        let label_width = label_width.trim().parse::<usize>().ok().filter(|w| *w > 0);
         on(&mut f, 24, label_width.is_some());
         let menu = f & 7 == 5;
         self.common(out, &k, node, props, f);

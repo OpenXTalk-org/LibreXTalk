@@ -87,7 +87,7 @@ on xtOpenStackMenu
   put the long id of the target into tButton
   put the menuName of tButton into tName
   put the menuMode of tButton into tMode
-  if tMode is not among the items of "popup,option" then
+  if tMode is not among the items of "popup,option,cascade" then
     if tMode is "comboBox" then put "option" into tMode
     else put "pulldown" into tMode
   end if
@@ -158,6 +158,14 @@ on xtPlaceMenu
   else if tMode is "option" then
     put round((item 1 of tBy + item 3 of tBy - w) / 2) into x
     put round((item 2 of tBy + item 4 of tBy - h) / 2) into y
+  else if tMode is "cascade" then
+    -- MNU-50: beside its button, as a submenu; at its left where there is
+    -- no room at the right.
+    put item 3 of tBy into x
+    put item 2 of tBy + tStrip into y
+    if tScreen is not empty and x + w > item 3 of tScreen and item 1 of tBy - w >= item 1 of tScreen then
+      put item 1 of tBy - w into x
+    end if
   else
     put item 1 of tBy into x
     put item 4 of tBy + 2 + tStrip into y

@@ -65,7 +65,7 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `dragStart`, `dragEnd`, `dragEnter`, `dragMove`, `dragLeave`, `dragDrop`, `the dragData`, `dragSource`, `dragDestination`, `dropChunk` | LC 2.0, OXT; not in HC | Drag and drop, out of and onto controls | built | DRG-1 to DRG-5 |
 | `dragAction`, `allowableDragActions`, `dragImage`, `dragDelta` | LC 2.9, OXT | What a drag does, how it looks, and how far it takes to start | built | DRG-4 |
 | `dragImageOffset` | LC 2.9, OXT | Where the image is beside the pointer | stored | |
-| `rawDragData`, `fullDragData` | LC 8.0, OXT | The same data by the system's types | planned | |
+| `rawDragData`, `fullDragData` | LC 8.0, OXT | The same data by the system's types | built | DRG-7 |
 | `the clipboardData` | LC 2.0, OXT; not in HC | The clipboard by kind | partial: formats aren't made from one another | CPY-4, CPY-5 |
 | `the rawClipboardData`, `the fullClipboardData`, `lock clipboard`, `unlock clipboard` | LC 8.0, OXT | The clipboard by the system's types; each kind apart; kept still meanwhile | built | CPY-6 |
 
@@ -136,19 +136,24 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `foregroundPixel` to `focusPixel` (`forePixel`, `backPixel`, `firstPixel` to `eighthPixel`) | MC, LC, OXT | The eight colors as numbers; OXT's dictionary describes an 8-bit color table index, OXT-Beyond gives red × 65536 + green × 256 + blue (observed 2026-12-17) | built | CLR-7 |
 | `menuName` | MC, LC, OXT | A button's menu is a stack, opened as the menu: brushes, line sizes, colors | built | MNU-28 |
 | `popup stack`, `pulldown stack`, `option stack` | MC, LC, OXT | Opens a stack as a menu; `at` a point, and the choice in `the result`, are libreXTalk's | built | MNU-28 |
-| `cascade stack` | MC, LC, OXT | Opens a stack as a submenu | planned | |
+| `cascade stack` | MC, LC, OXT | Opens a stack as a submenu | built | MNU-50 |
 | `the menuButton`, `the menuObject` | MC, LC, OXT | The button that opened a stack menu | built | MNU-31 |
 | `popup button` | LC, OXT | Opens a button's text as a menu from a script | built | MNU-30 |
 | `tearOff` | libreXTalk, after HyperCard's tear-off Tools menu | A stack's menu can be dragged off to stay as a palette | built | MNU-29 |
-| `labelWidth`, `titleWidth`, `menuMouseButton`, `showHilite`, `hiliteBorder`, `hiliteFill` | MC, LC, OXT | More of a button's look and menus | planned | |
+| `titleWidth`, `labelWidth` | HC 2.0 (`titleWidth`); MC (`labelWidth`), LC, OXT | Room at the left of a menu button for its name | built | BTN-21 |
+| `menuMouseButton` | LC, OXT | Which mouse button opens a menu button | built | BTN-20 |
+| `showHilite`, `hiliteBorder`, `hiliteFill` | MC, LC, OXT | How a hilited button is drawn | built | BTN-18 |
 | `firstIndent` | LC 1.0, OXT | How far in the first row of a field's lines starts, for the field or one line | built | PAR-1 to PAR-6 |
 | `leftIndent`, `rightIndent`, `spaceAbove`, `spaceBelow` | LC 5.5, OXT | Indents and space of single lines of a field | built | PAR-1 to PAR-6 |
 | `listStyle`, `listDepth`, `listIndent`, `listIndex` | LC 5.5, OXT | Bullets and numbers before single lines of a field | built | PAR-7 to PAR-11; the OXT Dictionary has no `listIndex` |
 | `hidden`, `padding` of a line | LC 5.5, OXT | A line of a field that isn't drawn; the space inside its border | built | PAR-12; a field's `textAlign`, `borderWidth`, `borderColor`, `backgroundColor`, `tabStops`, and `dontWrap` may be a line's too |
-| `cursorMovement`, `threeDHilite`, `autoTab` in a scrolling field | LC, OXT | More of a field's text | planned | |
+| `threeDHilite`, `autoTab` at the last visible line | LC, OXT | More of a field's text | built | LFD-6, FLP-3 |
+| `cursorMovement` | LC, OXT | Whether the arrows follow what is seen or the order of the text, where directions mix | not planned | The browser and system decide |
 | `radioBehavior`, `hilitedButton`, `hilitedButtonId`, `hilitedButtonName` | LC, OXT | A group's radio buttons as one set; which is hilited | built | GRP-4, GRP-5 |
 | `vScrollbar`, `hScrollbar`, `vScroll`, `hScroll` on groups | MC, LC, OXT | A scrolling group | built | SCL-3 |
-| `tabGroupBehavior`, `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll` | LC, OXT | Groups | planned | |
+| `tabGroupBehavior` | LC, OXT | Tab stops once in a group; arrows go through it | built | GRP-8 |
+| `clipsToRect`, `boundingRect` | LC, OXT | A group that keeps its rect | built | GRP-7 |
+| `unboundedHScroll`, `unboundedVScroll` | LC 6.0, OXT | A group scrolled past what it holds | planned | |
 | `lineInc`, `pageInc`, `thumbSize`, `showValue` | MC, LC, OXT | A scrollbar's steps, how much its thumb covers, and a scale's value in view | built | SCB-3 to SCB-5 |
 | `revert`, `clear`, `seek`, `compact`, `breakpoint` | MC, LC, OXT (`compact` HC) | Go back to the saved stack; delete what is selected; move in an open file; the last two have nothing to do here | built | RVT-1, SEL-20, STR-9, CMP-2, DBG-1 |
 | `sheet`, `drawer` | MC 2.x, LC, OXT | A stack as a modal dialog, and as a palette | built | WIN-48 |
@@ -228,7 +233,7 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `functionKey` | HC (version to check) | F1 to F15 | built | KEY-9 |
 | `escapeKey` | LC, OXT | Escape | built | KEY-8 |
 | `rawKeyDown`, `rawKeyUp`, `keyUp` | MC, LC, OXT | Every key, with X11 key codes; letting go | built | KEY-6, KEY-7 |
-| `commandKeyDown`, `controlKeyDown`, `optionKeyDown` | HC 2.x (`commandKeyDown`, to check); LC, OXT | Keys with a modifier held | planned (with the menu shortcuts) | |
+| `commandKeyDown`, `controlKeyDown`, `optionKeyDown` | HC 2.x (`commandKeyDown`, to check); LC, OXT | Keys with a modifier held | built | KEY-14 |
 
 ## Time (checked 2026-12-16)
 

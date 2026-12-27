@@ -360,10 +360,16 @@ BTN-15 (maintainer, 2026-12-19): popup, combo box, and cascade menu buttons have
 BTN-16 (2026-12-19): the page draws a button's `textAlign`, once set, and its `leftMargin` when the text is at the left.
 FLP-1: a field's `scrollbarWidth` (20 at first): once set, the page draws the field's scrollbars that thick (WebKit scrollbar styling).
 FLP-2: `showLines`: a line under each line of text, a line's height apart.
-FLP-3: `autoTab`: Return on an unlocked field's last line goes to the next field Tab would reach.
+FLP-3: `autoTab`: Return on an unlocked field's last visible line goes to the next field Tab would reach (2026-12-26: visible, as LiveCode's Dictionary says; before, the text's last line).
 FLP-4: `textDirection`: auto, ltr, rtl.
 FLP-5: `dontSearch`: `find` leaves the field out unless the search names it.
 PRP-8 gains the short forms `lockLoc` and `mark`.
+BTN-20 (2026-12-26, from LiveCode's Dictionary): `menuMouseButton` says which mouse button opens a menu button: 0 any, 1 left, 2 middle, 3 right or Control-click; the keyboard always does.
+BTN-21 (2026-12-26, from LiveCode's Dictionary): `titleWidth` (`labelWidth`) is room taken from the left of an option menu or combo box, where its name is drawn while showName is true; both file formats keep it.
+LFD-6 (2026-12-26, from LiveCode's Dictionary): `threeDHilite` draws a list's chosen lines with a sunken edge (bottomColor, topColor) and no fill.
+GRP-8 (2026-12-26, from LiveCode's Dictionary): in a group whose `tabGroupBehavior` is true Tab stops once, at its first unlocked field, and the arrow keys go from field to field; `arrowKey` is sent first and can refuse.
+KEY-14 (2026-12-26, from LiveCode's Dictionary): a character typed with Command (Control off a Mac), a Mac's Control, or Option sends `commandKeyDown`, `controlKeyDown`, or `optionKeyDown` to the field or the front card, only if heard and only if no menu item or accelKey took it; an Option character is typed if the message passes; AltGr and accent keys send none.
+DRG-7 (2026-12-26, from LiveCode's Dictionary): `fullDragData` is the dragData; `rawDragData` is the same by MIME type, as binary, and finds macOS's names too (`clipboard::raw_names`).
 BTN-19 (2026-12-26): a button's `visited` is false until its first click, then true, and the page shows its visitedIcon (after the disabled and hilited ones); it isn't saved.
 SYN-8, GRC-32 (2026-12-26, observed in OXT-Beyond 9.7.1): `title` is another name for the label of a stack, group, button, or graphic only, so another kind can keep a custom property called that; `roundWidth` and `roundHeight` are a graphic's roundRadius; `relativePoints` are its points from their own top left, which stays when they are set.
 BTN-18 (2026-12-25, defaults observed in OXT-Beyond 9.7.1, the drawing from its Dictionary): `hiliteFill` false keeps a hilited button's background and gives its text the hiliteColor; `hiliteBorder` false keeps a threeD button from looking pushed in; `showHilite` true shows a checkbox's or radio button's box only while it is hilited.

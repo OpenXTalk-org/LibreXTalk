@@ -76,6 +76,71 @@ pub fn by_kind(raw: &[(String, Vec<u8>)]) -> Array {
     kinds
 }
 
+/// The other way round, for `the rawDragData` (DRG-7): short kinds by the
+/// system's names (MIME, as a page's drags have), all of it binary. `image`
+/// is one of the pictures there, and a kind of a script's own keeps its name.
+pub fn raw_names(kinds: &Array) -> Array {
+    let mut raw = Array::new();
+    for (kind, value) in kinds.iter() {
+        let known = KINDS.iter().find(|(k, _)| *k == kind);
+        match (kind, known) {
+            ("image", _) => {}
+            ("files", _) => {
+                let urls = value.text();
+                let urls = urls.lines().map(|path| match path.contains("://") {
+                    true => path.to_string(),
+                    false => format!("file://{}", percent_encoded(path)),
+                });
+                let urls = urls.collect::<Vec<_>>().join("\r\n");
+                raw.set("text/uri-list", Value::from(urls.into_bytes()));
+            }
+            (_, Some((_, names))) => {
+                let mime = names.iter().find(|n| n.contains('/')).unwrap_or(&names[0]);
+                let data = match kind {
+                    "text" | "html" | "svg" => value.text().as_bytes().to_vec(),
+                    _ => value.bytes().into_owned(),
+                };
+                raw.set(mime, Value::from(data));
+            }
+            _ => raw.set(kind, Value::from(value.bytes().into_owned())),
+        }
+    }
+    raw
+}
+
+/// The MIME name of a kind, given any of the systems' names for it.
+pub fn mime_name(name: &str) -> &str {
+    let same =
+        |names: &&(&str, &[&'static str])| names.1.iter().any(|n| n.eq_ignore_ascii_case(name));
+    let mime = KINDS.iter().find(same).and_then(|(_, names)| {
+        let mut names = names.iter();
+        names.find(|n| n.contains('/')).copied()
+    });
+    mime.unwrap_or(name)
+}
+
+/// One raw kind as the short ones it stands for: `text/plain` is `text`.
+pub fn short_kinds(name: &str, data: &Value) -> Array {
+    let mut kinds = by_kind(&[(name.to_string(), data.bytes().into_owned())]);
+    if !is_known_name(name) {
+        kinds.set(&name.to_lowercase(), data.clone());
+    }
+    kinds
+}
+
+fn percent_encoded(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for byte in path.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
 /// `file:` addresses, one a line, as the paths scripts use.
 fn file_paths(urls: &str) -> String {
     let paths = urls.lines().filter(|l| !l.starts_with('#')).map(|url| {

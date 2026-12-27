@@ -32,6 +32,7 @@ Menu messages are kept per item in the button's `menuMessages` custom property, 
   Fields, scrollbars, and buttons with menus of their own are used in place; Escape or a press elsewhere closes it, choosing nothing.
   Such a stack has no frame and is never the topStack; in the Mac app it has a borderless window.
   The placing and the choice are library handlers (`menus.xt`: `xtOpenMenu`, `xtPlaceMenu`, `xtMenuPicked`), each called once; nothing polls.
+**A stack as a submenu (MNU-50, 2026-12-26):** `cascade stack`, and a menu button whose `menuMode` is `cascade` and `menuName` a stack, open it at the button's right, or its left where there is no room.
 **Tearing a menu off (MNU-29, maintainer, 2026-12-16):** HyperCard's Tools menu did this; a stack whose `tearOff` is true has a strip at its top, and dragged by it stays open as a palette, whose items still report to the button.
   The menus of the system's own menu bar can't be torn off: macOS no longer offers it.
   Only a stack menu opened by a button or a script can have the strip, and only if its stack asks for it; the menus of any menubar are lists of text and can't be torn off, on every platform, so a stack works the same everywhere (maintainer, 2026-12-16).

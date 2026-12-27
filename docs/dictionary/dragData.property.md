@@ -4,7 +4,7 @@ type: property
 layer: engine, backend
 status: built
 synonyms: acceptDrop, dragAction, dragSource, dragDestination, dragStart, dragEnter, dragMove, dragLeave, dragDrop, dragEnd, allowableDragActions, dragImage, dragImageOffset, dragDelta, dropChunk
-rules: DRG-1 to DRG-6
+rules: DRG-1 to DRG-7
 compat: LiveCode, OpenXTalk
 platforms: all
 ---

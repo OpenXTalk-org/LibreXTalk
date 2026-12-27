@@ -14,7 +14,7 @@ import { PictureUrls } from "./picture-urls.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { VFS_MOUNT } from "./native.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts, applyTextZoom } from "./fonts.mjs";
-import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, fullscreenRect, isNamedKey, shortcutKey, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, printPages, printPdf, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
+import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, fullscreenRect, isNamedKey, shortcutKey, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, printPages, printPdf, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, modifierMessage, typeInto, QUIET_KEYS } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -265,6 +265,7 @@ export class Screen {
     document.addEventListener("keydown", (e) => this.#keyOutsideFields(e));
     document.addEventListener("keyup", (e) => this.#keyUpOutsideFields(e));
     document.addEventListener("keydown", (e) => this.#menuShortcut(e));
+    document.addEventListener("keydown", (e) => this.#modifierKey(e));
     this.#tellFocus(document);
     keepSelectionInFields(document);
     this.#menusFollowFocus(document);
@@ -968,6 +969,7 @@ export class Screen {
     doc.addEventListener("keydown", (e) => this.#keyOutsideFields(e));
     doc.addEventListener("keyup", (e) => this.#keyUpOutsideFields(e));
     doc.addEventListener("keydown", (e) => this.#menuShortcut(e));
+    doc.addEventListener("keydown", (e) => this.#modifierKey(e));
     this.#tellFocus(doc);
     keepSelectionInFields(doc);
     this.#menusFollowFocus(doc);
@@ -1554,6 +1556,33 @@ export class Screen {
     doc.addEventListener("focusout", (e) => {
       if (!e.relatedTarget) tell(null);
     });
+  }
+
+  /**
+   * KEY-14: a character typed with Command, Control, or Option held, that
+   * no menu item or button took: to the field being typed in, else the
+   * front card, if something hears it. A field's own copy, cut, paste,
+   * select all, and undo go on, as a page can't do them later: for them
+   * the message is only a notice.
+   */
+  #modifierKey(e) {
+    if (e.defaultPrevented || !this.host) return;
+    if (this.ignoreKeysFrom && e.target === this.ignoreKeysFrom) return;
+    const own = modifierMessage(e);
+    if (!own) return;
+    const typing = e.target.closest?.("textarea, input, select, dialog, [contenteditable]");
+    const field = typing?.closest(".xt-card") ? typing.closest("[data-ref]") : null;
+    if (typing && !field) return;
+    const ref = field?.dataset.ref ?? this.#frontCardRef();
+    const [message, key] = own;
+    if (!ref || !this.events.heard(ref, message)) return;
+    const editing = field && message === "commandKeyDown" && "acvxz".includes(key.toLowerCase());
+    if (!editing) e.preventDefault();
+    const typed = this.events.key(ref, message, [key]);
+    // An Option character is typed once no handler has refused it.
+    if (field && message === "optionKeyDown") {
+      typed.then((passed) => passed && typing.isConnected && !typing.readOnly && typeInto(typing, key));
+    }
   }
 
   #keyOutsideFields(e) {
