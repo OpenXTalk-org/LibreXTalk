@@ -27,6 +27,7 @@ export const MODULES = [
   "web/timer.mjs",
   "web/speech.mjs",
   "web/database.mjs",
+  "web/music.mjs",
   "web/host.mjs",
   "web/ui.mjs",
   "web/fonts.mjs",
@@ -131,7 +132,7 @@ export async function idePage(extra = {}) {
   // so the File menu can build one offline (STA-2).
   const player = await buildPage(
     "web/player.html",
-    { XT_STACK_NAME: "__XT_STACK_NAME__", XT_STACK_TEXT: "__XT_STACK_TEXT__", XT_PICTURES: "__XT_PICTURES__", XT_DATABASE_TEXT: "__XT_DATABASE__" },
+    { XT_STACK_NAME: "__XT_STACK_NAME__", XT_STACK_TEXT: "__XT_STACK_TEXT__", XT_PICTURES: "__XT_PICTURES__", XT_DATABASE_TEXT: "__XT_DATABASE__", XT_SYNTH_TEXT: "__XT_SYNTH__" },
     { engine: false },
   );
   const text = (path) => readFile(at(path), "utf8");

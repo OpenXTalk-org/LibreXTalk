@@ -319,10 +319,13 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
 - **`play` with instruments (PLY-15, maintainer, 2026-12-27):** `with instrument`, `from soundBank`, and `on channel` make the parser call `xtPlayMusic` (`stdlib/media.xt`), as `move` calls `xtMove`; without them `play` is as it was.
   The notes become MIDI data, which goes to the host as a foreign call (FGN-1, library `music`).
   An instrument is a name, part of a name (the first with it, as in the General Music library), or a number from 1.
-  SBK-1 on macOS: `crates/xt-midi/src/apple.rs` plays with `AVMIDIPlayer`, on a thread of its own, loaded while the program runs; Windows, Linux, and web pages have no synthesizer yet, and the nearest of our own voices plays (SBK-11).
+  SBK-1 on macOS: `crates/xt-midi/src/apple.rs` plays with `AVMIDIPlayer`, on a thread of its own, loaded while the program runs; `xt` on Windows and Linux has no synthesizer yet, and the nearest of our own voices plays (SBK-11).
   SBK-7: `the defaultSoundBank` is the first of `soundBanks()` until set; a named bank needs the permission for files (URL-3).
   SBK-12 (maintainer, 2026-12-27): players are replaceable modules with one contract (`Player` in `crates/xt-midi/src/player.rs`), the first that works in a list being used, so a synthesizer of ours or a C library through FFI can be added without changing anything above it.
   SBK-13 (maintainer, 2026-12-27): `the defaultSoundBank` is never empty: a bank is a file's path or `internal`, the sounds the player has itself (our own voices where there is no player); it names only a file that can play there.
+  SBK-14 (2026-12-27): in a web page, and in the native app where its system has no player, `web/music.mjs` plays with webaudio-tinysynth (`web/vendor/`, Apache-2.0, unchanged), loaded at the first instrument from `xt-synth.js` beside the page (`tools/synth.mjs`); a standalone carries it, with its license, only if `usesInstruments` finds such words in its stack's text.
+  Heard in Safari on macOS (maintainer, 2026-12-27); measured in Chrome; Firefox not tried.
+  Later: standalone settings to choose each such module (automatic, always, never) and the banks to include.
 - **PLY-16:** `playPMD`, `PerformMusicData`, and each `playPMD_*` keep their names over `play`, last in the message path, so a loaded General Music library comes first; imports don't change scripts that use them.
 - **PLY-17:** the AVMIDIPlayer extension's commands are ours on macOS, and `the loadedExtensions` has its id there, so that library plays unchanged.
 - **revXML built (2026-12-26, XML-1 to XML-10), in the crate `xt-xml`** (native functions, LIB-6; its parser is hand-written, no dependency; the web engine grew by about 90 KB). Matched from the Dictionary and from OXT-Beyond 9.7.1's results.

@@ -31,6 +31,7 @@
 // the system's file dialogs, and full paths are on the disk.
 
 import { databaseModuleBytes, databaseModuleText, PageDatabases } from "./database.mjs";
+import { PageMusic } from "./music.mjs";
 import { PageSpeech } from "./speech.mjs";
 import { after } from "./timer.mjs";
 import { acceptFor } from "./ui.mjs";
@@ -72,6 +73,8 @@ export class BrowserHost {
     /** SQLite, once a script has opened a database (DB-6). */
     this.databases = null;
     this.databaseText = databaseModuleText;
+    /** Gives the page's General MIDI player, or null (SBK-14). */
+    this.startMusic = () => PageMusic.start();
   }
 
   /** Run a script to the end. Rejects with the script's error. */
@@ -367,12 +370,8 @@ export class BrowserHost {
           if (this.speech) return this.speech.call(req.name, req.args);
           if (!this.native) return PageSpeech.none(req.name);
         }
-        // SBK-1: the app's system plays MIDI. A page has nothing for it yet,
-        // and an empty answer has the engine's own voices play the notes.
-        if (req.library === "music") {
-          if (this.native) return this.#nativeMidi(req);
-          return req.name === "soundBanks" ? `t${btoa("internal")}` : "t";
-        }
+        // SBK-1, SBK-14: the app's system plays MIDI, or the page does.
+        if (req.library === "music") return this.#music(req);
         if (!this.native && req.library === "database") return this.#database(req.name, req.args);
         if (!this.native) throw new Error(`${req.name}: a web page has no ${req.library} library; the libreXTalk app and xt do`);
         return this.native.foreign(req.library, req.name, req.args);
@@ -465,26 +464,38 @@ export class BrowserHost {
     };
   }
 
-  /** End the app's MIDI music, if any. The next call waits for that. */
+  /** End the MIDI music, if any. The next call waits for the app's end. */
   #stopMidi() {
     if (!this.midi) return;
     clearTimeout(this.midi.timer);
     this.midi = null;
+    this.pageMusic?.stop();
     this.midiStopped = this.native?.foreign("music", "xtStopMIDI", "").catch(() => {});
   }
 
-  /** A call to the app's MIDI player; `the sound` is done when it ends. */
-  async #nativeMidi({ name, args }) {
+  /**
+   * A call for music: the app's own player answers, else the page's
+   * (SBK-14). An empty answer is that neither can, and the engine's own
+   * voices play the notes.
+   */
+  async #music({ name, args }) {
     await this.midiStopped;
-    if (!name.startsWith("xtPlayMIDI")) return this.native.foreign("music", name, args);
+    const nothing = "t";
+    if (!name.startsWith("xtPlayMIDI")) {
+      if (this.native) return this.native.foreign("music", name, args);
+      return name === "soundBanks" ? `t${btoa("internal")}` : nothing;
+    }
     const playing = { timer: 0 };
     this.midi = playing;
+    // `the sound` is done when the music ends.
     const done = (seconds) => {
       playing.timer = setTimeout(() => this.engine.soundDone("MIDI"), seconds * 1000);
     };
+    const [data, , loops] = args.split(",").map((one) => one.slice(1));
+    const looping = atob(loops ?? "") === "true";
     try {
-      const answer = await this.native.foreign("music", name, args);
-      const looping = atob(args.split(",")[2]?.slice(1) ?? "") === "true";
+      let answer = this.native ? await this.native.foreign("music", name, args) : nothing;
+      if (answer === nothing) answer = await this.#pageMusic(playing, data, looping);
       const seconds = Number(atob(answer.slice(1)));
       if (!looping && answer.startsWith("t") && seconds > 0) done(seconds);
       if (answer.startsWith("e")) done(0);
@@ -493,6 +504,16 @@ export class BrowserHost {
       done(0);
       throw e;
     }
+  }
+
+  /** Play with the page's instruments: the length, or empty with none. */
+  async #pageMusic(playing, data, looping) {
+    this.pageMusic ??= await this.startMusic();
+    if (!this.pageMusic) return "t";
+    // Another sound, or a stop, came while it loaded.
+    if (this.midi !== playing) return `t${btoa("0")}`;
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    return `t${btoa(String(this.pageMusic.play(bytes, looping)))}`;
   }
 
   /** DB-6: SQLite in the page, loaded when a script opens a database. */

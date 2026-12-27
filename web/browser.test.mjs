@@ -8264,6 +8264,54 @@ set the script of button "Delete" to "on mouseUp; delete image 1; put deleted; e
   await page.waitFor(gone(last), { what: "the last URL to be revoked" });
 });
 
+test("a page plays instruments with its own synthesizer, and so does a standalone (SBK-14)", { skip }, async () => {
+  // The browser is muted, so this measures the sound instead: how loud, and
+  // whether an A is an A (440 Hz), from what goes into the speakers.
+  // The synthesizer's sound all goes through its one compressor.
+  const keep = `{
+    const make = BaseAudioContext.prototype.createDynamicsCompressor;
+    BaseAudioContext.prototype.createDynamicsCompressor = function () {
+      return (globalThis.lastOne = make.call(this));
+    };
+  }`;
+  const measure = `(async () => {
+    const { context } = lastOne;
+    const meter = context.createAnalyser();
+    meter.fftSize = 16384;
+    lastOne.connect(meter);
+    await new Promise((r) => setTimeout(r, 700));
+    const bins = new Float32Array(meter.frequencyBinCount);
+    meter.getFloatFrequencyData(bins);
+    let top = 0;
+    for (let i = 1; i < bins.length; i += 1) if (bins[i] > bins[top]) top = i;
+    return [bins[top], (top * context.sampleRate) / meter.fftSize];
+  })()`;
+  const page = await pageWith(`create stack "Tune"
+create button "Go"
+set the script of button "Go" to "on mouseUp" & return & "play " & quote & "a4w a4w" & quote & " with instrument " & quote & "Flute" & quote & return & "set the label of me to the sound" & return & "end mouseUp"
+save this stack as "tune.xtstack.html"
+put "saved"`);
+  await messages(page);
+  const plays = `[...document.querySelectorAll(".xt-button")].some((b) => b.textContent === "MIDI")`;
+  await page.eval(keep);
+  await page.click('[data-name="Go"]');
+  await page.waitFor(plays, { what: "the music to play" });
+  const [loud, pitch] = await page.eval(measure);
+  assert.ok(loud > -60 && Math.abs(pitch - 440) < 8, `${loud} dB at ${pitch} Hz`);
+  // It carries the synthesizer inside, with its license; a stack without
+  // music doesn't.
+  const html = await page.eval(`xtStandaloneFor("tune.xtstack.html", "", xtSynthText)`);
+  assert.ok(html.includes("Apache License"));
+  const file = join(mkdtempSync(join(dir, "alone-")), "Tune.html");
+  writeFileSync(file, html);
+  const app = await browser.open(pathToFileURL(file).href);
+  await app.waitFor(`document.title === "Tune"`, { what: "the stack to open", timeout: 10000 });
+  await app.eval(keep);
+  await app.click(".xt-button");
+  await app.waitFor(plays, { what: "the music to play" });
+  assert.ok((await app.eval(measure))[0] > -60, "the standalone is silent");
+});
+
 test("a page opened from disk loads SQLite for a database, and so does a standalone (DB-6)", { skip }, async () => {
   // bundle.mjs wrote xt-database.js beside the page, if it is built.
   const page = await pageWith(`put openDatabase("sqlite", "/support/visits.db") into d

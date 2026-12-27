@@ -49,6 +49,7 @@ jobs:
           cp _site/index.html _site/librextalk.html
           # bundle.mjs wrote it beside the page (DB-6).
           test -s _site/xt-database.js
+          test -s _site/xt-synth.js
           node tools/dictionary.mjs _site/dictionary.html
           node tools/guide.mjs _site/guide.html
           cp target/wasm32-unknown-unknown/wasm-release/xt_wasm.wasm _site/engine/

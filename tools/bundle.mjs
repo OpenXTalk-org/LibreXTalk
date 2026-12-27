@@ -17,6 +17,7 @@ import { at, idePage } from "./bundler.mjs";
 import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
 import { databaseScript } from "./database.mjs";
 import { buildPage as guidePage } from "./guide.mjs";
+import { synthScript } from "./synth.mjs";
 
 const out = resolve(process.argv[2] ?? at("target/web/librextalk.html"));
 let html = await idePage();
@@ -32,6 +33,8 @@ await writeFile(out, html);
 await writeFile(resolve(dirname(out), "dictionary.html"), dictionaryPage(readEntries()));
 // And the user guide's, which Help > User Guide shows (GDE-2).
 await writeFile(resolve(dirname(out), "guide.html"), guidePage());
+// The instruments the page loads when a stack first plays one (SBK-14).
+await writeFile(resolve(dirname(out), "xt-synth.js"), await synthScript());
 // SQLite, which the page loads when a stack opens a database (DB-6).
 const database = await databaseScript();
 if (database) await writeFile(resolve(dirname(out), "xt-database.js"), database);

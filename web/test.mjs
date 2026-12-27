@@ -17,6 +17,7 @@ import { acceptFor, playableWav, wavSamples } from "./ui.mjs";
 import { fontStack, setPseudoFonts } from "./fonts.mjs";
 import { NativeApp, systemMenus } from "./native.mjs";
 import { databaseText } from "../tools/database.mjs";
+import { PageMusic, readMidi, usesInstruments } from "./music.mjs";
 import { PageSpeech } from "./speech.mjs";
 import { describeWindows, findShortcut } from "./backend.mjs";
 import { withoutNativeFrame } from "./screen.mjs";
@@ -1539,6 +1540,67 @@ test("play with an instrument uses the app's synthesizer, else our own voices (P
   await new Promise((r) => setTimeout(r, 120));
   await h.run("put the sound");
   assert.deepEqual(ui.out, ["done"]);
+});
+
+/** A synthesizer that only writes down what it is sent. */
+function paperSynth() {
+  const context = { currentTime: 0, state: "running" };
+  const sent = [];
+  return { sent, context, getAudioContext: () => context, reset() {}, allSoundOff() {}, send: (message, at) => sent.push([at, ...message]) };
+}
+
+test("MIDI files are read with their exact times (SBK-14)", async () => {
+  const { h, ui } = await host();
+  await h.run('put base64Encode(playSentenceToMIDIData("c4q e (g c5)h", 90, "Flute"))');
+  const bytes = Uint8Array.from(atob(ui.out[0].replace(/\s/g, "")), (c) => c.charCodeAt(0));
+  const music = readMidi(bytes);
+  // Four beats, 90 a minute, which rounding the tempo would lose.
+  assert.ok(Math.abs(music.seconds - 4 / 1.5) < 0.0001, String(music.seconds));
+  const notes = music.messages.filter((m) => (m.message[0] & 0xf0) === 0x90 && m.message[2] > 0);
+  assert.deepEqual(notes.map((n) => [n.message[1], n.at.toFixed(3)]), [[60, "0.000"], [64, "0.667"], [67, "1.333"], [72, "1.333"]]);
+  assert.ok(music.messages.some((m) => m.message[0] === 0xc0 && m.message[1] === 73));
+  assert.equal(readMidi(new TextEncoder().encode("not a MIDI file at all")), null);
+  // Two tracks play together, with running status, and a tempo change.
+  const track = (...b) => [0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, b.length, ...b];
+  const two = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 2, 0, 96,
+    ...track(0, 0xff, 0x51, 3, 0x0f, 0x42, 0x40, 0, 0x90, 60, 100, 96, 60, 0, 0, 0xff, 0x2f, 0),
+    ...track(48, 0x91, 64, 100, 0, 0xff, 0x2f, 0)];
+  const read = readMidi(Uint8Array.from(two));
+  assert.deepEqual([read.seconds, read.messages], [1, [{ at: 0, message: [0x90, 60, 100] }, { at: 0.5, message: [0x91, 64, 100] }, { at: 1, message: [0x90, 60, 0] }]]);
+});
+
+test("the page's own synthesizer plays instruments (SBK-14)", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const { h, ui } = await host();
+  const synth = paperSynth();
+  h.startMusic = async () => new PageMusic(synth);
+  const played = [];
+  ui.play = (sound) => played.push(sound.name);
+  await h.run('play "c4q e g c5 c4 e g c5" with instrument "Flute"\nput the sound && the defaultSoundBank');
+  assert.deepEqual([ui.out.splice(0), played], [["MIDI internal"], []]);
+  const heard = () => synth.sent.filter((m) => (m[1] & 0xf0) === 0x90 && m[3] > 0).length;
+  // Only what is soon to be heard has been sent; the rest follows.
+  assert.equal(heard(), 3);
+  synth.context.currentTime = 1;
+  t.mock.timers.tick(200);
+  assert.equal(heard(), 5);
+  // A stop ends it: nothing more is sent.
+  await h.run('play stop\nput the sound');
+  synth.context.currentTime = 9;
+  t.mock.timers.tick(1000);
+  assert.deepEqual([heard(), ui.out.splice(0)], [5, ["done"]]);
+  // Looping goes round again.
+  synth.sent.length = 0;
+  await h.run('play "c4q" with instrument 1 looping');
+  synth.context.currentTime = 11;
+  t.mock.timers.tick(200);
+  assert.ok(heard() >= 5, String(heard()));
+  await h.run("play stop");
+});
+
+test("a standalone knows a stack that plays instruments (SBK-14)", () => {
+  for (const text of ['play "c" with instrument 5', "PLAYPMD_FluidSynth x", 'play "c" on channel 3', "from soundBank b"]) assert.ok(usesInstruments(text), text);
+  for (const text of ['play "flute" "c4q"', "the instrument with a name", "play stop"]) assert.ok(!usesInstruments(text), text);
 });
 
 test("in a native app, the page's own files are the folder /xtVFS (VFS-2)", async () => {
