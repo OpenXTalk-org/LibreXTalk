@@ -132,7 +132,6 @@ formattedheight
 formattedleft
 formattedrect
 formattedstyledtext
-formattedtext
 formattedtop
 formattedwidth
 formsensitive
@@ -175,7 +174,6 @@ linedel
 linedelimiter
 lineindex
 linktext
-liveresizing
 loadedtime
 locked
 lockmessages
@@ -360,7 +358,6 @@ systemcolorselector
 systemfileselector
 systempixelscale
 systemprintselector
-systemwindow
 tabgrouptabwidths
 temporary
 textarrows
@@ -401,7 +398,6 @@ widemargins
 windowboundingrect
 windowid
 windowmanagerplace
-windowshape
 wmplace
 working
 xextent

@@ -218,7 +218,7 @@ function describePart(part, originLeft, originTop) {
         // option menu or a combo box, as in OpenXTalk; others show all.
         d.menuLines = ["option", "combobox"].includes(d.menuMode) ? Number(props.menulines) || 0 : 0;
         d.tag = d.menuMode === "tabbed" || d.menuMode === "combobox" ? "div" : "button";
-        // BTN-20: the mouse button that opens it; 0 is any.
+        // BTN-22: the mouse button that opens it; 0 is any.
         d.menuMouseButton = Number(props.menumousebutton ?? 0) || 0;
         // BTN-21: its name beside it, in room taken from its left.
         const titled = ["option", "combobox"].includes(d.menuMode) ? Number(props.titlewidth ?? 0) || 0 : 0;
@@ -1093,6 +1093,8 @@ export function measurePart(container, part) {
       }
     }
     if (d.kind !== "field") return `${el.offsetWidth},${el.offsetHeight}`;
+    if (part.measurelines) return wrappedText(el, d.text);
+    if (part.measurechar !== undefined) return charPlace(el, d.text, Number(part.measurechar));
     const range = doc.createRange();
     range.selectNodeContents(el);
     const lines = [...range.getClientRects()].filter((r) => r.width > 0);
@@ -1111,6 +1113,90 @@ export function measurePart(container, part) {
   } finally {
     el.remove();
   }
+}
+
+/**
+ * The rect of each character of a laid-out field's text, by its place in
+ * the text. What is drawn has no line ends between lines that are elements
+ * of their own, and has zero-width spaces the text hasn't, so the two are
+ * followed side by side.
+ */
+function charRects(el, text) {
+  const doc = el.ownerDocument;
+  const places = [];
+  const walker = doc.createTreeWalker(el, 4); // NodeFilter.SHOW_TEXT
+  let at = 0;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (let i = 0; i < node.data.length && at < text.length; i++) {
+      while (text[at] === "\n" && node.data[i] !== "\n") at++;
+      if (node.data[i] === text[at]) places[at++] = [node, i];
+    }
+  }
+  const range = doc.createRange();
+  return (n) => {
+    if (!places[n]) return null;
+    const [node, i] = places[n];
+    range.setStart(node, i);
+    range.setEnd(node, i + 1);
+    const rects = range.getClientRects();
+    // At a wrap a character may have an empty rect on the row before too.
+    return rects[rects.length - 1] ?? null;
+  };
+}
+
+/** TXT-9: the text with a line end after each row, and two after a line. */
+function wrappedText(el, text) {
+  const rect = charRects(el, text);
+  let start = 0;
+  const lines = text.split("\n").map((line) => {
+    const rows = [];
+    let from = 0;
+    while (from < line.length) {
+      const first = rect(start + from);
+      // The row's last character, found by halving what is left.
+      let [low, high] = [from, line.length - 1];
+      while (first && low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        const r = rect(start + middle);
+        if (!r || r.top < first.bottom - 1) low = middle;
+        else high = middle - 1;
+      }
+      const end = first ? low + 1 : line.length;
+      rows.push(end < line.length ? line.slice(from, end).replace(/ +$/, "") : line.slice(from));
+      from = end;
+    }
+    start += line.length + 1;
+    // A soft return ends a row by itself.
+    return rows.join("\n").replace(/\v\n?/g, "\n");
+  });
+  return lines.join("\n\n");
+}
+
+/** SEL-21: where character `n` (from 0) is, from the field's top left. */
+function charPlace(el, text, n) {
+  const at = [...text].slice(0, n).join("").length;
+  const rect = charRects(el, text);
+  const box = el.getBoundingClientRect();
+  // A zoomed card's rects are zoomed; a field's own places aren't.
+  const zoom = box.width / el.offsetWidth || 1;
+  const from = (x, y) => `${(x - box.left) / zoom},${(y - box.top) / zoom}`;
+  if (at < text.length && text[at] !== "\n") {
+    const r = rect(at);
+    if (r) return from(r.left, r.top);
+  }
+  if (at > 0 && text[at - 1] !== "\n") {
+    const r = rect(at - 1);
+    if (r) return from(r.right, r.top);
+  }
+  // On an empty line: below the line before, at the left.
+  const s = el.ownerDocument.defaultView.getComputedStyle(el);
+  const line = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.25;
+  let before = at - 1;
+  while (before >= 0 && text[before] === "\n") before--;
+  const r = before >= 0 ? rect(before) : null;
+  const left = parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth);
+  const top = r ? (r.top - box.top) / zoom + line * (at - 1 - before) : parseFloat(s.paddingTop) + parseFloat(s.borderTopWidth) + line * at;
+  return `${left},${top}`;
 }
 
 /** A card element holding its parts' elements. */
@@ -2660,10 +2746,16 @@ export function describeWindows(view) {
     .filter((w) => w.visible === undefined || isTrue(w.visible))
     .map((w) => {
       const content = parseRect(w.rect);
-      const mode = String(w.mode ?? "toplevel").toLowerCase();
+      // WIN-54: a system window looks like a palette and is in front of
+      // every other stack's.
+      const system = String(w.decorations ?? "").toLowerCase().split(",").some((d) => d.trim() === "system");
+      const given = String(w.mode ?? "toplevel").toLowerCase();
+      const mode = system && !isMenuMode(given) && given !== "modal" ? "palette" : given;
+      // WIN-55: a window with a shape of its own has no frame.
+      const shape = w.shape ? { src: w.shape, size: String(w.shapeSize).split(",").map(Number) } : null;
       // WIN-50: a fullscreen stack has no frame, whatever its decorations.
       const full = isTrue(w.fullscreen);
-      const decorations = parseDecorations(full ? "" : w.decorations, mode);
+      const decorations = parseDecorations(full || shape ? "" : w.decorations, mode);
       // A menu that can be torn off has a strip in place of a title
       // (MNU-29).
       const tearOff = isMenuMode(mode) && isTrue(w.tearOff);
@@ -2686,7 +2778,9 @@ export function describeWindows(view) {
         mode,
         decorations,
         ...(full ? { fullscreen: String(w.fullscreenMode ?? "").toLowerCase() || "resize" } : {}),
-        resizable: !full && isTrue(w.resizable) && mode !== "modal" && !isMenuMode(mode),
+        ...(system ? { system } : {}),
+        ...(shape ? { shape } : {}),
+        resizable: !full && !shape && isTrue(w.resizable) && mode !== "modal" && !isMenuMode(mode),
         ...(tearOff ? { tearOff } : {}),
         // How small and large the person may drag it (WIN-20).
         limits: {
@@ -2731,7 +2825,7 @@ export function describeWindows(view) {
         parts: (w.parts ? Object.values(w.parts) : []).map((p) => describePart(p, scrollX, scrollY)),
       };
     });
-  const rank = (w) => (isMenuMode(w.mode) ? 3 : w.mode === "modal" ? 2 : w.mode === "palette" ? 1 : 0);
+  const rank = (w) => (isMenuMode(w.mode) ? 3 : w.mode === "modal" ? 2 : w.system ? 1.5 : w.mode === "palette" ? 1 : 0);
   // A stable sort keeps the engine's back-to-front order within each rank.
   return windows.map((w, i) => [w, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([w]) => w);
 }
@@ -5292,6 +5386,13 @@ function buildWindow(doc, w, events, screenSize) {
     card.append(ants);
   }
   frame.append(w.card.viewport ? surfaceFor(doc, card, w.card) : card);
+  if (w.shape) {
+    frame.classList.add("xt-shaped");
+    const [width, height] = w.shape.size;
+    const mask = `url("${w.shape.src.replace(/["\\\n]/g, encodeURIComponent)}") 0 0 / ${width}px ${height}px no-repeat`;
+    card.style.setProperty("-webkit-mask", mask);
+    card.style.setProperty("mask", mask);
+  }
   if (w.resizable) frame.append(...resizeEdges(doc, frame, card, w, events));
   return frame;
 }
@@ -5508,7 +5609,7 @@ function buildMenuButton(doc, el, d, events) {
     pressedMenu = null;
     if (e.button === 0 && pressed?.ref === d.ref && pressed.el !== el && opensWith(1)) open(e, true);
   });
-  // BTN-20: with the menuMouseButton 0 any button opens it. The keyboard's
+  // BTN-22: with the menuMouseButton 0 any button opens it. The keyboard's
   // click, which has no count, always does.
   const opensWith = (button) => d.enabled && [0, button].includes(d.menuMouseButton);
   el.addEventListener("click", (e) => {

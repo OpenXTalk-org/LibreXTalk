@@ -621,7 +621,7 @@ export class Screen {
         const wide = (n) => (n > 0 && n < 65535 ? n : 0);
         const tall = (n) => (wide(n) ? n + sys.above : 0);
         const limits = [wide(minWidth), tall(minHeight), wide(maxWidth), tall(maxHeight)].join(",");
-        this.#tellApp(sys, { kind, hides: false, title: w.title, content: rect, resizable: !!w.resizable, limits });
+        this.#tellApp(sys, { kind, hides: false, ...(w.system ? { floats: true } : {}), title: w.title, content: rect, resizable: !!w.resizable, limits });
       } else if (rect !== sys.rect) {
         // The window was just opened there; later, a script moved it.
         const moved = sys.rect !== "";

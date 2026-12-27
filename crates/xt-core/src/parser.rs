@@ -8231,6 +8231,7 @@ impl Parser {
                 | "selectedchunk"
                 | "selectedline"
                 | "selectedfield"
+                | "selectedloc"
                 | "selectedobject"
                 | "selectedimage"
                 | "selectedobjects"
@@ -8238,6 +8239,8 @@ impl Parser {
                 | "foundchunk"
                 | "foundline"
                 | "foundfield"
+                | "foundloc"
+                | "mousecolor"
         ) && !(matches!(
             name.as_str(),
             // HIS-4: `the recentCards of stack "x"` is the stack's.
@@ -8794,6 +8797,7 @@ pub(crate) const CALL_FORMS: &[&str] = &[
     "selectedchunk",
     "selectedline",
     "selectedfield",
+    "selectedloc",
     "selectedobject",
     "selectedimage",
     "selectedobjects",
@@ -8801,6 +8805,8 @@ pub(crate) const CALL_FORMS: &[&str] = &[
     "foundchunk",
     "foundline",
     "foundfield",
+    "foundloc",
+    "mousecolor",
 ];
 
 /// Is this word a property every script knows, or a built-in function?

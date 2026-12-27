@@ -784,6 +784,8 @@ fn box_of(key: &str) -> Option<&'static str> {
         "closebox" => Some("close"),
         "minimizebox" => Some("minimize"),
         "maximizebox" => Some("maximize"),
+        // WIN-54, as OpenXTalk's Dictionary says.
+        "systemwindow" => Some("system"),
         _ => None,
     }
 }
@@ -870,6 +872,8 @@ fn base_property_names() -> Vec<String> {
         "closebox",
         "minimizebox",
         "maximizebox",
+        "systemwindow",
+        "formattedtext",
         "relativepoints",
         "visited",
         "unicodetext",
@@ -4179,7 +4183,9 @@ impl World {
                 return Ok(self.is_fullscreen(id).to_string())
             }
             // WIN-49
-            "closebox" | "minimizebox" | "maximizebox" if obj.kind == ObjKind::Stack => {
+            "closebox" | "minimizebox" | "maximizebox" | "systemwindow"
+                if obj.kind == ObjKind::Stack =>
+            {
                 let held = decorations_list(&self.get_prop(id, "decorations")?);
                 let part = box_of(&key).unwrap_or_default();
                 return Ok(held.iter().any(|d| d == part).to_string());
@@ -5308,6 +5314,12 @@ impl World {
                 held.push(part.to_string());
             }
             return self.set_prop(id, "decorations", &held.join(","));
+        }
+        // TXT-9: hard-wrapped text is unwrapped: two line ends are one, and
+        // one is a space.
+        if key == "formattedtext" && kind == ObjKind::Field {
+            let paragraphs = value.split("\n\n").map(|p| p.replace('\n', " "));
+            return self.set_prop(id, "text", &paragraphs.collect::<Vec<_>>().join("\n"));
         }
         // GRC-32: the points' top left stays where it is.
         if key == "relativepoints" && kind == ObjKind::Graphic {
