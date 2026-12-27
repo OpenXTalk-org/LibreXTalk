@@ -622,24 +622,32 @@ function describePart(part, originLeft, originTop) {
       // The Piano Widget's port (PNO-10): its keys, drawn here.
       if (String(part.part).toLowerCase() === "piano") d.piano = pianoOf(props, part.colors ?? {});
       break;
-    case "group":
+    case "group": {
       d.tag = "div";
-      d.children = (part.parts ? Object.values(part.parts) : []).map((c) => describePart(c, r.left, r.top));
+      // GRP-9: a group that scrolls past what it holds, which a browser's
+      // own scrolling can't: what is in it is drawn moved instead.
+      const free = [isTrue(props.unboundedhscroll) && !isTrue(props.hscrollbar), isTrue(props.unboundedvscroll) && !isTrue(props.vscrollbar)];
+      const [scrollX, scrollY, scrollCount] = String(part.scroll ?? "0,0,0").split(",").map(Number);
+      const left = r.left + (free[0] ? scrollX : 0);
+      const top = r.top + (free[1] ? scrollY : 0);
+      d.children = (part.parts ? Object.values(part.parts) : []).map((c) => describePart(c, left, top));
       // GRP-8: Tab stops once in it, and the arrows go through it.
       d.tabGroup = isTrue(props.tabgroupbehavior);
       // GRP-7: a group that keeps to a rect cuts off what reaches past it.
-      if (isTrue(props.clipstorect) || (props.boundingrect && !isTrue(props.locklocation))) d.style.overflow = "clip";
+      if (free.includes(true) || isTrue(props.clipstorect) || (props.boundingrect && !isTrue(props.locklocation))) d.style.overflow = "clip";
       // SCL-3: a group with a scrollbar scrolls what is in it, and is put
       // back where it was after a redraw, as a field is.
       if (isTrue(props.vscrollbar) || isTrue(props.hscrollbar)) {
         d.scrolls = true;
-        d.scroll = part.scroll;
+        d.scroll = part.scroll && `${free[0] ? 0 : scrollX},${free[1] ? 0 : scrollY},${scrollCount}`;
+        d.free = free.includes(true) ? { x: free[0] ? scrollX : null, y: free[1] ? scrollY : null } : null;
         Object.assign(d.style, {
           overflowY: isTrue(props.vscrollbar) ? "scroll" : "hidden",
           overflowX: isTrue(props.hscrollbar) ? "scroll" : "hidden",
         });
       }
       break;
+    }
     default:
       d.tag = "div";
   }
@@ -4244,7 +4252,13 @@ function placeScroll(el, events) {
   // No further than the text goes: the engine hears where it stopped.
   Object.assign(at, { left: Math.round(el.scrollLeft), top: Math.round(el.scrollTop) });
   fieldScrolls.set(ref, at);
-  if (asked) events.scrolled?.(ref, at.left, at.top);
+  if (asked) tellScroll(el, at.left, at.top, events);
+}
+
+/** Tell the engine where it is scrolled to. The way a group scrolls freely
+ *  (GRP-9), the browser stays at 0, and the engine's own number holds. */
+function tellScroll(el, left, top, events) {
+  events.scrolled?.(el.dataset.ref, el.xtFree?.x ?? left, el.xtFree?.y ?? top);
 }
 
 /** Fields whose `scrollbarDrag` is still running, so they never pile up. */
@@ -4255,7 +4269,7 @@ function fieldScrolled(el, ref, events) {
   const at = fieldScrolls.get(ref) ?? { set: el.xtScroll, left: 0, top: 0 };
   if (!el.isConnected || (at.left === left && at.top === top)) return;
   fieldScrolls.set(ref, { ...at, left, top });
-  events.scrolled?.(ref, left, top);
+  tellScroll(el, left, top, events);
   if (dragging.has(ref)) return;
   dragging.add(ref);
   Promise.resolve(events.send(ref, "scrollbarDrag")).finally(() => dragging.delete(ref));
@@ -7290,6 +7304,7 @@ function build(doc, d, events) {
       for (const child of d.children) el.append(build(doc, child, events));
       if (d.scrolls) {
         el.classList.add("xt-scrolls");
+        el.xtFree = d.free;
         el.xtScroll = d.scroll;
         el.addEventListener("scroll", () => fieldScrolled(el, d.ref, events));
       }

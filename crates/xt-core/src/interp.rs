@@ -305,6 +305,13 @@ pub trait Host {
         let _ = times;
     }
 
+    /// `flushEvents(kind)` (EVT-24): what the person has done up to now
+    /// and no script has heard of yet is not to be told: `mouseDown`,
+    /// `mouseUp`, `keyDown`, `keyUp`, `autoKey`, or `all`.
+    fn flush_events(&mut self, kind: &str) {
+        let _ = kind;
+    }
+
     /// `popup button` (MNU-30): show this button's menu, `items` as the
     /// view describes a menu, at a point of the card, or at the mouse. What is
     /// chosen comes back through `choose_menu_item`, so the script doesn't
@@ -7343,6 +7350,18 @@ impl Interpreter {
                     }
                     let index = args.first().map(|v| v.text().trim().to_string());
                     self.call_wait = self.system_fact(word, index, host);
+                    return Ok(());
+                }
+                // EVT-24
+                if wants_value && name.eq_ignore_ascii_case("flushevents") {
+                    let [kind] = args.as_slice() else {
+                        return Err(XtError::new(format!(
+                            "flushEvents expects 1 argument(s) but got {}",
+                            args.len()
+                        )));
+                    };
+                    host.flush_events(kind.text().trim());
+                    self.push("");
                     return Ok(());
                 }
                 if wants_value && name.eq_ignore_ascii_case("shell") {

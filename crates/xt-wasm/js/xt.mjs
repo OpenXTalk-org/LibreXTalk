@@ -634,6 +634,8 @@ export class XtEngine {
   #check(answer, handlers) {
     for (const text of answer.messages ?? []) handlers.message?.(text);
     if (answer.beeps) handlers.beep?.(answer.beeps);
+    // Events not to tell any more (EVT-24).
+    for (const kind of answer.flushed ?? []) handlers.flushEvents?.(kind);
     // `popup button` (MNU-30): `{ref, menu, card, x, y}`, to open at that
     // point of the card, or at the mouse; chooseMenuItem tells the choice.
     if (answer.openMenu) handlers.openMenu?.(answer.openMenu);

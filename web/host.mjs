@@ -292,6 +292,7 @@ export class BrowserHost {
       // to the browser's console.
       warn: ui.warn ? (w) => ui.warn(w) : undefined,
       beep: (times) => ui.beep(times),
+      flushEvents: (kind) => this.onFlush?.(kind),
       // `popup button` (MNU-30): the screen opens it, over what it draws.
       openMenu: (menu) => this.onMenu?.(menu),
       // `quit` (QIT-1): every script has stopped. A native app ends, as its

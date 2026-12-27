@@ -1189,6 +1189,33 @@ put "set up"`);
   await waitForMessage(page, "255,0,0");
 });
 
+test("flushEvents drops the clicks and keys made while a script runs", { skip }, async () => {
+  // EVT-24.
+  const page = await pageWith(`
+create button "Slow"
+set the rect of button "Slow" to "20,20,120,50"
+set the script of button "Slow" to "on mouseUp; put began; wait 700 milliseconds; get flushEvents(all); put slow && done; end mouseUp"
+create button "Other"
+set the rect of button "Other" to "20,60,120,90"
+set the script of button "Other" to "on mouseUp; put other; end mouseUp"
+set the script of this card to "on keyDown k; put key && k; end keyDown"
+put "set up"`);
+  await waitForMessage(page, "set up");
+  await page.click('[data-name="Slow"]');
+  await waitForMessage(page, "began");
+  await page.click('[data-name="Other"]');
+  await page.key("z");
+  await waitForMessage(page, "slow done");
+  // What comes after it is told.
+  await page.click('[data-name="Other"]');
+  await waitForMessage(page, "other");
+  await page.key("y");
+  await waitForMessage(page, "key y");
+  const said = JSON.parse(await page.eval("JSON.stringify(window.xtUi.puts)"));
+  assert.equal(said.filter((m) => m === "other").length, 1, JSON.stringify(said));
+  assert.ok(!said.includes("key z"), JSON.stringify(said));
+});
+
 test("a windowShape cuts the window out, and a system window is in front", { skip }, async () => {
   // WIN-54, WIN-55.
   const page = await pageWith(`
@@ -6687,6 +6714,28 @@ send report to this card in 200 milliseconds
   const [x, y] = JSON.parse(await page.eval(`JSON.stringify((() => { const el = document.querySelector('[data-name="F"]'); const r = el.getBoundingClientRect(); const y = r.top + 12; for (let x = r.left + 2; x < r.right; x += 1) { const p = document.caretPositionFromPoint(x, y); if (p?.offsetNode === el && p.offset >= 13) return [x, y]; } return [r.left + 4, y]; })())`));
   await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
   await waitForMessage(page, "60,gamma,T");
+});
+
+test("a group scrolls past what it holds", { skip }, async () => {
+  // GRP-9: down it is free, across it has a scrollbar.
+  const page = await pageWith(`
+create group "G"
+set the lockLoc of group "G" to true
+set the rect of group "G" to 20,20,220,120
+create button "B" in group "G"
+set the rect of button "B" to 30,30,400,54
+set the unboundedVScroll of group "G" to true
+set the vScroll of group "G" to -50
+set the hScrollbar of group "G" to true
+set the script of this card to "on report; put the hScroll of group 1 & comma & the vScroll of group 1; send report to me in 200 milliseconds; end report"
+send report to this card in 200 milliseconds
+`);
+  await waitForMessage(page, "0,-50");
+  const down = `document.querySelector('[data-name="B"]').getBoundingClientRect().top - document.querySelector('[data-name="G"]').getBoundingClientRect().top`;
+  assert.equal(Math.round(await page.eval(down)), 60);
+  await page.eval(`document.querySelector('[data-name="G"]').scrollLeft = 40`);
+  await waitForMessage(page, "40,-50");
+  assert.equal(Math.round(await page.eval(down)), 60);
 });
 
 test("a selection begun in a field stops at its edge, and the screen isn't page text", { skip }, async () => {

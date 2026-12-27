@@ -285,6 +285,7 @@
   With nothing shown it is only its margins, at its topLeft; a script may set another rect, which stays until the next such change; `lockLocation` keeps the rect, and turning it off changes nothing until then.
   Until then libreXTalk's groups kept their rect, so an older stack that lays a group out by hand needs its `lockLocation` true (the IDE's own were changed).
   GRP-7: `clipsToRect` keeps the rect too, and `boundingRect` gives one that moves with the group; the page cuts off what reaches past either (not observed: read in the Dictionary); setting either back fits the group at once, as setting its margins does.
+  GRP-9 (2026-12-26, from LiveCode's Dictionary): `unboundedVScroll` and `unboundedHScroll` let a group without that scrollbar scroll past what it holds; the page draws its parts moved, as a browser's scrolling can't, and bounding it again brings the scroll back in range.
   Opening a stack keeps each group's saved rect.
   Not built: the room OXT leaves above a group for its label when its showName is true.
 - **Geometry, our own format (maintainer, 2026-12-04; planned):** libreXTalk will have one geometry property of its own, free to go beyond OpenXTalk's.

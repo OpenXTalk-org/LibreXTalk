@@ -50,6 +50,8 @@ struct WebHost {
     messages: Vec<String>,
     /// How many beeps the script asked for since the last answer (SND-1).
     beeps: u32,
+    /// The kinds of events a script flushed since then (EVT-24).
+    flushed: Vec<Json>,
     /// A menu for the page to open (`popup button`, MNU-30).
     menu: Option<Json>,
     /// `quit` (QIT-1): its exit code, for the page to say.
@@ -160,6 +162,10 @@ impl Host for WebHost {
 
     fn beep(&mut self, times: u32) {
         self.beeps += times;
+    }
+
+    fn flush_events(&mut self, kind: &str) {
+        self.flushed.push(Json::from(kind));
     }
 
     fn quit(&mut self, code: i32) {
@@ -1466,6 +1472,10 @@ impl Engine {
         let beeps = std::mem::take(&mut self.host.beeps);
         if beeps > 0 {
             fields.push(("beeps", Json::Number(f64::from(beeps))));
+        }
+        let flushed = std::mem::take(&mut self.host.flushed);
+        if !flushed.is_empty() {
+            fields.push(("flushed", Json::Array(flushed)));
         }
         // For the system's clipboard, if a script changed it (CPY-5).
         if let Some(kinds) = self.host.clipboard.take() {
