@@ -19,6 +19,7 @@ use std::thread;
 
 use xt_core::Value;
 use xt_database::Databases;
+use xt_speech::Speech;
 
 use crate::json::{field, js_array, js_string, list};
 use crate::toolkit::{
@@ -208,6 +209,8 @@ pub struct App {
     /// DB-1: the databases scripts have open. A `Mutex` lets one thread at a
     /// time use them.
     pub databases: Arc<Mutex<Databases>>,
+    /// TTS-1: what is being spoken, and how.
+    pub speech: Arc<Mutex<Speech>>,
 }
 
 /// SHL-2: a standalone built with `--allow-shell` starts with this. Only at
@@ -353,13 +356,19 @@ impl App {
             "foreign" => {
                 let [library, name, args] =
                     ["library", "name", "args"].map(|f| field(&request, f).to_string());
-                let databases = self.databases.clone();
+                let (databases, speech) = (self.databases.clone(), self.speech.clone());
                 thread::spawn(move || {
                     // A lock is "poisoned" when a thread failed while it had
-                    // it; the databases are still good to use.
-                    let mut open = databases.lock().unwrap_or_else(PoisonError::into_inner);
+                    // it; what it guards is still good to use.
                     let answer = match library.as_str() {
-                        xt_database::LIBRARY => open.call_by_wire(&name, &args),
+                        xt_database::LIBRARY => databases
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .call_by_wire(&name, &args),
+                        xt_speech::LIBRARY => speech
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .call_by_wire(&name, &args),
                         _ => Err(xt_core::XtError::new(format!(
                             "{name}: this app has no {library} library"
                         ))),
@@ -541,6 +550,7 @@ mod tests {
             key: "k".into(),
             shell: Arc::new(AtomicBool::new(false)),
             databases: Default::default(),
+            speech: Default::default(),
         }
         .message(body, &mut fake, &page);
         let scripts = scripts.lock().unwrap().clone();
@@ -739,6 +749,7 @@ mod tests {
             key: "k".into(),
             shell: Arc::new(AtomicBool::new(false)),
             databases: Default::default(),
+            speech: Default::default(),
         };
         let mut ask = |body: &str| {
             app.message(body, &mut Fake::default(), &page);

@@ -209,7 +209,10 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | Word | First seen in | What it does | libreXTalk | Rule |
 |---|---|---|---|---|
 | `dial`, `the dialingTime`, `the dialingVolume`, `the dialingPort` | HC 1.0 (`dial`); OX | Dial a telephone number with tones or a modem | to check | |
-| `speak`, `the speech`, `the voices` | OX (says HC 2.2) | Speak text aloud | to check (the web has speech synthesis) | |
+| `speak <text> [with [male/female] voice [<name>]]` | HC (by 2.3, from a tutorial of the time; OX says 2.2); XCMDs before that | Speak text aloud | built | TTS-1, TTS-4 |
+| `revSpeak` (ours: `speak`), `revStopSpeech`, `revIsSpeaking`, `revSpeechVoices`, `revSetSpeechVoice`, `...Speed`, `...Pitch`, `...Volume`, `revGetSpeechVolume`, `revUnloadSpeech` | LC (Revolution 2.0; the volume 2.8.1), OXT | Text to speech | built | TTS-1 to TTS-3 |
+| `the speech`, `the voices` | OX (says HC 2.2) | What is spoken, and the voices | to check | |
+| `revSetSpeechProvider`, `revLoadSpeech` | LC, OXT | Which speech software to use | not planned | |
 | `the heapSpace`, `the serialPorts`, `the soundChannel` | OX (says HC 2.2) | Memory and hardware details of a Mac | to check | |
 | `is equal to`, `does not equal`, `is greater than`, `is less than`, `is more than`, `is bigger than`, `is smaller than`, `is fewer than` (and their `not` forms) | OX (says HC 2.2) | Comparisons in words | to check | |
 | `comes before`, `comes after`, `is before`, `is after` | OX (says HC 2.2) | Text ordering in words | to check | |

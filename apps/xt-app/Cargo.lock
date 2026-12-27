@@ -2828,6 +2828,7 @@ dependencies = [
  "wry",
  "xt-core",
  "xt-database",
+ "xt-speech",
  "xt-stackfile",
 ]
 
@@ -2864,6 +2865,13 @@ dependencies = [
  "xt-core",
  "xt-image",
  "xt-macfile",
+]
+
+[[package]]
+name = "xt-speech"
+version = "26.0.0-beta.3"
+dependencies = [
+ "xt-core",
 ]
 
 [[package]]

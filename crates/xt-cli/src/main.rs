@@ -28,6 +28,8 @@ use xt_core::{
 /// The host for a terminal: the message box is standard output, and a wait
 /// really sleeps (the default `sleep` in the `Host` trait).
 struct StdoutHost {
+    /// Text to speech (TTS-1).
+    speech: xt_speech::Speech,
     /// Open databases (DB-1).
     #[cfg(feature = "databases")]
     databases: xt_database::Databases,
@@ -425,13 +427,17 @@ impl Host for StdoutHost {
         result.into()
     }
 
-    /// Databases (FGN-1, DB-1): the only library outside the engine so far.
-    #[cfg(feature = "databases")]
+    /// Libraries outside the engine (FGN-1): databases (DB-1) and speech
+    /// (TTS-1).
     fn call_foreign(
         &mut self,
         call: &xt_core::foreign::ForeignCall,
     ) -> Pending<Result<xt_core::Value, XtError>> {
-        Pending::Ready(self.databases.call(call))
+        Pending::Ready(match call.library {
+            #[cfg(feature = "databases")]
+            xt_database::LIBRARY => self.databases.call(call),
+            _ => self.speech.call(call),
+        })
     }
 
     /// Where `xt` was started: the default folder until a script sets
@@ -890,6 +896,7 @@ fn run_file(path: &str, arguments: Vec<String>, allow_shell: bool, warnings: boo
     };
     register_modules(&mut interp);
     let mut host = StdoutHost {
+        speech: Default::default(),
         #[cfg(feature = "databases")]
         databases: Default::default(),
         arguments,
@@ -998,6 +1005,7 @@ fn repl(max_level: u8) {
     register_modules(&mut interp);
     // At the prompt you are the one typing, so shell commands are allowed.
     let mut host = StdoutHost {
+        speech: Default::default(),
         #[cfg(feature = "databases")]
         databases: Default::default(),
         arguments: Vec::new(),
@@ -1227,6 +1235,7 @@ fn register_modules(interp: &mut Interpreter) {
     xt_compress::register(interp);
     xt_image::register(interp);
     xt_xml::register(interp);
+    xt_speech::register(interp);
     #[cfg(feature = "databases")]
     xt_database::register(interp);
     // OUT-5: text outlines are an add-in a build may leave out (the
@@ -1255,6 +1264,7 @@ mod tests {
 
     fn test_host() -> StdoutHost {
         StdoutHost {
+            speech: Default::default(),
             #[cfg(feature = "databases")]
             databases: Default::default(),
             arguments: Vec::new(),

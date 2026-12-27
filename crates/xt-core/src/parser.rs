@@ -4729,6 +4729,43 @@ impl Parser {
                 let process = self.parse_expr()?;
                 Ok(StmtKind::Stream(StreamStmt::Kill { signal, process }))
             }
+            // `speak <text> with [male|female] voice [<name>]` (TTS-4), as
+            // in HyperCard: a call of `speak` with the name and the gender
+            // after the text. Without `with` it is a call like any other.
+            "speak"
+                if !self.is_line_end_at(1)
+                    && !self.at_handler_start()
+                    && !self.adjacent_paren() =>
+            {
+                let start = self.pos;
+                self.pos += 1;
+                let text = self.parse_expr()?;
+                if !self.is_word("with") {
+                    self.pos = start + 1;
+                    let args = self.parse_args(None)?;
+                    let name = "speak".to_string();
+                    return Ok(StmtKind::Call { name, args });
+                }
+                self.pos += 1;
+                let mut gender = String::new();
+                if ["male", "female"].iter().any(|w| self.is_word(w)) {
+                    gender = self.take_word()?.to_lowercase();
+                }
+                if !self.is_word("voice") {
+                    return Err(self.err_here(
+                        "Expected 'voice' here, as in: speak \"Hello\" with voice \"Alex\"",
+                    ));
+                }
+                self.pos += 1;
+                let voice = match gender.is_empty() {
+                    true => self.parse_expr()?,
+                    false => Expr::Literal(String::new()),
+                };
+                Ok(StmtKind::Call {
+                    name: "speak".to_string(),
+                    args: vec![text, voice, Expr::Literal(gender)],
+                })
+            }
             // `play` (SND-2), when something follows, so a handler named
             // `play` can still be called with no arguments.
             "play" if !self.is_line_end_at(1) && !self.at_handler_start() => {

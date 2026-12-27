@@ -146,3 +146,14 @@ brush Square
 ```
 
 The palette is told once, when your script has finished, so however much the script changes, the palette is drawn again only once. The engine publishes some topics itself, such as `selection` and `stacks`.
+
+## Speaking
+
+[`speak`](../dictionary/speak.command.md) reads text aloud with the voices your system or browser has. The script goes on while it speaks:
+
+```xtalk norun
+speak "Hello, " & field "Name"
+speak "The talking Mac" with voice "Fred"
+```
+
+[`speechVoices`](../dictionary/speechVoices.function.md) lists the voices. If your Linux system sounds like a robot, set up Speech Dispatcher with a better voice, such as Piper's, and `speak` uses it.

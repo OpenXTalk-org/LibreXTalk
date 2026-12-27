@@ -10,6 +10,7 @@ license.workspace = true
 xt-compress = { path = "../xt-compress" }
 xt-image = { path = "../xt-image" }
 xt-xml = { path = "../xt-xml" }
+xt-speech = { path = "../xt-speech", default-features = false }
 xt-outline = { path = "../xt-outline" }
 
 # Databases for the dictionary's examples (DB-1): SQLite itself where its C
