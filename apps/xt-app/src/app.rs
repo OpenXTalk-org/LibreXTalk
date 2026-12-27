@@ -41,17 +41,18 @@ pub fn new_key() -> String {
 
 /// Write the key into the stack's page, before any of its own scripts.
 pub fn give_key(page: &str, key: &str, shell: bool) -> String {
+    // SBK-7: the bank `play` uses, and which player there is.
+    let info = |name: &str| js_string(&xt_midi::host_info(name).unwrap_or_default());
+    let music = format!(
+        "{{defaultSoundBank:{},midiPlayer:{}}}",
+        info("defaultSoundBank"),
+        info("midiPlayer")
+    );
     // SHL-2: whether shell commands start allowed, for the page to tell
     // its engine; the app still checks every one.
     let script = format!(
         "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS},popups:{POPUPS},clipboard:{CLIPBOARD},shell:{shell},folders:{folders},music:{music}}};</script>",
-        folders = files::special_folders(),
-        // SBK-7: the bank `play` uses, and which player there is.
-        music = format!(
-            "{{defaultSoundBank:{},midiPlayer:{}}}",
-            js_string(&xt_midi::host_info("defaultSoundBank").unwrap_or_default()),
-            js_string(&xt_midi::host_info("midiPlayer").unwrap_or_default())
-        )
+        folders = files::special_folders()
     );
     page.replacen("<head>", &script, 1)
 }
