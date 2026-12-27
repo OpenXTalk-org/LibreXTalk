@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use rusqlite::fallible_iterator::FallibleIterator;
+use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::types::{Null, ValueRef};
 use rusqlite::{Connection, OpenFlags, Statement};
 use xt_core::foreign::{self, ForeignCall, Handles};
@@ -38,11 +39,32 @@ struct Cursor {
 pub struct Databases {
     databases: Handles<Connection>,
     cursors: Handles<Cursor>,
+    /// Which files may be opened (DB-6); all if there is none.
+    allowed: Option<fn(&str) -> bool>,
 }
 
 type Answer = Result<Value, XtError>;
 
 impl Databases {
+    /// Databases that open only the files `allowed` says yes to, by
+    /// `openDatabase` or SQL's `ATTACH`: for a host whose files must be
+    /// fetched before SQLite sees them (DB-6).
+    pub fn only_files(allowed: fn(&str) -> bool) -> Databases {
+        Databases {
+            allowed: Some(allowed),
+            ..Databases::default()
+        }
+    }
+
+    pub fn open_count(&self) -> usize {
+        self.databases.count()
+    }
+
+    /// Whether any database has changes not yet committed.
+    pub fn in_transaction(&self) -> bool {
+        self.databases.iter().any(|(_, d)| !d.is_autocommit())
+    }
+
     /// Answer a call that came as text from an engine in another program
     /// (FGN-4), with the answer as text.
     pub fn call_by_wire(&mut self, name: &str, args: &str) -> Result<String, XtError> {
@@ -142,7 +164,27 @@ impl Databases {
         if options.iter().any(|o| o == "uri") {
             flags |= OpenFlags::SQLITE_OPEN_URI;
         }
-        match Connection::open_with_flags(local_path(&args.text(1)), flags) {
+        let path = args.text(1);
+        if self
+            .allowed
+            .is_some_and(|allowed| !may_open(&path, allowed))
+        {
+            return Value::from("revdberr,unable to open database file");
+        }
+        let opened = Connection::open_with_flags(local_path(&path), flags).and_then(|mut d| {
+            if let Some(allowed) = self.allowed {
+                d.authorizer(Some(move |asked: AuthContext<'_>| match asked.action {
+                    AuthAction::Attach { filename } if !may_open(filename, allowed) => {
+                        Authorization::Deny
+                    }
+                    // A name worked out as the SQL runs isn't told here.
+                    AuthAction::Unknown { code, .. } if code == ATTACH => Authorization::Deny,
+                    _ => Authorization::Allow,
+                }))?;
+            }
+            Ok(d)
+        });
+        match opened {
             Ok(database) => Value::from(self.databases.add(database).to_string()),
             Err(problem) => message(problem),
         }
@@ -376,6 +418,17 @@ fn failed(problem: rusqlite::Error) -> Value {
         "revdberr,Database Error: {}",
         message(problem).text()
     ))
+}
+
+/// SQLite's number for the action "attach a database".
+const ATTACH: i32 = rusqlite::ffi::SQLITE_ATTACH;
+
+/// Whether a database may be opened: one in memory or a temporary one, or
+/// a file that is allowed. A URI's file is what is between `file:` and `?`.
+fn may_open(path: &str, allowed: fn(&str) -> bool) -> bool {
+    let file = path.strip_prefix("file:").unwrap_or(path);
+    let file = file.split('?').next().unwrap_or_default();
+    path.is_empty() || file == ":memory:" || allowed(path) || allowed(file)
 }
 
 /// A path with a leading `~/` as the person's home folder.

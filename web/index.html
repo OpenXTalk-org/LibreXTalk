@@ -88,6 +88,7 @@
   </section>
 </main>
 <script type="module">
+import { databaseModuleText, usesDatabases } from "./database.mjs";
 import { StackLibrary } from "./library.mjs";
 import { usedPictures } from "./pictures.mjs";
 import { PageUi } from "./ui.mjs";
@@ -269,12 +270,14 @@ const screen = new Screen({
  * single-file build carries, with this page's engine and the stack filled
  * in. Null where there is no template (the page served from source).
  */
-function standaloneFor(name) {
+function standaloneFor(name, database = "") {
   if (typeof XT_PLAYER_TEMPLATE !== "string" || typeof XT_WASM_BASE64 !== "string") return null;
   // As in tools/bundler.mjs: `<` written as \u003c, so the end-of-script
   // tags inside a stack file can't end the player's script.
   const literal = (text) => JSON.stringify(text).replaceAll("<", "\\u003c");
   return XT_PLAYER_TEMPLATE.replace('"__XT_WASM__"', () => JSON.stringify(XT_WASM_BASE64))
+    // SQLite, only for a stack that opens databases (DB-6).
+    .replace('"__XT_DATABASE__"', () => JSON.stringify(database))
     .replace('"__XT_STACK_NAME__"', () => literal(name))
     // Only the pictures it uses (PIC-2).
     .replace('"__XT_PICTURES__"', () => literal(usedPictures(pictures, library.open(name))))
@@ -315,12 +318,16 @@ function downloadStack(name, standalone = false) {
     offerFile(fileName, bytes, text ? "text/html" : "application/octet-stream");
     return "";
   }
-  const html = standaloneFor(name);
-  if (html === null) {
-    return "Standalones are built by the single-file page (node tools/bundle.mjs), or with: node tools/standalone.mjs";
-  }
-  offerFile(fileName.replace(/(\.xtstack)?\.html$/i, "") + ".html", html);
-  return "";
+  const offer = (database) => {
+    const html = standaloneFor(name, database);
+    if (html === null) {
+      return "Standalones are built by the single-file page (node tools/bundle.mjs), or with: node tools/standalone.mjs";
+    }
+    offerFile(fileName.replace(/(\.xtstack)?\.html$/i, "") + ".html", html);
+    return "";
+  };
+  if (!usesDatabases(library.open(name))) return offer("");
+  return databaseModuleText().then(offer, (e) => `The stack opens databases, but ${e.message}.`);
 }
 globalThis.xtDownloadStack = downloadStack;
 // STA-29: File > Save Stack As on a web page saves into the page's store

@@ -44,7 +44,9 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { at, buildPage, idePage, PICTURES } from "./bundler.mjs";
+import { usesDatabases } from "../web/database.mjs";
 import { countPictures, usedPictures } from "../web/pictures.mjs";
+import { databaseText } from "./database.mjs";
 import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
 import { buildPage as guidePage } from "./guide.mjs";
 
@@ -81,7 +83,13 @@ if (ide) {
   const pack = await readFile(at(PICTURES), "utf8");
   const pictures = allPictures ? pack : usedPictures(pack, text);
   console.log(`It carries ${countPictures(pictures)} of MetaCard's ${countPictures(pack)} pictures.`);
-  html = await buildPage("web/player.html", { XT_STACK_NAME: name, XT_STACK_TEXT: text, XT_PICTURES: pictures });
+  // DB-6: SQLite too, if it opens databases. In an app the program has it.
+  let database = "";
+  if (!native && usesDatabases(text)) {
+    database = (await databaseText()) ?? "";
+    console.log(database ? "It carries SQLite, as it opens databases." : "It opens databases, but SQLite isn't built (tools/database.mjs), so they won't work.");
+  }
+  html = await buildPage("web/player.html", { XT_STACK_NAME: name, XT_STACK_TEXT: text, XT_PICTURES: pictures, XT_DATABASE_TEXT: database });
   // SHL-2: the app runs shell commands for this stack's scripts, with no
   // asking; the mark must open the page, where a stack's text can't be.
   if (allowShell) html = "<!-- xt-allow-shell -->\n" + html;

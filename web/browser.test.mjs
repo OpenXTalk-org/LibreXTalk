@@ -8121,3 +8121,32 @@ set the script of button "Delete" to "on mouseUp; delete image 1; put deleted; e
   await page.click('[data-name="Delete"]');
   await page.waitFor(gone(last), { what: "the last URL to be revoked" });
 });
+
+test("a page opened from disk loads SQLite for a database, and so does a standalone (DB-6)", { skip }, async () => {
+  // bundle.mjs wrote xt-database.js beside the page, if it is built.
+  const page = await pageWith(`put openDatabase("sqlite", "/support/visits.db") into d
+if d is an integer then
+executeSQL d, "create table if not exists visits (n)"
+executeSQL d, "insert into visits values (1)"
+put "visits" && dataFromQuery(,, d, "select count(*) from visits")
+closeDatabase d
+else put d
+create stack "Data"
+create button "Go"
+set the script of button "Go" to "on mouseUp" & return & "put openDatabase(" & quote & "sqlite" & quote & comma & quote & ":memory:" & quote & ") into d" & return & "set the label of me to dataFromQuery(,, d, " & quote & "select 6*7" & quote & ")" & return & "end mouseUp"
+save this stack as "data.xtstack.html"`);
+  const said = await messages(page);
+  if (said[0]?.startsWith("revdberr") && !process.env.REQUIRE_DATABASE) return;
+  assert.equal(said[0], "visits 1");
+  // The browser keeps it: a page opened again finds the record.
+  const kept = await page.eval(`Object.keys(localStorage).some((k) => k.endsWith("/support/visits.db"))`);
+  assert.equal(kept, true);
+  // A standalone of a stack that opens databases carries SQLite inside.
+  const html = await page.eval(`xtStandaloneFor("data.xtstack.html", xtDatabaseText)`);
+  const file = join(mkdtempSync(join(dir, "alone-")), "Data.html");
+  writeFileSync(file, html);
+  const app = await browser.open(pathToFileURL(file).href);
+  await app.waitFor(`document.title === "Data"`, { what: "the stack to open", timeout: 10000 });
+  await app.click(".xt-button");
+  await app.waitFor(`[...document.querySelectorAll(".xt-button")].some((b) => b.textContent === "42")`, { what: "the database's answer" });
+});

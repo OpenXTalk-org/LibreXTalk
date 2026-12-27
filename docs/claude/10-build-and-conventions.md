@@ -15,6 +15,7 @@ cargo run -p xt-cli -- run --allow-shell examples/sysinfo.xt
 
 # WebAssembly (needs rustup targets wasm32-unknown-unknown and wasm32-wasip1, and Node.js)
 cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
+cargo build -p xt-database-web --profile wasm-release --target wasm32-unknown-unknown   # databases in the page; on macOS see tools/database.mjs
 node --test crates/xt-wasm/js/test.mjs
 node --test web/test.mjs
 cargo test -p xt-core -p xt-stackfile -p xt-wasm --target wasm32-wasip1

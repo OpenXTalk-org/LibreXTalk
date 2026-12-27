@@ -42,7 +42,7 @@ function rooted(name) {
 }
 
 /** The folder a file or folder is in: "" for the top. */
-function parentOf(path) {
+export function parentOf(path) {
   const p = folderPath(rooted(String(path ?? "")));
   const at = p.lastIndexOf("/");
   return at <= 0 ? "" : p.slice(0, at);
@@ -414,6 +414,11 @@ export class StackLibrary {
 
   /** The name a file is kept under: as given, or without its first "/"
    *  when it is kept by a plain name (VFS-2). */
+  /** The one name a file goes by, however a script spells it. */
+  fileKey(path) {
+    return this.#key(path);
+  }
+
   #key(path) {
     if (!path?.startsWith("/") || this.#known(path)) return path;
     const plain = path.slice(1);

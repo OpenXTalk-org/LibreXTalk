@@ -71,12 +71,15 @@ jobs:
   # suites themselves as WebAssembly.
   wasm:
     runs-on: ubuntu-latest
+    env:
+      REQUIRE_DATABASE: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
         with:
           toolchain: stable
           targets: wasm32-unknown-unknown, wasm32-wasip1
+          components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       # Node 24, not 22: Node 22.24 crashes (SIGSEGV) partway through the
       # engine's wasm32-wasip1 tests, with or without either wasm compiler;
@@ -85,6 +88,9 @@ jobs:
         with:
           node-version: 24
       - run: cargo build --locked -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
+      # SQLite for web pages (DB-6), with the runner's own clang.
+      - run: cargo build --locked -p xt-database-web --profile wasm-release --target wasm32-unknown-unknown
+      - run: cargo clippy --locked -p xt-database-web --profile wasm-release --target wasm32-unknown-unknown -- -D warnings
       - run: node --test crates/xt-wasm/js/test.mjs
       - run: node --test web/test.mjs
       - run: node --test web/bundle.test.mjs web/backend.test.mjs web/dictionary.test.mjs

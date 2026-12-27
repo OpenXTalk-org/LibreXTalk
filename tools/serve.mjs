@@ -12,6 +12,7 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { databaseScript } from "./database.mjs";
 import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
 import { buildPage as guidePage } from "./guide.mjs";
 
@@ -43,6 +44,13 @@ const server = createServer(async (req, res) => {
     if (url.pathname === "/web/guide.html") {
       res.writeHead(200, { "Content-Type": TYPES[".html"], "Cache-Control": "no-store" });
       res.end(guidePage());
+      return;
+    }
+    // SQLite for the page (DB-6), as the published site has it beside its page.
+    if (url.pathname === "/web/xt-database.js") {
+      const script = await databaseScript();
+      res.writeHead(script ? 200 : 404, { "Content-Type": TYPES[".mjs"], "Cache-Control": "no-store" });
+      res.end(script ?? "Build xt-database-web first (tools/database.mjs)");
       return;
     }
     let path = normalize(join(root, decodeURIComponent(url.pathname)));

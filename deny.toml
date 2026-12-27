@@ -203,6 +203,13 @@ allow = [
     "rusqlite@0.44.0",
     "shlex@2.0.1",
     "vcpkg@0.2.15",
+    # SQLite in a web page (xt-database-web): sqlite-wasm-rs and rsqlite-vfs are
+    # MIT, thiserror and thiserror-impl MIT OR Apache-2.0. sqlite-wasm-rs carries
+    # parts of the C library musl (MIT).
+    "rsqlite-vfs@0.2.0",
+    "sqlite-wasm-rs@0.7.1",
+    "thiserror@2.0.24",
+    "thiserror-impl@2.0.24",
     # Apple's APIs (xt-speech, on macOS): objc2 and objc2-encode are MIT;
     # objc2-foundation MIT OR Zlib OR Apache-2.0.
     "objc2@0.6.5",

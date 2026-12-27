@@ -120,5 +120,6 @@ The code is `crates/xt-core/src/foreign.rs`, `Host::call_foreign`, and `crates/x
 - **Trust:** a library declares that it needs files, and the engine checks before the host hears of it. SQL shows why permission is by what a library *can* do, not by the arguments given.
 
 Not tried yet, since the `rusqlite` crate makes the C calls: declaring a C function from xTalk (section 2a), libffi, and callbacks (section 4).
+A library outside the engine can also be a WebAssembly module of its own in a page (DB-6): the page answers the same calls, in the same wire form, with the same Rust code; what differs is files, which must be fetched before the call and kept after it.
 **The next experiment:** when `xt-ffi` exists, declare SQLite in a `foreign library` block and run the same tests (`crates/xt-database/tests/database.rs`) against it.
 Also open: a page that reloads in the native app leaves its databases open until the app quits; handles should belong to a page.

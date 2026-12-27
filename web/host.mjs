@@ -30,6 +30,7 @@
 // In a native app (STA-5) there are real files: `native` (native.mjs) shows
 // the system's file dialogs, and full paths are on the disk.
 
+import { databaseModuleBytes, databaseModuleText, PageDatabases } from "./database.mjs";
 import { PageSpeech } from "./speech.mjs";
 import { after } from "./timer.mjs";
 import { acceptFor } from "./ui.mjs";
@@ -68,6 +69,9 @@ export class BrowserHost {
     this.browserParts = null;
     /** The native app around the page (STA-5); the page sets it. */
     this.native = null;
+    /** SQLite, once a script has opened a database (DB-6). */
+    this.databases = null;
+    this.databaseText = databaseModuleText;
   }
 
   /** Run a script to the end. Rejects with the script's error. */
@@ -348,8 +352,7 @@ export class BrowserHost {
         }
         return await (0, eval)(req.code);
       },
-      // FGN-1, DB-1: a library outside the engine, which only the native app
-      // has so far.
+      // FGN-1: a library outside the engine.
       foreign: async (req) => {
         // TTS-1: the browser speaks, or the app where its web view can't.
         if (req.library === "speech") {
@@ -357,7 +360,8 @@ export class BrowserHost {
           if (this.speech) return this.speech.call(req.name, req.args);
           if (!this.native) return PageSpeech.none(req.name);
         }
-        if (!this.native) throw new Error(`${req.name}: a web page has no ${req.library} library yet; the libreXTalk app and xt do`);
+        if (!this.native && req.library === "database") return this.#database(req.name, req.args);
+        if (!this.native) throw new Error(`${req.name}: a web page has no ${req.library} library; the libreXTalk app and xt do`);
         return this.native.foreign(req.library, req.name, req.args);
       },
       // SHL-1: a shell command, run by the native app, which checks it
@@ -426,6 +430,8 @@ export class BrowserHost {
         const url = urlPath(req.url);
         if (onDisk(url)) return this.native.read(url);
         const path = store(url);
+        // DB-6: a database as it is now.
+        this.databases?.keep();
         // The IDE's SVG icon families (SVI-3) are files beside the page,
         // fetched when a family is loaded, as the IDE's stacks are.
         const beside = path.replace(/^\//, "");
@@ -444,6 +450,22 @@ export class BrowserHost {
         return onDisk(path) ? this.native.write(path, req.data, append) : library.writeFile(store(path), req.data, req.append);
       },
     };
+  }
+
+  /** DB-6: SQLite in the page, loaded when a script opens a database. */
+  async #database(name, args) {
+    if (!this.databases) {
+      if (name !== "openDatabase") return PageDatabases.none(name);
+      try {
+        const bytes = await databaseModuleBytes(await this.databaseText());
+        this.databases = await PageDatabases.start(bytes, this.library, (why) => this.ui.log?.(why, "error"));
+      } catch (e) {
+        return PageDatabases.problem(e?.message ?? e);
+      }
+      // The last changes, when the page is closed or reloaded.
+      globalThis.addEventListener?.("pagehide", () => this.databases.keep());
+    }
+    return this.databases.call(name, args);
   }
 
   /** The system's alert if the app has them (STA-20), else `page()`. */

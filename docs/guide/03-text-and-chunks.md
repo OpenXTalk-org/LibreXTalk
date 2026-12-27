@@ -217,4 +217,4 @@ Rex
 
 Use a file such as `"~/Documents/pets.db"` where the example has `":memory:"`, which keeps nothing. Give values by the names of variables, as with `"tName"` here, rather than joining them into the SQL: then a quote in someone's name can't break it.
 
-Databases work in `xt` and the native apps, not yet in a web page.
+Databases work in `xt`, the native apps, and web pages. In a web page, put the file in `specialFolderPath("support")`, so it is still there on the next visit; browsers keep only about 5 MB, so it suits small databases.

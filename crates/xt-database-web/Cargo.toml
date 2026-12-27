@@ -1,0 +1,16 @@
+[package]
+name = "xt-database-web"
+description = "SQLite databases for libreXTalk in a web page: a WebAssembly module of its own, loaded only when a script opens a database"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+# Only for a web page; elsewhere this crate is empty.
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+xt-database = { path = "../xt-database" }
+xt-core = { path = "../xt-core" }
+# MIT. SQLite's files, kept in memory.
+rsqlite-vfs = "0.2"

@@ -279,6 +279,8 @@ Most of the code was written by an AI assistant (Claude) working with the mainta
 | OXT-Beyond 9.7.1, sandbox runs, 2026-12-26: what the database functions and commands gave for SQLite databases in memory | observed behavior | *observed behavior*: DB-1 to DB-5 |
 | MediaTalk Reference, Oracle Media Objects 1.0.4.9, hypercard.org mirror, its index of 421 entries (no database words); MetaCard Guide (the maintainer's copy), searched for database words; 2026-12-26 | docs | *docs only*: `docs/syntax-origins.md` |
 | SQLite, through the crates `rusqlite` 0.44.0 and `libsqlite3-sys` 0.41.0 | public domain; MIT | *dependency*: `crates/xt-database` |
+| `sqlite-wasm-rs` 0.7.1 (with parts of musl) and `rsqlite-vfs` 0.2.0; `thiserror` 2.0.24 | MIT; thiserror MIT OR Apache-2.0 | *dependency*: `crates/xt-database-web`, SQLite in a web page (DB-6) |
+| SQLite's documentation: Database File Format (bytes 18 and 19), 2026-12-26 | public domain | *docs only*: opening write-ahead logging files in a page (DB-6) |
 | OXT-Beyond 9.7.1's Dictionary, 2026-12-26: `revSpeak` and the other speech commands and functions | docs | *docs only*: TTS-1 to TTS-3 |
 | Apple's headers `AVSpeechSynthesis.h`, `AVMIDIPlayer.h`, and `NSSpeechSynthesizer.h` (macOS SDK), read 2026-12-26; and how the speech APIs behave on macOS 15, measured with small programs of our own at volume 0 | the SDK's license; nothing copied | *docs only*: names and types of the calls (TTS-5, SBK-1) |
 | `objc2` 0.6.5, `objc2-encode` 4.1.0, `objc2-foundation` 0.3.2 (crates.io) | MIT; objc2-foundation MIT OR Zlib OR Apache-2.0 | dependencies of `xt-speech` on macOS (TTS-5) |
