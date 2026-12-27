@@ -8,7 +8,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -80,4 +80,14 @@ test("a standalone carries only the pictures its stack uses", () => {
   // The page here has them all, and the template a place for some.
   assert.match(script, /const XT_PICTURES = "# MetaCard/);
   assert.ok(html.includes("__XT_PICTURES__"));
+});
+
+const program = fileURLToPath(new URL("../apps/xt-app/target/release/xt-app", import.meta.url));
+test("a Mac app's signature covers the whole bundle", { skip: process.platform !== "darwin" || !existsSync(program) }, () => {
+  // STA-31: without it, macOS calls a downloaded copy damaged.
+  const app = join(dir, "Tour.app");
+  const path = (name) => fileURLToPath(new URL(name, import.meta.url));
+  execFileSync(process.execPath, [path("../tools/standalone.mjs"), "--native", path("./tour.xtstack.html"), app], { stdio: "pipe" });
+  // It exits with an error, and so throws, if anything isn't covered.
+  execFileSync("codesign", ["--verify", "--deep", "--strict", app], { stdio: "pipe" });
 });

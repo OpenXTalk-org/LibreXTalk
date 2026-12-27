@@ -176,6 +176,12 @@ async function macApp(out, program, html) {
 </plist>
 `;
   await writeFile(join(out, "Contents", "Info.plist"), plist);
+  // STA-31: sign the finished bundle for no one in particular ("ad hoc",
+  // which needs no Apple account). The linker signs only the Apple Silicon
+  // program, not the page beside it, and macOS calls a downloaded app like
+  // that damaged, with no way to open it anyway. Last, as the signature
+  // covers the files above.
+  execFileSync("codesign", ["--force", "--deep", "--sign", "-", out], { stdio: ["ignore", "ignore", "pipe"] });
 }
 
 function escapeXml(s) {
