@@ -310,13 +310,17 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   Both are standard-library modules, built after the standard library layer exists (roadmap B), each in its own crate.
   Their file access goes through the `Host` and its permission rules.
   Matching their names and parameter order exactly is what makes them drop-in replacements.
-- **revXML built (2026-12-26, XML-1 to XML-7), in the crate `xt-xml`** (native functions, LIB-6; its parser is hand-written, no dependency; the web engine grew by about 90 KB). Matched from the Dictionary and from OXT-Beyond 9.7.1's results.
+- **revXML built (2026-12-26, XML-1 to XML-10), in the crate `xt-xml`** (native functions, LIB-6; its parser is hand-written, no dependency; the web engine grew by about 90 KB). Matched from the Dictionary and from OXT-Beyond 9.7.1's results.
   XML-1: `revXMLCreateTree`, `...WithNamespaces`, and both `...FromFile` (in `stdlib/xml.xt`, as native functions can't read files); UTF-8, UTF-16 by its byte order mark, and ISO-8859-1 by its first line.
   XML-2: spaces between elements are dropped until the element has had other text; `xml:space="preserve"` keeps them.
   XML-3: strict parsing gives `xmlerr, can't parse xml` and the reason on the next line; lenient passes over unknown entities, unclosed elements, and attributes without quotes.
   XML-4: a document's own entities work; one in another file is never read; all uses together may stand for 10 MB, and elements may be 256 deep.
   XML-5: paths, names without prefixes, and the depths, as observed: 0 is the children, not the node itself.
   XML-6: text outside ASCII comes back as UTF-8 data, as in OXT (`docs/oxt-quirks.md`).
+  XML-8 (2026-12-26): XPath 1.0, hand-written from the W3C's recommendation (`xt-xml/src/xpath.rs`): all of it but `id()` and the namespace axis; `XMLEvaluateXPath` gives paths our other functions take, `XMLDataFromXPathQuery` the text; the Dictionary's `/a/[b]` and a last `/` are accepted.
+  With two delimiters the first goes between the texts in a node and the second between nodes: a reading of the Dictionary, to check in OXT-Beyond, as are the paths of texts and attributes.
+  XML-9 (2026-12-26): `XMLValidateDTD` and `XMLAddDTD` (`xt-xml/src/dtd.rs`), from the XML specification's validity rules, parameter entities included; default values aren't added to the tree, and nothing outside the text is read.
+  XML-10 (2026-12-26): with `sendMessages`, the current card gets `XMLStartTree`, `XMLStartNode`, `XMLStartData`, `XMLEndNode`, and `XMLEndTree`, or else the `rev` names, once the whole document has been read; `XMLCreateTree` is a library handler for that.
   XML-7: the commands that change a tree; their result is the new node's path. A name XML can't have is refused, and `revXMLAppend` adds every element (OXT only the first).
   **Names (maintainer, 2026-12-26):** a library's own names are OpenXTalk's without `rev` (`XMLCreateTree`), and OpenXTalk's are synonyms, so imported scripts stay as they are; for every library, and later `speak` (`revSpeak`).
   Not built: messages while reading (`sendMessages`), DTD checking (`revXMLValidateDTD`, `revXMLAddDTD`), XPath, and `revXMLSetMaxEntityAmplification`.

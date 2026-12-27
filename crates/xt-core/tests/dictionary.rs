@@ -292,8 +292,10 @@ fn everything_the_engine_knows_has_an_entry() {
     for name in engine.library_handlers() {
         want("library handler", &name);
     }
-    for name in engine.native_functions() {
-        want("native function", &name);
+    // `xt...` ones are only for the library's own handlers.
+    let native = engine.native_functions();
+    for name in native.iter().filter(|n| !n.starts_with("xt")) {
+        want("native function", name);
     }
     for name in STATEMENTS {
         want("statement", name);

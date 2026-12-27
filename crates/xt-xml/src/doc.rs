@@ -70,7 +70,7 @@ pub struct Doc {
     encoding: String,
     standalone: String,
     /// Comments, instructions, and the DOCTYPE before the root, as written.
-    before: Vec<String>,
+    pub before: Vec<String>,
     after: Vec<String>,
 }
 

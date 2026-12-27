@@ -23,7 +23,7 @@ XMLCreateTree(<xmlText>, <strict>, <makeTree>, <sendMessages>)
 
 The other `XML` functions and commands take this number, and a node's path in the tree, such as `/list/i[2]`: names with `/` between, and a number in brackets where several nodes beside each other have the same name (without one, the first). `/` is the root. Names in paths ignore case. `/list/[1]` is the first piece of text in `list`.
 
-When `strict` is true, text that isn't well-formed XML is an error; when it is false, it is read as well as it can be. When `makeTree` is false the text is only checked, and the result is 0. `sendMessages` must be false: the messages OpenXTalk can send while it reads aren't built yet.
+When `strict` is true, text that isn't well-formed XML is an error; when it is false, it is read as well as it can be. When `makeTree` is false the text is only checked, and the result is 0. When `sendMessages` is true, the current card is told of each part of the document, in order (XML-10): `XMLStartTree`, `XMLStartNode` with the name and the attributes (`name,value`, one a line), `XMLStartData` with a text, `XMLEndNode` with the name, and `XMLEndTree`. OpenXTalk's names for them, `revXMLStartTree`, `revStartXMLNode`, `revStartXMLData`, `revEndXMLNode`, and `revXMLEndTree`, are sent when nothing handles ours. A document with a mistake sends none.
 
 An error comes back as text that begins with `xmlerr`, from this function and all the others.
 
