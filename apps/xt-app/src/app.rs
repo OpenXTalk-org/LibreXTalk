@@ -455,11 +455,12 @@ impl App {
             // The engine's values can't move between threads, so that thread
             // gets the text and reads it again.
             op if files::handles(op) => {
+                let shell = self.shell.load(Ordering::SeqCst);
                 let body = body.to_string();
                 thread::spawn(move || {
                     let answer = xt_core::json::from_json(&body)
                         .map_err(|e| e.to_string())
-                        .and_then(|request| files::answer(&request));
+                        .and_then(|request| files::answer(&request, shell));
                     page(reply(id, answer));
                 });
             }

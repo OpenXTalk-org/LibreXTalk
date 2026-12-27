@@ -6,8 +6,11 @@
 //! Windows. Nothing here uses the network. `apps/xt-app` uses this file
 //! too, so it depends on nothing but `xt-core`.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
 
 use xt_core::SystemFact;
 
@@ -64,6 +67,138 @@ pub fn fact(what: &SystemFact) -> String {
                 .unwrap_or_default()
         }
     }
+}
+
+/// ENV-7: a fact, where a program found in no folder is asked of the
+/// person's shell, the last resort. Only where scripts may run shell
+/// commands, as this runs the shell's setup files; and not when the script
+/// chose `the applicationPaths`, since then it said where to look.
+pub fn fact_or_shell(what: &SystemFact, shell_allowed: bool) -> String {
+    let said = fact(what);
+    match what {
+        SystemFact::ApplicationPath {
+            name,
+            path,
+            folders,
+        } if said.is_empty() && shell_allowed && folders.trim().is_empty() => {
+            if is_built_in(name) {
+                return name.clone();
+            }
+            shell_finds(&person_shell(), name, path, SHELL_LIMIT)
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_default()
+        }
+        _ => said,
+    }
+}
+
+/// Is this a command `shell()` has without a file, as `export` is? Then its
+/// answer is its own name, as `command -v` gives it (ENV-7).
+fn is_built_in(name: &str) -> bool {
+    if cfg!(windows) {
+        // cmd can't be asked, so these are the ones its documentation lists.
+        return CMD_COMMANDS.iter().any(|c| c.eq_ignore_ascii_case(name));
+    }
+    if !is_plain_name(name) {
+        return false;
+    }
+    // The shell `shell()` runs, not the person's: theirs may have others.
+    // It isn't a login shell, so no setup files run.
+    let mut command = Command::new("/bin/sh");
+    command
+        .args(["-c", "command -v \"$XT_NAME\""])
+        .env("XT_NAME", name);
+    output_within(&mut command, SHELL_LIMIT).is_some_and(|said| said.trim_end() == name)
+}
+
+const CMD_COMMANDS: &[&str] = &[
+    "assoc", "break", "call", "cd", "chdir", "cls", "color", "copy", "date", "del", "dir", "echo",
+    "endlocal", "erase", "exit", "for", "ftype", "goto", "if", "md", "mkdir", "mklink", "move",
+    "path", "pause", "popd", "prompt", "pushd", "rd", "rem", "ren", "rename", "rmdir", "set",
+    "setlocal", "shift", "start", "time", "title", "type", "ver", "verify", "vol",
+];
+
+/// Only a name: never an option, a place, or a pattern.
+fn is_plain_name(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with('-') && !name.contains(['/', '\\', ':', '*', '?', '\0'])
+}
+
+/// How long the shell may take: some setup files are slow, and one that
+/// waits for something would never end.
+const SHELL_LIMIT: Duration = Duration::from_secs(3);
+
+/// The shell the person logs in with; on Windows the `where` program.
+fn person_shell() -> PathBuf {
+    if cfg!(windows) {
+        // By its whole path, so no other `where` can run in its place.
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        return Path::new(&root).join("System32").join("where.exe");
+    }
+    std::env::var_os("SHELL")
+        .map(PathBuf::from)
+        .filter(|s| s.is_absolute())
+        .unwrap_or_else(|| PathBuf::from("/bin/sh"))
+}
+
+/// Ask a shell where a program is (ENV-7). As a login shell it reads the
+/// person's setup files, which may add folders our `$PATH` lacks. `which` is
+/// for csh and tcsh, which have no `command`.
+fn shell_finds(shell: &Path, name: &str, path: &str, limit: Duration) -> Option<PathBuf> {
+    if !is_plain_name(name) {
+        return None;
+    }
+    let mut command = Command::new(shell);
+    if cfg!(windows) {
+        // `$PATH:` keeps it from looking in the current folder first.
+        command.arg(format!("$PATH:{name}"));
+    } else {
+        // csh takes `-l` only alone, and reads `.cshrc` without it.
+        let csh = shell.file_name().is_some_and(|n| n == "csh" || n == "tcsh");
+        if !csh {
+            command.arg("-l");
+        }
+        // The name goes in the environment, so nothing in it is a command.
+        command
+            .args(["-c", "command -v \"$XT_NAME\" || which \"$XT_NAME\""])
+            .env("XT_NAME", name);
+    }
+    if !path.is_empty() {
+        command.env("PATH", path);
+    }
+    // A setup file may print something too, and the answer for an alias is no
+    // path: take the last line that is a program.
+    let said = output_within(&mut command, limit)?;
+    let mut paths = said.lines().map(|l| PathBuf::from(l.trim()));
+    if cfg!(windows) {
+        // `where` lists every one, the first being the one that would run.
+        return paths.find(|p| p.is_absolute() && is_program(p));
+    }
+    paths.rfind(|p| p.is_absolute() && is_program(p))
+}
+
+/// What a program prints, unless it takes longer than this; then it is
+/// stopped.
+fn output_within(command: &mut Command, limit: Duration) -> Option<String> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut out = child.stdout.take()?;
+    let (send, receive) = mpsc::channel();
+    // Reading waits, so another thread does it. If something the shell
+    // started keeps the output open, that thread is left behind.
+    std::thread::spawn(move || {
+        let mut said = Vec::new();
+        let _ = out.read_to_end(&mut said);
+        let _ = send.send(said);
+    });
+    let said = receive.recv_timeout(limit).ok();
+    // Harmless if it has ended; `wait` then clears it from the system's list.
+    let _ = child.kill();
+    let _ = child.wait();
+    said.map(|s| String::from_utf8_lossy(&s).into_owned())
 }
 
 /// The application a program is in: on macOS the `.app` around it, which is
@@ -399,6 +534,67 @@ mod tests {
         assert_eq!(own("/A/My.app/Contents/MacOS/my"), "/A/My.app");
         assert_eq!(own("/usr/local/bin/xt"), "/usr/local/bin/xt");
         assert!(Path::new(&fact(&SystemFact::OwnPath)).exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_shell_is_asked_last_and_only_a_program_is_taken() {
+        // ENV-7: with shells of our own, so nobody's setup files run.
+        use std::os::unix::fs::PermissionsExt;
+        let top = std::env::temp_dir().join(format!("xt-shell-{}", std::process::id()));
+        std::fs::create_dir_all(&top).unwrap();
+        let make = |name: &str, text: &str| {
+            let file = top.join(name);
+            std::fs::write(&file, format!("#!/bin/sh\n{text}\n")).unwrap();
+            let mode = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(&file, mode).unwrap();
+            file
+        };
+        let tool = make("xt-hidden-tool", "");
+        // Its setup adds a folder and prints a greeting; then `-l -c <text>`.
+        let setup = format!("PATH=\"$PATH:{}\"; echo Hello", top.display());
+        let shell = make(
+            "myshell",
+            &format!("{setup}\n[ \"$1\" = -l ] && eval \"$3\""),
+        );
+        let csh = make("tcsh", &format!("{setup}\n[ \"$1\" = -c ] && eval \"$2\""));
+        let limit = Duration::from_secs(20);
+        let find = |shell: &Path, name: &str| shell_finds(shell, name, "/usr/bin:/bin", limit);
+        assert_eq!(find(&shell, "xt-hidden-tool"), Some(tool.clone()));
+        assert_eq!(find(&csh, "xt-hidden-tool"), Some(tool));
+        let mark = top.join("mark");
+        let nasty = format!("x; touch {}", mark.display()).replace('/', "$(printf /)");
+        // A built-in command is no file; it is known by its name.
+        assert!(is_built_in("export") && is_built_in("alias"));
+        assert!(!is_built_in("xt-no-such-tool") && !is_built_in(&nasty) && !is_built_in("-v"));
+        for none in ["", "-v", "export", "xt-no-such-tool", "../x", &nasty] {
+            assert_eq!(find(&shell, none), None, "{none}");
+        }
+        assert!(!mark.exists());
+        assert_eq!(find(&top.join("no-shell"), "ls"), None);
+        // One that never ends is stopped.
+        let slow = make("slow", "exec sleep 30");
+        let start = std::time::Instant::now();
+        let none = shell_finds(&slow, "ls", "/bin", Duration::from_millis(200));
+        assert_eq!(none, None);
+        assert!(start.elapsed() < Duration::from_secs(15));
+        std::fs::remove_dir_all(&top).unwrap();
+    }
+
+    #[test]
+    fn no_shell_is_asked_where_it_isnt_allowed_or_needed() {
+        // ENV-7: a name no computer has; with folders of the script's own,
+        // or without permission, the answer is empty without asking.
+        let ask = |folders: &str, allowed| {
+            let what = SystemFact::ApplicationPath {
+                name: "xt-no-such-program".into(),
+                path: String::new(),
+                folders: folders.into(),
+            };
+            fact_or_shell(&what, allowed)
+        };
+        assert_eq!(ask("", false), "");
+        assert_eq!(ask("/no/such", true), "");
     }
 
     #[cfg(unix)]

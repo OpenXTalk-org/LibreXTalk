@@ -120,7 +120,8 @@ pub fn handles(op: &str) -> bool {
 
 /// Do a request about files; the answer is JavaScript. The engine has
 /// already checked that the script may touch this file (URL-3).
-pub fn answer(request: &Value) -> Result<String, String> {
+/// `shell` is whether scripts may run shell commands (ENV-7).
+pub fn answer(request: &Value, shell: bool) -> Result<String, String> {
     let path = field(request, "path");
     let file = local_path(path);
     let cant = |verb: &str, e: std::io::Error| format!("Can't {verb} \"{path}\": {e}");
@@ -212,7 +213,7 @@ pub fn answer(request: &Value) -> Result<String, String> {
                     folder: local_path(&folder).to_string_lossy().into_owned(),
                 }),
                 SystemFact::CommandArguments => crate::payload::arguments().join("\0"),
-                what => system::fact(&what),
+                what => system::fact_or_shell(&what, shell),
             }))
         }
         other => Err(format!("This app can't do \"{other}\"")),
@@ -275,7 +276,7 @@ mod tests {
         let file = script_path(&dir.join("a.txt"));
         let ask = |op: &str, more: &str| {
             let json = format!(r#"{{"op":"{op}","path":{}{more}}}"#, js_string(&file));
-            answer(&xt_core::json::from_json(&json).unwrap())
+            answer(&xt_core::json::from_json(&json).unwrap(), false)
         };
         // "SGk=" is "Hi".
         ask("write", r#","data":"SGk=","append":false"#).unwrap();

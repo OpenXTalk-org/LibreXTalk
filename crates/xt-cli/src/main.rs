@@ -587,7 +587,8 @@ impl Host for StdoutHost {
                 let folder = local_path(folder).to_string_lossy().into_owned();
                 system::fact(&xt_core::SystemFact::DiskSpace { folder })
             }
-            what => system::fact(what),
+            // ENV-7: `appPath` may ask the shell, where shell commands may run.
+            what => system::fact_or_shell(what, self.allow_shell),
         }
         .into()
     }
