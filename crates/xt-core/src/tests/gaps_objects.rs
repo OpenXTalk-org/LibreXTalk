@@ -1262,3 +1262,26 @@ put the hScroll of group "G"
 "#;
     assert_eq!(run(script), vec!["0", "-50", "0", "true", "900", "0"]);
 }
+
+#[test]
+fn groups_and_backgrounds_tell_the_inspector_the_same_properties() {
+    // IDE-5, PRT-16: a background is a group. The Inspector's rows are the
+    // properties a kind declares, so one declared for only one of them is
+    // missing from the other's.
+    let source = include_str!("../stdlib/parts.xt");
+    let declared = |kind: &str| -> Vec<&str> {
+        let mut names: Vec<&str> = source
+            .lines()
+            .skip_while(|l| !l.starts_with(&format!("part {kind} ")))
+            .take_while(|l| *l != "end part")
+            .filter_map(|l| l.trim().strip_prefix("property ")?.split(' ').next())
+            .collect();
+        names.sort_unstable();
+        names
+    };
+    assert!(declared("group").contains(&"clipsToRect"));
+    // Only a background has a picture of its own to show (MHC-15).
+    let mut background = declared("background");
+    background.retain(|name| *name != "showPict");
+    assert_eq!(declared("group"), background);
+}

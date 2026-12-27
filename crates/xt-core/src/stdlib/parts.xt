@@ -135,6 +135,8 @@ part background plural backgrounds, bkgnds, bgs synonyms bkgnd, bg
   -- past it; or a rect it keeps to, moving with the group.
   property clipsToRect default false type boolean
   property boundingRect default "" type rect
+  -- GRP-8: Tab stops once in it, and the arrow keys go from field to field.
+  property tabGroupBehavior default false type boolean
 end part
 
 part card plural cards, cds synonyms cd
@@ -170,6 +172,11 @@ part group plural groups, grps synonyms grp
   property toolTip default ""
   property lockLocation default false type boolean
   property cantSelect default false type boolean
+  property cantDelete default false type boolean
+  -- PRT-19: how see-through it is, and how it is combined with what is
+  -- under it.
+  property blendLevel default 0 type number
+  property ink default "srcCopy" choices "srcCopy,notSrcCopy,reverse,noop,blendMultiply,blendScreen,blendOverlay,blendDarken,blendLighten,blendDodge,blendBurn,blendHardLight,blendSoftLight,blendDifference,blendExclusion,blendPlus"
   -- PRT-16
   messages openControl, closeControl, preOpenControl, openBackground
   messages scrollbarDrag, newGroup, deleteGroup, newBackground, deleteBackground
@@ -188,6 +195,9 @@ part group plural groups, grps synonyms grp
   property radioBehavior default true type boolean
   -- GRP-8: Tab stops once in it, and the arrow keys go from field to field.
   property tabGroupBehavior default false type boolean
+  -- GRP-7: whether it keeps its rect, or a rect it keeps to.
+  property clipsToRect default false type boolean
+  property boundingRect default "" type rect
 end part
 
 part button plural buttons, btns synonyms btn

@@ -288,7 +288,7 @@ send "mouseUp" to button "Next"
 put the short name of this card
 lookDark
 put the stackAppearance of this stack`);
-  assert.deepEqual(ui.out, ["Tour 22", "2", "Colors", "dark"]);
+  assert.deepEqual(ui.out, ["Tour 23", "2", "Colors", "dark"]);
 });
 
 test("no part on a Tour card covers the background's Back or Next button", async () => {
@@ -709,8 +709,8 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     await h.run('put the number of this card of stack "Tour" && the stackAppearance of stack "Tour" && the menubar of stack "Tour"');
     return ui.out.pop().trim();
   };
-  assert.equal(await card("Last Card"), "22 dark");
-  assert.equal(await card("Previous Card"), "21 dark");
+  assert.equal(await card("Last Card"), "23 dark");
+  assert.equal(await card("Previous Card"), "22 dark");
   assert.equal(await card("First Card"), "1 dark");
   assert.equal(await card("Next Card"), "2 dark");
   await menu("View", "First Card");
@@ -980,7 +980,7 @@ send "mouseUp" to button "Run" of card 1 of stack "Message Box"`);
   const shown = (ui.out.at(-1) ?? "").split("\n");
   assert.equal(shown[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
   assert.ok(shown.includes("Hello, libreXTalk!"), ui.out.join(" | "));
-  assert.ok(shown.includes("The Tour has 22 cards"), ui.out.join(" | "));
+  assert.ok(shown.includes("The Tour has 23 cards"), ui.out.join(" | "));
   assert.ok(shown.includes("An empty item plus 5 is 5"), ui.out.join(" | "));
 });
 

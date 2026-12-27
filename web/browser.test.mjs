@@ -7193,6 +7193,29 @@ test("the Tour's Web card shows a video site's page in a webVideo", { skip }, as
   await page.waitFor(`!!document.querySelector('[data-name="Site video"]') && !document.querySelector('[data-name="Media"]')?.checkVisibility?.()`, { what: "the webVideo in the player's place" });
 });
 
+test("the Tour's Speech and data card asks an XML document and a database", { skip }, async () => {
+  // XML-8, DB-6. Nothing is spoken here.
+  const file = join(dir, "tour-data.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  await page.eval(`document.querySelector('.xt-top [data-link="Speech and data"]').scrollIntoView({ block: "nearest" })`);
+  await page.click(`.xt-top [data-link="Speech and data"]`);
+  await page.waitFor(`!!document.querySelector('.xt-top [data-name="Ask XML"]')`, { what: "the card" });
+  await new Promise((r) => setTimeout(r, 800));
+  const found = `(() => { const f = document.querySelector('.xt-top [data-name="Found"]'); return f?.value ?? f?.innerText ?? ""; })()`;
+  await page.click('.xt-top [data-name="Ask XML"]');
+  await page.waitFor(`${found}.includes("//pet[@age > 5]: Tom")`, { what: "the XPath answer" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-tour-data.png`, Buffer.from(data, "base64"));
+  }
+  await page.click('.xt-top [data-name="Ask a database"]');
+  // Without the database module, the card shows what the page says.
+  await page.waitFor(`/Ada\\s+2[^]*Rex\\s+4[^]*Tom\\s+9|database/i.test(${found})`, { what: "the database's answer" });
+  if (process.env.REQUIRE_DATABASE) assert.match(await page.eval(found), /Ada\s+2/);
+});
+
 test("the Tour's Music card has a piano whose keys play", { skip }, async () => {
   // PNO-9: a click on a key sends noteOn, which the card's handler shows
   // and plays; the Welcome card's link still goes there.
