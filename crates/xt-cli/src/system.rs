@@ -301,7 +301,7 @@ fn find_program(name: &str, folders: &[PathBuf]) -> Option<PathBuf> {
     folders.iter().filter(|f| f.is_absolute()).find_map(|f| {
         // On Windows an application is mostly in a folder of its own name.
         let own = cfg!(windows).then(|| f.join(name).join(name));
-        at(f.join(name)).or_else(|| own.and_then(&at))
+        at(f.join(name)).or_else(|| own.and_then(at))
     })
 }
 
