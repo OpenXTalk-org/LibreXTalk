@@ -2013,7 +2013,7 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             }
             // OXT-20: kept, so a save in OXT's format gives it back.
             if bit(f, 24) {
-                set(&mut node, "labelwidth", r.u16()?.to_string());
+                set(&mut node, "titlewidth", r.u16()?.to_string());
             }
             // Bit 22 is F_NO_MARGINS (observed): then no margins follow.
             if !bit(f, 22) {

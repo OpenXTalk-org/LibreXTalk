@@ -1156,6 +1156,101 @@ set the script of field "B" to "on tabKey; put stay; end tabKey"
   assert.ok(await page.eval(`document.activeElement === document.querySelectorAll(".xt-field")[1]`), "B kept the focus");
 });
 
+test("a tab group is one stop for Tab, and the arrows go through it", { skip }, async () => {
+  // GRP-8.
+  const page = await pageWith(`
+create field "Before"
+set the rect of field "Before" to "20,20,200,45"
+create group "G"
+repeat with i = 1 to 3
+  create field ("G" & i) in group "G"
+  set the rect of field ("G" & i) to 20, 30 + 30 * i, 200, 55 + 30 * i
+end repeat
+set the tabGroupBehavior of group "G" to true
+create field "After"
+set the rect of field "After" to "20,160,200,185"
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const at = (name) => page.waitFor(`document.activeElement?.dataset.name === "${name}"`, { what: `focus in ${name}` });
+  await page.click('[data-name="Before"]');
+  await page.key("Tab");
+  await at("G1");
+  await page.key("ArrowDown");
+  await at("G2");
+  await page.key("ArrowLeft");
+  await at("G1");
+  await page.key("ArrowUp");
+  await at("G3");
+  await page.key("Tab");
+  await at("After");
+  await page.key("Tab", { shift: true });
+  await at("G1");
+});
+
+test("a key with Command, Control, or Option held sends its own message", { skip }, async () => {
+  // KEY-14: to the field, or the card; Command's is Control's off a Mac.
+  const page = await pageWith(`
+create field "F"
+set the rect of field "F" to "20,20,200,45"
+set the script of this card to "on commandKeyDown k; put cmd && k; end commandKeyDown" & return & "on optionKeyDown k; put opt && k; if k is not q then pass optionKeyDown; end optionKeyDown"
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const command = process.platform === "darwin" ? { meta: true } : { ctrl: true };
+  await page.key("j", command);
+  await waitForMessage(page, "cmd j");
+  await page.click('[data-name="F"]');
+  await page.key("x", { alt: true });
+  await waitForMessage(page, "opt x");
+  await page.waitFor(`document.querySelector('[data-name="F"]').value === "x"`, { what: "the character typed" });
+  await page.key("q", { alt: true });
+  await waitForMessage(page, "opt q");
+  assert.equal(await page.eval(`document.querySelector('[data-name="F"]').value`), "x", "a refused character isn't typed");
+});
+
+test("a menu button's title is beside it, and its mouse button opens it", { skip }, async () => {
+  // BTN-20, BTN-21, LFD-6.
+  const page = await pageWith(`
+create button "Size"
+set the style of button "Size" to "menu"
+set the menuMode of button "Size" to "option"
+set the text of button "Size" to "Small" & return & "Large"
+set the rect of button "Size" to "20,20,220,44"
+set the titleWidth of button "Size" to 60
+create button "Right"
+set the style of button "Right" to "menu"
+set the menuMode of button "Right" to "popup"
+set the text of button "Right" to "One" & return & "Two"
+set the rect of button "Right" to "20,60,120,84"
+set the menuMouseButton of button "Right" to 3
+create field "L"
+set the rect of field "L" to "20,100,200,160"
+put "a" & return & "b" into field "L"
+set the lockText of field "L" to true
+set the listBehavior of field "L" to true
+set the threeDHilite of field "L" to true
+set the hilitedLine of field "L" to 2
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const box = JSON.parse(await page.eval(`JSON.stringify((() => {
+    const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.width)]; };
+    return { button: r('[data-name="Size"]'), title: r(".xt-menu-title"), text: document.querySelector(".xt-menu-title").textContent };
+  })())`));
+  assert.equal(box.button[1], 140);
+  assert.equal(box.text, "Size");
+  assert.ok(Math.abs(box.title[0] + 60 - box.button[0]) <= 1, JSON.stringify(box));
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-titled.png`, Buffer.from(data, "base64"));
+  }
+  const hilited = JSON.parse(await page.eval(`JSON.stringify((() => { const s = getComputedStyle(document.querySelector(".xt-hilited")); return [s.backgroundColor, s.boxShadow]; })())`));
+  assert.equal(hilited[0], "rgba(0, 0, 0, 0)");
+  assert.match(hilited[1], /inset/);
+  await page.click('[data-name="Right"]');
+  assert.equal(await page.eval(`document.querySelectorAll(".xt-menu").length`), 0, "the left button doesn't open it");
+  await page.eval(`document.querySelector('[data-name="Right"]').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 60, clientY: 70 }))`);
+  await page.waitFor(`document.querySelectorAll(".xt-menu").length === 1`, { what: "the menu" });
+});
+
 test("button styles are drawn as HyperCard drew them", { skip }, async () => {
   // BTN-4: a transparent button has no border; an oval one is round; a
   // shadow button has a shadow.
@@ -3478,8 +3573,14 @@ put "set up"`);
   const ruled = el("Ruled");
   assert.equal(await page.eval(`${ruled}.classList.contains("xt-showlines") && ${ruled}.dir === "rtl"`), true);
   assert.equal(await page.eval(`${ruled}.style.getPropertyValue("--xt-sbw")`), "14px");
-  // Return on its last line goes on to the next field.
-  await page.eval(`(() => { const f = ${ruled}; f.focus(); f.setSelectionRange(3, 3); f.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); })()`);
+  // Return types a line while there is room for one to be seen; on the
+  // last visible line it goes on to the next field.
+  await page.eval(`${ruled}.focus()`);
+  await page.eval(`${ruled}.setSelectionRange(3, 3)`);
+  await page.key("Enter");
+  await page.waitFor(`${ruled}.value === "one\\n"`, { what: "a second line" });
+  await page.eval(`(() => { const f = ${ruled}; f.value = "one\\ntwo\\nthree\\nfour\\nfive"; f.scrollTop = 0; f.focus(); })()`);
+  await page.eval(`(() => { const f = ${ruled}; f.focus(); f.setSelectionRange(24, 24); f.scrollTop = f.scrollHeight; f.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); })()`);
   assert.equal(await page.eval(`document.activeElement === ${el("Next")}`), true);
 });
 

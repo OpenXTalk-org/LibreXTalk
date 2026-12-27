@@ -167,7 +167,6 @@ itemdel
 itemdelimiter
 keyboardtype
 kind
-labelwidth
 layercliprect
 layermode
 leftbalance
@@ -195,7 +194,6 @@ markerfillcolor
 maskpixmapid
 mediatypes
 menumessage
-menumousebutton
 messagemessages
 metadata
 metal
@@ -370,11 +368,9 @@ textdata
 textshift
 theme
 themeclass
-threedhilite
 thumbcolor
 tilt
 timescale
-titlewidth
 tooltipdelay
 traceabort
 tracedelay

@@ -4590,10 +4590,10 @@ impl Parser {
                 };
                 Ok(StmtKind::PopupButton { button, at })
             }
-            // `popup stack "x" [at <point>]`, and `pulldown` and `option`
-            // (MNU-28): the library's xtStackMenu shows it as a menu. Only
+            // `popup stack "x" [at <point>]`, and `pulldown`, `option`, and
+            // `cascade` (MNU-28, MNU-50): the library's xtStackMenu shows it as a menu. Only
             // with a stack next, so handlers with these names still work.
-            "popup" | "pulldown" | "option"
+            "popup" | "pulldown" | "option" | "cascade"
                 if self.is_word_at(1, "stack")
                     || (self.is_word_at(1, "this") && self.is_word_at(2, "stack")) =>
             {
@@ -8168,6 +8168,8 @@ impl Parser {
                 | "openprocesses"
                 | "sockettimeoutinterval"
                 | "dragdata"
+                | "fulldragdata"
+                | "rawdragdata"
                 | "clipboarddata"
                 | "rawclipboarddata"
                 | "fullclipboarddata"
