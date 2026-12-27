@@ -153,7 +153,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `vScrollbar`, `hScrollbar`, `vScroll`, `hScroll` on groups | MC, LC, OXT | A scrolling group | built | SCL-3 |
 | `tabGroupBehavior` | LC, OXT | Tab stops once in a group; arrows go through it | built | GRP-8 |
 | `clipsToRect`, `boundingRect` | LC, OXT | A group that keeps its rect | built | GRP-7 |
-| `unboundedHScroll`, `unboundedVScroll` | LC 6.0, OXT | A group scrolled past what it holds | planned | |
+| `unboundedHScroll`, `unboundedVScroll` | LC 4.6, OXT | A group scrolled past what it holds | built | GRP-9 |
 | `lineInc`, `pageInc`, `thumbSize`, `showValue` | MC, LC, OXT | A scrollbar's steps, how much its thumb covers, and a scale's value in view | built | SCB-3 to SCB-5 |
 | `revert`, `clear`, `seek`, `compact`, `breakpoint` | MC, LC, OXT (`compact` HC) | Go back to the saved stack; delete what is selected; move in an open file; the last two have nothing to do here | built | RVT-1, SEL-20, STR-9, CMP-2, DBG-1 |
 | `sheet`, `drawer` | MC 2.x, LC, OXT | A stack as a modal dialog, and as a palette | built | WIN-48 |

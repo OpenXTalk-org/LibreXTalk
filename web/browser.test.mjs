@@ -6716,6 +6716,28 @@ send report to this card in 200 milliseconds
   await waitForMessage(page, "60,gamma,T");
 });
 
+test("a group scrolls past what it holds", { skip }, async () => {
+  // GRP-9: down it is free, across it has a scrollbar.
+  const page = await pageWith(`
+create group "G"
+set the lockLoc of group "G" to true
+set the rect of group "G" to 20,20,220,120
+create button "B" in group "G"
+set the rect of button "B" to 30,30,400,54
+set the unboundedVScroll of group "G" to true
+set the vScroll of group "G" to -50
+set the hScrollbar of group "G" to true
+set the script of this card to "on report; put the hScroll of group 1 & comma & the vScroll of group 1; send report to me in 200 milliseconds; end report"
+send report to this card in 200 milliseconds
+`);
+  await waitForMessage(page, "0,-50");
+  const down = `document.querySelector('[data-name="B"]').getBoundingClientRect().top - document.querySelector('[data-name="G"]').getBoundingClientRect().top`;
+  assert.equal(Math.round(await page.eval(down)), 60);
+  await page.eval(`document.querySelector('[data-name="G"]').scrollLeft = 40`);
+  await waitForMessage(page, "40,-50");
+  assert.equal(Math.round(await page.eval(down)), 60);
+});
+
 test("a selection begun in a field stops at its edge, and the screen isn't page text", { skip }, async () => {
   // SEL-13.
   const page = await pageWith(`

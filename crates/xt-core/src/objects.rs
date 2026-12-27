@@ -3043,6 +3043,43 @@ impl World {
         self.scrolled.get(&field).copied().unwrap_or_default()
     }
 
+    /// GRP-9: whether a group scrolls past what it holds, `across` or down:
+    /// its unboundedHScroll or unboundedVScroll, while it has no such
+    /// scrollbar.
+    fn scrolls_freely(&self, id: ObjId, across: bool) -> bool {
+        let (unbounded, bar) = if across {
+            ("unboundedhscroll", "hscrollbar")
+        } else {
+            ("unboundedvscroll", "vscrollbar")
+        };
+        self.get(id).is_some_and(|o| {
+            let on = |name: &str| {
+                o.props
+                    .get(name)
+                    .is_some_and(|v| v.text().eq_ignore_ascii_case("true"))
+            };
+            is_group(o.kind) && on(unbounded) && !on(bar)
+        })
+    }
+
+    /// Bring a group's scroll back to where some of what it holds shows.
+    fn scroll_within(&mut self, id: ObjId, across: bool) -> Result<(), XtError> {
+        let far = |rect: String| {
+            rect.split(',')
+                .nth(if across { 2 } else { 3 })
+                .and_then(|n| n.trim().parse::<f64>().ok())
+                .unwrap_or_default()
+        };
+        let most = far(self.get_prop(id, "formattedrect")?) - far(self.get_prop(id, "rect")?);
+        let (mut x, mut y) = self.field_scroll(id);
+        let at = if across { &mut x } else { &mut y };
+        *at = at.min(most).max(0.0);
+        self.scroll_count += 1;
+        self.scrolled.insert(id, (x, y));
+        self.script_scrolls.insert(id, (x, y, self.scroll_count));
+        Ok(())
+    }
+
     pub fn person_scrolled(&mut self, field: ObjId, x: f64, y: f64) {
         self.scrolled.insert(field, (x, y));
     }
@@ -5998,8 +6035,13 @@ impl World {
                 .ok()
                 .filter(|n| n.is_finite())
                 .ok_or_else(|| XtError::new(format!("Expected a number but found \"{value}\"")))?
-                .round()
-                .max(0.0);
+                .round();
+            // GRP-9: a group may scroll past what it holds.
+            let to = if self.scrolls_freely(id, key == "hscroll") {
+                to
+            } else {
+                to.max(0.0)
+            };
             let (mut x, mut y) = self.field_scroll(id);
             *(if key == "hscroll" { &mut x } else { &mut y }) = to;
             self.scroll_count += 1;
@@ -6014,6 +6056,27 @@ impl World {
             }
             if let Some(obj) = self.get_mut(id) {
                 obj.props.insert(key, Value::from(on));
+            }
+            return Ok(());
+        }
+        // GRP-9: bounded again, a group goes back to what it holds.
+        if is_group(kind)
+            && matches!(
+                key.as_str(),
+                "vscrollbar" | "hscrollbar" | "unboundedvscroll" | "unboundedhscroll"
+            )
+        {
+            let on = value.trim().to_lowercase();
+            if on != "true" && on != "false" {
+                return Err(XtError::new(format!("The {key} must be true or false")));
+            }
+            let across = key.contains("hscroll");
+            let was_free = self.scrolls_freely(id, across);
+            if let Some(obj) = self.get_mut(id) {
+                obj.props.insert(key, Value::from(on));
+            }
+            if was_free && !self.scrolls_freely(id, across) {
+                self.scroll_within(id, across)?;
             }
             return Ok(());
         }

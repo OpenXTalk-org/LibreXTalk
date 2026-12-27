@@ -378,8 +378,6 @@ trackcount
 tracks
 twelvehourtime
 umask
-unboundedhscroll
-unboundedvscroll
 unicodeacceleratortext
 unicodeformattedtext
 urlresponse

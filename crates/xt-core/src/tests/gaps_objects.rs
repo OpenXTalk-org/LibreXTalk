@@ -1233,3 +1233,32 @@ fn clr_23_the_colors_by_number() {
     );
     assert_eq!(out, ["red blue green", "12"]);
 }
+
+#[test]
+fn a_group_scrolls_past_what_it_holds() {
+    // GRP-9, from LiveCode's Dictionary.
+    let script = r#"
+create group "G"
+set the lockLoc of group "G" to true
+set the rect of group "G" to 20,20,220,120
+create button "B" in group "G"
+set the rect of button "B" to 30,30,110,300
+set the vScroll of group "G" to -50
+put the vScroll of group "G"
+set the unboundedVScroll of group "G" to true
+set the vScroll of group "G" to -50
+put the vScroll of group "G"
+set the unboundedVScroll of group "G" to false
+put the vScroll of group "G"
+set the unboundedVScroll of group "G" to true
+set the vScroll of group "G" to 5000
+set the vScrollbar of group "G" to true
+put the vScroll of group "G" < 300 and the vScroll of group "G" >= 180
+set the unboundedHScroll of group "G" to true
+set the hScroll of group "G" to 900
+put the hScroll of group "G"
+set the unboundedHScroll of group "G" to false
+put the hScroll of group "G"
+"#;
+    assert_eq!(run(script), vec!["0", "-50", "0", "true", "900", "0"]);
+}

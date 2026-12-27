@@ -125,6 +125,9 @@ part background plural backgrounds, bkgnds, bgs synonyms bkgnd, bg
   -- OpenXTalk; its vScroll and hScroll are kept as a field's are.
   property vScrollbar default false type boolean
   property hScrollbar default false type boolean
+  -- GRP-9: without that scrollbar, whether it scrolls past what it holds.
+  property unboundedVScroll default false type boolean
+  property unboundedHScroll default false type boolean
   -- GRP-4: its radio buttons act as one set: hiliting one turns the
   -- others off. On at first, as in OpenXTalk.
   property radioBehavior default true type boolean
@@ -177,6 +180,9 @@ part group plural groups, grps synonyms grp
   -- OpenXTalk; its vScroll and hScroll are kept as a field's are.
   property vScrollbar default false type boolean
   property hScrollbar default false type boolean
+  -- GRP-9: without that scrollbar, whether it scrolls past what it holds.
+  property unboundedVScroll default false type boolean
+  property unboundedHScroll default false type boolean
   -- GRP-4: its radio buttons act as one set: hiliting one turns the
   -- others off. On at first, as in OpenXTalk.
   property radioBehavior default true type boolean

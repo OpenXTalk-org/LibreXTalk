@@ -240,10 +240,11 @@ unlock moves
 put the number of lines of the movingControls
 wait 40 ticks with messages
 "#;
-    assert_eq!(
-        run(&format!("{TWO_BUTTONS}{script}")),
-        vec!["50,50 50,100", "2", "X 250,50", "Y 150,100"]
-    );
+    let mut said = run(&format!("{TWO_BUTTONS}{script}"));
+    // Each looks at the clock by itself, so when the time is up between the
+    // two, the second one stops a step before the first.
+    said[2..].sort();
+    assert_eq!(said, vec!["50,50 50,100", "2", "X 250,50", "Y 150,100"]);
 }
 
 #[test]
