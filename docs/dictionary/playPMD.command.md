@@ -32,7 +32,7 @@ What is given is told apart by its looks:
 - A number from 1 to 127 is the instrument, if it comes first and something follows it.
 - The first of the rest is the notes, `c4q` if there are none. Given one thing only, it is the notes.
 
-`playPMD_AVMIDIPlayer <notes>, <tempo>, <instrument>, <bank number>, <bank path>` and `playPMD_FluidSynth` take theirs in that order, and `playPMD_videoClip`, `playPMD_Shell`, and `playPMD_MCISendString` the first three. Here all play with the system's own synthesizer, or with FluidSynth's program where the system has none (see [`play`](play.command.md)). An instrument's number counts from 1; the bank number isn't used yet.
+`playPMD_AVMIDIPlayer <notes>, <tempo>, <instrument>, <bank number>, <bank path>` and `playPMD_FluidSynth` take theirs in that order, and `playPMD_videoClip`, `playPMD_Shell`, and `playPMD_MCISendString` the first three. Here all play with the system's own synthesizer, or with libreXTalk's where the system has none (see [`play`](play.command.md)). An instrument's number counts from 1; the bank number isn't used yet.
 
 ## Examples
 

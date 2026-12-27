@@ -11,6 +11,7 @@
 //! The player lives on a thread of its own and never leaves it.
 
 use std::ffi::c_void;
+use std::panic::AssertUnwindSafe;
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::thread;
@@ -19,6 +20,7 @@ use std::time::Duration;
 use crate::player::Player;
 
 use objc2::encode::{Encode, Encoding, RefEncode};
+use objc2::exception;
 use objc2::msg_send;
 use objc2::rc::{autoreleasepool, Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject};
@@ -162,7 +164,21 @@ struct Playing {
 }
 
 impl Playing {
+    /// Apple's player gives an error for bad music, but for a bank it can't
+    /// use it throws an exception, which would end the whole program if it
+    /// weren't caught here (SBK-1). Nothing of the failed player is kept.
     fn load(class: &AnyClass, data: &[u8], bank: Option<&str>) -> Result<Playing, String> {
+        exception::catch(AssertUnwindSafe(|| Playing::make(class, data, bank))).unwrap_or_else(
+            |_| {
+                Err(match bank {
+                    Some(bank) => format!("Can't use the sound bank \"{bank}\""),
+                    None => "The music can't be played".into(),
+                })
+            },
+        )
+    }
+
+    fn make(class: &AnyClass, data: &[u8], bank: Option<&str>) -> Result<Playing, String> {
         let data = NSData::with_bytes(data);
         let bank = bank.map(|b| NSURL::fileURLWithPath(&NSString::from_str(b)));
         // SAFETY: `alloc` of an ordinary class, taken by the `init` below.

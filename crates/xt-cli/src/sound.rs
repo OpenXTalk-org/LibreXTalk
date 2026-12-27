@@ -2,10 +2,7 @@
 //! played by the system's own player, in the background, so the script
 //! goes on. One sound plays at a time; a new one stops the last.
 //!
-//! - macOS: `afplay`, which plays WAV, AIFF, MP3, and AAC.
-//! - Linux: `paplay` (PulseAudio or PipeWire), else `aplay` (ALSA, WAV
-//!   only), else `ffplay` if it is installed.
-//! - Windows: PowerShell's `Media.SoundPlayer`, which plays WAV.
+//! Which program that is, `xt_midi::sound_command` knows.
 //!
 //! No sound library is linked in, so `xt` keeps its dependencies.
 
@@ -47,7 +44,7 @@ impl Speaker {
         ));
         std::fs::write(&path, &sound.data)
             .map_err(|e| XtError::new(format!("can't play \"{}\": {e}", sound.name)))?;
-        let player = player(&path)
+        let player = xt_midi::sound_command(&path)
             .ok_or_else(|| XtError::new("No sound player was found on this computer"))?;
         let stop = Arc::new(AtomicBool::new(false));
         let alive = Arc::new(AtomicBool::new(true));
@@ -119,46 +116,5 @@ impl Speaker {
 impl Drop for Speaker {
     fn drop(&mut self) {
         self.stop();
-    }
-}
-
-/// The command line that plays a file here, if a player is installed.
-fn player(path: &std::path::Path) -> Option<Vec<String>> {
-    let file = path.to_string_lossy().into_owned();
-    if cfg!(target_os = "macos") {
-        return Some(vec!["afplay".into(), file]);
-    }
-    if cfg!(windows) {
-        let quoted = file.replace('\'', "''");
-        return Some(vec![
-            "powershell".into(),
-            "-NoProfile".into(),
-            "-Command".into(),
-            format!("(New-Object Media.SoundPlayer '{quoted}').PlaySync()"),
-        ]);
-    }
-    let have = |name: &str| {
-        Command::new("sh")
-            .args(["-c", &format!("command -v {name}")])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
-    };
-    if have("paplay") {
-        Some(vec!["paplay".into(), file])
-    } else if have("aplay") {
-        Some(vec!["aplay".into(), "-q".into(), file])
-    } else if have("ffplay") {
-        Some(vec![
-            "ffplay".into(),
-            "-nodisp".into(),
-            "-autoexit".into(),
-            "-loglevel".into(),
-            "quiet".into(),
-            file,
-        ])
-    } else {
-        None
     }
 }

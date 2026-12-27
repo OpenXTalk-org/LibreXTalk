@@ -5,7 +5,7 @@ layer: engine, host
 status: built
 synonyms:
 helpers: xtPlayMusic
-rules: SND-2, SND-3, SND-4, SND-5, SND-6, SND-7, SND-8, SND-9, SND-10, PLY-15, SBK-14
+rules: SND-2, SND-3, SND-4, SND-5, SND-6, SND-7, SND-8, SND-9, SND-10, PLY-15, SBK-2, SBK-14
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -44,11 +44,13 @@ A sound that can't be found or played puts the reason in `the result` (`can't fi
 **Instruments** (PLY-15): `with instrument`, `from soundBank`, or `on channel`, in any order, plays the notes with the system's MIDI synthesizer instead of the built-in voices.
 
 - The instrument is one of the 128 of General MIDI, or a GS drum kit, by name or by number from 1: `"Nylon Guitar"` and `25` are the same. Part of a name finds the first with it: `"distorted"` is Distorted Guitar. [`gsInstrumentNames`](gsInstrumentNames.function.md) lists them.
-- The sound bank is an `.sf2` or `.dls` file, or `"internal"` for the player's own sounds, for this music alone; without it, or with empty, [`the defaultSoundBank`](defaultSoundBank.property.md) plays, which is the system's own until you set it.
+- The sound bank is an `.sf2` file, on macOS a `.dls` file too, or `"internal"` for the player's own sounds, for this music alone; without it, or with empty, [`the defaultSoundBank`](defaultSoundBank.property.md) plays, which is the system's own until you set it.
 - The channel is 1 to 16; 10 is the drums' in General MIDI.
 - The notes may have all that [`playSentenceToMIDIData`](playSentenceToMIDIData.function.md) knows: chords, `(c e g)h`, several parts, loudness, pedal, and more.
 
-On macOS, `xt` and the app play with the system's synthesizer. On Windows and Linux they play with FluidSynth, if you have installed its `fluidsynth` program and a sound bank (SBK-15); without them, the nearest built-in voice plays. A web page has a small one of its own (webaudio-tinysynth), which makes all 128 instruments itself: they sound more electronic, and it can't load a sound bank yet, so it plays its own sounds in place of a named one. The page loads it when a stack first plays an instrument, and a standalone web page carries it only if its scripts do. In `xt` on Windows and Linux, the nearest built-in voice plays the notes it can read. [`the sound`](sound.function.md) is `MIDI` while it plays.
+On macOS, `xt` and the app play with the system's synthesizer. On Windows and Linux they have one of their own, RustySynth, which plays with a SoundFont (`.sf2`): the one you name, or the first one found in the system's folders (see [`soundBanks`](soundBanks.function.md)). It can't read `.dls` or `.sf3` banks; the `fluidsynth` program plays those, if you have installed it (SBK-15). With no bank to play, the app uses the web page's instruments, and `xt` its nearest built-in voice, for the notes it can read.
+
+A web page has a small synthesizer (webaudio-tinysynth), which makes all 128 instruments itself; they sound more electronic. When you name an `.sf2` bank in the page's files, RustySynth plays it instead. The page loads each of them when a stack first needs it, and a standalone web page carries only those its scripts use. [`the sound`](sound.function.md) is `MIDI` while it plays.
 
 `xt` plays sounds with the system's own player: `afplay` on macOS; `paplay`, `aplay`, or `ffplay` on Linux; PowerShell on Windows (WAV only). A web page plays them with an `<audio>` element, which browsers allow only after the person has clicked or typed in the page. A host with no sound plays nothing.
 

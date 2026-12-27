@@ -22,7 +22,7 @@ set the defaultSoundBank to <path or "internal">
 
 ## Description
 
-Until it is set, it is the bank that plays here; set it to empty to go back to that. It is never empty: it is a file's path, or `internal`, the sounds the player has itself, in no file. On macOS it starts as the system's own General MIDI bank (see [`soundBanks`](soundBanks.function.md)). Where nothing can play a bank file, as in web pages for now, and on Windows and Linux without the `fluidsynth` program, it is `internal`.
+Until it is set, it is the bank that plays here; set it to empty to go back to that. It is never empty: it is a file's path, or `internal`, the sounds the player has itself, in no file. On macOS it starts as the system's own General MIDI bank (see [`soundBanks`](soundBanks.function.md)). On Windows and Linux it starts as the first `.sf2` bank found in the system's folders. Where there is none, and in web pages, it starts as `internal`.
 
 `from soundBank` in [`play`](play.command.md) uses another bank for that music alone, and doesn't change this.
 

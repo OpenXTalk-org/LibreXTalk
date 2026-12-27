@@ -7,14 +7,12 @@
 //! going to a place and no other rate: those do nothing.
 
 use std::ffi::OsString;
+use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
-use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex};
 
 use crate::player::Player;
+use crate::run::{lock, look_in, Job, Running, TempFile};
 
 /// The `PATH` a script set (ENV-2), in place of this program's own.
 static SET_PATH: Mutex<Option<OsString>> = Mutex::new(None);
@@ -30,17 +28,10 @@ fn program() -> Option<PathBuf> {
     let set = lock(&SET_PATH).clone();
     let path = set.or_else(|| std::env::var_os("PATH")).unwrap_or_default();
     let more = ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"];
-    look_in(std::env::split_paths(&path).chain(more.iter().map(PathBuf::from)))
-}
-
-/// Only whole paths: a program in the folder a stack happens to be opened
-/// from must not run because of its name.
-fn look_in(folders: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
-    let name = format!("fluidsynth{}", std::env::consts::EXE_SUFFIX);
-    folders
-        .filter(|f| f.is_absolute())
-        .map(|f| f.join(&name))
-        .find(|p| p.is_file())
+    look_in(
+        "fluidsynth",
+        std::env::split_paths(&path).chain(more.iter().map(PathBuf::from)),
+    )
 }
 
 pub fn is_there() -> bool {
@@ -53,24 +44,15 @@ pub fn find() -> Option<Box<dyn Player>> {
 
 /// What is loaded: the music in a file of ours, and the bank.
 struct Loaded {
-    file: PathBuf,
+    file: Arc<TempFile>,
     bank: PathBuf,
     seconds: f64,
-}
-
-/// One start of the music, on a thread that waits for the program to end.
-struct Playing {
-    child: Arc<Mutex<Option<Child>>>,
-    stop: Arc<AtomicBool>,
-    thread: JoinHandle<()>,
-    looping: bool,
-    since: Instant,
 }
 
 #[derive(Default)]
 struct State {
     loaded: Option<Loaded>,
-    playing: Option<Playing>,
+    playing: Option<Running>,
     /// Where it was stopped, in seconds.
     place: f64,
 }
@@ -80,15 +62,9 @@ pub struct FluidSynth {
     state: Mutex<State>,
 }
 
-/// A lock that a panicked thread held is still good here: each holds a whole
-/// value at every moment.
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 impl Loaded {
-    fn place(&self, playing: &Playing) -> f64 {
-        let heard = playing.since.elapsed().as_secs_f64();
+    fn place(&self, playing: &Running) -> f64 {
+        let heard = playing.heard();
         if playing.looping && self.seconds > 0.0 {
             heard % self.seconds
         } else {
@@ -105,20 +81,13 @@ impl State {
         if let Some(loaded) = &self.loaded {
             self.place = loaded.place(&playing);
         }
-        playing.stop.store(true, Ordering::SeqCst);
-        if let Some(child) = lock(&playing.child).as_mut() {
-            // Only our own; it may have just ended by itself.
-            let _ = child.kill();
-        }
-        let _ = playing.thread.join();
+        playing.stop();
     }
 
     fn forget(&mut self) {
         self.stop();
         self.place = 0.0;
-        if let Some(loaded) = self.loaded.take() {
-            let _ = std::fs::remove_file(loaded.file);
-        }
+        self.loaded = None;
     }
 }
 
@@ -151,7 +120,11 @@ impl Player for FluidSynth {
         }
         let mut state = lock(&self.state);
         state.forget();
-        let file = write_file(data).map_err(|e| format!("Can't write the music: {e}"))?;
+        let file = TempFile::new("mid").and_then(|(file, mut to)| {
+            to.write_all(data)?;
+            Ok(Arc::new(file))
+        });
+        let file = file.map_err(|e| format!("Can't write the music: {e}"))?;
         state.loaded = Some(Loaded {
             file,
             bank: bank.to_path_buf(),
@@ -166,45 +139,17 @@ impl Player for FluidSynth {
         let Some(loaded) = &state.loaded else {
             return;
         };
-        let (program, bank, file) = (
-            self.program.clone(),
-            loaded.bank.clone(),
-            loaded.file.clone(),
-        );
-        let child = Arc::new(Mutex::new(None));
-        let stop = Arc::new(AtomicBool::new(false));
-        let (its_child, its_stop) = (child.clone(), stop.clone());
-        let thread = thread::spawn(move || loop {
-            {
-                // Held while starting, so a stop finds the child or comes
-                // before it.
-                let mut child = lock(&its_child);
-                if its_stop.load(Ordering::SeqCst) {
-                    return;
-                }
-                let mut command = Command::new(&program);
-                // No MIDI input, no commands typed, no greeting.
-                command.args(["-n", "-i", "-q"]).arg(&bank).arg(&file);
-                command.stdin(Stdio::null());
-                command.stdout(Stdio::null()).stderr(Stdio::null());
-                match command.spawn() {
-                    Ok(started) => *child = Some(started),
-                    Err(_) => return,
-                }
-            }
-            let went_well = wait(&its_child);
-            // One that fails would only fail again.
-            if !looping || !went_well || its_stop.load(Ordering::SeqCst) {
-                return;
-            }
-        });
-        state.playing = Some(Playing {
-            child,
-            stop,
-            thread,
-            looping,
-            since: Instant::now(),
-        });
+        // No MIDI input, no commands typed, no greeting.
+        let mut words: Vec<OsString> = vec![self.program.clone().into()];
+        words.extend(["-n", "-i", "-q"].map(OsString::from));
+        words.extend([
+            loaded.bank.clone().into(),
+            loaded.file.path().as_os_str().into(),
+        ]);
+        let file = loaded.file.clone();
+        state.playing = Some(Running::start(looping, move |_| {
+            Some(Job { words, _file: file })
+        }));
     }
 
     fn stop(&self) {
@@ -213,10 +158,7 @@ impl Player for FluidSynth {
 
     fn is_playing(&self) -> bool {
         let state = lock(&self.state);
-        state
-            .playing
-            .as_ref()
-            .is_some_and(|p| !p.thread.is_finished())
+        state.playing.as_ref().is_some_and(|p| !p.is_over())
     }
 
     fn length(&self) -> f64 {
@@ -238,69 +180,56 @@ impl Player for FluidSynth {
     fn finish(&self) {
         let playing = lock(&self.state).playing.take();
         if let Some(playing) = playing {
-            if playing.looping {
-                lock(&self.state).playing = Some(playing);
-                self.stop();
-            } else {
-                let _ = playing.thread.join();
-            }
+            playing.finish();
         }
     }
 }
 
-/// Wait for the program to end, leaving it free to be stopped meanwhile.
-/// Did it end well?
-fn wait(child: &Mutex<Option<Child>>) -> bool {
-    loop {
-        let ended = match lock(child).as_mut() {
-            Some(child) => child.try_wait(),
-            None => return false,
-        };
-        match ended {
-            Ok(None) => thread::sleep(Duration::from_millis(20)),
-            Ok(Some(status)) => return status.success(),
-            Err(_) => return false,
-        }
-    }
-}
-
-/// SoundFonts and DLS files are both RIFF files.
+/// Is this a whole SoundFont or DLS file? Both are RIFF files, made of parts
+/// that each say their name and size: a SoundFont's instruments are in the
+/// list `pdta`, a DLS bank's in `lins`.
 fn is_bank(path: &Path) -> bool {
-    use std::io::Read;
-    let mut start = [0; 4];
-    let read = std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut start));
-    read.is_ok() && &start == b"RIFF"
-}
-
-/// A new file of ours in the system's folder for such files.
-fn write_file(data: &[u8]) -> std::io::Result<PathBuf> {
-    use std::io::Write;
-    static COUNT: AtomicU32 = AtomicU32::new(0);
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    let name = format!(
-        "librextalk-{}-{}-{}.mid",
-        std::process::id(),
-        now.map_or(0, |t| t.as_nanos()),
-        COUNT.fetch_add(1, Ordering::Relaxed)
-    );
-    let path = std::env::temp_dir().join(name);
-    // Never one that is there already, such as another person's link.
-    let mut file = std::fs::File::create_new(&path)?;
-    file.write_all(data)?;
-    Ok(path)
+    let look = || -> std::io::Result<bool> {
+        let mut file = BufReader::new(std::fs::File::open(path)?);
+        let length = file.get_ref().metadata()?.len();
+        let mut head = [0; 12];
+        file.read_exact(&mut head)?;
+        let instruments = match (&head[..4], &head[8..]) {
+            (b"RIFF", b"sfbk") => b"pdta",
+            (b"RIFF", b"DLS ") => b"lins",
+            _ => return Ok(false),
+        };
+        let mut at = 12;
+        while at + 12 <= length {
+            file.seek(SeekFrom::Start(at))?;
+            file.read_exact(&mut head)?;
+            let size = u32::from_le_bytes([head[4], head[5], head[6], head[7]]);
+            // Parts start at even places.
+            let end = at + 8 + u64::from(size);
+            if &head[..4] == b"LIST" && &head[8..] == instruments {
+                return Ok(end <= length);
+            }
+            at = end + end % 2;
+        }
+        Ok(false)
+    };
+    look().unwrap_or(false)
 }
 
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+    use std::thread;
+    use std::time::{Duration, Instant};
 
     /// A folder with a bank and a `fluidsynth` that makes no sound: it
     /// writes down what it is given and takes a while.
     fn pretend(name: &str, seconds: &str) -> (PathBuf, FluidSynth) {
         let folder = std::env::temp_dir().join(format!("xt-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("bank.sf2"), b"RIFF....").unwrap();
+        let bank = Path::new(env!("CARGO_MANIFEST_DIR")).join("../xt-synth/tests/sine.sf2");
+        std::fs::copy(bank, folder.join("bank.sf2")).unwrap();
         let program = folder.join("fluidsynth");
         let log = folder.join("log");
         let script = format!(
@@ -375,7 +304,10 @@ mod tests {
         assert!(player.load(&song(), None).is_err());
         assert!(player.load(b"no", Some(&folder.join("bank.sf2"))).is_err());
         // Found by its folder, and never from a relative one.
-        let there = look_in([PathBuf::from("."), folder.clone()].into_iter());
+        let there = look_in(
+            "fluidsynth",
+            [PathBuf::from("."), folder.clone()].into_iter(),
+        );
         assert_eq!(there, Some(not_a_bank));
         std::fs::remove_dir_all(folder).unwrap();
     }

@@ -17,7 +17,7 @@ import { at, idePage } from "./bundler.mjs";
 import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
 import { databaseScript } from "./database.mjs";
 import { buildPage as guidePage } from "./guide.mjs";
-import { synthScript } from "./synth.mjs";
+import { bankScript, synthScript } from "./synth.mjs";
 
 const out = resolve(process.argv[2] ?? at("target/web/librextalk.html"));
 let html = await idePage();
@@ -35,6 +35,10 @@ await writeFile(resolve(dirname(out), "dictionary.html"), dictionaryPage(readEnt
 await writeFile(resolve(dirname(out), "guide.html"), guidePage());
 // The instruments the page loads when a stack first plays one (SBK-14).
 await writeFile(resolve(dirname(out), "xt-synth.js"), await synthScript());
+// And the player for sound banks (SBK-2).
+const banks = await bankScript();
+if (banks) await writeFile(resolve(dirname(out), "xt-soundbank.js"), banks);
+else console.log("Without sound banks: build xt-synth first to have them (tools/synth.mjs).");
 // SQLite, which the page loads when a stack opens a database (DB-6).
 const database = await databaseScript();
 if (database) await writeFile(resolve(dirname(out), "xt-database.js"), database);

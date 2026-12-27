@@ -35,5 +35,8 @@ pub trait Player: Send {
 pub struct Offer {
     pub name: &'static str,
     pub is_there: fn() -> bool,
+    /// Whether it plays with this bank, by a look at the file, to choose
+    /// among the banks there are when a script names none.
+    pub reads: fn(&Path) -> bool,
     pub find: fn() -> Option<Box<dyn Player>>,
 }

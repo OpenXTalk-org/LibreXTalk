@@ -13,6 +13,8 @@ mod length;
 mod names;
 #[cfg(feature = "system")]
 mod player;
+#[cfg(feature = "system")]
+mod run;
 mod sentence;
 mod smf;
 #[cfg(feature = "system")]
@@ -23,6 +25,8 @@ pub use length::length;
 pub use names::instrument;
 #[cfg(feature = "system")]
 pub use player::{Offer, Player};
+#[cfg(feature = "system")]
+pub use run::sound_command;
 pub use sentence::{read, read_on, Event, Song, What, DRUMS, TICKS};
 pub use smf::write;
 #[cfg(feature = "system")]

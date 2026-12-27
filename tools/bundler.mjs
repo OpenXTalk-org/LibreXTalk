@@ -132,7 +132,7 @@ export async function idePage(extra = {}) {
   // so the File menu can build one offline (STA-2).
   const player = await buildPage(
     "web/player.html",
-    { XT_STACK_NAME: "__XT_STACK_NAME__", XT_STACK_TEXT: "__XT_STACK_TEXT__", XT_PICTURES: "__XT_PICTURES__", XT_DATABASE_TEXT: "__XT_DATABASE__", XT_SYNTH_TEXT: "__XT_SYNTH__" },
+    { XT_STACK_NAME: "__XT_STACK_NAME__", XT_STACK_TEXT: "__XT_STACK_TEXT__", XT_PICTURES: "__XT_PICTURES__", XT_DATABASE_TEXT: "__XT_DATABASE__", XT_SYNTH_TEXT: "__XT_SYNTH__", XT_BANK_TEXT: "__XT_BANK__" },
     { engine: false },
   );
   const text = (path) => readFile(at(path), "utf8");

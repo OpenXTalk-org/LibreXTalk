@@ -37,6 +37,8 @@ jobs:
       - run: cargo build --locked -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
       # SQLite for web pages (DB-6), with the runner's own clang.
       - run: cargo build --locked -p xt-database-web --profile wasm-release --target wasm32-unknown-unknown
+      # The player for sound banks (SBK-2).
+      - run: cargo build --locked -p xt-synth --profile wasm-release --target wasm32-unknown-unknown
       # Only publish a build whose browser tests pass.
       - run: node --test crates/xt-wasm/js/test.mjs web/test.mjs web/bundle.test.mjs web/backend.test.mjs web/dictionary.test.mjs
         env:
@@ -50,6 +52,7 @@ jobs:
           # bundle.mjs wrote it beside the page (DB-6).
           test -s _site/xt-database.js
           test -s _site/xt-synth.js
+          test -s _site/xt-soundbank.js
           node tools/dictionary.mjs _site/dictionary.html
           node tools/guide.mjs _site/guide.html
           cp target/wasm32-unknown-unknown/wasm-release/xt_wasm.wasm _site/engine/

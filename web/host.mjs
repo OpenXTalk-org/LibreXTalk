@@ -30,8 +30,8 @@
 // In a native app (STA-5) there are real files: `native` (native.mjs) shows
 // the system's file dialogs, and full paths are on the disk.
 
-import { databaseModuleBytes, databaseModuleText, PageDatabases } from "./database.mjs";
-import { PageMusic } from "./music.mjs";
+import { databaseModuleBytes, databaseModuleText, databaseTextOf, PageDatabases } from "./database.mjs";
+import { bankModuleText, BankMusic, PageMusic } from "./music.mjs";
 import { PageSpeech } from "./speech.mjs";
 import { after } from "./timer.mjs";
 import { acceptFor } from "./ui.mjs";
@@ -75,6 +75,8 @@ export class BrowserHost {
     this.databaseText = databaseModuleText;
     /** Gives the page's General MIDI player, or null (SBK-14). */
     this.startMusic = () => PageMusic.start();
+    /** The same for music with a sound bank (SBK-2). */
+    this.startBankMusic = async () => BankMusic.start(await databaseModuleBytes((await bankModuleText()).split("\n").pop()));
   }
 
   /** Run a script to the end. Rejects with the script's error. */
@@ -470,6 +472,7 @@ export class BrowserHost {
     clearTimeout(this.midi.timer);
     this.midi = null;
     this.pageMusic?.stop();
+    this.bankMusic?.stop();
     this.midiStopped = this.native?.foreign("music", "xtStopMIDI", "").catch(() => {});
   }
 
@@ -491,11 +494,11 @@ export class BrowserHost {
     const done = (seconds) => {
       playing.timer = setTimeout(() => this.engine.soundDone("MIDI"), seconds * 1000);
     };
-    const [data, , loops] = args.split(",").map((one) => one.slice(1));
+    const [data, bank, loops] = args.split(",").map((one) => one.slice(1));
     const looping = atob(loops ?? "") === "true";
     try {
       let answer = this.native ? await this.native.foreign("music", name, args) : nothing;
-      if (answer === nothing) answer = await this.#pageMusic(playing, data, looping);
+      if (answer === nothing) answer = await this.#pageMusic(playing, data, looping, name === "xtPlayMIDIWith" && bank ? `t${bank}` : "");
       const seconds = Number(atob(answer.slice(1)));
       if (!looping && answer.startsWith("t") && seconds > 0) done(seconds);
       if (answer.startsWith("e")) done(0);
@@ -506,13 +509,38 @@ export class BrowserHost {
     }
   }
 
-  /** Play with the page's instruments: the length, or empty with none. */
-  async #pageMusic(playing, data, looping) {
+  /** Play with a bank in the page's files, or with the page's instruments:
+   *  the length, or empty with neither. */
+  async #pageMusic(playing, data, looping, bank) {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    // In an app, a bank is a file of the computer's, which the app plays.
+    if (bank && !this.native) {
+      const path = databaseTextOf(bank);
+      if (!this.library.exists(path)) throw new Error(`There is no sound bank at "${path}"`);
+      try {
+        this.bankMusic ??= await this.startBankMusic();
+      } catch (e) {
+        // The page's own instruments are better than none.
+        this.ui.log?.(e?.message ?? String(e), "error");
+      }
+      if (this.bankMusic) {
+        if (this.midi !== playing) return `t${btoa("0")}`;
+        try {
+          return `t${btoa(String(this.bankMusic.play(bytes, looping, this.library.readFile(path))))}`;
+        } catch (e) {
+          // A module that failed outright is no use any more.
+          if (e instanceof WebAssembly.RuntimeError) {
+            this.bankMusic = null;
+            throw new Error(`The sound bank "${path}" is damaged`);
+          }
+          throw new Error(`Can't use the sound bank "${path}": ${e.message}`);
+        }
+      }
+    }
     this.pageMusic ??= await this.startMusic();
     if (!this.pageMusic) return "t";
     // Another sound, or a stop, came while it loaded.
     if (this.midi !== playing) return `t${btoa("0")}`;
-    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
     return `t${btoa(String(this.pageMusic.play(bytes, looping)))}`;
   }
 
