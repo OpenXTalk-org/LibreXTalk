@@ -1,10 +1,13 @@
-//! Playing MIDI data with the system's own synthesizer (SBK-1), and the
-//! sound banks it can use. Where there is none, `xtPlayMIDI` answers empty
+//! Playing MIDI data with the system's own synthesizer (SBK-1) or the
+//! `fluidsynth` program (SBK-15), and the sound banks they can use. Where
+//! there is neither, `xtPlayMIDI` answers empty
 //! and the standard library plays the notes in the engine's own voices.
 
 #[cfg(target_os = "macos")]
 #[path = "apple.rs"]
 mod apple;
+#[path = "command.rs"]
+mod command;
 
 use std::path::{Path, PathBuf};
 
@@ -18,9 +21,21 @@ const PLAYERS: &[Offer] = &[
     #[cfg(target_os = "macos")]
     Offer {
         name: "AVMIDIPlayer",
+        is_there: || true,
         find: apple::Apple::find,
     },
+    // SBK-15: a program of the person's own, after everything built in.
+    Offer {
+        name: "FluidSynth",
+        is_there: command::is_there,
+        find: command::find,
+    },
 ];
+
+/// The one that would be used.
+fn offered() -> Option<&'static Offer> {
+    PLAYERS.iter().find(|p| (p.is_there)())
+}
 
 /// What a script may ask the host about (LIB-4): the bank used when none
 /// is named, and which player there is.
@@ -28,11 +43,11 @@ pub fn host_info(key: &str) -> Option<String> {
     match key {
         // Only a bank something here can play; with none, the engine says
         // `internal` (SBK-13).
-        "defaultSoundBank" if PLAYERS.is_empty() => None,
+        "defaultSoundBank" if offered().is_none() => None,
         "defaultSoundBank" => sound_banks()
             .first()
             .map(|b| b.to_string_lossy().into_owned()),
-        "midiPlayer" => PLAYERS.first().map(|p| p.name.to_string()),
+        "midiPlayer" => offered().map(|p| p.name.to_string()),
         _ => None,
     }
 }
@@ -105,6 +120,10 @@ impl Music {
                 let Some(player) = self.player() else {
                     return Ok(Value::default());
                 };
+                // Then our own voices play, as with no player.
+                if bank.is_none() && player.needs_bank() {
+                    return Ok(Value::default());
+                }
                 let seconds = player
                     .load(&data.unwrap_or_default(), bank.as_deref())
                     .map_err(XtError::new)?;
@@ -296,10 +315,12 @@ mod tests {
         let mut music = Music::with(&[
             Offer {
                 name: "missing",
+                is_there: || false,
                 find: || None,
             },
             Offer {
                 name: "paper",
+                is_there: || true,
                 find: || Some(Box::new(Paper)),
             },
         ]);

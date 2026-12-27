@@ -149,7 +149,7 @@ The palette is told once, when your script has finished, so however much the scr
 
 ## Playing music
 
-[`play`](../dictionary/play.command.md) plays notes: a letter, an octave (`4` begins at middle C), and a length (`w` whole, `h` half, `q` quarter, `e` eighth). Name an instrument, and a synthesizer plays it, chords in parentheses too. On macOS it is the system's own; in a web page it is a small one, which sounds more electronic:
+[`play`](../dictionary/play.command.md) plays notes: a letter, an octave (`4` begins at middle C), and a length (`w` whole, `h` half, `q` quarter, `e` eighth). Name an instrument, and a synthesizer plays it, chords in parentheses too. On macOS it is the system's own; on Windows and Linux it is FluidSynth, if you install it and a sound bank; in a web page it is a small one, which sounds more electronic:
 
 ```xtalk norun
 play "flute" "c5q d e c"

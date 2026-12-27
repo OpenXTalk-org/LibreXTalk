@@ -31,7 +31,7 @@ What is given is told apart by its looks:
 - A path ending in `.sf2`, `.sf3`, or `.dls` is the sound bank. The path of a program to play with is left out.
 - The first of the rest is the notes, `c4q` if there are none. Given one thing only, it is the notes.
 
-`playPMD_AVMIDIPlayer <notes>, <tempo>, <instrument>, <bank number>, <bank path>` and `playPMD_FluidSynth` take theirs in that order, and `playPMD_videoClip`, `playPMD_Shell`, and `playPMD_MCISendString` the first three. Here all play with the system's own synthesizer. An instrument's number counts from 1; the bank number isn't used yet.
+`playPMD_AVMIDIPlayer <notes>, <tempo>, <instrument>, <bank number>, <bank path>` and `playPMD_FluidSynth` take theirs in that order, and `playPMD_videoClip`, `playPMD_Shell`, and `playPMD_MCISendString` the first three. Here all play with the system's own synthesizer, or with FluidSynth's program where the system has none (see [`play`](play.command.md)). An instrument's number counts from 1; the bank number isn't used yet.
 
 ## Examples
 

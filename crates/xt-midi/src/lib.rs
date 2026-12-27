@@ -8,6 +8,8 @@
 //! `docs/design/play-notation.md`, whose section 6 lists what is done
 //! differently on purpose.
 
+#[cfg(feature = "system")]
+mod length;
 mod names;
 #[cfg(feature = "system")]
 mod player;
@@ -16,6 +18,8 @@ mod smf;
 #[cfg(feature = "system")]
 mod system;
 
+#[cfg(feature = "system")]
+pub use length::length;
 pub use names::instrument;
 #[cfg(feature = "system")]
 pub use player::{Offer, Player};
