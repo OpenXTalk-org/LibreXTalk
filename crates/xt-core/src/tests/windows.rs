@@ -3701,6 +3701,28 @@ fn link_colors_are_the_stacks_or_the_global_ones() {
 }
 
 #[test]
+fn links_in_a_dark_stack_are_light_unless_colored() {
+    // STY-10: the default dark blue can't be read on a dark card, so a dark
+    // stack's links have lighter defaults; a color someone set stays, and
+    // the property still tells the default OpenXTalk has.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let mut links = |script: &str| {
+        interp.run_source(script, &mut host).unwrap();
+        format!("{:?}", interp.view()).to_uppercase()
+    };
+    let light = links("set the stackAppearance of this stack to \"light\"");
+    assert!(light.contains("#0000EE") && !light.contains("#7DB0FF"));
+    let dark = links("set the stackAppearance of this stack to \"dark\"");
+    for want in ["#7DB0FF", "#FF8A80", "#C9A6F5"] {
+        assert!(dark.contains(want), "{want} in {dark}");
+    }
+    let own = links("set the linkColor of this stack to \"0,128,0\"\nput the linkColor");
+    assert!(own.contains("#008000") && !own.contains("#7DB0FF"));
+    assert_eq!(host.out, vec!["0,0,238"]);
+}
+
+#[test]
 fn click_at_over_a_field_sets_the_click_functions() {
     // EVT-23: lines of textHeight (16 for textSize 12), characters 6
     // wide, inside margins of 4, as the engine lays text out elsewhere.

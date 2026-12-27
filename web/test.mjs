@@ -289,7 +289,25 @@ send "mouseUp" to button "Next"
 put the short name of this card
 lookDark
 put the stackAppearance of this stack`);
-  assert.deepEqual(ui.out, ["Tour 26", "2", "Colors", "dark"]);
+  assert.deepEqual(ui.out, ["Tour 27", "2", "Windows", "dark"]);
+});
+
+test("the Tour's cards are in groups, and its Welcome card links to them in that order", async () => {
+  // Maintainer, 2026-12-27: cards about the same thing are together.
+  const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
+  const cards = [...tour.matchAll(/<xt-card id="\d+"[^>]* name="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(cards, [
+    "Welcome",
+    "Styled text", "Lists and lines", "Fields",
+    "Choosing and finding", "Buttons", "Parts",
+    "Windows", "Screen and paper",
+    "Colors", "Gradients", "Effects", "Pictures", "Image tools", "Painting", "Brushes", "Paths", "Editing", "Motion",
+    "Music", "Speech", "Web",
+    "JSON, XML, databases", "Lists and dictionaries", "Tables",
+    "More", "Try the language",
+  ]);
+  const intro = tour.slice(tour.indexOf('name="Intro"'), tour.indexOf("</xt-field>", tour.indexOf('name="Intro"')));
+  assert.deepEqual([...intro.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), cards.slice(1));
 });
 
 test("no part on a Tour card covers the background's Back or Next button", async () => {
@@ -761,8 +779,8 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     await h.run('put the number of this card of stack "Tour" && the stackAppearance of stack "Tour" && the menubar of stack "Tour"');
     return ui.out.pop().trim();
   };
-  assert.equal(await card("Last Card"), "26 dark");
-  assert.equal(await card("Previous Card"), "25 dark");
+  assert.equal(await card("Last Card"), "27 dark");
+  assert.equal(await card("Previous Card"), "26 dark");
   assert.equal(await card("First Card"), "1 dark");
   assert.equal(await card("Next Card"), "2 dark");
   await menu("View", "First Card");
@@ -1032,7 +1050,7 @@ send "mouseUp" to button "Run" of card 1 of stack "Message Box"`);
   const shown = (ui.out.at(-1) ?? "").split("\n");
   assert.equal(shown[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
   assert.ok(shown.includes("Hello, libreXTalk!"), ui.out.join(" | "));
-  assert.ok(shown.includes("The Tour has 26 cards"), ui.out.join(" | "));
+  assert.ok(shown.includes("The Tour has 27 cards"), ui.out.join(" | "));
   assert.ok(shown.includes("Six times seven is 42.") && shown.includes("Month 12 of 2026"), ui.out.join(" | "));
   assert.ok(shown.includes("An empty item plus 5 is 5"), ui.out.join(" | "));
 });

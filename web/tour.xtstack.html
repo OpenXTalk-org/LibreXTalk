@@ -292,52 +292,18 @@ end lookDark
     <xt-button id="4" name="Next" label="Next ▶" cantselect="true" rect="384,258,484,284"></xt-button>
   </xt-background>
   <xt-card id="2" xt-background="1" name="Welcome">
-    <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="13" vscrollbar="true">
+    <xt-field id="5" name="Intro" locktext="true" rect="16,10,484,210" textsize="13" vscrollbar="true">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the View menu, or a link:</p>
-      <p>New: <a href="Lists and lines">Lists and lines</a>, <a href="Choosing and finding">Choosing and finding</a>, <a href="Screen and paper">Screen and paper</a>, <a href="Music">Music</a></p>
-      <p><a href="Styled text">Styled text</a>, <a href="Fields">Fields</a>, <a href="Buttons">Buttons</a>, <a href="Windows">Windows</a>, <a href="Tables">Tables</a>, <a href="Lists and dictionaries">Lists and dictionaries</a>, and <a href="Speech and data">Speech and data</a></p>
-      <p><a href="Pictures">Pictures</a>, <a href="Image tools">Image tools</a>, <a href="Editing">Editing</a>, <a href="Painting">Painting</a> with <a href="Brushes">tonal brushes</a>, <a href="Paths">Paths</a>, <a href="Effects">Effects</a>, <a href="Gradients">Gradients</a>, <a href="Colors">Colors</a>, and <a href="Motion">Motion</a></p>
-      <p><a href="Parts">Parts</a> written in xTalk, <a href="More">More</a>: dialogs and timers, the <a href="Web">Web</a>, and <a href="Try the language">scripts to try</a></p>
+      <p><b>Text:</b> <a href="Styled text">Styled text</a>, <a href="Lists and lines">Lists and lines</a>, <a href="Fields">Fields</a></p>
+      <p><b>Controls:</b> <a href="Choosing and finding">Choosing and finding</a>, <a href="Buttons">Buttons</a>, <a href="Parts">Parts written in xTalk</a></p>
+      <p><b>Windows:</b> <a href="Windows">Windows</a>, <a href="Screen and paper">Screen and paper</a></p>
+      <p><b>Pictures:</b> <a href="Colors">Colors</a>, <a href="Gradients">Gradients</a>, <a href="Effects">Effects</a>, <a href="Pictures">Pictures</a>, <a href="Image tools">Image tools</a>, <a href="Painting">Painting</a>, <a href="Brushes">Brushes</a>, <a href="Paths">Paths</a>, <a href="Editing">Editing</a>, <a href="Motion">Motion</a></p>
+      <p><b>Sound and web:</b> <a href="Music">Music</a>, <a href="Speech">Speech</a>, <a href="Web">Web</a></p>
+      <p><b>Data:</b> <a href="JSON, XML, databases">JSON, XML, databases</a>, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Tables">Tables</a></p>
+      <p><b>Scripts:</b> <a href="More">Dialogs and timers</a>, <a href="Try the language">Try the language</a></p>
     </xt-field>
     <xt-button id="6" name="Effects" label="Show the visual effects" rect="16,216,236,244"></xt-button>
-  </xt-card>
-  <xt-card id="7" xt-background="1" name="Parts">
-    <xt-field id="8" name="About parts" locktext="true" rect="16,16,484,70">
-      <p>These counters are a kind of object written in xTalk with part Counter extends group ... end part: a typed property, the parts it contains, and its own handlers.</p>
-    </xt-field>
-    <xt-group id="9" xt-part="Counter" name="Apples" rect="16,84,144,112">
-      <xt-button id="10" name="minus" label="-" rect="16,84,48,112"></xt-button>
-      <xt-field id="11" name="display" locktext="true" rect="52,84,108,112" textalign="center">
-        <p>0</p>
-      </xt-field>
-      <xt-button id="12" name="plus" label="+" rect="112,84,144,112"></xt-button>
-    </xt-group>
-    <xt-group id="13" xt-part="Counter" name="Pears" rect="16,124,144,152">
-      <xt-button id="14" name="minus" label="-" rect="16,124,48,152"></xt-button>
-      <xt-field id="15" name="display" locktext="true" rect="52,124,108,152" textalign="center">
-        <p>0</p>
-      </xt-field>
-      <xt-button id="16" name="plus" label="+" rect="112,124,144,152"></xt-button>
-    </xt-group>
-    <xt-button id="17" name="JSON" label="Properties as JSON" rect="16,168,180,196"></xt-button>
-    <xt-field id="18" name="Output" locktext="true" rect="200,84,484,240" vscrollbar="true"></xt-field>
-  </xt-card>
-  <xt-card id="19" xt-background="1" name="Colors">
-    <xt-field id="20" name="About colors" locktext="true" rect="16,16,484,56">
-      <p>Colors as a name, hex, 0 to 255, or 0.0 to 1.0 with transparency. The card follows your light or dark setting.</p>
-    </xt-field>
-    <xt-graphic id="21" name="Named" backcolor="LightSteelBlue" rect="24,64,114,154" xt-style="oval"></xt-graphic>
-    <xt-graphic id="22" name="Hex" backcolor="#e94b3c" rect="130,64,220,154" xt-style="roundRect"></xt-graphic>
-    <xt-graphic id="23" name="Triplet" backcolor="46,204,113" rect="236,64,326,154"></xt-graphic>
-    <xt-graphic id="24" name="Float" backcolor="1.0,0.6,0,0.5" rect="290,84,390,174" xt-style="oval"></xt-graphic>
-    <xt-button id="25" name="Appearance" label="Switch light or dark" rect="16,218,196,246"></xt-button>
-    <xt-graphic id="43" name="Sample" backcolor="rebeccapurple" rect="404,64,484,154" xt-style="roundRect"></xt-graphic>
-    <xt-field id="44" name="Any color" rect="16,180,156,206" tooltip="Type a color in any form">
-      <p>rebeccapurple</p>
-    </xt-field>
-    <xt-button id="45" name="Use color" label="Use it" rect="162,180,242,206"></xt-button>
-    <xt-button id="46" name="Random color" label="Random color" rect="204,218,334,246"></xt-button>
   </xt-card>
   <xt-card id="47" xt-background="1" name="Styled text">
     <xt-field id="48" name="About styles" locktext="true" rect="16,12,484,38">
@@ -433,62 +399,498 @@ end mouseUp
     <xt-button id="930" name="Border" rect="204,226,292,252"></xt-button>
     <xt-button id="931" name="Space" label="Space above" rect="298,226,484,252"></xt-button>
   </xt-card>
-  <xt-card id="60" xt-background="1" name="Music">
+  <xt-card id="278" xt-background="1" name="Fields">
     <script type="text/x-xtalk">
--- The instruments by family: the maintainer's menu and its icon (midi-port
--- of Material Design Icons, by GreenTurtwig, Apache-2.0). An item in a
--- submenu comes as "Guitar|Nylon Guitar".
+-- Field styles as HyperCard drew them (transparent, opaque, rectangle,
+-- shadow, scrolling), a list field, and two kinds made from fields:
+-- Oracle Media Objects' pickList and dataSheet (TBL-5). Each kind sets
+-- itself up when it is made, so they are made the first time the card
+-- opens.
+on openCard
+  if there is not a pickList "Pick" then
+    lock screen
+    create pickList "Pick"
+    set the rect of it to 172,112,328,196
+    put "Apples" & return & "Pears" & return & "Plums" & return & "Cherries" into pickList "Pick"
+    create dataSheet "Sheet"
+    set the rect of it to 340,112,484,196
+    set the colWidth of it to 70
+    put "Name" & tab & "Age" & return & "Ada" & tab & "36" & return & "Alan" & tab & "41" into dataSheet "Sheet"
+    unlock screen
+  end if
+  pass openCard
+end openCard
+
+-- A click in the list field names the line; a pickList chooses rows.
+on mouseUp
+  local tTarget
+  put the long id of the target into tTarget
+  if the short name of the target is "Fruit" then
+    put "You clicked line" && the hilitedLine of the target && "of a list field:" && the selectedText of the target into field "Field status"
+  else if word 1 of tTarget is "pickList" then
+    put "The pickList's chosen lines:" && the hilitedLines of the target && "(Shift or Command chooses more)" into field "Field status"
+  else
+    pass mouseUp
+  end if
+end mouseUp
+</script>
+    <xt-field id="279" name="About fields" locktext="true" rect="16,8,484,50">
+      <p>Field styles as HyperCard drew them, a list field, and kinds made from fields: a pickList chooses rows, a dataSheet's cells are typed in.</p>
+    </xt-field>
+    <xt-field id="280" name="Transparent" xt-style="transparent" rect="16,60,100,100"><p>Transparent</p><p>no fill</p></xt-field>
+    <xt-field id="281" name="Opaque" xt-style="opaque" backcolor="#fff4c8" forecolor="#222222" rect="108,60,192,100"><p>Opaque: its</p><p>own color</p></xt-field>
+    <xt-field id="282" name="Rectangle" xt-style="rectangle" rect="200,60,284,100"><p>Rectangle</p></xt-field>
+    <xt-field id="283" name="Shadow" xt-style="shadow" rect="292,60,376,100"><p>Shadow</p></xt-field>
+    <xt-field id="284" name="Scrolling" xt-style="scrolling" vscrollbar="true" rect="384,60,484,100"><p>Scrolling:</p><p>type more</p><p>lines here</p><p>to scroll</p></xt-field>
+    <xt-field id="285" name="Fruit" locktext="true" listbehavior="true" dontwrap="true" rect="16,112,160,196"><p>Apples</p><p>Pears</p><p>Plums</p><p>Cherries</p></xt-field>
+    <xt-field id="286" name="Field status" locktext="true" rect="16,206,484,248"><p>Click a line of the list, or rows of the pickList; type in the others.</p></xt-field>
+  </xt-card>
+  <xt-card id="940" xt-background="1" name="Choosing and finding">
+    <script type="text/x-xtalk">
+-- What there is to find: the names of the colors.
+on preOpenCard
+  if the text of button "Find a color" is empty then set the text of button "Find a color" to the colorNames
+  pass preOpenCard
+end preOpenCard
+
+-- As the text changes, and when an item is chosen.
+on textChanged
+  if the short name of the target is "Find a color" then showColor the label of the target
+end textChanged
+
 on menuPick pItem
-  if the short name of the target is not "Instrument" then pass menuPick
-  set the itemDelimiter to "|"
-  set the label of button "Instrument" to the last item of pItem
+  switch the short name of the target
+    case "Find a color"
+      showColor pItem
+      break
+    case "Fruit"
+      put "Fruit:" && pItem into field "Chosen"
+      break
+    default
+      pass menuPick
+  end switch
 end menuPick
 
+on showColor pName
+  if pName is not empty and pName is a color then
+    set the backColor of graphic "Found" to pName
+    put "Color:" && pName into field "Chosen"
+  end if
+end showColor
+
+-- The slider moves the other two.
+on scrollbarDrag pPosition
+  if the short name of the target is not "Slider" then pass scrollbarDrag
+  set the thumbPosition of scrollbar "Progress" to pPosition
+  set the thumbPosition of scrollbar "Bar" to pPosition
+  put "Slider:" && round(pPosition) into field "Chosen"
+end scrollbarDrag
+</script>
+    <xt-field id="941" name="About choosing" locktext="true" rect="16,12,484,48">
+      <p>Type part of a color's name in the search field. The box beside it takes what you type or pick from its list.</p>
+    </xt-field>
+    <xt-button id="942" xt-part="searchField" name="Find a color" menumode="comboBox" xt-style="menu" rect="16,58,236,86"></xt-button>
+    <xt-graphic id="943" name="Found" backcolor="white" rect="16,96,236,140" xt-style="roundRect"></xt-graphic>
+    <xt-button id="944" name="Fruit" label="Fig" menumode="comboBox" autocomplete="complete" xt-style="menu" text="Apple&#10;Apricot&#10;Banana&#10;Fig&#10;Pear" rect="256,58,484,86"></xt-button>
+    <xt-field id="945" name="Chosen" locktext="true" rect="256,96,484,140"></xt-field>
+    <xt-field id="946" name="About bars" locktext="true" opaque="false" showborder="false" rect="16,146,484,170">
+      <p>One kind of object, three styles: drag the slider.</p>
+    </xt-field>
+    <xt-scrollbar id="947" name="Slider" xt-style="scale" startvalue="0" endvalue="100" thumbposition="40" showvalue="false" rect="16,174,484,198"></xt-scrollbar>
+    <xt-scrollbar id="948" name="Progress" xt-style="progress" startvalue="0" endvalue="100" thumbposition="40" rect="16,206,484,222"></xt-scrollbar>
+    <xt-scrollbar id="949" name="Bar" xt-style="scrollbar" startvalue="0" endvalue="100" thumbposition="40" thumbsize="20" rect="16,230,484,248"></xt-scrollbar>
+  </xt-card>
+  <xt-card id="160" xt-background="1" name="Buttons">
+    <script type="text/x-xtalk">
+-- Button styles as HyperCard drew them (BTN-4), the default button's ring
+-- (BTN-6), OpenXTalk's 3D bevels (BTN-7), and icons drawn from SVG
+-- path data. create widget ... as names a kind by its identifier: here the
+-- SVG Icon widget of OpenXTalk, which libreXTalk draws with its own svgIcon
+-- part (WID-3, PRT-14). The icons are made the first time the card opens.
+on openCard
+  if there is not a widget "Star" then
+    lock screen
+    makeIcon "Star", "M12 2 L15 9 L22 9 L16.5 13.5 L18.5 21 L12 16.5 L5.5 21 L7.5 13.5 L2 9 L9 9 Z", "300,144,340,184", "#f5b82e"
+    makeIcon "Heart", "M12 21 C5 15 2 11 2 7.5 C2 4.5 4.5 2 7.5 2 C9.5 2 11 3 12 4.5 C13 3 14.5 2 16.5 2 C19.5 2 22 4.5 22 7.5 C22 11 19 15 12 21 Z", "356,144,396,184", "#e0245e"
+    makeIcon "Play", "M6 4 L20 12 L6 20 Z", "412,144,452,184", "#2f6fde"
+    unlock screen
+  end if
+  pass openCard
+end openCard
+
+command makeIcon pName, pPath, pRect, pColor
+  create widget pName as "com.livecode.widget.svgpath"
+  set the iconPath of it to pPath
+  set the rect of it to pRect
+  set the hiliteColor of it to pColor
+end makeIcon
+
+-- A click on an icon fills it with its hiliteColor, or empties it again.
 on mouseUp
-  put the label of button "Instrument" into tInstrument
+  if the widgetKind of the target is not "com.livecode.widget.svgpath" then pass mouseUp
+  set the hilite of the target to not the hilite of the target
+  put "The" && the short name of the target && "icon is a" && word 1 of the long id of the target & ", made as a widget" into field "About buttons"
+end mouseUp
+</script>
+    <xt-field id="161" name="About buttons" locktext="true" rect="16,8,484,50">
+      <p>Button styles as HyperCard drew them, OpenXTalk's 3D bevels (threeD), and SVG icons made with create widget: click an icon.</p>
+    </xt-field>
+    <xt-button id="162" name="Standard" xt-style="standard" rect="16,64,136,92"></xt-button>
+    <xt-button id="163" name="Default" xt-style="default" rect="152,64,272,92"></xt-button>
+    <xt-button id="164" name="Round rect" xt-style="roundrect" rect="288,64,408,92"></xt-button>
+    <xt-button id="165" name="Rectangle" xt-style="rectangle" threed="false" rect="16,104,136,132"></xt-button>
+    <xt-button id="166" name="Shadow" xt-style="shadow" rect="152,104,272,132"></xt-button>
+    <xt-button id="167" name="Opaque" xt-style="opaque" rect="288,104,408,132"></xt-button>
+    <xt-button id="168" name="Transparent" xt-style="transparent" rect="16,144,136,172"></xt-button>
+    <xt-button id="169" name="Oval" xt-style="oval" rect="152,144,272,184"></xt-button>
+    <xt-button id="221" name="3D bevel" xt-style="rectangle" threed="true" rect="16,196,136,224"></xt-button>
+    <xt-button id="222" name="Thick bevel" xt-style="rectangle" threed="true" borderwidth="6" topcolor="#4ba62f" bottomcolor="#7f0000" backcolor="#2075da" forecolor="#ffffff" rect="152,196,272,232"></xt-button>
+  </xt-card>
+  <xt-card id="7" xt-background="1" name="Parts">
+    <xt-field id="8" name="About parts" locktext="true" rect="16,16,484,70">
+      <p>These counters are a kind of object written in xTalk with part Counter extends group ... end part: a typed property, the parts it contains, and its own handlers.</p>
+    </xt-field>
+    <xt-group id="9" xt-part="Counter" name="Apples" rect="16,84,144,112">
+      <xt-button id="10" name="minus" label="-" rect="16,84,48,112"></xt-button>
+      <xt-field id="11" name="display" locktext="true" rect="52,84,108,112" textalign="center">
+        <p>0</p>
+      </xt-field>
+      <xt-button id="12" name="plus" label="+" rect="112,84,144,112"></xt-button>
+    </xt-group>
+    <xt-group id="13" xt-part="Counter" name="Pears" rect="16,124,144,152">
+      <xt-button id="14" name="minus" label="-" rect="16,124,48,152"></xt-button>
+      <xt-field id="15" name="display" locktext="true" rect="52,124,108,152" textalign="center">
+        <p>0</p>
+      </xt-field>
+      <xt-button id="16" name="plus" label="+" rect="112,124,144,152"></xt-button>
+    </xt-group>
+    <xt-button id="17" name="JSON" label="Properties as JSON" rect="16,168,180,196"></xt-button>
+    <xt-field id="18" name="Output" locktext="true" rect="200,84,484,240" vscrollbar="true"></xt-field>
+  </xt-card>
+  <xt-card id="170" xt-background="1" name="Windows">
+    <script type="text/x-xtalk">
+-- Windows and screens: a card's own scaleFactor zooms it inside the window
+-- (WIN-33); the stack's draws the whole window larger or smaller (WIN-32);
+-- the rect stays in the stack's units either way. The screens and their
+-- pixel scales (WIN-4, WIN-31), and how small and large the window may be
+-- dragged (WIN-20).
+on openCard
+  put "Press a button." into field "Window info"
+  pass openCard
+end openCard
+
+-- The other cards look as they did.
+on closeCard
+  -- At closeCard, this card is already the next one: me is this one.
+  set the scaleFactor of me to 1
+  set the scaleFactor of this stack to 1
+  pass closeCard
+end closeCard
+
+on mouseUp
   switch the short name of the target
-    case "Play instrument"
-      play field "Notes" with instrument tInstrument tempo 160
+    case "Zoom card"
+      if the scaleFactor of this card is 1 then set the scaleFactor of this card to 1.5
+      else set the scaleFactor of this card to 1
+      put "This card's scaleFactor is" && the scaleFactor of this card & ". The window keeps its size, and scrolls when the card is larger." into field "Window info"
       break
-    case "Play chords"
-      play "(c4 e g)h (f a c5)h (g4 b d5)h (c4 e g c5)w" with instrument tInstrument tempo 120
+    case "Scale window"
+      if the scaleFactor of this stack is 1 then set the scaleFactor of this stack to 0.75
+      else set the scaleFactor of this stack to 1
+      put "The stack's scaleFactor is" && the scaleFactor of this stack & ". Its rect is still" && the rect of this stack & "." into field "Window info"
+      break
+    case "Screens"
+      put the screenPixelScales into tScales
+      replace return with ", " in tScales
+      put "Screens:" && the number of lines of the screenRects & return & the screenRects & return & "Pixel scales:" && tScales & return & "Working screenRect:" && the working screenRect into field "Window info"
+      break
+    case "Size limits"
+      if the maxWidth of this stack is 65535 then
+        set the minWidth of this stack to the width of this stack - 100
+        set the minHeight of this stack to the height of this stack
+        set the maxWidth of this stack to the width of this stack + 150
+        set the maxHeight of this stack to the height of this stack + 100
+        put "Drag the window's corner: it stays from" && the minWidth of this stack && "to" && the maxWidth of this stack && "wide. Press again to lift the limits." into field "Window info"
+      else
+        set the minWidth of this stack to 0
+        set the minHeight of this stack to 0
+        set the maxWidth of this stack to 65535
+        set the maxHeight of this stack to 65535
+        put "No limits now." into field "Window info"
+      end if
+      break
+    case "Dictionary"
+      -- As Help > Dictionary does.
+      xtShowDictionary
       break
     default
       pass mouseUp
   end switch
 end mouseUp
 </script>
-    <xt-field id="61" name="About music" locktext="true" rect="16,12,484,38">
-      <p>Notes as in HyperCard: a letter, an octave, and a length. Or play the piano.</p>
+    <xt-field id="171" name="About windows" locktext="true" leftmargin="4" rightmargin="4" rect="16,8,484,50">
+      <p>Zoom this card inside its window, or draw the whole window smaller; scripts see the same sizes either way. The screens, and how far the window may be resized.</p>
     </xt-field>
-    <xt-field id="62" name="Notes" rect="16,42,484,80">
-      <p>e4q e f g g f e d c c d e eq. de dh e4q e f g g f e d c c d e dq. ce ch</p>
+    <xt-button id="172" name="Zoom card" rect="16,60,166,88"></xt-button>
+    <xt-button id="173" name="Scale window" rect="176,60,326,88"></xt-button>
+    <xt-button id="174" name="Screens" rect="336,60,484,88"></xt-button>
+    <xt-button id="175" name="Size limits" rect="16,98,166,126"></xt-button>
+    <xt-button id="176" name="Dictionary" label="The dictionary" rect="176,98,326,126"></xt-button>
+    <xt-field id="177" name="Window info" locktext="true" textsize="12" rect="16,136,484,244"></xt-field>
+  </xt-card>
+  <xt-card id="960" xt-background="1" name="Screen and paper">
+    <script type="text/x-xtalk">
+on mouseUp
+  switch the short name of the target
+    case "Fill the screen"
+      if the fullscreen of this stack then
+        set the fullscreen of this stack to false
+      else
+        set the fullscreenMode of this stack to the label of button "Mode"
+        set the fullscreen of this stack to true
+      end if
+      break
+    case "Shaped window"
+      shapedWindow
+      break
+    case "Make a PDF"
+      -- A file, with no dialog.
+      open printing to pdf "Tour card.pdf"
+      print this card
+      close printing
+      if the result is empty then put "Saved as Tour card.pdf" into field "Paper status"
+      else put the result into field "Paper status"
+      break
+    case "Print"
+      print this card
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+
+-- A window in the shape of a picture: a click closes it.
+on shapedWindow
+  if there is a stack "Balloon" then
+    go stack "Balloon"
+    exit shapedWindow
+  end if
+  put the topLeft of this stack into tAt
+  lock screen
+  create stack "Balloon"
+  set the defaultStack to "Balloon"
+  set the rect of this stack to item 1 of tAt + 160, item 2 of tAt + 40, item 1 of tAt + 360, item 2 of tAt + 240
+  set the backColor of this stack to "#e94b3c"
+  create image "Shape"
+  set the rect of image "Shape" to 0,0,200,200
+  set the svgXML of image "Shape" to "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'><circle cx='100' cy='88' r='86'/><path d='M100,164 L84,198 L116,198 Z'/></svg>"
+  hide image "Shape"
+  create button "Pop"
+  set the rect of button "Pop" to 50,72,150,102
+  set the script of button "Pop" to "on mouseUp" & return & "close this stack" & return & "end mouseUp"
+  set the windowShape of this stack to the id of image "Shape"
+  go this stack
+  unlock screen
+end shapedWindow
+</script>
+    <xt-field id="961" name="About screen" locktext="true" rect="16,12,484,48">
+      <p>A stack can cover the whole screen, with its card fitted in one of these ways. Press the button again to come back.</p>
     </xt-field>
-    <xt-button id="63" name="Voice" label="harpsichord" menumode="option" rect="16,84,146,108" xt-style="menu" text="harpsichord&#10;flute&#10;boing&#10;synthboing"></xt-button>
-    <xt-button id="64" name="Play tune" label="Play" rect="152,84,232,108"></xt-button>
-    <xt-button id="65" name="Stop tune" label="Stop" rect="238,84,308,108"></xt-button>
-    <xt-button id="66" name="Play sentence" label="play harpsichord c4e..." rect="314,84,484,108"></xt-button>
-    <xt-graphic id="913" xt-part="svgIcon" name="MIDI" iconpresetname="MaterialIcons4/midi-port" linesize="0" maintainaspectratio="true" rect="18,113,40,135" svgpath="M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M20.18,12C20.18,8.18 17.55,4.96 14,4.07V6H10V4.07C6.45,4.96 3.82,8.18 3.82,12A8.18,8.18 0 0,0 12,20.18A8.18,8.18 0 0,0 20.18,12M7,10.64A1.36,1.36 0 0,1 8.36,12A1.36,1.36 0 0,1 7,13.36C6.25,13.36 5.64,12.75 5.64,12C5.64,11.25 6.25,10.64 7,10.64M17,10.64A1.36,1.36 0 0,1 18.36,12A1.36,1.36 0 0,1 17,13.36A1.36,1.36 0 0,1 15.64,12A1.36,1.36 0 0,1 17,10.64M8.36,14.27A1.37,1.37 0 0,1 9.73,15.64C9.73,16.39 9.12,17 8.36,17A1.36,1.36 0 0,1 7,15.64C7,14.88 7.61,14.27 8.36,14.27M15.64,14.27C16.39,14.27 17,14.88 17,15.64A1.36,1.36 0 0,1 15.64,17C14.88,17 14.27,16.39 14.27,15.64A1.37,1.37 0 0,1 15.64,14.27M12,15.64A1.36,1.36 0 0,1 13.36,17A1.36,1.36 0 0,1 12,18.36A1.36,1.36 0 0,1 10.64,17A1.36,1.36 0 0,1 12,15.64Z"></xt-graphic>
-    <xt-button id="910" name="Instrument" label="Nylon Guitar" menumode="pulldown" rect="46,112,232,136" xt-style="menu" tooltip="The 128 General MIDI instruments, by family" text="Piano&#10;&#9;Acoustic Grand Piano&#10;&#9;Bright Acoustic Piano&#10;&#9;Electric Grand Piano&#10;&#9;Honkytonk Piano&#10;&#9;Rhodes Piano&#10;&#9;Chorused Piano&#10;&#9;Harpsichord&#10;&#9;Clavinet&#10;Chromatic Percussion&#10;&#9;Celesta&#10;&#9;Glockenspiel&#10;&#9;Music Box&#10;&#9;Vibraphone&#10;&#9;Marimba&#10;&#9;Xylophone&#10;&#9;Tubular Bells&#10;&#9;Dulcimer&#10;Organ&#10;&#9;Hammond Organ&#10;&#9;Percussive Organ&#10;&#9;Rock Organ&#10;&#9;Church Organ&#10;&#9;Reed Organ&#10;&#9;Accordion&#10;&#9;Harmonica&#10;&#9;Tango Accordion&#10;Guitar&#10;&#9;Nylon Guitar&#10;&#9;Steel Guitar&#10;&#9;Jazz Guitar&#10;&#9;Clean Electric Guitar&#10;&#9;Muted Electric Guitar&#10;&#9;Overdrive Guitar&#10;&#9;Distorted Guitar&#10;&#9;Guitar Harmonics&#10;Bass&#10;&#9;Acoustic Bass&#10;&#9;Fingered Bass&#10;&#9;Picked Bass&#10;&#9;Fretless Bass&#10;&#9;Slap Bass 1&#10;&#9;Slap Bass 2&#10;&#9;Synth Bass 1&#10;&#9;Synth Bass 2&#10;Strings&#10;&#9;Violin&#10;&#9;Viola&#10;&#9;Cello&#10;&#9;Contrabass&#10;&#9;Tremolo Strings&#10;&#9;Pizzicato Strings&#10;&#9;Orchestral Harp&#10;&#9;Timpani&#10;Ensemble&#10;&#9;String Ensemble1&#10;&#9;String Ensemble2&#10;&#9;Synth Strings 1&#10;&#9;Synth Strings 2&#10;&#9;Choir Aahs&#10;&#9;Voice Oohs&#10;&#9;Synth Voice&#10;&#9;Orchestra Hit&#10;Brass&#10;&#9;Trumpet&#10;&#9;Trombone&#10;&#9;Tuba&#10;&#9;Muted Trumpet&#10;&#9;French Horn&#10;&#9;Brass Section&#10;&#9;Synth Brass 1&#10;&#9;Synth Brass 2&#10;Reed&#10;&#9;Soprano Sax&#10;&#9;Alto Sax&#10;&#9;Tenor Sax&#10;&#9;Baritone Sax&#10;&#9;Oboe&#10;&#9;English Horn&#10;&#9;Bassoon&#10;&#9;Clarinet&#10;Pipe&#10;&#9;Piccolo&#10;&#9;Flute&#10;&#9;Recorder&#10;&#9;Pan Flute&#10;&#9;Bottle Blow&#10;&#9;Shakuhachi&#10;&#9;Whistle&#10;&#9;Ocarina&#10;Synth&#10;&#9;Lead 1 Square&#10;&#9;Lead 2 Sawtooth&#10;&#9;Lead 3 Calliope&#10;&#9;Lead 4 Chiff&#10;&#9;Lead 5 Charang&#10;&#9;Lead 6 Voice&#10;&#9;Lead 7 Fifths&#10;&#9;Lead 8 Bass+Lead&#10;&#9;Pad 1 New Age&#10;&#9;Pad 2 Warm&#10;&#9;Pad 3 Polysynth&#10;&#9;Pad 4 Choir&#10;&#9;Pad 5 Bowed&#10;&#9;Pad 6 Metallic&#10;&#9;Pad 7 Halo&#10;&#9;Pad 8 Sweep&#10;&#9;FX 1 Rain&#10;&#9;FX 2 Soundtrack&#10;&#9;FX 3 Crystal&#10;&#9;FX 4 Atmosphere&#10;&#9;FX 5 Brightness&#10;&#9;FX 6 Goblins&#10;&#9;FX 7 Echoes&#10;&#9;FX 8 Sci-Fi&#10;Ethnic&#10;&#9;Sitar&#10;&#9;Banjo&#10;&#9;Shamisen&#10;&#9;Koto&#10;&#9;Kalimba&#10;&#9;Bagpipe&#10;&#9;Fiddle&#10;&#9;Shanai&#10;Percussive&#10;&#9;Tinkle Bell&#10;&#9;Agogo&#10;&#9;Steel Drums&#10;&#9;Woodblock&#10;&#9;Taiko Drum&#10;&#9;Melodic Tom&#10;&#9;Synth Drum&#10;&#9;Reverse Cymbal&#10;Sound Effects&#10;&#9;Guitar Fret Noise&#10;&#9;Breath Noise&#10;&#9;Seashore&#10;&#9;Bird Tweet&#10;&#9;Telephone Ring&#10;&#9;Helicopter&#10;&#9;Applause&#10;&#9;Gunshot"></xt-button>
-    <xt-button id="911" name="Play instrument" label="Play notes" rect="238,112,350,136" tooltip="play the notes above with instrument ..."></xt-button>
-    <xt-button id="912" name="Play chords" label="Play chords" rect="356,112,484,136" tooltip="Chords are notes in parentheses, sounding together"></xt-button>
-    <xt-part id="67" xt-part="piano" name="Keys" lowoctave="4" highoctave="5" opaque="false" showborder="false" threed="false" rect="20,142,480,250"></xt-part>
-    <xt-field id="68" name="Played" locktext="true" textalign="center" rect="124,258,376,284">
-      <p></p>
+    <xt-button id="962" name="Mode" label="letterbox" menumode="option" xt-style="menu" text="letterbox&#10;exactFit&#10;noBorder&#10;noScale&#10;showAll" rect="16,58,196,86"></xt-button>
+    <xt-button id="963" name="Fill the screen" rect="204,58,344,86"></xt-button>
+    <xt-field id="964" name="About shape" locktext="true" opaque="false" showborder="false" rect="16,98,344,134">
+      <p>A window can take the shape of a picture, too:</p>
+    </xt-field>
+    <xt-button id="965" name="Shaped window" rect="350,98,484,126"></xt-button>
+    <xt-field id="966" name="About paper" locktext="true" rect="16,144,484,180">
+      <p>Cards print as they are drawn, or go into a PDF file. A web page downloads the file.</p>
+    </xt-field>
+    <xt-button id="967" name="Make a PDF" rect="16,190,146,218"></xt-button>
+    <xt-button id="968" name="Print" label="Print this card…" rect="152,190,302,218"></xt-button>
+    <xt-field id="969" name="Paper status" locktext="true" rect="310,190,484,218"></xt-field>
+  </xt-card>
+  <xt-card id="19" xt-background="1" name="Colors">
+    <xt-field id="20" name="About colors" locktext="true" rect="16,16,484,56">
+      <p>Colors as a name, hex, 0 to 255, or 0.0 to 1.0 with transparency. The card follows your light or dark setting.</p>
+    </xt-field>
+    <xt-graphic id="21" name="Named" backcolor="LightSteelBlue" rect="24,64,114,154" xt-style="oval"></xt-graphic>
+    <xt-graphic id="22" name="Hex" backcolor="#e94b3c" rect="130,64,220,154" xt-style="roundRect"></xt-graphic>
+    <xt-graphic id="23" name="Triplet" backcolor="46,204,113" rect="236,64,326,154"></xt-graphic>
+    <xt-graphic id="24" name="Float" backcolor="1.0,0.6,0,0.5" rect="290,84,390,174" xt-style="oval"></xt-graphic>
+    <xt-button id="25" name="Appearance" label="Switch light or dark" rect="16,218,196,246"></xt-button>
+    <xt-graphic id="43" name="Sample" backcolor="rebeccapurple" rect="404,64,484,154" xt-style="roundRect"></xt-graphic>
+    <xt-field id="44" name="Any color" rect="16,180,156,206" tooltip="Type a color in any form">
+      <p>rebeccapurple</p>
+    </xt-field>
+    <xt-button id="45" name="Use color" label="Use it" rect="162,180,242,206"></xt-button>
+    <xt-button id="46" name="Random color" label="Random color" rect="204,218,334,246"></xt-button>
+  </xt-card>
+  <xt-card id="240" xt-background="1" name="Gradients">
+    <script type="text/x-xtalk">
+-- A graphic's fillGradient is an array: its type, its ramp of colors, and
+-- the points it runs between. While its editMode is fillGradient, the
+-- points have handles to drag. The ramp editor below is OpenXTalk's
+-- Gradient Ramp Editor widget: it says when its stops change.
+on openCard
+  set the gradientStops of widget "Ramp" to "0,47,111,222,255" & return & "0.5,245,184,46,255" & return & "1,220,60,60,255"
+  set the fillGradient of graphic "Fill" to empty
+  set the fillGradient["type"] of graphic "Fill" to "linear"
+  set the fillGradient["ramp"] of graphic "Fill" to the gradientStops of widget "Ramp"
+  set the editMode of graphic "Fill" to "fillGradient"
+  pass openCard
+end openCard
+
+-- The ramp editor's stops are written as a ramp is, so they go straight on.
+on gradientStopsChanged
+  set the fillGradient["ramp"] of graphic "Fill" to the gradientStops of the target
+end gradientStopsChanged
+
+on mouseUp
+  put the short name of the target into tName
+  if tName is among the items of "linear,radial,conical,diamond,spiral,xy" then
+    set the fillGradient["type"] of graphic "Fill" to tName
+  else if tName is "Mirror" then
+    -- Three repeats, every other one turned around.
+    if the fillGradient["mirror"] of graphic "Fill" then
+      set the fillGradient["mirror"] of graphic "Fill" to false
+      set the fillGradient["repeat"] of graphic "Fill" to 1
+    else
+      set the fillGradient["mirror"] of graphic "Fill" to true
+      set the fillGradient["repeat"] of graphic "Fill" to 3
+    end if
+  else if tName is "Handles" then
+    if the editMode of graphic "Fill" is "fillGradient" then
+      set the editMode of graphic "Fill" to "none"
+    else
+      set the editMode of graphic "Fill" to "fillGradient"
+    end if
+  else
+    pass mouseUp
+  end if
+end mouseUp
+</script>
+    <xt-field id="241" name="About gradients" locktext="true" rect="16,7,484,47">
+      <p>Drag the handles to move the gradient. Click the ramp to add a color, drag a stop to move it, or drag it down to take it away.</p>
+    </xt-field>
+    <xt-graphic id="242" name="Fill" opaque="true" forecolor="#555555" rect="16,56,316,186"></xt-graphic>
+    <xt-part id="243" xt-part="gradientRampEditor" name="Ramp" rect="16,196,316,248"></xt-part>
+    <xt-button id="244" name="linear" label="Linear" rect="332,56,404,80"></xt-button>
+    <xt-button id="245" name="radial" label="Radial" rect="412,56,484,80"></xt-button>
+    <xt-button id="246" name="conical" label="Conical" rect="332,86,404,110"></xt-button>
+    <xt-button id="247" name="diamond" label="Diamond" rect="412,86,484,110"></xt-button>
+    <xt-button id="248" name="spiral" label="Spiral" rect="332,116,404,140"></xt-button>
+    <xt-button id="249" name="xy" label="XY" rect="412,116,484,140"></xt-button>
+    <xt-button id="250" name="Mirror" rect="332,150,484,174"></xt-button>
+    <xt-button id="251" name="Handles" label="Handles on or off" rect="332,180,484,204"></xt-button>
+    <xt-field id="252" name="Swatches" locktext="true" textsize="11" rect="332,210,484,250">
+      <p>Tools &gt; Color Swatches has gradients to click or drag too.</p>
     </xt-field>
   </xt-card>
-  <xt-card id="84" xt-background="1" name="Motion">
-    <xt-field id="85" name="About motion" locktext="true" rect="16,12,484,38" vscrollbar="true">
-      <p>move follows a path without waiting, and moveStopped says when it arrives. Graphics are shapes, and select marks objects.</p>
+  <xt-card id="230" xt-background="1" name="Effects">
+    <script type="text/x-xtalk">
+-- Each effect is an array of settings, as in OpenXTalk. Setting one key
+-- turns the effect on with OpenXTalk's settings for the rest; empty takes
+-- it away. Effects start off each time the card opens.
+on openCard
+  clearEffects the long id of graphic "Shape"
+  clearEffects the long id of button "Sample"
+  put "Click an effect to add it to both; click it again to take it away." into field "Settings"
+  pass openCard
+end openCard
+
+command clearEffects pObj
+  set the dropShadow of pObj to empty
+  set the innerShadow of pObj to empty
+  set the outerGlow of pObj to empty
+  set the innerGlow of pObj to empty
+  set the colorOverlay of pObj to empty
+end clearEffects
+
+on mouseUp
+  switch the short name of the target
+    case "Drop shadow"
+      if the dropShadow["color"] of graphic "Shape" is empty then
+        set the dropShadow["distance"] of graphic "Shape" to 8
+        set the dropShadow["distance"] of button "Sample" to 8
+      else
+        set the dropShadow of graphic "Shape" to empty
+        set the dropShadow of button "Sample" to empty
+      end if
+      showSettings the dropShadow of graphic "Shape"
+      break
+    case "Inner shadow"
+      if the innerShadow["color"] of graphic "Shape" is empty then
+        set the innerShadow["size"] of graphic "Shape" to 8
+        set the innerShadow["size"] of button "Sample" to 8
+      else
+        set the innerShadow of graphic "Shape" to empty
+        set the innerShadow of button "Sample" to empty
+      end if
+      showSettings the innerShadow of graphic "Shape"
+      break
+    case "Outer glow"
+      if the outerGlow["color"] of graphic "Shape" is empty then
+        set the outerGlow["color"] of graphic "Shape" to "255,200,0"
+        set the outerGlow["size"] of graphic "Shape" to 14
+        set the outerGlow["color"] of button "Sample" to "255,200,0"
+        set the outerGlow["size"] of button "Sample" to 14
+      else
+        set the outerGlow of graphic "Shape" to empty
+        set the outerGlow of button "Sample" to empty
+      end if
+      showSettings the outerGlow of graphic "Shape"
+      break
+    case "Inner glow"
+      if the innerGlow["color"] of graphic "Shape" is empty then
+        set the innerGlow["color"] of graphic "Shape" to "255,255,255"
+        set the innerGlow["size"] of graphic "Shape" to 12
+        set the innerGlow["color"] of button "Sample" to "255,255,255"
+        set the innerGlow["size"] of button "Sample" to 12
+      else
+        set the innerGlow of graphic "Shape" to empty
+        set the innerGlow of button "Sample" to empty
+      end if
+      showSettings the innerGlow of graphic "Shape"
+      break
+    case "Color overlay"
+      if the colorOverlay["color"] of graphic "Shape" is empty then
+        set the colorOverlay["color"] of graphic "Shape" to "220,60,60"
+        set the colorOverlay["opacity"] of graphic "Shape" to 128
+        set the colorOverlay["color"] of button "Sample" to "220,60,60"
+        set the colorOverlay["opacity"] of button "Sample" to 128
+      else
+        set the colorOverlay of graphic "Shape" to empty
+        set the colorOverlay of button "Sample" to empty
+      end if
+      showSettings the colorOverlay of graphic "Shape"
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+
+-- An effect's settings, one a line, or a note that it is off.
+command showSettings pEffect
+  if the keys of pEffect is empty then
+    put "(off)" into field "Settings"
+    exit showSettings
+  end if
+  combine pEffect using return and ": "
+  sort lines of pEffect
+  put pEffect into field "Settings"
+end showSettings
+</script>
+    <xt-field id="231" name="About effects" locktext="true" rect="16,7,484,47">
+      <p>Shadows, glows, and overlays on any object, as OpenXTalk keeps them: each effect is an array of settings.</p>
     </xt-field>
-    <xt-graphic id="86" name="Path" points="40,200&#10;110,80&#10;190,190&#10;270,80&#10;330,180" forecolor="#2f6fde" rect="40,80,330,200" xt-style="curve"></xt-graphic>
-    <xt-graphic id="87" name="Ball" backcolor="#e94b3c" rect="28,188,52,212" xt-style="oval"></xt-graphic>
-    <xt-graphic id="88" name="Shape" backcolor="#2ecc71" polysides="5" rect="370,80,470,180" xt-style="regular"></xt-graphic>
-    <xt-button id="89" name="Move" label="Follow the path" rect="16,220,128,248"></xt-button>
-    <xt-button id="92" name="Stop moving" label="Stop" rect="134,220,246,248"></xt-button>
-    <xt-button id="90" name="Select" label="Select objects" rect="252,220,364,248"></xt-button>
-    <xt-button id="91" name="Sides" label="Add a side" rect="370,220,484,248"></xt-button>
-    <xt-field id="93" name="Motion status" locktext="true" rect="122,258,378,284"></xt-field>
+    <xt-graphic id="232" name="Shape" backcolor="#2f6fde" opaque="true" xt-style="roundRect" rect="40,70,170,160"></xt-graphic>
+    <xt-button id="233" name="Sample" label="A button" rect="40,190,170,222"></xt-button>
+    <xt-button id="234" name="Drop shadow" rect="200,58,320,82"></xt-button>
+    <xt-button id="235" name="Inner shadow" rect="200,88,320,112"></xt-button>
+    <xt-button id="236" name="Outer glow" rect="200,118,320,142"></xt-button>
+    <xt-button id="237" name="Inner glow" rect="200,148,320,172"></xt-button>
+    <xt-button id="238" name="Color overlay" rect="200,178,320,202"></xt-button>
+    <xt-field id="239" name="Settings" locktext="true" vscrollbar="true" textsize="11" rect="332,58,484,250"></xt-field>
   </xt-card>
   <xt-card id="100" xt-background="1" name="Pictures">
     <xt-field id="101" name="About pictures" locktext="true" rect="16,12,484,52">
@@ -527,6 +929,124 @@ on openCard
   pass openCard
 end openCard
 </script>
+  </xt-card>
+  <xt-card id="260" xt-background="1" name="Image tools">
+    <script type="text/x-xtalk">
+-- A picture of any object (export snapshot), changed by flip, rotate, and
+-- its table of colors; and an animated GIF played by its properties.
+on openCard
+  if the text of image "Ball" is empty then set the text of image "Ball" to ballGIF()
+  pass openCard
+end openCard
+
+on mouseUp
+  local tPicture
+  switch the short name of the target
+    case "Snapshot"
+      takePicture
+      break
+    case "Flip"
+      needPicture
+      flip image "Picture" horizontal
+      break
+    case "Rotate"
+      needPicture
+      rotate image "Picture" by 90
+      break
+    case "Recolor"
+      needPicture
+      -- A GIF has a table of colors: put the last one first.
+      if the colors of image "Picture" is empty then
+        export image "Picture" to tPicture as GIF with 8 color optimized palette
+        set the text of image "Picture" to tPicture
+      end if
+      turnColors
+      break
+    case "Play or stop"
+      if the repeatCount of image "Ball" is 0 then
+        set the repeatCount of image "Ball" to -1
+      else
+        set the repeatCount of image "Ball" to 0
+      end if
+      break
+    case "Step"
+      set the repeatCount of image "Ball" to 0
+      set the currentFrame of image "Ball" to the currentFrame of image "Ball" mod the frameCount of image "Ball" + 1
+      break
+    case "Back and forth"
+      set the palindromeFrames of image "Ball" to the hilite of the target
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+
+command takePicture
+  local tPicture
+  export snapshot from group "Shapes" to tPicture as PNG
+  set the text of image "Picture" to tPicture
+end takePicture
+
+command needPicture
+  if the text of image "Picture" is empty then takePicture
+end needPicture
+
+command turnColors
+  local tColors
+  put the colors of image "Picture" into tColors
+  set the colors of image "Picture" to the last line of tColors & return & line 1 to -2 of tColors
+end turnColors
+
+-- A small animated GIF, as text.
+function ballGIF
+  local tData
+  put "R0lGODlhSABIAJEAAP///+lLPP+0qJmjtSH/C05FVFNDQVBFMi4wAwEAAAAh+QQJBwAAACwAAAAASABIAAACrISPqcvtD6OctNqL" after tData
+  put "s968+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzMAxAI1Gg9Kq1GfNQnkBgdernea63294e4OWzWenTb0WtN20" after tData
+  put "aFw+r9njc7pMutbnFyMYVldoOIOYpbdY1egophgpORmZRolzOYbIJYiVB5RYNLgzcIqaqrp6GsP6Csu6Ektb23pimxuLotubOutr" after tData
+  put "6xr8+zPAhJxMUgAAIfkECQcAAAAsAAAAAEgASAAAAqqEj6nL7Q+jnLTai7PevPsPhuJIluaJpurKtu4Lx/JM1/aN5/rO9/4dCAZ/" after tData
+  put "CaHRSDwqh7ylk4kLCqbTpzAXoGqtgWhWW+XahOCwmEYuc6EyI3jNjh2p8Dis/qzhnfq9su+HhBYoOENYaHgIpLjop+O4g+cDRwSQ" after tData
+  put "V4mZqbnJ2en5CRoqOvozUDmAmqq6ykrD+grb+hJLS+tSiwt7m8trOttb6wqsekpqfOxRAAAh+QQJBwAAACwAAAAASABIAAACr4SP" after tData
+  put "qcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8hjUtj1L937nDg+s+RY1gTHYGx6KxiNSqGQ2nc9oYNp8QnM2LLXKlU61W9kNSy7H" after tData
+  put "0uAZG+l7B+NyHr2edOPz5j3ujqcEsCc4GFhYV4iQpqig1diwAzlJWWl5iZmpucnZ6fkJGio6SlpqeorKMpA50Or6CtsqGEtbKytj" after tData
+  put "m1sbo9v7yuvrOxNsO0u8iomcuszcUAAAIfkECQcAAAAsAAAAAEgASAAAArSEj6nL7Q+jnLTai7PevPsPhuJIlqYUpGpwguubthtM" after tData
+  put "x7KVCnq93lSu2/FsvgcwKBwWjQFkcEhcKlTOpFI6PSKhUaxh5eR2va+nmOVFnHlp9ZrWPrzhccAcVrffe/U9v++X9xUoqDdXKPeG" after tData
+  put "6Ca2mMXmyEAXSVlpeYmZqbnJ2en5CRoqOkpaanqKmqq6ytrq+to6sDlAW2t7S7uIu8sryPuLWwc8bCtMDOx7vKurnKspCxvdWgAA" after tData
+  put "IfkECQcAAAAsAAAAAEgASAAAArSEj6nL7Q+jnLTai7PePIcPBt34hGZIpsfJfir5CXKLvlssz7RrY3iu2/UuP+CON5yAgLkjMglZ" after tData
+  put "MgVOETQSYlat15KJuuV2G+HW2Fs2nR3p05rcrr0VcfkcUQfdF/k9I+731xYoGEYIV3WIZqYoodYIGSk5SVlpeYmZqbnJ2en5CRoq" after tData
+  put "OkpaanqKmqq6ytrq+gobSzLQOWB7i5tLmcvbSwvpG4zbKFxsS2zsG5nMu8tcKxvdWgAAIfkECQcAAAAsAAAAAEgASAAAArOEj6nL" after tData
+  put "7Q+jnLTaFq7eK/j/cSIFluCIYuaapa4RCLLMhi8az3Pt3aKn2/FavgswKBgSi6RjULlkRj7IpFLadNKg2AmU151+weHHmFWGnFdp" after tData
+  put "87rUdrzhcdW8Lp9H8Yk7Pz/2p/YlKDZU6IWGaLTY6PgIGSk5SVlpeYmZqbnJ2en5CRoqOkpaanqKmqq6ytrq+gqbMMA5UGt7izuJ" after tData
+  put "u8s7+9gLfOsYTFw7XNwLibyru0wbC81aAAAh+QQJBwAAACwAAAAASABIAAACtISPqcvtD6OctNqLs948hw8G3fiEZkimx8l+KvkJ" after tData
+  put "cou+WyzPtGtjeK7b9S4/4I43nICAuSMyCVkyBU4RNBJiVq3Xkom65XYb4dbYWzadHenTmtyuvRVx+RxRB90X+T0j7vfXFigYRghX" after tData
+  put "dYhmpiih1ggZKTlJWWl5iZmpucnZ6fkJGio6SlpqeoqaqrrK2ur6ChtLMtA5YHuLm0uZy9tLC+kbjNsoXGxLbOwbmcy7y1wrG91a" after tData
+  put "AAAh+QQJBwAAACwAAAAASABIAAACtISPqcvtD6OctNqLs968+w+G4kiWphSkanCC65u2G0zHspUKer3eVK7b8Wy+BzAoHBaNAWRw" after tData
+  put "SFwqVM6kUjo9IqFRrGHl5Ha9r6eY5UWceWn1mtY+vOFxwBxWt9979T2/75f3FSioN1co94boJraYxebIQBdJWWl5iZmpucnZ6fkJ" after tData
+  put "Gio6SlpqeoqaqrrK2ur62jqwOUBba3tLu4i7yyvI+4tbBzxsK0wM7Hu8q6ucqykLG91aAAAh+QQJBwAAACwAAAAASABIAAACr4SP" after tData
+  put "qcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8hjUtj1L937nDg+s+RY1gTHYGx6KxiNSqGQ2nc9oYNp8QnM2LLXKlU61W9kNSy7H" after tData
+  put "0uAZG+l7B+NyHr2edOPz5j3ujqcEsCc4GFhYV4iQpqig1diwAzlJWWl5iZmpucnZ6fkJGio6SlpqeorKMpA50Or6CtsqGEtbKytj" after tData
+  put "m1sbo9v7yuvrOxNsO0u8iomcuszcUAAAIfkECQcAAAAsAAAAAEgASAAAAqqEj6nL7Q+jnLTai7PevPsPhuJIluaJpurKtu4Lx/JM" after tData
+  put "1/aN5/rO9/4dCAZ/CaHRSDwqh7ylk4kLCqbTpzAXoGqtgWhWW+XahOCwmEYuc6EyI3jNjh2p8Dis/qzhnfq9su+HhBYoOENYaHgI" after tData
+  put "pLjop+O4g+cDRwSQV4mZqbnJ2en5CRoqOvozUDmAmqq6ykrD+grb+hJLS+tSiwt7m8trOttb6wqsekpqfOxRAAA7" after tData
+  return base64Decode(tData)
+end ballGIF
+</script>
+    <xt-field id="261" name="About image tools" locktext="true" rect="16,5,484,45">
+      <p>Take a picture of the shapes, then flip, rotate, or recolor it. The ball is an animated GIF: stop it, or step through its frames.</p>
+    </xt-field>
+    <xt-group id="262" name="Shapes" locklocation="true" rect="16,56,126,166">
+      <xt-graphic id="263" name="Back" backcolor="#2f6fde" filled="true" rect="16,56,126,166" xt-style="rectangle"></xt-graphic>
+      <xt-graphic id="264" name="Sun" backcolor="#f2b632" filled="true" rect="26,66,76,116" xt-style="oval"></xt-graphic>
+      <xt-graphic id="265" name="Hill" backcolor="#2ecc71" filled="true" polysides="3" rect="56,96,120,160" xt-style="regular"></xt-graphic>
+    </xt-group>
+    <xt-image id="266" name="Picture" rect="140,56,250,166"></xt-image>
+    <xt-button id="267" name="Snapshot" rect="16,176,126,200"></xt-button>
+    <xt-button id="268" name="Recolor" rect="140,176,250,200"></xt-button>
+    <xt-button id="269" name="Flip" rect="140,206,192,230"></xt-button>
+    <xt-button id="270" name="Rotate" rect="198,206,250,230"></xt-button>
+    <xt-image id="271" name="Ball" rect="340,56,412,128"></xt-image>
+    <xt-button id="272" name="Play or stop" rect="290,146,384,170"></xt-button>
+    <xt-button id="273" name="Step" rect="390,146,484,170"></xt-button>
+    <xt-button id="274" name="Back and forth" xt-style="checkbox" rect="290,178,484,200"></xt-button>
   </xt-card>
   <xt-card id="190" xt-background="1" name="Painting">
     <script type="text/x-xtalk">
@@ -909,189 +1429,6 @@ end mouseUp
     <xt-button id="421" name="Clear brushes" label="Clear" rect="268,184,372,208"></xt-button>
     <xt-button id="422" name="Brush Settings here" label="Settings…" rect="380,184,484,208" tooltip="Brush Settings: hardness, spacing, and opacity"></xt-button>
   </xt-card>
-  <xt-card id="260" xt-background="1" name="Image tools">
-    <script type="text/x-xtalk">
--- A picture of any object (export snapshot), changed by flip, rotate, and
--- its table of colors; and an animated GIF played by its properties.
-on openCard
-  if the text of image "Ball" is empty then set the text of image "Ball" to ballGIF()
-  pass openCard
-end openCard
-
-on mouseUp
-  local tPicture
-  switch the short name of the target
-    case "Snapshot"
-      takePicture
-      break
-    case "Flip"
-      needPicture
-      flip image "Picture" horizontal
-      break
-    case "Rotate"
-      needPicture
-      rotate image "Picture" by 90
-      break
-    case "Recolor"
-      needPicture
-      -- A GIF has a table of colors: put the last one first.
-      if the colors of image "Picture" is empty then
-        export image "Picture" to tPicture as GIF with 8 color optimized palette
-        set the text of image "Picture" to tPicture
-      end if
-      turnColors
-      break
-    case "Play or stop"
-      if the repeatCount of image "Ball" is 0 then
-        set the repeatCount of image "Ball" to -1
-      else
-        set the repeatCount of image "Ball" to 0
-      end if
-      break
-    case "Step"
-      set the repeatCount of image "Ball" to 0
-      set the currentFrame of image "Ball" to the currentFrame of image "Ball" mod the frameCount of image "Ball" + 1
-      break
-    case "Back and forth"
-      set the palindromeFrames of image "Ball" to the hilite of the target
-      break
-    default
-      pass mouseUp
-  end switch
-end mouseUp
-
-command takePicture
-  local tPicture
-  export snapshot from group "Shapes" to tPicture as PNG
-  set the text of image "Picture" to tPicture
-end takePicture
-
-command needPicture
-  if the text of image "Picture" is empty then takePicture
-end needPicture
-
-command turnColors
-  local tColors
-  put the colors of image "Picture" into tColors
-  set the colors of image "Picture" to the last line of tColors & return & line 1 to -2 of tColors
-end turnColors
-
--- A small animated GIF, as text.
-function ballGIF
-  local tData
-  put "R0lGODlhSABIAJEAAP///+lLPP+0qJmjtSH/C05FVFNDQVBFMi4wAwEAAAAh+QQJBwAAACwAAAAASABIAAACrISPqcvtD6OctNqL" after tData
-  put "s968+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzMAxAI1Gg9Kq1GfNQnkBgdernea63294e4OWzWenTb0WtN20" after tData
-  put "aFw+r9njc7pMutbnFyMYVldoOIOYpbdY1egophgpORmZRolzOYbIJYiVB5RYNLgzcIqaqrp6GsP6Csu6Ektb23pimxuLotubOutr" after tData
-  put "6xr8+zPAhJxMUgAAIfkECQcAAAAsAAAAAEgASAAAAqqEj6nL7Q+jnLTai7PevPsPhuJIluaJpurKtu4Lx/JM1/aN5/rO9/4dCAZ/" after tData
-  put "CaHRSDwqh7ylk4kLCqbTpzAXoGqtgWhWW+XahOCwmEYuc6EyI3jNjh2p8Dis/qzhnfq9su+HhBYoOENYaHgIpLjop+O4g+cDRwSQ" after tData
-  put "V4mZqbnJ2en5CRoqOvozUDmAmqq6ykrD+grb+hJLS+tSiwt7m8trOttb6wqsekpqfOxRAAAh+QQJBwAAACwAAAAASABIAAACr4SP" after tData
-  put "qcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8hjUtj1L937nDg+s+RY1gTHYGx6KxiNSqGQ2nc9oYNp8QnM2LLXKlU61W9kNSy7H" after tData
-  put "0uAZG+l7B+NyHr2edOPz5j3ujqcEsCc4GFhYV4iQpqig1diwAzlJWWl5iZmpucnZ6fkJGio6SlpqeorKMpA50Or6CtsqGEtbKytj" after tData
-  put "m1sbo9v7yuvrOxNsO0u8iomcuszcUAAAIfkECQcAAAAsAAAAAEgASAAAArSEj6nL7Q+jnLTai7PevPsPhuJIlqYUpGpwguubthtM" after tData
-  put "x7KVCnq93lSu2/FsvgcwKBwWjQFkcEhcKlTOpFI6PSKhUaxh5eR2va+nmOVFnHlp9ZrWPrzhccAcVrffe/U9v++X9xUoqDdXKPeG" after tData
-  put "6Ca2mMXmyEAXSVlpeYmZqbnJ2en5CRoqOkpaanqKmqq6ytrq+to6sDlAW2t7S7uIu8sryPuLWwc8bCtMDOx7vKurnKspCxvdWgAA" after tData
-  put "IfkECQcAAAAsAAAAAEgASAAAArSEj6nL7Q+jnLTai7PePIcPBt34hGZIpsfJfir5CXKLvlssz7RrY3iu2/UuP+CON5yAgLkjMglZ" after tData
-  put "MgVOETQSYlat15KJuuV2G+HW2Fs2nR3p05rcrr0VcfkcUQfdF/k9I+731xYoGEYIV3WIZqYoodYIGSk5SVlpeYmZqbnJ2en5CRoq" after tData
-  put "OkpaanqKmqq6ytrq+gobSzLQOWB7i5tLmcvbSwvpG4zbKFxsS2zsG5nMu8tcKxvdWgAAIfkECQcAAAAsAAAAAEgASAAAArOEj6nL" after tData
-  put "7Q+jnLTaFq7eK/j/cSIFluCIYuaapa4RCLLMhi8az3Pt3aKn2/FavgswKBgSi6RjULlkRj7IpFLadNKg2AmU151+weHHmFWGnFdp" after tData
-  put "87rUdrzhcdW8Lp9H8Yk7Pz/2p/YlKDZU6IWGaLTY6PgIGSk5SVlpeYmZqbnJ2en5CRoqOkpaanqKmqq6ytrq+gqbMMA5UGt7izuJ" after tData
-  put "u8s7+9gLfOsYTFw7XNwLibyru0wbC81aAAAh+QQJBwAAACwAAAAASABIAAACtISPqcvtD6OctNqLs948hw8G3fiEZkimx8l+KvkJ" after tData
-  put "cou+WyzPtGtjeK7b9S4/4I43nICAuSMyCVkyBU4RNBJiVq3Xkom65XYb4dbYWzadHenTmtyuvRVx+RxRB90X+T0j7vfXFigYRghX" after tData
-  put "dYhmpiih1ggZKTlJWWl5iZmpucnZ6fkJGio6SlpqeoqaqrrK2ur6ChtLMtA5YHuLm0uZy9tLC+kbjNsoXGxLbOwbmcy7y1wrG91a" after tData
-  put "AAAh+QQJBwAAACwAAAAASABIAAACtISPqcvtD6OctNqLs968+w+G4kiWphSkanCC65u2G0zHspUKer3eVK7b8Wy+BzAoHBaNAWRw" after tData
-  put "SFwqVM6kUjo9IqFRrGHl5Ha9r6eY5UWceWn1mtY+vOFxwBxWt9979T2/75f3FSioN1co94boJraYxebIQBdJWWl5iZmpucnZ6fkJ" after tData
-  put "Gio6SlpqeoqaqrrK2ur62jqwOUBba3tLu4i7yyvI+4tbBzxsK0wM7Hu8q6ucqykLG91aAAAh+QQJBwAAACwAAAAASABIAAACr4SP" after tData
-  put "qcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8hjUtj1L937nDg+s+RY1gTHYGx6KxiNSqGQ2nc9oYNp8QnM2LLXKlU61W9kNSy7H" after tData
-  put "0uAZG+l7B+NyHr2edOPz5j3ujqcEsCc4GFhYV4iQpqig1diwAzlJWWl5iZmpucnZ6fkJGio6SlpqeorKMpA50Or6CtsqGEtbKytj" after tData
-  put "m1sbo9v7yuvrOxNsO0u8iomcuszcUAAAIfkECQcAAAAsAAAAAEgASAAAAqqEj6nL7Q+jnLTai7PevPsPhuJIluaJpurKtu4Lx/JM" after tData
-  put "1/aN5/rO9/4dCAZ/CaHRSDwqh7ylk4kLCqbTpzAXoGqtgWhWW+XahOCwmEYuc6EyI3jNjh2p8Dis/qzhnfq9su+HhBYoOENYaHgI" after tData
-  put "pLjop+O4g+cDRwSQV4mZqbnJ2en5CRoqOvozUDmAmqq6ykrD+grb+hJLS+tSiwt7m8trOttb6wqsekpqfOxRAAA7" after tData
-  return base64Decode(tData)
-end ballGIF
-</script>
-    <xt-field id="261" name="About image tools" locktext="true" rect="16,5,484,45">
-      <p>Take a picture of the shapes, then flip, rotate, or recolor it. The ball is an animated GIF: stop it, or step through its frames.</p>
-    </xt-field>
-    <xt-group id="262" name="Shapes" locklocation="true" rect="16,56,126,166">
-      <xt-graphic id="263" name="Back" backcolor="#2f6fde" filled="true" rect="16,56,126,166" xt-style="rectangle"></xt-graphic>
-      <xt-graphic id="264" name="Sun" backcolor="#f2b632" filled="true" rect="26,66,76,116" xt-style="oval"></xt-graphic>
-      <xt-graphic id="265" name="Hill" backcolor="#2ecc71" filled="true" polysides="3" rect="56,96,120,160" xt-style="regular"></xt-graphic>
-    </xt-group>
-    <xt-image id="266" name="Picture" rect="140,56,250,166"></xt-image>
-    <xt-button id="267" name="Snapshot" rect="16,176,126,200"></xt-button>
-    <xt-button id="268" name="Recolor" rect="140,176,250,200"></xt-button>
-    <xt-button id="269" name="Flip" rect="140,206,192,230"></xt-button>
-    <xt-button id="270" name="Rotate" rect="198,206,250,230"></xt-button>
-    <xt-image id="271" name="Ball" rect="340,56,412,128"></xt-image>
-    <xt-button id="272" name="Play or stop" rect="290,146,384,170"></xt-button>
-    <xt-button id="273" name="Step" rect="390,146,484,170"></xt-button>
-    <xt-button id="274" name="Back and forth" xt-style="checkbox" rect="290,178,484,200"></xt-button>
-  </xt-card>
-  <xt-card id="120" xt-background="1" name="Editing">
-    <script type="text/x-xtalk">
--- Don't leave the other cards in edit mode.
-on closeCard
-  choose browse tool
-  pass closeCard
-end closeCard
-</script>
-    <xt-field id="121" name="About editing" locktext="true" rect="16,11,484,67">
-      <p>Press Edit or browse, then click a shape, or drag a box around some. Drag them, or a handle; Delete and Command-Z undo work too. Clone, group, or ungroup them.</p>
-    </xt-field>
-    <xt-graphic id="122" name="Disc" backcolor="#e94b3c" rect="30,84,90,144" xt-style="oval"></xt-graphic>
-    <xt-graphic id="123" name="Gem" backcolor="#2ecc71" polysides="6" rect="120,84,180,144" xt-style="regular"></xt-graphic>
-    <xt-graphic id="124" name="Tile" backcolor="#2f6fde" rect="210,84,270,144" xt-style="rectangle"></xt-graphic>
-    <xt-button id="125" name="Edit or browse" cantselect="true" rect="364,78,484,104"></xt-button>
-    <xt-button id="126" name="Clone" cantselect="true" rect="364,110,484,136"></xt-button>
-    <xt-button id="127" name="Group" cantselect="true" rect="364,142,484,168"></xt-button>
-    <xt-button id="128" name="Ungroup" cantselect="true" rect="364,174,484,200"></xt-button>
-    <xt-field id="129" name="Stretchy" locktext="true" rect="16,214,374,242">
-      <xt-prop name="crevgeometry" type="array">
-        {
-          "Master": true,
-          "Master,scaleRight": true,
-          "Master,scaleRightAbsolute": true,
-          "Master,scaleRightObjectRef": "card",
-          "Master,scaleRightObjectSide": "right",
-          "Master,scaleRightDistance": -126
-        }
-      </xt-prop>
-      <p>Drag the window's corner: this field stretches.</p>
-    </xt-field>
-    <xt-button id="130" name="Follows" label="And I follow" rect="384,214,484,242">
-      <xt-prop name="crevgeometry" type="array">
-        {
-          "Master": true,
-          "Master,moveH": true,
-          "Master,moveHAbsolute": true,
-          "Master,moveHObjectRef": "card",
-          "Master,moveHObjectSide": "right",
-          "Master,moveHDistance": -66
-        }
-      </xt-prop>
-    </xt-button>
-  </xt-card>
-  <xt-card id="26" xt-background="1" name="More">
-    <xt-field id="27" name="About more" locktext="true" rect="16,16,484,56">
-      <p>Dialogs, dates, JavaScript in this page, timers, and find, which searches every card.</p>
-    </xt-field>
-    <xt-button id="28" name="Dialogs" rect="16,72,166,100"></xt-button>
-    <xt-button id="29" name="Today" rect="176,72,326,100"></xt-button>
-    <xt-button id="30" name="JavaScript" rect="336,72,484,100"></xt-button>
-    <xt-button id="31" name="Blink" label="Blink (a timer)" rect="16,112,166,140"></xt-button>
-    <xt-button id="32" name="Find" label="Find counters" rect="176,112,326,140"></xt-button>
-    <xt-button id="33" name="Beep" rect="336,112,484,140"></xt-button>
-  </xt-card>
-  <xt-card id="34" xt-background="1" name="Web">
-    <xt-field id="35" name="About web" locktext="true" rect="16,16,484,56" vscrollbar="true">
-      <p>A browser part shows a page of its own, sandboxed; a player plays sound and video, with its own controller, and a webVideo a video site's page. Click the page's button, then read it from the stack.</p>
-    </xt-field>
-    <xt-part id="36" xt-part="browser" name="Page" htmltext="&lt;body style='font:14px system-ui;margin:10px'>&lt;b>A page inside the stack&lt;/b>&lt;p>Clicks: &lt;button onclick='n++;this.textContent=n'>0&lt;/button>&lt;/p>&lt;script>var n=0&lt;/script>&lt;/body>" rect="16,64,296,200"></xt-part>
-    <xt-button id="37" name="Read" label="Read the page" rect="16,210,148,238"></xt-button>
-    <xt-button id="287" name="Video site" label="A video site..." rect="156,210,304,238"></xt-button>
-    <xt-part id="38" xt-part="player" name="Media" rect="312,64,484,200"></xt-part>
-    <xt-button id="39" name="Play" label="Play a file..." rect="312,210,484,238"></xt-button>
-  </xt-card>
   <xt-card id="150" xt-background="1" name="Paths">
     <script type="text/x-xtalk">
 -- A graphic's shape as SVG path data (its SVGPath), with curves, or as
@@ -1161,543 +1498,203 @@ end mouseUp
     <xt-field id="154" name="Path" locktext="true" vscrollbar="true" textsize="12" rect="16,182,484,250"></xt-field>
     <xt-button id="275" name="Draw with the pen" rect="128,258,372,282"></xt-button>
   </xt-card>
-  <xt-card id="230" xt-background="1" name="Effects">
+  <xt-card id="120" xt-background="1" name="Editing">
     <script type="text/x-xtalk">
--- Each effect is an array of settings, as in OpenXTalk. Setting one key
--- turns the effect on with OpenXTalk's settings for the rest; empty takes
--- it away. Effects start off each time the card opens.
-on openCard
-  clearEffects the long id of graphic "Shape"
-  clearEffects the long id of button "Sample"
-  put "Click an effect to add it to both; click it again to take it away." into field "Settings"
-  pass openCard
-end openCard
-
-command clearEffects pObj
-  set the dropShadow of pObj to empty
-  set the innerShadow of pObj to empty
-  set the outerGlow of pObj to empty
-  set the innerGlow of pObj to empty
-  set the colorOverlay of pObj to empty
-end clearEffects
-
-on mouseUp
-  switch the short name of the target
-    case "Drop shadow"
-      if the dropShadow["color"] of graphic "Shape" is empty then
-        set the dropShadow["distance"] of graphic "Shape" to 8
-        set the dropShadow["distance"] of button "Sample" to 8
-      else
-        set the dropShadow of graphic "Shape" to empty
-        set the dropShadow of button "Sample" to empty
-      end if
-      showSettings the dropShadow of graphic "Shape"
-      break
-    case "Inner shadow"
-      if the innerShadow["color"] of graphic "Shape" is empty then
-        set the innerShadow["size"] of graphic "Shape" to 8
-        set the innerShadow["size"] of button "Sample" to 8
-      else
-        set the innerShadow of graphic "Shape" to empty
-        set the innerShadow of button "Sample" to empty
-      end if
-      showSettings the innerShadow of graphic "Shape"
-      break
-    case "Outer glow"
-      if the outerGlow["color"] of graphic "Shape" is empty then
-        set the outerGlow["color"] of graphic "Shape" to "255,200,0"
-        set the outerGlow["size"] of graphic "Shape" to 14
-        set the outerGlow["color"] of button "Sample" to "255,200,0"
-        set the outerGlow["size"] of button "Sample" to 14
-      else
-        set the outerGlow of graphic "Shape" to empty
-        set the outerGlow of button "Sample" to empty
-      end if
-      showSettings the outerGlow of graphic "Shape"
-      break
-    case "Inner glow"
-      if the innerGlow["color"] of graphic "Shape" is empty then
-        set the innerGlow["color"] of graphic "Shape" to "255,255,255"
-        set the innerGlow["size"] of graphic "Shape" to 12
-        set the innerGlow["color"] of button "Sample" to "255,255,255"
-        set the innerGlow["size"] of button "Sample" to 12
-      else
-        set the innerGlow of graphic "Shape" to empty
-        set the innerGlow of button "Sample" to empty
-      end if
-      showSettings the innerGlow of graphic "Shape"
-      break
-    case "Color overlay"
-      if the colorOverlay["color"] of graphic "Shape" is empty then
-        set the colorOverlay["color"] of graphic "Shape" to "220,60,60"
-        set the colorOverlay["opacity"] of graphic "Shape" to 128
-        set the colorOverlay["color"] of button "Sample" to "220,60,60"
-        set the colorOverlay["opacity"] of button "Sample" to 128
-      else
-        set the colorOverlay of graphic "Shape" to empty
-        set the colorOverlay of button "Sample" to empty
-      end if
-      showSettings the colorOverlay of graphic "Shape"
-      break
-    default
-      pass mouseUp
-  end switch
-end mouseUp
-
--- An effect's settings, one a line, or a note that it is off.
-command showSettings pEffect
-  if the keys of pEffect is empty then
-    put "(off)" into field "Settings"
-    exit showSettings
-  end if
-  combine pEffect using return and ": "
-  sort lines of pEffect
-  put pEffect into field "Settings"
-end showSettings
-</script>
-    <xt-field id="231" name="About effects" locktext="true" rect="16,7,484,47">
-      <p>Shadows, glows, and overlays on any object, as OpenXTalk keeps them: each effect is an array of settings.</p>
-    </xt-field>
-    <xt-graphic id="232" name="Shape" backcolor="#2f6fde" opaque="true" xt-style="roundRect" rect="40,70,170,160"></xt-graphic>
-    <xt-button id="233" name="Sample" label="A button" rect="40,190,170,222"></xt-button>
-    <xt-button id="234" name="Drop shadow" rect="200,58,320,82"></xt-button>
-    <xt-button id="235" name="Inner shadow" rect="200,88,320,112"></xt-button>
-    <xt-button id="236" name="Outer glow" rect="200,118,320,142"></xt-button>
-    <xt-button id="237" name="Inner glow" rect="200,148,320,172"></xt-button>
-    <xt-button id="238" name="Color overlay" rect="200,178,320,202"></xt-button>
-    <xt-field id="239" name="Settings" locktext="true" vscrollbar="true" textsize="11" rect="332,58,484,250"></xt-field>
-  </xt-card>
-  <xt-card id="240" xt-background="1" name="Gradients">
-    <script type="text/x-xtalk">
--- A graphic's fillGradient is an array: its type, its ramp of colors, and
--- the points it runs between. While its editMode is fillGradient, the
--- points have handles to drag. The ramp editor below is OpenXTalk's
--- Gradient Ramp Editor widget: it says when its stops change.
-on openCard
-  set the gradientStops of widget "Ramp" to "0,47,111,222,255" & return & "0.5,245,184,46,255" & return & "1,220,60,60,255"
-  set the fillGradient of graphic "Fill" to empty
-  set the fillGradient["type"] of graphic "Fill" to "linear"
-  set the fillGradient["ramp"] of graphic "Fill" to the gradientStops of widget "Ramp"
-  set the editMode of graphic "Fill" to "fillGradient"
-  pass openCard
-end openCard
-
--- The ramp editor's stops are written as a ramp is, so they go straight on.
-on gradientStopsChanged
-  set the fillGradient["ramp"] of graphic "Fill" to the gradientStops of the target
-end gradientStopsChanged
-
-on mouseUp
-  put the short name of the target into tName
-  if tName is among the items of "linear,radial,conical,diamond,spiral,xy" then
-    set the fillGradient["type"] of graphic "Fill" to tName
-  else if tName is "Mirror" then
-    -- Three repeats, every other one turned around.
-    if the fillGradient["mirror"] of graphic "Fill" then
-      set the fillGradient["mirror"] of graphic "Fill" to false
-      set the fillGradient["repeat"] of graphic "Fill" to 1
-    else
-      set the fillGradient["mirror"] of graphic "Fill" to true
-      set the fillGradient["repeat"] of graphic "Fill" to 3
-    end if
-  else if tName is "Handles" then
-    if the editMode of graphic "Fill" is "fillGradient" then
-      set the editMode of graphic "Fill" to "none"
-    else
-      set the editMode of graphic "Fill" to "fillGradient"
-    end if
-  else
-    pass mouseUp
-  end if
-end mouseUp
-</script>
-    <xt-field id="241" name="About gradients" locktext="true" rect="16,7,484,47">
-      <p>Drag the handles to move the gradient. Click the ramp to add a color, drag a stop to move it, or drag it down to take it away.</p>
-    </xt-field>
-    <xt-graphic id="242" name="Fill" opaque="true" forecolor="#555555" rect="16,56,316,186"></xt-graphic>
-    <xt-part id="243" xt-part="gradientRampEditor" name="Ramp" rect="16,196,316,248"></xt-part>
-    <xt-button id="244" name="linear" label="Linear" rect="332,56,404,80"></xt-button>
-    <xt-button id="245" name="radial" label="Radial" rect="412,56,484,80"></xt-button>
-    <xt-button id="246" name="conical" label="Conical" rect="332,86,404,110"></xt-button>
-    <xt-button id="247" name="diamond" label="Diamond" rect="412,86,484,110"></xt-button>
-    <xt-button id="248" name="spiral" label="Spiral" rect="332,116,404,140"></xt-button>
-    <xt-button id="249" name="xy" label="XY" rect="412,116,484,140"></xt-button>
-    <xt-button id="250" name="Mirror" rect="332,150,484,174"></xt-button>
-    <xt-button id="251" name="Handles" label="Handles on or off" rect="332,180,484,204"></xt-button>
-    <xt-field id="252" name="Swatches" locktext="true" textsize="11" rect="332,210,484,250">
-      <p>Tools &gt; Color Swatches has gradients to click or drag too.</p>
-    </xt-field>
-  </xt-card>
-  <xt-card id="160" xt-background="1" name="Buttons">
-    <script type="text/x-xtalk">
--- Button styles as HyperCard drew them (BTN-4), the default button's ring
--- (BTN-6), OpenXTalk's 3D bevels (BTN-7), and icons drawn from SVG
--- path data. create widget ... as names a kind by its identifier: here the
--- SVG Icon widget of OpenXTalk, which libreXTalk draws with its own svgIcon
--- part (WID-3, PRT-14). The icons are made the first time the card opens.
-on openCard
-  if there is not a widget "Star" then
-    lock screen
-    makeIcon "Star", "M12 2 L15 9 L22 9 L16.5 13.5 L18.5 21 L12 16.5 L5.5 21 L7.5 13.5 L2 9 L9 9 Z", "300,144,340,184", "#f5b82e"
-    makeIcon "Heart", "M12 21 C5 15 2 11 2 7.5 C2 4.5 4.5 2 7.5 2 C9.5 2 11 3 12 4.5 C13 3 14.5 2 16.5 2 C19.5 2 22 4.5 22 7.5 C22 11 19 15 12 21 Z", "356,144,396,184", "#e0245e"
-    makeIcon "Play", "M6 4 L20 12 L6 20 Z", "412,144,452,184", "#2f6fde"
-    unlock screen
-  end if
-  pass openCard
-end openCard
-
-command makeIcon pName, pPath, pRect, pColor
-  create widget pName as "com.livecode.widget.svgpath"
-  set the iconPath of it to pPath
-  set the rect of it to pRect
-  set the hiliteColor of it to pColor
-end makeIcon
-
--- A click on an icon fills it with its hiliteColor, or empties it again.
-on mouseUp
-  if the widgetKind of the target is not "com.livecode.widget.svgpath" then pass mouseUp
-  set the hilite of the target to not the hilite of the target
-  put "The" && the short name of the target && "icon is a" && word 1 of the long id of the target & ", made as a widget" into field "About buttons"
-end mouseUp
-</script>
-    <xt-field id="161" name="About buttons" locktext="true" rect="16,8,484,50">
-      <p>Button styles as HyperCard drew them, OpenXTalk's 3D bevels (threeD), and SVG icons made with create widget: click an icon.</p>
-    </xt-field>
-    <xt-button id="162" name="Standard" xt-style="standard" rect="16,64,136,92"></xt-button>
-    <xt-button id="163" name="Default" xt-style="default" rect="152,64,272,92"></xt-button>
-    <xt-button id="164" name="Round rect" xt-style="roundrect" rect="288,64,408,92"></xt-button>
-    <xt-button id="165" name="Rectangle" xt-style="rectangle" threed="false" rect="16,104,136,132"></xt-button>
-    <xt-button id="166" name="Shadow" xt-style="shadow" rect="152,104,272,132"></xt-button>
-    <xt-button id="167" name="Opaque" xt-style="opaque" rect="288,104,408,132"></xt-button>
-    <xt-button id="168" name="Transparent" xt-style="transparent" rect="16,144,136,172"></xt-button>
-    <xt-button id="169" name="Oval" xt-style="oval" rect="152,144,272,184"></xt-button>
-    <xt-button id="221" name="3D bevel" xt-style="rectangle" threed="true" rect="16,196,136,224"></xt-button>
-    <xt-button id="222" name="Thick bevel" xt-style="rectangle" threed="true" borderwidth="6" topcolor="#4ba62f" bottomcolor="#7f0000" backcolor="#2075da" forecolor="#ffffff" rect="152,196,272,232"></xt-button>
-  </xt-card>
-  <xt-card id="278" xt-background="1" name="Fields">
-    <script type="text/x-xtalk">
--- Field styles as HyperCard drew them (transparent, opaque, rectangle,
--- shadow, scrolling), a list field, and two kinds made from fields:
--- Oracle Media Objects' pickList and dataSheet (TBL-5). Each kind sets
--- itself up when it is made, so they are made the first time the card
--- opens.
-on openCard
-  if there is not a pickList "Pick" then
-    lock screen
-    create pickList "Pick"
-    set the rect of it to 172,112,328,196
-    put "Apples" & return & "Pears" & return & "Plums" & return & "Cherries" into pickList "Pick"
-    create dataSheet "Sheet"
-    set the rect of it to 340,112,484,196
-    set the colWidth of it to 70
-    put "Name" & tab & "Age" & return & "Ada" & tab & "36" & return & "Alan" & tab & "41" into dataSheet "Sheet"
-    unlock screen
-  end if
-  pass openCard
-end openCard
-
--- A click in the list field names the line; a pickList chooses rows.
-on mouseUp
-  local tTarget
-  put the long id of the target into tTarget
-  if the short name of the target is "Fruit" then
-    put "You clicked line" && the hilitedLine of the target && "of a list field:" && the selectedText of the target into field "Field status"
-  else if word 1 of tTarget is "pickList" then
-    put "The pickList's chosen lines:" && the hilitedLines of the target && "(Shift or Command chooses more)" into field "Field status"
-  else
-    pass mouseUp
-  end if
-end mouseUp
-</script>
-    <xt-field id="279" name="About fields" locktext="true" rect="16,8,484,50">
-      <p>Field styles as HyperCard drew them, a list field, and kinds made from fields: a pickList chooses rows, a dataSheet's cells are typed in.</p>
-    </xt-field>
-    <xt-field id="280" name="Transparent" xt-style="transparent" rect="16,60,100,100"><p>Transparent:</p><p>the card shows</p></xt-field>
-    <xt-field id="281" name="Opaque" xt-style="opaque" backcolor="#fff4c8" rect="108,60,192,100"><p>Opaque: its</p><p>own color</p></xt-field>
-    <xt-field id="282" name="Rectangle" xt-style="rectangle" rect="200,60,284,100"><p>Rectangle</p></xt-field>
-    <xt-field id="283" name="Shadow" xt-style="shadow" rect="292,60,376,100"><p>Shadow</p></xt-field>
-    <xt-field id="284" name="Scrolling" xt-style="scrolling" vscrollbar="true" rect="384,60,484,100"><p>Scrolling:</p><p>type more</p><p>lines here</p><p>to scroll</p></xt-field>
-    <xt-field id="285" name="Fruit" locktext="true" listbehavior="true" dontwrap="true" rect="16,112,160,196"><p>Apples</p><p>Pears</p><p>Plums</p><p>Cherries</p></xt-field>
-    <xt-field id="286" name="Field status" locktext="true" rect="16,206,484,248"><p>Click a line of the list, or rows of the pickList; type in the others.</p></xt-field>
-  </xt-card>
-  <xt-card id="940" xt-background="1" name="Choosing and finding">
-    <script type="text/x-xtalk">
--- What there is to find: the names of the colors.
-on preOpenCard
-  if the text of button "Find a color" is empty then set the text of button "Find a color" to the colorNames
-  pass preOpenCard
-end preOpenCard
-
--- As the text changes, and when an item is chosen.
-on textChanged
-  if the short name of the target is "Find a color" then showColor the label of the target
-end textChanged
-
-on menuPick pItem
-  switch the short name of the target
-    case "Find a color"
-      showColor pItem
-      break
-    case "Fruit"
-      put "Fruit:" && pItem into field "Chosen"
-      break
-    default
-      pass menuPick
-  end switch
-end menuPick
-
-on showColor pName
-  if pName is not empty and pName is a color then
-    set the backColor of graphic "Found" to pName
-    put "Color:" && pName into field "Chosen"
-  end if
-end showColor
-
--- The slider moves the other two.
-on scrollbarDrag pPosition
-  if the short name of the target is not "Slider" then pass scrollbarDrag
-  set the thumbPosition of scrollbar "Progress" to pPosition
-  set the thumbPosition of scrollbar "Bar" to pPosition
-  put "Slider:" && round(pPosition) into field "Chosen"
-end scrollbarDrag
-</script>
-    <xt-field id="941" name="About choosing" locktext="true" rect="16,12,484,48">
-      <p>Type part of a color's name in the search field. The box beside it takes what you type or pick from its list.</p>
-    </xt-field>
-    <xt-button id="942" xt-part="searchField" name="Find a color" menumode="comboBox" xt-style="menu" rect="16,58,236,86"></xt-button>
-    <xt-graphic id="943" name="Found" backcolor="white" rect="16,96,236,140" xt-style="roundRect"></xt-graphic>
-    <xt-button id="944" name="Fruit" label="Fig" menumode="comboBox" autocomplete="complete" xt-style="menu" text="Apple&#10;Apricot&#10;Banana&#10;Fig&#10;Pear" rect="256,58,484,86"></xt-button>
-    <xt-field id="945" name="Chosen" locktext="true" rect="256,96,484,140"></xt-field>
-    <xt-field id="946" name="About bars" locktext="true" opaque="false" showborder="false" rect="16,146,484,170">
-      <p>One kind of object, three styles: drag the slider.</p>
-    </xt-field>
-    <xt-scrollbar id="947" name="Slider" xt-style="scale" startvalue="0" endvalue="100" thumbposition="40" showvalue="false" rect="16,174,484,198"></xt-scrollbar>
-    <xt-scrollbar id="948" name="Progress" xt-style="progress" startvalue="0" endvalue="100" thumbposition="40" rect="16,206,484,222"></xt-scrollbar>
-    <xt-scrollbar id="949" name="Bar" xt-style="scrollbar" startvalue="0" endvalue="100" thumbposition="40" thumbsize="20" rect="16,230,484,248"></xt-scrollbar>
-  </xt-card>
-  <xt-card id="170" xt-background="1" name="Windows">
-    <script type="text/x-xtalk">
--- Windows and screens: a card's own scaleFactor zooms it inside the window
--- (WIN-33); the stack's draws the whole window larger or smaller (WIN-32);
--- the rect stays in the stack's units either way. The screens and their
--- pixel scales (WIN-4, WIN-31), and how small and large the window may be
--- dragged (WIN-20).
-on openCard
-  put "Press a button." into field "Window info"
-  pass openCard
-end openCard
-
--- The other cards look as they did.
+-- Don't leave the other cards in edit mode.
 on closeCard
-  -- At closeCard, this card is already the next one: me is this one.
-  set the scaleFactor of me to 1
-  set the scaleFactor of this stack to 1
+  choose browse tool
   pass closeCard
 end closeCard
+</script>
+    <xt-field id="121" name="About editing" locktext="true" rect="16,11,484,67">
+      <p>Press Edit or browse, then click a shape, or drag a box around some. Drag them, or a handle; Delete and Command-Z undo work too. Clone, group, or ungroup them.</p>
+    </xt-field>
+    <xt-graphic id="122" name="Disc" backcolor="#e94b3c" rect="30,84,90,144" xt-style="oval"></xt-graphic>
+    <xt-graphic id="123" name="Gem" backcolor="#2ecc71" polysides="6" rect="120,84,180,144" xt-style="regular"></xt-graphic>
+    <xt-graphic id="124" name="Tile" backcolor="#2f6fde" rect="210,84,270,144" xt-style="rectangle"></xt-graphic>
+    <xt-button id="125" name="Edit or browse" cantselect="true" rect="364,78,484,104"></xt-button>
+    <xt-button id="126" name="Clone" cantselect="true" rect="364,110,484,136"></xt-button>
+    <xt-button id="127" name="Group" cantselect="true" rect="364,142,484,168"></xt-button>
+    <xt-button id="128" name="Ungroup" cantselect="true" rect="364,174,484,200"></xt-button>
+    <xt-field id="129" name="Stretchy" locktext="true" rect="16,214,374,242">
+      <xt-prop name="crevgeometry" type="array">
+        {
+          "Master": true,
+          "Master,scaleRight": true,
+          "Master,scaleRightAbsolute": true,
+          "Master,scaleRightObjectRef": "card",
+          "Master,scaleRightObjectSide": "right",
+          "Master,scaleRightDistance": -126
+        }
+      </xt-prop>
+      <p>Drag the window's corner: this field stretches.</p>
+    </xt-field>
+    <xt-button id="130" name="Follows" label="And I follow" rect="384,214,484,242">
+      <xt-prop name="crevgeometry" type="array">
+        {
+          "Master": true,
+          "Master,moveH": true,
+          "Master,moveHAbsolute": true,
+          "Master,moveHObjectRef": "card",
+          "Master,moveHObjectSide": "right",
+          "Master,moveHDistance": -66
+        }
+      </xt-prop>
+    </xt-button>
+  </xt-card>
+  <xt-card id="84" xt-background="1" name="Motion">
+    <xt-field id="85" name="About motion" locktext="true" rect="16,12,484,38" vscrollbar="true">
+      <p>move follows a path without waiting, and moveStopped says when it arrives. Graphics are shapes, and select marks objects.</p>
+    </xt-field>
+    <xt-graphic id="86" name="Path" points="40,200&#10;110,80&#10;190,190&#10;270,80&#10;330,180" forecolor="#2f6fde" rect="40,80,330,200" xt-style="curve"></xt-graphic>
+    <xt-graphic id="87" name="Ball" backcolor="#e94b3c" rect="28,188,52,212" xt-style="oval"></xt-graphic>
+    <xt-graphic id="88" name="Shape" backcolor="#2ecc71" polysides="5" rect="370,80,470,180" xt-style="regular"></xt-graphic>
+    <xt-button id="89" name="Move" label="Follow the path" rect="16,220,128,248"></xt-button>
+    <xt-button id="92" name="Stop moving" label="Stop" rect="134,220,246,248"></xt-button>
+    <xt-button id="90" name="Select" label="Select objects" rect="252,220,364,248"></xt-button>
+    <xt-button id="91" name="Sides" label="Add a side" rect="370,220,484,248"></xt-button>
+    <xt-field id="93" name="Motion status" locktext="true" rect="122,258,378,284"></xt-field>
+  </xt-card>
+  <xt-card id="60" xt-background="1" name="Music">
+    <script type="text/x-xtalk">
+-- The instruments by family: the maintainer's menu and its icon (midi-port
+-- of Material Design Icons, by GreenTurtwig, Apache-2.0). An item in a
+-- submenu comes as "Guitar|Nylon Guitar".
+on menuPick pItem
+  if the short name of the target is not "Instrument" then pass menuPick
+  set the itemDelimiter to "|"
+  set the label of button "Instrument" to the last item of pItem
+end menuPick
 
 on mouseUp
+  put the label of button "Instrument" into tInstrument
   switch the short name of the target
-    case "Zoom card"
-      if the scaleFactor of this card is 1 then set the scaleFactor of this card to 1.5
-      else set the scaleFactor of this card to 1
-      put "This card's scaleFactor is" && the scaleFactor of this card & ". The window keeps its size, and scrolls when the card is larger." into field "Window info"
+    case "Play instrument"
+      play field "Notes" with instrument tInstrument tempo 160
       break
-    case "Scale window"
-      if the scaleFactor of this stack is 1 then set the scaleFactor of this stack to 0.75
-      else set the scaleFactor of this stack to 1
-      put "The stack's scaleFactor is" && the scaleFactor of this stack & ". Its rect is still" && the rect of this stack & "." into field "Window info"
-      break
-    case "Screens"
-      put the screenPixelScales into tScales
-      replace return with ", " in tScales
-      put "Screens:" && the number of lines of the screenRects & return & the screenRects & return & "Pixel scales:" && tScales & return & "Working screenRect:" && the working screenRect into field "Window info"
-      break
-    case "Size limits"
-      if the maxWidth of this stack is 65535 then
-        set the minWidth of this stack to the width of this stack - 100
-        set the minHeight of this stack to the height of this stack
-        set the maxWidth of this stack to the width of this stack + 150
-        set the maxHeight of this stack to the height of this stack + 100
-        put "Drag the window's corner: it stays from" && the minWidth of this stack && "to" && the maxWidth of this stack && "wide. Press again to lift the limits." into field "Window info"
-      else
-        set the minWidth of this stack to 0
-        set the minHeight of this stack to 0
-        set the maxWidth of this stack to 65535
-        set the maxHeight of this stack to 65535
-        put "No limits now." into field "Window info"
-      end if
-      break
-    case "Dictionary"
-      -- As Help > Dictionary does.
-      xtShowDictionary
+    case "Play chords"
+      play "(c4 e g)h (f a c5)h (g4 b d5)h (c4 e g c5)w" with instrument tInstrument tempo 120
       break
     default
       pass mouseUp
   end switch
 end mouseUp
 </script>
-    <xt-field id="171" name="About windows" locktext="true" leftmargin="4" rightmargin="4" rect="16,8,484,50">
-      <p>Zoom this card inside its window, or draw the whole window smaller; scripts see the same sizes either way. The screens, and how far the window may be resized.</p>
+    <xt-field id="61" name="About music" locktext="true" rect="16,12,484,38">
+      <p>Notes as in HyperCard: a letter, an octave, and a length. Or play the piano.</p>
     </xt-field>
-    <xt-button id="172" name="Zoom card" rect="16,60,166,88"></xt-button>
-    <xt-button id="173" name="Scale window" rect="176,60,326,88"></xt-button>
-    <xt-button id="174" name="Screens" rect="336,60,484,88"></xt-button>
-    <xt-button id="175" name="Size limits" rect="16,98,166,126"></xt-button>
-    <xt-button id="176" name="Dictionary" label="The dictionary" rect="176,98,326,126"></xt-button>
-    <xt-field id="177" name="Window info" locktext="true" textsize="12" rect="16,136,484,244"></xt-field>
+    <xt-field id="62" name="Notes" rect="16,42,484,80">
+      <p>e4q e f g g f e d c c d e eq. de dh e4q e f g g f e d c c d e dq. ce ch</p>
+    </xt-field>
+    <xt-button id="63" name="Voice" label="harpsichord" menumode="option" rect="16,84,146,108" xt-style="menu" text="harpsichord&#10;flute&#10;boing&#10;synthboing"></xt-button>
+    <xt-button id="64" name="Play tune" label="Play" rect="152,84,232,108"></xt-button>
+    <xt-button id="65" name="Stop tune" label="Stop" rect="238,84,308,108"></xt-button>
+    <xt-button id="66" name="Play sentence" label="play harpsichord c4e..." rect="314,84,484,108"></xt-button>
+    <xt-graphic id="913" xt-part="svgIcon" name="MIDI" iconpresetname="MaterialIcons4/midi-port" linesize="0" maintainaspectratio="true" rect="18,113,40,135" svgpath="M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M20.18,12C20.18,8.18 17.55,4.96 14,4.07V6H10V4.07C6.45,4.96 3.82,8.18 3.82,12A8.18,8.18 0 0,0 12,20.18A8.18,8.18 0 0,0 20.18,12M7,10.64A1.36,1.36 0 0,1 8.36,12A1.36,1.36 0 0,1 7,13.36C6.25,13.36 5.64,12.75 5.64,12C5.64,11.25 6.25,10.64 7,10.64M17,10.64A1.36,1.36 0 0,1 18.36,12A1.36,1.36 0 0,1 17,13.36A1.36,1.36 0 0,1 15.64,12A1.36,1.36 0 0,1 17,10.64M8.36,14.27A1.37,1.37 0 0,1 9.73,15.64C9.73,16.39 9.12,17 8.36,17A1.36,1.36 0 0,1 7,15.64C7,14.88 7.61,14.27 8.36,14.27M15.64,14.27C16.39,14.27 17,14.88 17,15.64A1.36,1.36 0 0,1 15.64,17C14.88,17 14.27,16.39 14.27,15.64A1.37,1.37 0 0,1 15.64,14.27M12,15.64A1.36,1.36 0 0,1 13.36,17A1.36,1.36 0 0,1 12,18.36A1.36,1.36 0 0,1 10.64,17A1.36,1.36 0 0,1 12,15.64Z"></xt-graphic>
+    <xt-button id="910" name="Instrument" label="Nylon Guitar" menumode="pulldown" rect="46,112,232,136" xt-style="menu" tooltip="The 128 General MIDI instruments, by family" text="Piano&#10;&#9;Acoustic Grand Piano&#10;&#9;Bright Acoustic Piano&#10;&#9;Electric Grand Piano&#10;&#9;Honkytonk Piano&#10;&#9;Rhodes Piano&#10;&#9;Chorused Piano&#10;&#9;Harpsichord&#10;&#9;Clavinet&#10;Chromatic Percussion&#10;&#9;Celesta&#10;&#9;Glockenspiel&#10;&#9;Music Box&#10;&#9;Vibraphone&#10;&#9;Marimba&#10;&#9;Xylophone&#10;&#9;Tubular Bells&#10;&#9;Dulcimer&#10;Organ&#10;&#9;Hammond Organ&#10;&#9;Percussive Organ&#10;&#9;Rock Organ&#10;&#9;Church Organ&#10;&#9;Reed Organ&#10;&#9;Accordion&#10;&#9;Harmonica&#10;&#9;Tango Accordion&#10;Guitar&#10;&#9;Nylon Guitar&#10;&#9;Steel Guitar&#10;&#9;Jazz Guitar&#10;&#9;Clean Electric Guitar&#10;&#9;Muted Electric Guitar&#10;&#9;Overdrive Guitar&#10;&#9;Distorted Guitar&#10;&#9;Guitar Harmonics&#10;Bass&#10;&#9;Acoustic Bass&#10;&#9;Fingered Bass&#10;&#9;Picked Bass&#10;&#9;Fretless Bass&#10;&#9;Slap Bass 1&#10;&#9;Slap Bass 2&#10;&#9;Synth Bass 1&#10;&#9;Synth Bass 2&#10;Strings&#10;&#9;Violin&#10;&#9;Viola&#10;&#9;Cello&#10;&#9;Contrabass&#10;&#9;Tremolo Strings&#10;&#9;Pizzicato Strings&#10;&#9;Orchestral Harp&#10;&#9;Timpani&#10;Ensemble&#10;&#9;String Ensemble1&#10;&#9;String Ensemble2&#10;&#9;Synth Strings 1&#10;&#9;Synth Strings 2&#10;&#9;Choir Aahs&#10;&#9;Voice Oohs&#10;&#9;Synth Voice&#10;&#9;Orchestra Hit&#10;Brass&#10;&#9;Trumpet&#10;&#9;Trombone&#10;&#9;Tuba&#10;&#9;Muted Trumpet&#10;&#9;French Horn&#10;&#9;Brass Section&#10;&#9;Synth Brass 1&#10;&#9;Synth Brass 2&#10;Reed&#10;&#9;Soprano Sax&#10;&#9;Alto Sax&#10;&#9;Tenor Sax&#10;&#9;Baritone Sax&#10;&#9;Oboe&#10;&#9;English Horn&#10;&#9;Bassoon&#10;&#9;Clarinet&#10;Pipe&#10;&#9;Piccolo&#10;&#9;Flute&#10;&#9;Recorder&#10;&#9;Pan Flute&#10;&#9;Bottle Blow&#10;&#9;Shakuhachi&#10;&#9;Whistle&#10;&#9;Ocarina&#10;Synth&#10;&#9;Lead 1 Square&#10;&#9;Lead 2 Sawtooth&#10;&#9;Lead 3 Calliope&#10;&#9;Lead 4 Chiff&#10;&#9;Lead 5 Charang&#10;&#9;Lead 6 Voice&#10;&#9;Lead 7 Fifths&#10;&#9;Lead 8 Bass+Lead&#10;&#9;Pad 1 New Age&#10;&#9;Pad 2 Warm&#10;&#9;Pad 3 Polysynth&#10;&#9;Pad 4 Choir&#10;&#9;Pad 5 Bowed&#10;&#9;Pad 6 Metallic&#10;&#9;Pad 7 Halo&#10;&#9;Pad 8 Sweep&#10;&#9;FX 1 Rain&#10;&#9;FX 2 Soundtrack&#10;&#9;FX 3 Crystal&#10;&#9;FX 4 Atmosphere&#10;&#9;FX 5 Brightness&#10;&#9;FX 6 Goblins&#10;&#9;FX 7 Echoes&#10;&#9;FX 8 Sci-Fi&#10;Ethnic&#10;&#9;Sitar&#10;&#9;Banjo&#10;&#9;Shamisen&#10;&#9;Koto&#10;&#9;Kalimba&#10;&#9;Bagpipe&#10;&#9;Fiddle&#10;&#9;Shanai&#10;Percussive&#10;&#9;Tinkle Bell&#10;&#9;Agogo&#10;&#9;Steel Drums&#10;&#9;Woodblock&#10;&#9;Taiko Drum&#10;&#9;Melodic Tom&#10;&#9;Synth Drum&#10;&#9;Reverse Cymbal&#10;Sound Effects&#10;&#9;Guitar Fret Noise&#10;&#9;Breath Noise&#10;&#9;Seashore&#10;&#9;Bird Tweet&#10;&#9;Telephone Ring&#10;&#9;Helicopter&#10;&#9;Applause&#10;&#9;Gunshot"></xt-button>
+    <xt-button id="911" name="Play instrument" label="Play notes" rect="238,112,350,136" tooltip="play the notes above with instrument ..."></xt-button>
+    <xt-button id="912" name="Play chords" label="Play chords" rect="356,112,484,136" tooltip="Chords are notes in parentheses, sounding together"></xt-button>
+    <xt-part id="67" xt-part="piano" name="Keys" lowoctave="4" highoctave="5" opaque="false" showborder="false" threed="false" rect="20,142,480,250"></xt-part>
+    <xt-field id="68" name="Played" locktext="true" textalign="center" rect="124,258,376,284">
+      <p></p>
+    </xt-field>
   </xt-card>
-  <xt-card id="960" xt-background="1" name="Screen and paper">
+  <xt-card id="970" xt-background="1" name="Speech">
     <script type="text/x-xtalk">
+-- Speech with the system's own voices (TTS-1).
 on mouseUp
   switch the short name of the target
-    case "Fill the screen"
-      if the fullscreen of this stack then
-        set the fullscreen of this stack to false
-      else
-        set the fullscreenMode of this stack to the label of button "Mode"
-        set the fullscreen of this stack to true
-      end if
+    case "Speak"
+      speak field "Words"
       break
-    case "Shaped window"
-      shapedWindow
+    case "Stop"
+      stopSpeech
       break
-    case "Make a PDF"
-      -- A file, with no dialog.
-      open printing to pdf "Tour card.pdf"
-      print this card
-      close printing
-      if the result is empty then put "Saved as Tour card.pdf" into field "Paper status"
-      else put the result into field "Paper status"
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+</script>
+    <xt-field id="971" name="About speech" locktext="true" rect="16,12,484,48">
+      <p>Your system's own voices read text aloud. Type something and press Speak.</p>
+    </xt-field>
+    <xt-field id="972" name="Words" rect="16,56,484,204">
+      <p>Hello from libreXTalk. I can read whatever you type here.</p>
+    </xt-field>
+    <xt-button id="973" name="Speak" rect="16,212,126,236"></xt-button>
+    <xt-button id="974" name="Stop" rect="134,212,244,236"></xt-button>
+  </xt-card>
+  <xt-card id="34" xt-background="1" name="Web">
+    <xt-field id="35" name="About web" locktext="true" rect="16,16,484,56" vscrollbar="true">
+      <p>A browser part shows a page of its own, sandboxed; a player plays sound and video, with its own controller, and a webVideo a video site's page. Click the page's button, then read it from the stack.</p>
+    </xt-field>
+    <xt-part id="36" xt-part="browser" name="Page" htmltext="&lt;body style='font:14px system-ui;margin:10px'>&lt;b>A page inside the stack&lt;/b>&lt;p>Clicks: &lt;button onclick='n++;this.textContent=n'>0&lt;/button>&lt;/p>&lt;script>var n=0&lt;/script>&lt;/body>" rect="16,64,296,200"></xt-part>
+    <xt-button id="37" name="Read" label="Read the page" rect="16,210,148,238"></xt-button>
+    <xt-button id="287" name="Video site" label="A video site..." rect="156,210,304,238"></xt-button>
+    <xt-part id="38" xt-part="player" name="Media" rect="312,64,484,200"></xt-part>
+    <xt-button id="39" name="Play" label="Play a file..." rect="312,210,484,238"></xt-button>
+  </xt-card>
+  <xt-card id="430" xt-background="1" name="JSON, XML, databases">
+    <script type="text/x-xtalk">
+-- The same two pets as JSON, as an XML document asked with XPath (XML-8),
+-- and in a small database in memory (DB-6).
+on mouseUp
+  switch the short name of the target
+    case "Ask JSON"
+      askJSON
       break
-    case "Print"
-      print this card
+    case "Ask XML"
+      askXML
+      break
+    case "Ask a database"
+      askDatabase
       break
     default
       pass mouseUp
   end switch
 end mouseUp
 
--- A window in the shape of a picture: a click closes it.
-on shapedWindow
-  if there is a stack "Balloon" then
-    go stack "Balloon"
-    exit shapedWindow
+on askJSON
+  put ArrayToJSON([{"name": "Rex", "age": 4}, {"name": "Tom", "age": 9}]) into tText
+  put JSONToArray(tText) into tPets
+  put "The text: " & tText & return into tOut
+  put "tPets[2][" & quote & "name" & quote & "]: " & tPets[2]["name"] & return after tOut
+  repeat for each element tPet in tPets
+    if tPet["age"] > 5 then put "Older than 5: " & tPet["name"] after tOut
+  end repeat
+  put tOut into field "Found"
+end askJSON
+
+on askXML
+  put "<pets><pet age='4'>Rex</pet><pet age='9'>Tom</pet></pets>" into tText
+  put XMLCreateTree(tText, true, true, false) into tTree
+  put "The document: " & tText & return into tOut
+  put "//pet: " & XMLDataFromXPathQuery(tTree, "//pet", comma) & return after tOut
+  put "//pet[@age > 5]: " & XMLDataFromXPathQuery(tTree, "//pet[@age > 5]") after tOut
+  XMLDeleteTree tTree
+  put tOut into field "Found"
+end askXML
+
+on askDatabase
+  put openDatabase("sqlite", ":memory:") into tDB
+  if tDB is not an integer then
+    -- A page built without the database module says so.
+    put tDB into field "Found"
+    exit askDatabase
   end if
-  put the topLeft of this stack into tAt
-  lock screen
-  create stack "Balloon"
-  set the defaultStack to "Balloon"
-  set the rect of this stack to item 1 of tAt + 160, item 2 of tAt + 40, item 1 of tAt + 360, item 2 of tAt + 240
-  set the backColor of this stack to "#e94b3c"
-  create image "Shape"
-  set the rect of image "Shape" to 0,0,200,200
-  set the svgXML of image "Shape" to "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'><circle cx='100' cy='88' r='86'/><path d='M100,164 L84,198 L116,198 Z'/></svg>"
-  hide image "Shape"
-  create button "Pop"
-  set the rect of button "Pop" to 50,72,150,102
-  set the script of button "Pop" to "on mouseUp" & return & "close this stack" & return & "end mouseUp"
-  set the windowShape of this stack to the id of image "Shape"
-  go this stack
-  unlock screen
-end shapedWindow
+  executeSQL tDB, "create table pets (name text, age integer)"
+  executeSQL tDB, "insert into pets values ('Rex', 4), ('Tom', 9), ('Ada', 2)"
+  put "Pets by age:" & return & dataFromQuery(tab, return, tDB, "select name, age from pets order by age") into field "Found"
+  closeDatabase tDB
+end askDatabase
 </script>
-    <xt-field id="961" name="About screen" locktext="true" rect="16,12,484,48">
-      <p>A stack can cover the whole screen, with its card fitted in one of these ways. Press the button again to come back.</p>
+    <xt-field id="431" name="About data" locktext="true" rect="16,12,484,48">
+      <p>The same pets three ways: JSON becomes an array, XML answers XPath, and a database answers SQL.</p>
     </xt-field>
-    <xt-button id="962" name="Mode" label="letterbox" menumode="option" xt-style="menu" text="letterbox&#10;exactFit&#10;noBorder&#10;noScale&#10;showAll" rect="16,58,196,86"></xt-button>
-    <xt-button id="963" name="Fill the screen" rect="204,58,344,86"></xt-button>
-    <xt-field id="964" name="About shape" locktext="true" opaque="false" showborder="false" rect="16,98,344,134">
-      <p>A window can take the shape of a picture, too:</p>
-    </xt-field>
-    <xt-button id="965" name="Shaped window" rect="350,98,484,126"></xt-button>
-    <xt-field id="966" name="About paper" locktext="true" rect="16,144,484,180">
-      <p>Cards print as they are drawn, or go into a PDF file. A web page downloads the file.</p>
-    </xt-field>
-    <xt-button id="967" name="Make a PDF" rect="16,190,146,218"></xt-button>
-    <xt-button id="968" name="Print" label="Print this card…" rect="152,190,302,218"></xt-button>
-    <xt-field id="969" name="Paper status" locktext="true" rect="310,190,484,218"></xt-field>
-  </xt-card>
-  <xt-card id="180" xt-background="1" name="Tables">
-    <script type="text/x-xtalk">
--- Tables (TBL-1 to TBL-12): a dataSheet is a field with the table style,
--- its columns set by tabStops and named by colNames. Its cells are chunks:
--- cell row, column here, since a dataSheet counts rows first, as MediaTalk
--- did (mediaTalkAddressing). pick (PCK-1) asks for lines in a dialog.
--- split and combine by column (DLM-2) turn a table into an array of its
--- columns and back, by the columnDelimiter and rowDelimiter (DLM-1).
-on mouseUp
-  switch the short name of the target
-    case "Pick a fruit"
-      pick "Which fruit?" from column 1 of field "Sheet"
-      if it is a number then
-        if it > 0 then put "You picked" && cell it, 1 of field "Sheet" & "." into field "Answer"
-      end if
-      break
-    case "Total"
-      local tSum, tPrice
-      put 0 into tSum
-      repeat for each line tPrice in column 3 of field "Sheet"
-        if tPrice is a number then add tPrice to tSum
-      end repeat
-      put "The prices add up to" && format("%.2f", tSum) & "." into field "Answer"
-      break
-    case "As CSV"
-      local tData
-      -- The table as an array of its columns, then back, its cells now
-      -- joined by commas. The columnDelimiter is this handler's own: when
-      -- it ends, it is a tab again (DLM-3).
-      put field "Sheet" into tData
-      split tData by column
-      set the columnDel to comma
-      combine tData by column
-      put tData into field "Answer"
-      break
-    case "Syntax"
-      put field "Cheat sheet" into field "Answer"
-      break
-    default
-      pass mouseUp
-  end switch
-end mouseUp
-
--- Sent when an edited cell's text changed; the field already has it.
-on closeCell pRow, pColumn
-  put "Row" && pRow & ", column" && pColumn && "is now" && quote & cell pRow, pColumn of field "Sheet" & quote & "." into field "Answer"
-end closeCell
-</script>
-    <xt-field id="181" name="About tables" locktext="true" leftmargin="4" rightmargin="4" rect="16,8,484,50">
-      <p>A table: click a cell to edit it, then Tab or Return to move on (Shift-Return breaks a line inside a cell). Data grids in OpenXTalk stacks open as tables like this.</p>
-    </xt-field>
-    <xt-field id="182" xt-part="dataSheet" name="Sheet" colnames="Fruit&#10;Color&#10;Price" dontwrap="true" hgrid="true" mediatalkaddressing="true" rect="16,58,316,170" xt-style="table" tabstops="100" textheight="17" vgrid="true">
-      <p>Apple	red	0.40</p>
-      <p>Banana	yellow	0.25</p>
-      <p>Cherry	dark red	3.00</p>
-      <p>Grape	green	2.50</p>
-    </xt-field>
-    <xt-button id="183" name="Pick a fruit" rect="332,58,484,82"></xt-button>
-    <xt-button id="184" name="Total" rect="332,87,484,111"></xt-button>
-    <xt-button id="186" name="As CSV" rect="332,116,484,140"></xt-button>
-    <xt-button id="187" name="Syntax" rect="332,145,484,169"></xt-button>
-    <xt-field id="185" name="Answer" locktext="true" rect="16,178,484,250" vscrollbar="true">
-      <p>cell 2,3 of field "Sheet": row 2, column 3 (a dataSheet counts rows first)</p>
-      <p>row 2 of, column 3 of, the number of rows of: a table's pieces</p>
-      <p>repeat for each line tPrice in column 3 of field "Sheet"</p>
-      <p>pick "Which fruit?" from column 1 of field "Sheet"</p>
-      <p>split t by column, combine t by column (or by row): a table to an array and back</p>
-      <p>the columnDel and the rowDel: tab and return unless a script sets them</p>
-      <p>sr or softReturn: a line break inside a cell (Shift-Return types one)</p>
-      <p>on closeCell pRow, pColumn: sent when an edited cell changed</p>
-    </xt-field>
-    <xt-field id="188" name="Cheat sheet" locktext="true" visible="false" rect="16,178,484,250">
-      <p>cell 2,3 of field "Sheet": row 2, column 3 (a dataSheet counts rows first)</p>
-      <p>row 2 of, column 3 of, the number of rows of: a table's pieces</p>
-      <p>repeat for each line tPrice in column 3 of field "Sheet"</p>
-      <p>pick "Which fruit?" from column 1 of field "Sheet"</p>
-      <p>split t by column, combine t by column (or by row): a table to an array and back</p>
-      <p>the columnDel and the rowDel: tab and return unless a script sets them</p>
-      <p>sr or softReturn: a line break inside a cell (Shift-Return types one)</p>
-      <p>on closeCell pRow, pColumn: sent when an edited cell changed</p>
-    </xt-field>
+    <xt-button id="432" name="Ask JSON" rect="16,56,160,80"></xt-button>
+    <xt-button id="435" name="Ask XML" rect="178,56,322,80"></xt-button>
+    <xt-button id="436" name="Ask a database" rect="340,56,484,80"></xt-button>
+    <xt-field id="437" name="Found" locktext="true" vscrollbar="true" rect="16,88,484,250"></xt-field>
   </xt-card>
   <xt-card id="210" xt-background="1" name="Lists and dictionaries">
     <script type="text/x-xtalk">
@@ -1809,63 +1806,98 @@ end mouseUp
     <xt-button id="276" name="Array Editor" rect="128,258,372,282"></xt-button>
     <xt-field id="277" xt-part="arrayEditor" name="Tree" dontwrap="true" listbehavior="true" locktext="true" rect="16,148,484,250" tabstops="120" visible="false" vscrollbar="true"></xt-field>
   </xt-card>
-  <xt-card id="430" xt-background="1" name="Speech and data">
+  <xt-card id="180" xt-background="1" name="Tables">
     <script type="text/x-xtalk">
--- Speech with the system's own voices (TTS-1), a document read as XML and
--- asked with XPath (XML-8), and a small database in memory (DB-6).
+-- Tables (TBL-1 to TBL-12): a dataSheet is a field with the table style,
+-- its columns set by tabStops and named by colNames. Its cells are chunks:
+-- cell row, column here, since a dataSheet counts rows first, as MediaTalk
+-- did (mediaTalkAddressing). pick (PCK-1) asks for lines in a dialog.
+-- split and combine by column (DLM-2) turn a table into an array of its
+-- columns and back, by the columnDelimiter and rowDelimiter (DLM-1).
 on mouseUp
   switch the short name of the target
-    case "Speak"
-      speak field "Words"
+    case "Pick a fruit"
+      pick "Which fruit?" from column 1 of field "Sheet"
+      if it is a number then
+        if it > 0 then put "You picked" && cell it, 1 of field "Sheet" & "." into field "Answer"
+      end if
       break
-    case "Stop"
-      stopSpeech
+    case "Total"
+      local tSum, tPrice
+      put 0 into tSum
+      repeat for each line tPrice in column 3 of field "Sheet"
+        if tPrice is a number then add tPrice to tSum
+      end repeat
+      put "The prices add up to" && format("%.2f", tSum) & "." into field "Answer"
       break
-    case "Ask XML"
-      askXML
+    case "As CSV"
+      local tData
+      -- The table as an array of its columns, then back, its cells now
+      -- joined by commas. The columnDelimiter is this handler's own: when
+      -- it ends, it is a tab again (DLM-3).
+      put field "Sheet" into tData
+      split tData by column
+      set the columnDel to comma
+      combine tData by column
+      put tData into field "Answer"
       break
-    case "Ask a database"
-      askDatabase
+    case "Syntax"
+      put field "Cheat sheet" into field "Answer"
       break
     default
       pass mouseUp
   end switch
 end mouseUp
 
-on askXML
-  put "<pets><pet age='4'>Rex</pet><pet age='9'>Tom</pet></pets>" into tText
-  put XMLCreateTree(tText, true, true, false) into tTree
-  put "The document: " & tText & return into tOut
-  put "//pet: " & XMLDataFromXPathQuery(tTree, "//pet", comma) & return after tOut
-  put "//pet[@age > 5]: " & XMLDataFromXPathQuery(tTree, "//pet[@age > 5]") after tOut
-  XMLDeleteTree tTree
-  put tOut into field "Found"
-end askXML
-
-on askDatabase
-  put openDatabase("sqlite", ":memory:") into tDB
-  if tDB is not an integer then
-    -- A page built without the database module says so.
-    put tDB into field "Found"
-    exit askDatabase
-  end if
-  executeSQL tDB, "create table pets (name text, age integer)"
-  executeSQL tDB, "insert into pets values ('Rex', 4), ('Tom', 9), ('Ada', 2)"
-  put "Pets by age:" & return & dataFromQuery(tab, return, tDB, "select name, age from pets order by age") into field "Found"
-  closeDatabase tDB
-end askDatabase
+-- Sent when an edited cell's text changed; the field already has it.
+on closeCell pRow, pColumn
+  put "Row" && pRow & ", column" && pColumn && "is now" && quote & cell pRow, pColumn of field "Sheet" & quote & "." into field "Answer"
+end closeCell
 </script>
-    <xt-field id="431" name="About speech" locktext="true" rect="16,12,484,48">
-      <p>Speech with your system's own voices, and scripts that ask an XML document or an SQL database.</p>
+    <xt-field id="181" name="About tables" locktext="true" leftmargin="4" rightmargin="4" rect="16,8,484,50">
+      <p>A table: click a cell to edit it, then Tab or Return to move on (Shift-Return breaks a line inside a cell). Data grids in OpenXTalk stacks open as tables like this.</p>
     </xt-field>
-    <xt-field id="432" name="Words" rect="16,56,484,84">
-      <p>Hello from libreXTalk.</p>
+    <xt-field id="182" xt-part="dataSheet" name="Sheet" colnames="Fruit&#10;Color&#10;Price" dontwrap="true" hgrid="true" mediatalkaddressing="true" rect="16,58,316,170" xt-style="table" tabstops="100" textheight="17" vgrid="true">
+      <p>Apple	red	0.40</p>
+      <p>Banana	yellow	0.25</p>
+      <p>Cherry	dark red	3.00</p>
+      <p>Grape	green	2.50</p>
     </xt-field>
-    <xt-button id="433" name="Speak" rect="16,92,126,116"></xt-button>
-    <xt-button id="434" name="Stop" rect="134,92,244,116"></xt-button>
-    <xt-button id="435" name="Ask XML" rect="16,124,126,148"></xt-button>
-    <xt-button id="436" name="Ask a database" rect="134,124,244,148"></xt-button>
-    <xt-field id="437" name="Found" locktext="true" vscrollbar="true" rect="16,156,484,250"></xt-field>
+    <xt-button id="183" name="Pick a fruit" rect="332,58,484,82"></xt-button>
+    <xt-button id="184" name="Total" rect="332,87,484,111"></xt-button>
+    <xt-button id="186" name="As CSV" rect="332,116,484,140"></xt-button>
+    <xt-button id="187" name="Syntax" rect="332,145,484,169"></xt-button>
+    <xt-field id="185" name="Answer" locktext="true" rect="16,178,484,250" vscrollbar="true">
+      <p>cell 2,3 of field "Sheet": row 2, column 3 (a dataSheet counts rows first)</p>
+      <p>row 2 of, column 3 of, the number of rows of: a table's pieces</p>
+      <p>repeat for each line tPrice in column 3 of field "Sheet"</p>
+      <p>pick "Which fruit?" from column 1 of field "Sheet"</p>
+      <p>split t by column, combine t by column (or by row): a table to an array and back</p>
+      <p>the columnDel and the rowDel: tab and return unless a script sets them</p>
+      <p>sr or softReturn: a line break inside a cell (Shift-Return types one)</p>
+      <p>on closeCell pRow, pColumn: sent when an edited cell changed</p>
+    </xt-field>
+    <xt-field id="188" name="Cheat sheet" locktext="true" visible="false" rect="16,178,484,250">
+      <p>cell 2,3 of field "Sheet": row 2, column 3 (a dataSheet counts rows first)</p>
+      <p>row 2 of, column 3 of, the number of rows of: a table's pieces</p>
+      <p>repeat for each line tPrice in column 3 of field "Sheet"</p>
+      <p>pick "Which fruit?" from column 1 of field "Sheet"</p>
+      <p>split t by column, combine t by column (or by row): a table to an array and back</p>
+      <p>the columnDel and the rowDel: tab and return unless a script sets them</p>
+      <p>sr or softReturn: a line break inside a cell (Shift-Return types one)</p>
+      <p>on closeCell pRow, pColumn: sent when an edited cell changed</p>
+    </xt-field>
+  </xt-card>
+  <xt-card id="26" xt-background="1" name="More">
+    <xt-field id="27" name="About more" locktext="true" rect="16,16,484,56">
+      <p>Dialogs, dates, JavaScript in this page, timers, and find, which searches every card.</p>
+    </xt-field>
+    <xt-button id="28" name="Dialogs" rect="16,72,166,100"></xt-button>
+    <xt-button id="29" name="Today" rect="176,72,326,100"></xt-button>
+    <xt-button id="30" name="JavaScript" rect="336,72,484,100"></xt-button>
+    <xt-button id="31" name="Blink" label="Blink (a timer)" rect="16,112,166,140"></xt-button>
+    <xt-button id="32" name="Find" label="Find counters" rect="176,112,326,140"></xt-button>
+    <xt-button id="33" name="Beep" rect="336,112,484,140"></xt-button>
   </xt-card>
   <xt-card id="140" xt-background="1" name="Try the language">
     <script type="text/x-xtalk">

@@ -5696,7 +5696,7 @@ test("the page opens the Tour, whose buttons work there and in a standalone", { 
     target.waitFor(`[...document.querySelectorAll(".xt-top textarea")].some((f) => f.value === ${JSON.stringify(n)})`, {
       what: `a counter showing ${n}`,
     });
-  await clickLabel(page, "Next ▶");
+  await page.click(`.xt-top [data-link="Parts"]`);
   await page.waitFor(`[...document.querySelectorAll(".xt-top textarea")].some((f) => f.value.startsWith("These counters"))`, {
     what: "the Parts card",
   });
@@ -5724,7 +5724,7 @@ test("the page opens the Tour, whose buttons work there and in a standalone", { 
   writeFileSync(appFile, html);
   const app = await browser.open(pathToFileURL(appFile).href);
   await app.waitFor(`document.title === "Tour"`, { what: "the standalone to open", timeout: 10000 });
-  await clickLabel(app, "Next ▶");
+  await app.click(`.xt-top [data-link="Parts"]`);
   await settle();
   await clickLabel(app, "+");
   await clickLabel(app, "+");
@@ -7241,17 +7241,19 @@ test("the Tour's Web card shows a video site's page in a webVideo", { skip }, as
   await page.waitFor(`!!document.querySelector('[data-name="Site video"]') && !document.querySelector('[data-name="Media"]')?.checkVisibility?.()`, { what: "the webVideo in the player's place" });
 });
 
-test("the Tour's Speech and data card asks an XML document and a database", { skip }, async () => {
-  // XML-8, DB-6. Nothing is spoken here.
+test("the Tour's data card asks JSON, an XML document, and a database", { skip }, async () => {
+  // XML-8, DB-6.
   const file = join(dir, "tour-data.html");
   writeFileSync(file, pageHtml);
   const page = await browser.open(pathToFileURL(file).href);
   await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
-  await page.eval(`document.querySelector('.xt-top [data-link="Speech and data"]').scrollIntoView({ block: "nearest" })`);
-  await page.click(`.xt-top [data-link="Speech and data"]`);
+  await page.eval(`document.querySelector('.xt-top [data-link="JSON, XML, databases"]').scrollIntoView({ block: "nearest" })`);
+  await page.click(`.xt-top [data-link="JSON, XML, databases"]`);
   await page.waitFor(`!!document.querySelector('.xt-top [data-name="Ask XML"]')`, { what: "the card" });
   await new Promise((r) => setTimeout(r, 800));
   const found = `(() => { const f = document.querySelector('.xt-top [data-name="Found"]'); return f?.value ?? f?.innerText ?? ""; })()`;
+  await page.click('.xt-top [data-name="Ask JSON"]');
+  await page.waitFor(`${found}.includes("Older than 5: Tom")`, { what: "the JSON answer" });
   await page.click('.xt-top [data-name="Ask XML"]');
   await page.waitFor(`${found}.includes("//pet[@age > 5]: Tom")`, { what: "the XPath answer" });
   if (process.env.XT_SHOT) {
@@ -7293,7 +7295,7 @@ test("the Tour's newest cards: lines with settings, a search field, a slider, in
   await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
   const goTo = async (card, part) => {
     // Back to the first card, whose links name the others.
-    for (let i = 0; i < 26 && !(await page.eval(`!!document.querySelector('.xt-top [data-name="Intro"]')`)); i++) {
+    for (let i = 0; i < 30 && !(await page.eval(`!!document.querySelector('.xt-top [data-name="Intro"]')`)); i++) {
       const was = await page.eval(`[...document.querySelectorAll('.xt-top [data-name]')].map((d) => d.dataset.name).join()`);
       await page.click('.xt-top [data-name="Back"]');
       await page.waitFor(`[...document.querySelectorAll('.xt-top [data-name]')].map((d) => d.dataset.name).join() !== ${JSON.stringify(was)}`, { what: "the card before" });
@@ -7347,7 +7349,7 @@ test("the Tour's newest cards: lines with settings, a search field, a slider, in
 });
 
 test("the Tour's Effects and Gradients cards draw and answer clicks", { skip }, async () => {
-  // The Welcome card's link goes to the first, Next to the second; their
+  // The Welcome card's link goes to Effects, Back to Gradients; their
   // buttons add an effect, and change a gradient's type.
   const file = join(dir, "tour-cards.html");
   writeFileSync(file, pageHtml);
@@ -7367,7 +7369,7 @@ test("the Tour's Effects and Gradients cards draw and answer clicks", { skip }, 
   await page.waitFor(`/color: 255,200,0/.test(document.querySelector('[data-name="Settings"]').value ?? document.querySelector('[data-name="Settings"]').textContent)`, { what: "the glow's settings" });
   await page.waitFor(`!!document.querySelector('#xt-effects filter')`, { what: "the effects drawn" });
   await shot("effects");
-  await page.click('[data-name="Next"]');
+  await page.click('[data-name="Back"]');
   await page.waitFor(`document.querySelectorAll('.xt-ramp-stop').length === 3 && !!document.querySelector('.xt-gradient-from')`, { what: "the Gradients card, its stops and handles" });
   await settle();
   const fill = `document.querySelector('[data-name="Fill"]').style.backgroundImage`;
