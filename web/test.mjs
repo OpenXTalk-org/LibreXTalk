@@ -289,7 +289,7 @@ send "mouseUp" to button "Next"
 put the short name of this card
 lookDark
 put the stackAppearance of this stack`);
-  assert.deepEqual(ui.out, ["Tour 23", "2", "Colors", "dark"]);
+  assert.deepEqual(ui.out, ["Tour 26", "2", "Colors", "dark"]);
 });
 
 test("no part on a Tour card covers the background's Back or Next button", async () => {
@@ -497,6 +497,57 @@ put line 4 of field "Answer"`);
     '{"1": 1} is a sequence: true (is a looks at the keys)',
     'the JSON of tBasket: ["pear","kiwi"]',
     "is a list, is strictly a list, as a list: the same as with sequence",
+  ]);
+});
+
+test("the Tour's Lists and lines, Choosing and finding, and Screen and paper cards work", async () => {
+  const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
+  const { h, ui, library } = await host({});
+  library.addPicked("tour.xtstack.html", tour);
+  await h.run(`open stack "tour.xtstack.html"
+go card "Lists and lines"
+send "mouseUp" to button "Bullets"
+put the listStyle of line 1 to 2 of field "Page" && the listStyle of line 2 to 4 of field "Page"
+select line 1 of field "Page"
+send "mouseUp" to button "Center"
+send "mouseUp" to button "Border"
+put the textAlign of line 1 of field "Page" && the borderWidth of line 1 of field "Page"
+send "mouseUp" to button "Reset"
+put "[" & the listStyle of line 2 of field "Page" & the textAlign of line 1 of field "Page" & the borderWidth of line 1 of field "Page" & "]"
+go card "Choosing and finding"
+put the number of lines of the text of button "Find a color" > 100
+set the label of button "Find a color" to "tomato"
+send "textChanged" to button "Find a color"
+put field "Chosen" && the backColor of graphic "Found"
+send "menuPick Pear" to button "Fruit"
+put field "Chosen"
+send "scrollbarDrag 75" to scrollbar "Slider"
+put the thumbPosition of scrollbar "Progress" && field "Chosen"
+go card "Music"
+put empty into tUnknown
+repeat for each line tLine in the text of button "Instrument"
+  if tLine begins with tab and gsInstrumentNumber(char 2 to -1 of tLine) is not a number then put tLine & cr after tUnknown
+end repeat
+put "[" & tUnknown & "]"
+send "menuPick Brass|French Horn" to button "Instrument"
+put the label of button "Instrument" && gsInstrumentNumber(the label of button "Instrument")
+go card "Screen and paper"
+send "mouseUp" to button "Shaped window"
+put the short name of this stack && (the windowShape of this stack is the id of image "Shape")
+send "mouseUp" to button "Pop"
+put "Balloon" is among the lines of the openStacks`);
+  assert.deepEqual(ui.out, [
+    "mixed disc",
+    "center 1",
+    "[]",
+    "true",
+    "Color: tomato tomato",
+    "Fruit: Pear",
+    "75 Slider: 75",
+    "[]",
+    "French Horn 61",
+    "Balloon true",
+    "false",
   ]);
 });
 
@@ -710,8 +761,8 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     await h.run('put the number of this card of stack "Tour" && the stackAppearance of stack "Tour" && the menubar of stack "Tour"');
     return ui.out.pop().trim();
   };
-  assert.equal(await card("Last Card"), "23 dark");
-  assert.equal(await card("Previous Card"), "22 dark");
+  assert.equal(await card("Last Card"), "26 dark");
+  assert.equal(await card("Previous Card"), "25 dark");
   assert.equal(await card("First Card"), "1 dark");
   assert.equal(await card("Next Card"), "2 dark");
   await menu("View", "First Card");
@@ -981,7 +1032,8 @@ send "mouseUp" to button "Run" of card 1 of stack "Message Box"`);
   const shown = (ui.out.at(-1) ?? "").split("\n");
   assert.equal(shown[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
   assert.ok(shown.includes("Hello, libreXTalk!"), ui.out.join(" | "));
-  assert.ok(shown.includes("The Tour has 23 cards"), ui.out.join(" | "));
+  assert.ok(shown.includes("The Tour has 26 cards"), ui.out.join(" | "));
+  assert.ok(shown.includes("Six times seven is 42.") && shown.includes("Month 12 of 2026"), ui.out.join(" | "));
   assert.ok(shown.includes("An empty item plus 5 is 5"), ui.out.join(" | "));
 });
 
