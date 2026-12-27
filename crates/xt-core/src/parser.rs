@@ -4823,8 +4823,19 @@ impl Parser {
                 let mut looping = false;
                 let mut tempo = None;
                 let mut notes = None;
+                // PLY-15: any of these makes it music for a synthesizer.
+                let (mut instrument, mut bank, mut channel) = (None, None, None);
                 while !self.is_line_end() {
-                    if self.is_word("looping") {
+                    if self.is_word("with") && self.is_word_at(1, "instrument") {
+                        self.pos += 2;
+                        instrument = Some(self.parse_expr()?);
+                    } else if self.is_word("from") && self.is_word_at(1, "soundbank") {
+                        self.pos += 2;
+                        bank = Some(self.parse_expr()?);
+                    } else if self.is_word("on") && self.is_word_at(1, "channel") {
+                        self.pos += 2;
+                        channel = Some(self.parse_expr()?);
+                    } else if self.is_word("looping") {
                         self.pos += 1;
                         looping = true;
                     } else if self.is_word("tempo") {
@@ -4842,6 +4853,28 @@ impl Parser {
                         return Err(self
                             .err_here("Expected 'looping', 'tempo', or the end of the line here"));
                     }
+                }
+                if kind == ClipKind::Any
+                    && (instrument.is_some() || bank.is_some() || channel.is_some())
+                {
+                    let given = |e: Option<Expr>| e.unwrap_or(Expr::Literal(String::new()));
+                    // `play "flute" "c d e" from soundBank tBank`: with notes,
+                    // what comes first is the instrument, as ever.
+                    let (first, notes) = match notes {
+                        Some(notes) => (Some(*what), *notes),
+                        None => (None, *what),
+                    };
+                    return Ok(StmtKind::Call {
+                        name: "xtPlayMusic".to_string(),
+                        args: vec![
+                            notes,
+                            given(tempo.map(|t| *t)),
+                            given(instrument.or(first)),
+                            given(bank),
+                            given(channel),
+                            Expr::Literal(looping.to_string()),
+                        ],
+                    });
                 }
                 Ok(StmtKind::Play(PlayStmt::Sound {
                     kind,

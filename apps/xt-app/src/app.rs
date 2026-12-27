@@ -44,8 +44,14 @@ pub fn give_key(page: &str, key: &str, shell: bool) -> String {
     // SHL-2: whether shell commands start allowed, for the page to tell
     // its engine; the app still checks every one.
     let script = format!(
-        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS},popups:{POPUPS},clipboard:{CLIPBOARD},shell:{shell},folders:{folders}}};</script>",
-        folders = files::special_folders()
+        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS},popups:{POPUPS},clipboard:{CLIPBOARD},shell:{shell},folders:{folders},music:{music}}};</script>",
+        folders = files::special_folders(),
+        // SBK-7: the bank `play` uses, and which player there is.
+        music = format!(
+            "{{defaultSoundBank:{},midiPlayer:{}}}",
+            js_string(&xt_midi::host_info("defaultSoundBank").unwrap_or_default()),
+            js_string(&xt_midi::host_info("midiPlayer").unwrap_or_default())
+        )
     );
     page.replacen("<head>", &script, 1)
 }
@@ -212,6 +218,7 @@ pub struct App {
     pub databases: Arc<Mutex<Databases>>,
     /// TTS-1: what is being spoken, and how.
     pub speech: Arc<Mutex<Speech>>,
+    pub music: Arc<Mutex<xt_midi::Music>>,
 }
 
 /// SHL-2: a standalone built with `--allow-shell` starts with this. Only at
@@ -357,12 +364,17 @@ impl App {
             "foreign" => {
                 let [library, name, args] =
                     ["library", "name", "args"].map(|f| field(&request, f).to_string());
-                let (databases, speech) = (self.databases.clone(), self.speech.clone());
+                let databases = self.databases.clone();
+                let (speech, music) = (self.speech.clone(), self.music.clone());
                 thread::spawn(move || {
                     // A lock is "poisoned" when a thread failed while it had
                     // it; what it guards is still good to use.
                     let answer = match library.as_str() {
                         xt_database::LIBRARY => databases
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .call_by_wire(&name, &args),
+                        xt_midi::LIBRARY => music
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .call_by_wire(&name, &args),
@@ -552,6 +564,7 @@ mod tests {
             shell: Arc::new(AtomicBool::new(false)),
             databases: Default::default(),
             speech: Default::default(),
+            music: Default::default(),
         }
         .message(body, &mut fake, &page);
         let scripts = scripts.lock().unwrap().clone();
@@ -751,6 +764,7 @@ mod tests {
             shell: Arc::new(AtomicBool::new(false)),
             databases: Default::default(),
             speech: Default::default(),
+            music: Default::default(),
         };
         let mut ask = |body: &str| {
             app.message(body, &mut Fake::default(), &page);

@@ -147,6 +147,31 @@ brush Square
 
 The palette is told once, when your script has finished, so however much the script changes, the palette is drawn again only once. The engine publishes some topics itself, such as `selection` and `stacks`.
 
+## Playing music
+
+[`play`](../dictionary/play.command.md) plays notes: a letter, an octave (`4` begins at middle C), and a length (`w` whole, `h` half, `q` quarter, `e` eighth). Name an instrument, and on macOS the system's own synthesizer plays it, chords in parentheses too:
+
+```xtalk norun
+play "flute" "c5q d e c"
+play "c4q e g (c e g)h" with instrument "Nylon Guitar" tempo 90
+```
+
+There are 128 instruments, by name, part of a name, or number:
+
+```xtalk
+put line 1 to 3 of gsInstrumentNames()
+put gsInstrumentNumber("distorted")
+```
+
+```output
+Acoustic Grand Piano
+Bright Acoustic Piano
+Electric Grand Piano
+31
+```
+
+To hear them from a sound bank of your own, add `from soundBank "/path/to/Bank.sf2"`, or set [`the defaultSoundBank`](../dictionary/defaultSoundBank.property.md) once.
+
 ## Speaking
 
 [`speak`](../dictionary/speak.command.md) reads text aloud with the voices your system or browser has. The script goes on while it speaks:

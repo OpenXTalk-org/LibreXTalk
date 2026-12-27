@@ -1513,6 +1513,34 @@ put the result`;
   assert.deepEqual(asked.map((r) => [r.path, r.to]), [["/disk/a", "/disk/b"]]);
 });
 
+test("play with an instrument uses the app's synthesizer, else our own voices (PLY-15)", async () => {
+  // In a browser: no synthesizer, so the nearest voice plays.
+  const web = await host();
+  const heard = [];
+  web.ui.play = (sound) => heard.push(sound.name);
+  await web.h.run('play "c4q" with instrument "Pan Flute"\nput the sound');
+  assert.deepEqual([heard, web.ui.out], [["flute"], ["flute"]]);
+  // In the app: it plays, `the sound` says so until it ends, and a stop
+  // reaches the app before the next music does.
+  const asked = [];
+  const { h, ui } = await host();
+  h.native = {
+    foreign: async (library, name) => {
+      asked.push(name);
+      if (name === "xtStopMIDI") await new Promise((r) => setTimeout(r, 20));
+      if (name.startsWith("xtPlay")) asked.push("playing");
+      return name.startsWith("xtPlay") ? `t${btoa("0.05")}` : "t";
+    },
+  };
+  h.setHostInfo({ defaultSoundBank: "/banks/gm.dls", midiPlayer: "AVMIDIPlayer" });
+  await h.run('play "c4q" with instrument 25\nput the sound\nput the defaultSoundBank\nplay "e" with instrument 25');
+  assert.deepEqual(ui.out.splice(0), ["MIDI", "/banks/gm.dls"]);
+  assert.deepEqual(asked, ["xtPlayMIDI", "playing", "xtStopMIDI", "xtPlayMIDI", "playing"]);
+  await new Promise((r) => setTimeout(r, 120));
+  await h.run("put the sound");
+  assert.deepEqual(ui.out, ["done"]);
+});
+
 test("in a native app, the page's own files are the folder /xtVFS (VFS-2)", async () => {
   // Relative paths start there; full paths are the disk; set the
   // defaultFolder to switch between them.

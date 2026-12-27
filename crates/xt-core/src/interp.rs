@@ -2771,6 +2771,13 @@ impl Interpreter {
                     let v = group.and_then(|g| self.world.name_form(g, "long id"));
                     self.push(v.unwrap_or_default());
                 }
+                // SBK-7: until a script sets one, the first bank the host
+                // found.
+                "defaultsoundbank" => {
+                    let set = self.hints.get("defaultsoundbank").cloned();
+                    let found = || host.host_info("defaultSoundBank").unwrap_or_default();
+                    self.push(set.filter(|b| !b.is_empty()).unwrap_or_else(found));
+                }
                 // The paint tools' settings (PNT-4) and the IDE's (SET-5),
                 // remembered.
                 n if paint_setting(n).is_some() => {
@@ -2927,6 +2934,13 @@ impl Interpreter {
                                 .filter(|p| p.name == "widgetkind" && !p.default.is_empty())
                                 .map(|p| p.default.clone()),
                         );
+                    }
+                    // PLY-17: this extension's commands are ours where the
+                    // system has the player, and scripts look for it here.
+                    if name == "loadedextensions"
+                        && host.host_info("midiPlayer").as_deref() == Some("AVMIDIPlayer")
+                    {
+                        ids.push("org.openxtalk.avmidiplay.paulmcclernan".to_string());
                     }
                     ids.sort();
                     ids.dedup();
@@ -17079,6 +17093,9 @@ const PAINT_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     // screen is drawn when the browser draws, and its scrollbars don't
     // repeat on their own yet.
     ("moveSpeed", "200", SettingCheck::Whole(0, 65535)),
+    // SBK-7: the bank `play ... with instrument` uses when it names none;
+    // empty for the first of the soundBanks.
+    ("defaultSoundBank", "", SettingCheck::Any),
     ("typingRate", "100", SettingCheck::Whole(0, 65535)),
     ("syncRate", "20", SettingCheck::Whole(1, 65535)),
     // Negative: a held click on a scrollbar doesn't repeat.

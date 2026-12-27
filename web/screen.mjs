@@ -1241,6 +1241,7 @@ export class Screen {
       // VFS-3: in a native app, the system's own folders too.
       ...Object.fromEntries(Object.entries(this.native?.folders ?? {}).map(([name, path]) => [`folder.${name.toLowerCase()}`, String(path)])),
       ...(this.native ? { currentFolder: VFS_MOUNT } : {}),
+      ...this.native?.music,
       ...this.#systemColors(),
     };
   }

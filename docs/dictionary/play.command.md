@@ -4,7 +4,8 @@ type: command
 layer: engine, host
 status: built
 synonyms:
-rules: SND-2, SND-3, SND-4, SND-5, SND-6, SND-7, SND-8, SND-9, SND-10
+helpers: xtPlayMusic
+rules: SND-2, SND-3, SND-4, SND-5, SND-6, SND-7, SND-8, SND-9, SND-10, PLY-15
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -17,6 +18,7 @@ Plays a sound, an audioClip, or notes in one of the built-in voices.
 
 ```syntax
 play <sound> [looping] [tempo <beats per minute>] [<notes>]
+play <notes> [with instrument <name or number>] [from soundBank <path>] [on channel <1 to 16>] [tempo <beats per minute>] [looping]
 play audioClip <name> [looping]
 play videoClip <name> [looping]
 play stop
@@ -39,6 +41,15 @@ A sound that can't be found or played puts the reason in `the result` (`can't fi
 
 **The notes need no quotes** (SND-5), as in HyperCard: `play harpsichord c4q e g# c5h.` takes the rest of the line as the notes, up to the end of the line or a `;`; a `\` or `¬` at the end of a line continues it on the next. On a `play` line a `#` written right after a note is a sharp, not a comment (a `#` after a space still starts one). Quoted notes, notes in parentheses, or a single word that isn't a note (a variable holding notes, `play flute tNotes`) are read as an expression.
 
+**Instruments** (PLY-15): `with instrument`, `from soundBank`, or `on channel`, in any order, plays the notes with the system's MIDI synthesizer instead of the built-in voices.
+
+- The instrument is one of the 128 of General MIDI, or a GS drum kit, by name or by number from 1: `"Nylon Guitar"` and `25` are the same. Part of a name finds the first with it: `"distorted"` is Distorted Guitar. [`gsInstrumentNames`](gsInstrumentNames.function.md) lists them.
+- The sound bank is an `.sf2` or `.dls` file, for this music alone; without it [`the defaultSoundBank`](defaultSoundBank.property.md) plays, which is the system's own until you set it.
+- The channel is 1 to 16; 10 is the drums' in General MIDI.
+- The notes may have all that [`playSentenceToMIDIData`](playSentenceToMIDIData.function.md) knows: chords, `(c e g)h`, several parts, loudness, pedal, and more.
+
+This plays on macOS for now, in `xt` and the app. Elsewhere, and in web pages, the nearest built-in voice plays the notes it can read. [`the sound`](sound.function.md) is `MIDI` while it plays.
+
 `xt` plays sounds with the system's own player: `afplay` on macOS; `paplay`, `aplay`, or `ffplay` on Linux; PowerShell on Windows (WAV only). A web page plays them with an `<audio>` element, which browsers allow only after the person has clicked or typed in the page. A host with no sound plays nothing.
 
 A handler named `play` still works when it's called with nothing after it.
@@ -56,6 +67,8 @@ play "harpsichord" tempo 160 "c4q e g c5h"
 wait until the sound is "done"
 play harpsichord c4q e g# c5h.
 play "boing"
+play "c4q e g (c e g)h" with instrument "Nylon Guitar"
+play "c4q e g" with instrument 74 from soundBank "/Music/Grand.sf2" on channel 3 tempo 90
 ```
 
 ```xtalk
@@ -70,4 +83,4 @@ audioClip "silence" has no sound yet
 
 ## Related
 
-[`the sound`](sound.function.md), [`the movie`](movie.function.md), [`audioClip`](audioClip.object.md), [`beep`](beep.command.md), [`player`](player.object.md)
+[`playPMD`](playPMD.command.md), [`the sound`](sound.function.md), [`the movie`](movie.function.md), [`audioClip`](audioClip.object.md), [`beep`](beep.command.md), [`player`](player.object.md)

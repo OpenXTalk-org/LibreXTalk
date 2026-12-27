@@ -227,6 +227,8 @@ struct Reader {
     /// How many parts have begun: none until a note or a `$`.
     parts: u32,
     instrument: u32,
+    /// The first part's channel, if it was chosen.
+    channel: Option<u8>,
 }
 
 impl Reader {
@@ -257,12 +259,19 @@ impl Reader {
         let channel = if drums {
             9
         } else {
-            let n = (self.parts % 15) as u8;
+            let part = self.parts;
             self.parts += 1;
-            if n < 9 {
-                n
-            } else {
-                n + 1
+            // The channels other parts get: not the drums', nor the one the
+            // first part chose.
+            let free: Vec<u8> = (0..16)
+                .filter(|&c| c != 9 && Some(c) != self.channel)
+                .collect();
+            match self.channel {
+                Some(chosen) if part == 0 => chosen,
+                chosen => {
+                    let n = part as usize - usize::from(chosen.is_some());
+                    free[n % free.len()]
+                }
             }
         };
         self.part = Part::new(channel);
@@ -561,6 +570,11 @@ fn tempo(beats: f64) -> What {
 /// Read a play sentence, at a tempo in quarter notes a minute, on an
 /// instrument (1 is General MIDI's first) where it doesn't say its own.
 pub fn read(sentence: &str, beats: f64, instrument: u32) -> Song {
+    read_on(sentence, beats, instrument, None)
+}
+
+/// The same with the first part on a channel, counted from 0.
+pub fn read_on(sentence: &str, beats: f64, instrument: u32, channel: Option<u8>) -> Song {
     // Files from other systems end lines in other ways.
     let sentence = sentence.replace("\r\n", "\n").replace('\r', "\n");
     let mut reader = Reader {
@@ -569,6 +583,7 @@ pub fn read(sentence: &str, beats: f64, instrument: u32) -> Song {
         part: Part::new(0),
         parts: 0,
         instrument,
+        channel: channel.filter(|&c| c < 16),
     };
     let mut rest = sentence.as_str();
     // `//pmd,<?>,<tempo>,<instrument>`

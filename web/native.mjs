@@ -37,10 +37,12 @@ export class NativeApp {
   #shown = "";
   #media = new Map();
 
-  constructor({ key, menus, alerts = false, windows = false, popups = false, clipboard = false, shell = false, folders = {} }, page) {
+  constructor({ key, menus, alerts = false, windows = false, popups = false, clipboard = false, shell = false, folders = {}, music = {} }, page) {
     this.#key = key;
     /** The system's folders by `specialFolderPath` name (VFS-3). */
     this.folders = folders && typeof folders === "object" ? folders : {};
+    /** The sound bank and MIDI player the system has (SBK-7), as host info. */
+    this.music = music && typeof music === "object" ? music : {};
     this.#page = page;
     /** Where the system shows menus: "screen", "window", or "" (it doesn't). */
     this.menus = menus;

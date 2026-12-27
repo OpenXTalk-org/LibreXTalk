@@ -116,3 +116,137 @@ on makeSMF pSentence, pTempo, pInstrument, pPath
   put the result into tProblem
   if tProblem is not empty then throw "makeSMF:" && tProblem
 end makeSMF
+
+-- PLY-15: `play <notes> with instrument <name or number> from soundBank
+-- <path> on channel <n>`, which the parser sends here. A synthesizer of the
+-- system's plays it; with none, the voice of our own that is nearest does.
+on xtPlayMusic pNotes, pTempo, pInstrument, pBank, pChannel, pLooping
+  local tData, tSeconds, tVoice
+  put playSentenceToMIDIData(pNotes, pTempo, pInstrument, pChannel) into tData
+  play stop
+  if pBank is empty then put the defaultSoundBank into pBank
+  if pBank is empty or pBank is hostInfo("defaultSoundBank") then
+    put xtPlayMIDI(tData, empty, pLooping) into tSeconds
+  else
+    put xtPlayMIDIWith(tData, pBank, pLooping) into tSeconds
+  end if
+  if tSeconds is not empty then exit xtPlayMusic
+  put "harpsichord" into tVoice
+  if pInstrument contains "flute" then put "flute" into tVoice
+  if pInstrument contains "piano" then put "piano" into tVoice
+  if pTempo is empty then put 120 into pTempo
+  if pLooping then
+    play tVoice looping tempo pTempo pNotes
+  else
+    play tVoice tempo pTempo pNotes
+  end if
+end xtPlayMusic
+
+-- PLY-16: the General Music library's playPMD, over play. What it is given
+-- is told apart by its looks, in any order: `tempo 90`, an instrument's
+-- name or part of one, a bank's path, and the notes. The path of a program
+-- to play with is left out: the system's own synthesizer plays.
+on playPMD
+  local tNotes, tTempo, tInstrument, tBank, tOne
+  repeat with i = 1 to the paramCount
+    put param(i) into tOne
+    if tOne is empty then next repeat
+    if the paramCount is 1 then
+      put tOne into tNotes
+    else if tOne is "Boing" or tOne is "HyperBoing" then
+      put "boing" into tInstrument
+    else if word 1 of tOne is "tempo" then
+      if word 2 of tOne is a number then
+        put word 2 of tOne into tTempo
+      end if
+    else if tOne contains "/" then
+      if char -4 to -1 of tOne is among the items of ".sf2,.sf3,.dls" then
+        put tOne into tBank
+      end if
+    else if xtIsInstrument(tOne) then
+      put tOne into tInstrument
+    else if tNotes is empty then
+      put tOne into tNotes
+    end if
+  end repeat
+  if tNotes is "stop" or tNotes is "clear" then
+    play stop
+    exit playPMD
+  end if
+  if tNotes is empty then put "c4q" into tNotes
+  if tTempo is empty or tTempo <= 0 or tTempo > 480 then put 120 into tTempo
+  if tInstrument is "boing" then
+    -- No General MIDI patch: the engine's own.
+    play "boing" tempo tTempo tNotes
+  else
+    xtPlayMusic tNotes, tTempo, tInstrument, tBank, empty, false
+  end if
+end playPMD
+
+-- A name, or three letters or more of one; fewer are notes, as `c` is.
+private function xtIsInstrument pText
+  if pText is a number or the number of chars of pText < 3 then return false
+  return gsInstrumentNumber(pText) is not empty
+end xtIsInstrument
+
+on PerformMusicData
+  local tOne
+  repeat with i = 1 to 6
+    put param(i) into tOne[i]
+  end repeat
+  if the paramCount < 2 then
+    playPMD tOne[1]
+  else
+    playPMD tOne[1], tOne[2], tOne[3], tOne[4], tOne[5], tOne[6]
+  end if
+end PerformMusicData
+
+-- The library's ways of playing: here each is the system's own synthesizer
+-- (SBK-1). Instruments count from 1, as makeSMF has them.
+on playPMD_AVMIDIPlayer pNotes, pTempo, pInstrument, pBankNumber, pBank
+  if pNotes is "stop" or pNotes is "clear" then
+    play stop
+  else
+    xtPlayMusic pNotes, pTempo, pInstrument, pBank, empty, false
+  end if
+end playPMD_AVMIDIPlayer
+
+on playPMD_FluidSynth pNotes, pTempo, pInstrument, pBankNumber, pBank
+  playPMD_AVMIDIPlayer pNotes, pTempo, pInstrument, pBankNumber, pBank
+end playPMD_FluidSynth
+
+on playPMD_videoClip pNotes, pTempo, pInstrument
+  playPMD_AVMIDIPlayer pNotes, pTempo, pInstrument
+end playPMD_videoClip
+
+on playPMD_Shell pNotes, pTempo, pInstrument, pProgram
+  playPMD_AVMIDIPlayer pNotes, pTempo, pInstrument
+end playPMD_Shell
+
+on playPMD_MCISendString pNotes, pTempo, pInstrument
+  playPMD_AVMIDIPlayer pNotes, pTempo, pInstrument
+end playPMD_MCISendString
+
+on playPMD_MCISendString_Stop
+  play stop
+end playPMD_MCISendString_Stop
+
+-- PLY-17: the AVMIDIPlayer extension's way to load a MIDI file; the rest of
+-- its commands are the host's.
+on AVMIDIPlayerLoad pFile, pBank
+  local tData, tProblem
+  put url ("binfile:" & pFile) into tData
+  put the result into tProblem
+  if tProblem is not empty then throw "AVMIDIPlayerLoad:" && tProblem
+  if pBank is empty then put the defaultSoundBank into pBank
+  get xtLoadMIDI(tData, pBank)
+end AVMIDIPlayerLoad
+
+on AVMIDIPlayerLoadURLs pFile, pBank
+  AVMIDIPlayerLoad xtPathOfURL(pFile), xtPathOfURL(pBank)
+end AVMIDIPlayerLoadURLs
+
+private function xtPathOfURL pURL
+  if pURL begins with "file://" then return urlDecode(char 8 to -1 of pURL)
+  return pURL
+end xtPathOfURL
