@@ -2925,3 +2925,28 @@ fn oxt_35_a_saved_stack_plays_with_playpmd() {
         back.script
     );
 }
+
+/// MED-5: OpenXTalk's clip record holds only data, so a clip linked to a
+/// file is left out, and the note says which and where it pointed.
+#[test]
+fn med_5_a_linked_clip_is_noted_when_saved_for_openxtalk() {
+    let mut stack = decode(include_bytes!("../tests/oxt2/audioclips-8-16.oxtstack")).unwrap();
+    let clip = stack
+        .children
+        .iter_mut()
+        .find(|c| c.kind == "audioClip")
+        .unwrap();
+    clip.props.retain(|(k, _)| k != "text");
+    clip.props
+        .push(("filename".to_string(), Value::from("snd/ding.wav")));
+    let (written, notes) = crate::oxt_write::write_stack(&stack, 7000).unwrap();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("is linked to \"snd/ding.wav\"")),
+        "{notes:?}"
+    );
+    let again = decode(&written).unwrap();
+    let clips = again.children.iter().filter(|c| c.kind == "audioClip");
+    assert_eq!(clips.count(), 1);
+}

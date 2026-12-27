@@ -6969,6 +6969,54 @@ put "viewer up"
   assert.deepEqual(errors, []);
 });
 
+test("the Inspector shows a clip and a stack chosen in the Environment Viewer, and a linked clip plays", { skip }, async () => {
+  // EVW-9, IDE-25: clips and stacks can't be selected as controls are, so
+  // the viewer gives them to the Inspector. MED-5: a clip with a filename
+  // and no text plays the file.
+  const page = await pageWith(`
+create button "Alpha"
+create audioClip "Tone"
+put "RIFF" & numToByte(44) & numToByte(0) & numToByte(0) & numToByte(0) & "WAVEfmt " into tWav
+repeat for each item n in "16,0,0,0,1,0,1,0,64,31,0,0,64,31,0,0,1,0,8,0"
+  put numToByte(n) after tWav
+end repeat
+put "data" & numToByte(8) & numToByte(0) & numToByte(0) & numToByte(0) & "abcdefgh" after tWav
+put tWav into url "binfile:tone.wav"
+set the filename of audioClip "Tone" to "tone.wav"
+xtShowInspector
+xtShowEnvironment
+set the topLeft of stack "Environment Viewer" to 10,60
+set the topLeft of stack "Inspector" to 420,60
+put "viewer up"
+`);
+  await waitForMessage(page, "viewer up");
+  const rows = `[...document.querySelectorAll('[data-name="Tree"] .xt-list-row')]`;
+  const choose = async (text) => {
+    await page.waitFor(`${rows}.some((r) => r.textContent.includes(${JSON.stringify(text)}))`, { what: `the row ${text}` });
+    const line = await page.eval(`${rows}.find((r) => r.textContent.includes(${JSON.stringify(text)})).dataset.line`);
+    await page.click(`[data-name="Tree"] .xt-list-row[data-line="${line}"]`);
+    // Two clicks close together would be a double-click.
+    await new Promise((r) => setTimeout(r, 900));
+  };
+  const titled = (text) => page.waitFor(`[...document.querySelectorAll(".xt-title")].some((t) => t.textContent === ${JSON.stringify(text)})`, { what: `the title ${text}` });
+  await page.eval(WATCH_SOUNDS);
+  await choose("media");
+  await choose('audioClip "Tone"');
+  await titled('Inspector: audioClip "Tone"');
+  await page.waitFor(`[...document.querySelectorAll('[data-name^="v"]')].some((f) => (f.value ?? f.textContent).trim() === "tone.wav")`, { what: "the filename row" });
+  await page.waitFor(`(document.querySelector('[data-name="Details"]')?.value ?? "").includes("linked to tone.wav")`, { what: "where it is linked" });
+  await page.click('[data-name="Play"]');
+  await page.waitFor(`window.__played.length === 1`, { what: "the linked sound playing" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-inspect-clip.png`, Buffer.from(data, "base64"));
+  }
+  await choose("Untitled");
+  await titled('Inspector: stack "Untitled"');
+  const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
 test("the Environment Viewer replaces a clip's sound from a file", { skip }, async () => {
   // EVW-8: Replace asks for a file; Cancel and a file of the wrong kind
   // change nothing; a sound takes the old one's place under the same name.
@@ -7236,6 +7284,66 @@ test("the Tour's Music card has a piano whose keys play", { skip }, async () => 
   await page.mouse("mousePressed", x, y);
   await page.mouse("mouseReleased", x, y);
   await page.waitFor(`(document.querySelector('.xt-top [data-name="Played"]')?.value ?? "") === "E4"`, { what: "noteOn for E4" });
+});
+
+test("the Tour's newest cards: lines with settings, a search field, a slider, instruments, and a shaped window", { skip }, async () => {
+  const file = join(dir, "tour-newest.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  const goTo = async (card, part) => {
+    // Back to the first card, whose links name the others.
+    for (let i = 0; i < 26 && !(await page.eval(`!!document.querySelector('.xt-top [data-name="Intro"]')`)); i++) {
+      const was = await page.eval(`[...document.querySelectorAll('.xt-top [data-name]')].map((d) => d.dataset.name).join()`);
+      await page.click('.xt-top [data-name="Back"]');
+      await page.waitFor(`[...document.querySelectorAll('.xt-top [data-name]')].map((d) => d.dataset.name).join() !== ${JSON.stringify(was)}`, { what: "the card before" });
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    await page.eval(`document.querySelector('.xt-top [data-link="${card}"]').scrollIntoView({ block: "nearest" })`);
+    await page.click(`.xt-top [data-link="${card}"]`);
+    await page.waitFor(`!!document.querySelector('.xt-top [data-name="${part}"]')`, { what: `the card ${card}` });
+    await new Promise((r) => setTimeout(r, 800));
+  };
+  const shot = async (name) => {
+    if (!process.env.XT_SHOT) return;
+    await new Promise((r) => setTimeout(r, 300));
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-tour-${name}.png`, Buffer.from(data, "base64"));
+  };
+  await shot("welcome");
+  await goTo("Lists and lines", "Page");
+  await page.click('.xt-top [data-name="Numbers"]');
+  await page.click('.xt-top [data-name="Border"]');
+  await page.waitFor(`document.querySelector('.xt-top [data-name="Page"]').innerHTML.includes("border")`, { what: "the lines' borders" });
+  await shot("lines");
+  await goTo("Choosing and finding", "Found");
+  await page.click('.xt-top [data-name="Find a color"] .xt-search-icon');
+  await page.press("tomato");
+  await page.waitFor(`(document.querySelector('.xt-top [data-name="Chosen"]')?.value ?? "") === "Color: tomato"`, { what: "the color found as it is typed" });
+  await shot("choosing");
+  await page.key("Escape");
+  await goTo("Music", "Instrument");
+  await shot("instruments");
+  // The instruments are in submenus, by family.
+  await page.click('.xt-top [data-name="Instrument"]');
+  await page.click({ selector: ".xt-menu-item", text: "Guitar" });
+  await shot("instrument-menu");
+  await page.click({ selector: ".xt-menu-item", text: "Jazz Guitar" });
+  await page.waitFor(`document.querySelector('.xt-top [data-name="Instrument"]')?.textContent.includes("Jazz Guitar")`, { what: "the instrument chosen" });
+  await page.click('.xt-top [data-name="Play instrument"]');
+  await new Promise((r) => setTimeout(r, 500));
+  await page.click('.xt-top [data-name="Stop tune"]');
+  await goTo("Screen and paper", "Shaped window");
+  await shot("screen");
+  await page.click('.xt-top [data-name="Make a PDF"]');
+  await page.waitFor(`(document.querySelector('.xt-top [data-name="Paper status"]')?.value ?? "") === "Saved as Tour card.pdf"`, { what: "the PDF file", timeout: 15000 });
+  await page.click('.xt-top [data-name="Shaped window"]');
+  await page.waitFor(`!!document.querySelector('[data-name="Pop"]')`, { what: "the shaped window" });
+  await shot("balloon");
+  await page.click('[data-name="Pop"]');
+  await page.waitFor(`!document.querySelector('[data-name="Pop"]')`, { what: "the shaped window closed" });
+  const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
+  assert.deepEqual(errors, []);
 });
 
 test("the Tour's Effects and Gradients cards draw and answer clicks", { skip }, async () => {

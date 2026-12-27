@@ -940,6 +940,101 @@ fn base_property_names() -> Vec<String> {
 
 /// Does this kind have colors? Every kind that is drawn, or holds parts
 /// that are; not the resource kinds (clips).
+/// IDE-25: the properties of a kind that `parts.xt` doesn't declare,
+/// because the engine works them out or an object has none until it is
+/// given one: name, type, choices.
+fn undeclared_props(kind: ObjKind) -> &'static [(&'static str, &'static str, &'static str)] {
+    match kind {
+        ObjKind::Stack => &[
+            ("title", "text", ""),
+            ("filename", "file", ""),
+            ("mainStack", "text", ""),
+            ("substacks", "lines", ""),
+            ("closeBox", "boolean", ""),
+            ("minimizeBox", "boolean", ""),
+            ("maximizeBox", "boolean", ""),
+            ("systemWindow", "boolean", ""),
+            ("iconic", "boolean", ""),
+            ("textFont", "text", ""),
+            ("textSize", "text", ""),
+            ("textStyle", "text", ""),
+        ],
+        ObjKind::Card => &[
+            ("textFont", "text", ""),
+            ("textSize", "text", ""),
+            ("textStyle", "text", ""),
+        ],
+        ObjKind::Group | ObjKind::Background => &[
+            ("label", "text", ""),
+            ("textFont", "text", ""),
+            ("textSize", "text", ""),
+            ("textStyle", "text", ""),
+            ("backgroundBehavior", "boolean", ""),
+            ("sharedBehavior", "boolean", ""),
+            ("radioBehavior", "boolean", ""),
+            ("tabGroupBehavior", "boolean", ""),
+            ("hilitedButton", "integer", ""),
+            ("clipsToRect", "boolean", ""),
+            ("boundingRect", "text", ""),
+            ("hScroll", "integer", ""),
+            ("vScroll", "integer", ""),
+            ("unboundedHScroll", "boolean", ""),
+            ("unboundedVScroll", "boolean", ""),
+        ],
+        ObjKind::Button => &[
+            ("text", "lines", ""),
+            ("textStyle", "text", ""),
+            ("textAlign", "text", "left,center,right"),
+            ("default", "boolean", ""),
+            ("visited", "boolean", ""),
+        ],
+        ObjKind::Field => &[
+            ("htmlText", "lines", ""),
+            ("hScrollbar", "boolean", ""),
+            ("vScrollbar", "boolean", ""),
+            ("hScroll", "integer", ""),
+            ("vScroll", "integer", ""),
+        ],
+        ObjKind::Graphic => &[
+            ("label", "text", ""),
+            ("filled", "boolean", ""),
+            ("relativePoints", "lines", ""),
+        ],
+        ObjKind::AudioClip | ObjKind::VideoClip => &[("text", "data", "")],
+        _ => &[],
+    }
+}
+
+/// IDE-25: a property that is only read: the engine or the backend tells
+/// it, and a script that sets it gets an error or changes nothing.
+fn is_reported(kind: ObjKind, key: &str) -> bool {
+    match key {
+        "id" | "substacks" => true,
+        "filename" => kind == ObjKind::Stack,
+        "orientation" => kind == ObjKind::Scrollbar,
+        "framecount" | "paintcompression" => kind == ObjKind::Image,
+        // Told by the player's backend as its media loads (PLY-7).
+        "duration" | "loadedtime" | "mediatypes" | "trackcount" => true,
+        _ => false,
+    }
+}
+
+/// IDE-25: the type an inspector is told, where it says more than the
+/// declaration: a file to choose, bytes that aren't text, and text of
+/// several lines.
+fn shown_type<'a>(kind: ObjKind, key: &str, ty: &'a str) -> &'a str {
+    if ty != "text" {
+        return ty;
+    }
+    match key {
+        "filename" => "file",
+        "text" if kind == ObjKind::Image => "data",
+        "text" | "points" | "markerpoints" | "svgpath" | "svgxml" | "stackfiles" | "callbacks"
+        | "colnames" | "tooltip" => "lines",
+        _ => ty,
+    }
+}
+
 pub fn has_colors(kind: ObjKind) -> bool {
     !matches!(kind, ObjKind::AudioClip | ObjKind::VideoClip)
 }
@@ -2328,42 +2423,83 @@ impl World {
     }
 
     /// IDE-5: an object's properties for the Property Inspector: its name and
-    /// id, its rect (not cards'), the properties its kind declares
-    /// (`parts.xt`) and those of its scripted kind's chain, then its colors.
+    /// id, its rect (not a card's or a clip's), the properties its kind
+    /// declares (`parts.xt`) and those of its scripted kind's chain, the
+    /// ones the engine has without a declaration (IDE-25), then its colors,
+    /// patterns, gradients, and effects.
     fn property_info(&self, id: ObjId) -> String {
         let Some(obj) = self.get(id) else {
             return String::new();
         };
-        let mut lines: Vec<String> = vec![
-            "name\ttext\tsettable".into(),
-            "id\tinteger\treadonly".into(),
-        ];
-        let mut seen: Vec<String> = vec!["name".into(), "id".into()];
+        let kind = obj.kind;
+        let mut lines: Vec<String> = Vec::new();
+        let mut seen: Vec<String> = Vec::new();
         // PRT-22: a fourth item, the choices an IDE offers, when there are.
-        let mut add = |lines: &mut Vec<String>, shown: &str, ty: &str, choices: &str| {
+        let mut add = |shown: &str, ty: &str, choices: &str| {
             let key = shown.to_lowercase();
-            if !seen.contains(&key) {
-                seen.push(key);
-                lines.push(match choices {
-                    "" => format!("{shown}\t{ty}\tsettable"),
-                    _ => format!("{shown}\t{ty}\tsettable\t{choices}"),
-                });
+            if seen.contains(&key) {
+                return;
             }
+            let ty = shown_type(kind, &key, ty);
+            let access = if is_reported(kind, &key) {
+                "readonly"
+            } else {
+                "settable"
+            };
+            lines.push(match choices {
+                "" => format!("{shown}\t{ty}\t{access}"),
+                _ => format!("{shown}\t{ty}\t{access}\t{choices}"),
+            });
+            seen.push(key);
         };
-        if obj.kind != ObjKind::Card {
-            add(&mut lines, "rect", "rect", "");
+        add("name", "text", "");
+        add("id", "integer", "");
+        let clip = matches!(kind, ObjKind::AudioClip | ObjKind::VideoClip);
+        if kind != ObjKind::Card && !clip {
+            add("rect", "rect", "");
         }
-        for decl in self.kinds.props(obj.kind).iter() {
-            add(&mut lines, &decl.shown, &decl.ty, &decl.choices);
+        for decl in self.kinds.props(kind).iter() {
+            add(&decl.shown, &decl.ty, &decl.choices);
         }
         for def in self.part_chain(id) {
             for decl in def.props.iter() {
-                add(&mut lines, &decl.shown, &decl.ty, &decl.choices);
+                add(&decl.shown, &decl.ty, &decl.choices);
             }
         }
-        if has_colors(obj.kind) {
+        for (shown, ty, choices) in undeclared_props(kind) {
+            add(shown, ty, choices);
+        }
+        if has_layer(kind) {
+            add("layer", "integer", "");
+        }
+        add("behavior", "text", "");
+        add("customProperties", "array", "");
+        if has_colors(kind) {
             for shown in COLOR_NAMES {
-                add(&mut lines, shown, "color", "");
+                add(shown, "color", "");
+            }
+            for shown in COLOR_NAMES {
+                add(&shown.replace("Color", "Pattern"), "text", "");
+            }
+            // A graphic's fore and back gradients are its stroke and fill.
+            for shown in COLOR_NAMES {
+                let shown = match (kind, shown) {
+                    (ObjKind::Graphic, "foreColor") => "strokeColor",
+                    (ObjKind::Graphic, "backColor") => "fillColor",
+                    _ => shown,
+                };
+                add(&shown.replace("Color", "Gradient"), "array", "");
+            }
+        }
+        if is_control(kind) {
+            for shown in [
+                "dropShadow",
+                "innerShadow",
+                "outerGlow",
+                "innerGlow",
+                "colorOverlay",
+            ] {
+                add(shown, "array", "");
             }
         }
         lines.join("\n")
@@ -4598,6 +4734,48 @@ impl World {
     /// array may only go into a custom property: built-in properties such as
     /// `rect` and `visible` are text, so an array there is an error (PRP-3).
     pub fn set_prop_value(&mut self, id: ObjId, name: &str, value: Value) -> Result<(), XtError> {
+        self.store_prop_value(id, name, value)?;
+        self.one_source(id, name);
+        Ok(())
+    }
+
+    /// MED-6 (maintainer, 2026-12-27): an image or a clip is either linked
+    /// (its filename) or embedded (its text, or an image's svgXML), never
+    /// both. Setting a filename drops what was embedded, and embedding
+    /// something drops the filename. An emptied one leaves the other alone,
+    /// so clearing a link can't lose a picture; and a stack being opened
+    /// keeps all its file has.
+    fn one_source(&mut self, id: ObjId, name: &str) {
+        let key = canonical_prop(&name.to_lowercase());
+        let drops: &[&str] = match key.as_str() {
+            "filename" => &["text", "svgxml", "xtunturned"],
+            "text" | "svgxml" => &["filename"],
+            _ => return,
+        };
+        if self.opening || self.chosen_set(id, &key).is_some() {
+            return;
+        }
+        let Some(obj) = self.get_mut(id) else { return };
+        if !matches!(
+            obj.kind,
+            ObjKind::Image | ObjKind::AudioClip | ObjKind::VideoClip
+        ) {
+            return;
+        }
+        // SVG set as an image's text is kept as its svgXML (DRW-3).
+        let has = |k: &str| obj.props.get(k).is_some_and(|v| !v.bytes().is_empty());
+        let given = match key.as_str() {
+            "filename" => has("filename"),
+            _ => has("text") || has("svgxml"),
+        };
+        if given {
+            for k in drops {
+                obj.props.remove(*k);
+            }
+        }
+    }
+
+    fn store_prop_value(&mut self, id: ObjId, name: &str, value: Value) -> Result<(), XtError> {
         let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
         if let Some(set) = self.chosen_set(id, &key) {
@@ -5149,6 +5327,7 @@ impl World {
 
     pub fn set_prop(&mut self, id: ObjId, name: &str, value: &str) -> Result<(), XtError> {
         self.set_prop_linked(id, name, value)?;
+        self.one_source(id, name);
         // A stack being opened keeps the rects its file has.
         if !self.opening {
             let key = canonical_prop(&name.to_lowercase());

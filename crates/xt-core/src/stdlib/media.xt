@@ -95,11 +95,20 @@ on xtReplaceClip pClip, pFile
     case "videoClip"
       put xtMovieFromFile(pFile, "replace") into tData
       break
+    case "image"
+      -- SVG is text, and is kept as the image's svgXML (DRW-3).
+      put xtReadMedia(pFile) into tData
+      if the result is not empty or not xtIsSVG(tData) then put xtPictureFromFile(pFile, "replace") into tData
+      break
     default
-      throw "replace:" && tClip && "isn't an audioClip or a videoClip"
+      throw "replace:" && tClip && "isn't an image, an audioClip, or a videoClip"
   end switch
   set the text of tClip to tData
 end xtReplaceClip
+
+private function xtIsSVG pData
+  return "<svg" is in char 1 to 2000 of pData
+end xtIsSVG
 
 private function xtIsMovieKind pKind
   return pKind is among the items of "mp4,webm,avi,mpeg"

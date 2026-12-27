@@ -1188,6 +1188,16 @@ pub enum HostReply {
     Foreign(Result<Value, XtError>),
 }
 
+/// How a clip is to be played (SND-2): kept while a linked one's file is
+/// read (MED-5).
+struct ClipPlay {
+    /// As a movie: `play videoClip`.
+    video: bool,
+    looping: bool,
+    tempo: f64,
+    notes: Option<String>,
+}
+
 /// What the VM is waiting for, with what it needs to finish the job.
 enum Waiting {
     Answer {
@@ -1254,6 +1264,8 @@ enum Waiting {
     PlayFile {
         name: String,
         looping: bool,
+        /// MED-5: for a linked clip, what `play` said of it.
+        clip: Option<ClipPlay>,
     },
     /// Reading a part file for `start using file` (PRT-7).
     UsingFile {
@@ -9994,8 +10006,16 @@ impl Interpreter {
                 self.finish_foreign(done, wants_value)?;
             }
             (Waiting::DoShell, HostReply::Script(done)) => self.finish_do_shell(done)?,
-            (Waiting::PlayFile { name, looping }, HostReply::Read(read)) => match read {
-                Ok(data) => self.start_sound(
+            (
+                Waiting::PlayFile {
+                    name,
+                    looping,
+                    clip,
+                },
+                HostReply::Read(read),
+            ) => match (read, clip) {
+                (Ok(data), Some(clip)) => self.play_clip(name, data, clip, host)?,
+                (Ok(data), None) => self.start_sound(
                     Sound {
                         name,
                         data,
@@ -10004,7 +10024,7 @@ impl Interpreter {
                     },
                     host,
                 ),
-                Err(e) => self.result = Value::from(e.message),
+                (Err(e), _) => self.result = Value::from(e.message),
             },
             (Waiting::CloseFile, HostReply::Saved(done)) => {
                 self.result = Value::from(done.err().map(|e| e.message).unwrap_or_default());
@@ -14817,46 +14837,53 @@ impl Interpreter {
                 Ok(v) => v.bytes().into_owned(),
                 Err(_) => Vec::new(),
             };
-            if data.is_empty() {
-                let k = if kind == ClipKind::Video {
-                    "videoClip"
-                } else {
-                    "audioClip"
-                };
+            let play = ClipPlay {
+                video: kind == ClipKind::Video,
+                looping,
+                tempo,
+                notes,
+            };
+            if !data.is_empty() {
+                self.play_clip(what, data, play, host)?;
+                return Ok(None);
+            }
+            // MED-5: nothing kept in the stack, so the file or web address
+            // it is linked to, read each time, with that one's permission.
+            let link = self.world.get_prop(id, "filename").unwrap_or_default();
+            let link = link.trim();
+            if link.is_empty() {
+                let k = if play.video { "videoClip" } else { "audioClip" };
                 self.result = Value::from(format!("{k} \"{what}\" has no sound yet"));
                 return Ok(None);
             }
-            // SND-9: notes are played on an audioClip's own samples.
-            let data = match notes {
-                Some(text) if kind != ClipKind::Video && clip_kind == ObjKind::AudioClip => {
-                    let (notes, warnings) = crate::music::parse_notes(&text, tempo)?;
-                    for w in warnings {
-                        self.warn(w, host);
-                    }
-                    match crate::music::render_on_sound(&data, &notes) {
-                        Some(wav) => wav,
-                        None => {
-                            self.result = Value::from(format!(
-                                "notes can't be played on audioClip \"{what}\": it isn't a WAV sound"
-                            ));
-                            return Ok(None);
-                        }
-                    }
+            let url = match url_parts(link) {
+                Ok((scheme @ ("http" | "https"), _)) => {
+                    self.require_url(scheme, link, host)?;
+                    link.to_string()
                 }
-                // SND-10: with no notes, as middle C.
-                None if clip_kind == ObjKind::AudioClip => {
-                    crate::music::at_middle_c(&data).unwrap_or(data)
+                // A file url, or a plain path, which is no url.
+                other => {
+                    let path = other.map_or(link, |(_, path)| path);
+                    let path = self.resolve_path(path, host);
+                    self.require_url("file", &path, host)?;
+                    format!("binfile:{path}")
                 }
-                _ => data,
             };
-            let sound = Sound {
-                name: what,
-                data,
-                looping,
-                video: kind == ClipKind::Video,
+            return match host.read_url(&url) {
+                Pending::Ready(Ok(data)) => {
+                    self.play_clip(what, data, play, host)?;
+                    Ok(None)
+                }
+                Pending::Ready(Err(e)) => {
+                    self.result = Value::from(e.message);
+                    Ok(None)
+                }
+                Pending::Later => Ok(Some(self.wait_for(Waiting::PlayFile {
+                    name: what,
+                    looping,
+                    clip: Some(play),
+                }))),
             };
-            self.start_sound(sound, host);
-            return Ok(None);
         }
         if kind != ClipKind::Any {
             let k = if kind == ClipKind::Video {
@@ -14909,8 +14936,54 @@ impl Interpreter {
             Pending::Later => Ok(Some(self.wait_for(Waiting::PlayFile {
                 name: what,
                 looping,
+                clip: None,
             }))),
         }
+    }
+
+    /// Play a clip's file, kept in the stack or just read (MED-5).
+    fn play_clip(
+        &mut self,
+        what: String,
+        data: Vec<u8>,
+        clip: ClipPlay,
+        host: &mut dyn Host,
+    ) -> Result<(), XtError> {
+        // A linked AIFF or AU file is played as WAV, as an imported one is
+        // kept (MED-1); one that can't be is handed on as it is.
+        let data = match crate::sound_file::kind(&data) {
+            Some("aiff" | "au") => crate::sound_file::to_wav(&data).unwrap_or(data),
+            _ => data,
+        };
+        let data = match clip.notes {
+            _ if clip.video => data,
+            // SND-9: notes are played on an audioClip's own samples.
+            Some(text) => {
+                let (notes, warnings) = crate::music::parse_notes(&text, clip.tempo)?;
+                for w in warnings {
+                    self.warn(w, host);
+                }
+                match crate::music::render_on_sound(&data, &notes) {
+                    Some(wav) => wav,
+                    None => {
+                        self.result = Value::from(format!(
+                            "notes can't be played on audioClip \"{what}\": it isn't a WAV sound"
+                        ));
+                        return Ok(());
+                    }
+                }
+            }
+            // SND-10: with no notes, as middle C.
+            None => crate::music::at_middle_c(&data).unwrap_or(data),
+        };
+        let sound = Sound {
+            name: what,
+            data,
+            looping: clip.looping,
+            video: clip.video,
+        };
+        self.start_sound(sound, host);
+        Ok(())
     }
 
     /// Hand a sound to the host; an error goes in `the result` (SND-2).

@@ -292,13 +292,13 @@ end lookDark
     <xt-button id="4" name="Next" label="Next ▶" cantselect="true" rect="384,258,484,284"></xt-button>
   </xt-background>
   <xt-card id="2" xt-background="1" name="Welcome">
-    <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15" vscrollbar="true">
+    <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="13" vscrollbar="true">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the View menu, or a link:</p>
-      <p>New: <a href="Fields">Fields</a> and their kinds, <a href="Buttons">Buttons</a> as HyperCard drew them, <a href="Image tools">Image tools</a>, <a href="Effects">Effects</a>, <a href="Gradients">Gradients</a>, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors and <a href="Brushes">tonal brushes</a>, <a href="Tables">Tables</a>, and <a href="Speech and data">Speech and data</a></p>
-      <p><a href="Windows">Windows</a> that zoom and scale, <a href="Pictures">Pictures</a> and icons, <a href="Editing">Editing</a> with the mouse, and <a href="Paths">Paths</a> with curves</p>
-      <p><a href="Parts">Parts</a> written in xTalk, <a href="Colors">Colors</a> in every form, <a href="Styled text">Styled text</a>, <a href="Music">Music</a>, and <a href="Motion">Motion</a></p>
-      <p><a href="More">More</a>: dialogs, dates, and timers, the <a href="Web">Web</a>, and <a href="Try the language">scripts to try</a></p>
+      <p>New: <a href="Lists and lines">Lists and lines</a>, <a href="Choosing and finding">Choosing and finding</a>, <a href="Screen and paper">Screen and paper</a>, <a href="Music">Music</a></p>
+      <p><a href="Styled text">Styled text</a>, <a href="Fields">Fields</a>, <a href="Buttons">Buttons</a>, <a href="Windows">Windows</a>, <a href="Tables">Tables</a>, <a href="Lists and dictionaries">Lists and dictionaries</a>, and <a href="Speech and data">Speech and data</a></p>
+      <p><a href="Pictures">Pictures</a>, <a href="Image tools">Image tools</a>, <a href="Editing">Editing</a>, <a href="Painting">Painting</a> with <a href="Brushes">tonal brushes</a>, <a href="Paths">Paths</a>, <a href="Effects">Effects</a>, <a href="Gradients">Gradients</a>, <a href="Colors">Colors</a>, and <a href="Motion">Motion</a></p>
+      <p><a href="Parts">Parts</a> written in xTalk, <a href="More">More</a>: dialogs and timers, the <a href="Web">Web</a>, and <a href="Try the language">scripts to try</a></p>
     </xt-field>
     <xt-button id="6" name="Effects" label="Show the visual effects" rect="16,216,236,244"></xt-button>
   </xt-card>
@@ -362,18 +362,117 @@ end lookDark
     </xt-field>
     <xt-field id="424" xt-part="arrayEditor" name="Runs" dontwrap="true" listbehavior="true" locktext="true" rect="16,178,484,250" tabstops="160" visible="false" vscrollbar="true"></xt-field>
   </xt-card>
+  <xt-card id="920" xt-background="1" name="Lists and lines">
+    <script type="text/x-xtalk">
+-- What each button sets on the lines that are selected, or on lines 2 to 4.
+function chosenLines
+  put the selectedField into tField
+  if tField is not empty and the short name of tField is "Page" then return the selectedLine
+  return "line 2 to 4 of field " & quote & "Page" & quote
+end chosenLines
+
+on setLines pProperty, pValue
+  do "set the" && pProperty && "of" && chosenLines() && "to pValue"
+end setLines
+
+on mouseUp
+  switch the short name of the target
+    case "Bullets"
+      setLines "listStyle", "disc"
+      break
+    case "Numbers"
+      setLines "listStyle", "decimal"
+      break
+    case "Letters"
+      setLines "listStyle", "upper latin"
+      break
+    case "No list"
+      setLines "listStyle", empty
+      break
+    case "Indent"
+      setLines "leftIndent", 40
+      break
+    case "Center"
+      setLines "textAlign", "center"
+      break
+    case "Border"
+      setLines "borderWidth", 1
+      setLines "borderColor", "#2f6fde"
+      setLines "padding", 4
+      break
+    case "Space"
+      setLines "spaceAbove", 10
+      break
+    case "Reset"
+      repeat for each item tProperty in "listStyle,leftIndent,textAlign,borderWidth,borderColor,padding,spaceAbove"
+        do "set the" && tProperty && "of line 1 to -1 of field " & quote & "Page" & quote && "to empty"
+      end repeat
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+</script>
+    <xt-field id="921" name="About lines" locktext="true" rect="16,12,484,48">
+      <p>Each line of a field can have settings of its own. Click a line, or select a few, then press a button.</p>
+    </xt-field>
+    <xt-field id="922" name="Page" rect="16,54,484,188" vscrollbar="true">
+      <p>Pancakes for four</p>
+      <p>Two cups of flour</p>
+      <p>Two eggs</p>
+      <p>A cup and a half of milk</p>
+      <p>Mix it all, wait ten minutes, and fry them in butter.</p>
+    </xt-field>
+    <xt-button id="923" name="Bullets" rect="16,194,104,220"></xt-button>
+    <xt-button id="924" name="Numbers" rect="110,194,198,220"></xt-button>
+    <xt-button id="925" name="Letters" rect="204,194,292,220"></xt-button>
+    <xt-button id="926" name="No list" rect="298,194,386,220"></xt-button>
+    <xt-button id="927" name="Reset" label="Start over" rect="392,194,484,220"></xt-button>
+    <xt-button id="928" name="Indent" rect="16,226,104,252"></xt-button>
+    <xt-button id="929" name="Center" rect="110,226,198,252"></xt-button>
+    <xt-button id="930" name="Border" rect="204,226,292,252"></xt-button>
+    <xt-button id="931" name="Space" label="Space above" rect="298,226,484,252"></xt-button>
+  </xt-card>
   <xt-card id="60" xt-background="1" name="Music">
+    <script type="text/x-xtalk">
+-- The instruments by family: the maintainer's menu and its icon (midi-port
+-- of Material Design Icons, by GreenTurtwig, Apache-2.0). An item in a
+-- submenu comes as "Guitar|Nylon Guitar".
+on menuPick pItem
+  if the short name of the target is not "Instrument" then pass menuPick
+  set the itemDelimiter to "|"
+  set the label of button "Instrument" to the last item of pItem
+end menuPick
+
+on mouseUp
+  put the label of button "Instrument" into tInstrument
+  switch the short name of the target
+    case "Play instrument"
+      play field "Notes" with instrument tInstrument tempo 160
+      break
+    case "Play chords"
+      play "(c4 e g)h (f a c5)h (g4 b d5)h (c4 e g c5)w" with instrument tInstrument tempo 120
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+</script>
     <xt-field id="61" name="About music" locktext="true" rect="16,12,484,38">
       <p>Notes as in HyperCard: a letter, an octave, and a length. Or play the piano.</p>
     </xt-field>
-    <xt-field id="62" name="Notes" rect="16,44,484,90">
+    <xt-field id="62" name="Notes" rect="16,42,484,80">
       <p>e4q e f g g f e d c c d e eq. de dh e4q e f g g f e d c c d e dq. ce ch</p>
     </xt-field>
-    <xt-button id="63" name="Voice" label="harpsichord" menumode="option" rect="16,96,146,122" xt-style="menu" text="harpsichord&#10;flute&#10;boing&#10;synthboing"></xt-button>
-    <xt-button id="64" name="Play tune" label="Play" rect="152,96,232,122"></xt-button>
-    <xt-button id="65" name="Stop tune" label="Stop" rect="238,96,308,122"></xt-button>
-    <xt-button id="66" name="Play sentence" label="play harpsichord c4e..." rect="314,96,484,122"></xt-button>
-    <xt-part id="67" xt-part="piano" name="Keys" lowoctave="4" highoctave="5" opaque="false" showborder="false" threed="false" rect="20,130,480,250"></xt-part>
+    <xt-button id="63" name="Voice" label="harpsichord" menumode="option" rect="16,84,146,108" xt-style="menu" text="harpsichord&#10;flute&#10;boing&#10;synthboing"></xt-button>
+    <xt-button id="64" name="Play tune" label="Play" rect="152,84,232,108"></xt-button>
+    <xt-button id="65" name="Stop tune" label="Stop" rect="238,84,308,108"></xt-button>
+    <xt-button id="66" name="Play sentence" label="play harpsichord c4e..." rect="314,84,484,108"></xt-button>
+    <xt-graphic id="913" xt-part="svgIcon" name="MIDI" iconpresetname="MaterialIcons4/midi-port" linesize="0" maintainaspectratio="true" rect="18,113,40,135" svgpath="M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M20.18,12C20.18,8.18 17.55,4.96 14,4.07V6H10V4.07C6.45,4.96 3.82,8.18 3.82,12A8.18,8.18 0 0,0 12,20.18A8.18,8.18 0 0,0 20.18,12M7,10.64A1.36,1.36 0 0,1 8.36,12A1.36,1.36 0 0,1 7,13.36C6.25,13.36 5.64,12.75 5.64,12C5.64,11.25 6.25,10.64 7,10.64M17,10.64A1.36,1.36 0 0,1 18.36,12A1.36,1.36 0 0,1 17,13.36A1.36,1.36 0 0,1 15.64,12A1.36,1.36 0 0,1 17,10.64M8.36,14.27A1.37,1.37 0 0,1 9.73,15.64C9.73,16.39 9.12,17 8.36,17A1.36,1.36 0 0,1 7,15.64C7,14.88 7.61,14.27 8.36,14.27M15.64,14.27C16.39,14.27 17,14.88 17,15.64A1.36,1.36 0 0,1 15.64,17C14.88,17 14.27,16.39 14.27,15.64A1.37,1.37 0 0,1 15.64,14.27M12,15.64A1.36,1.36 0 0,1 13.36,17A1.36,1.36 0 0,1 12,18.36A1.36,1.36 0 0,1 10.64,17A1.36,1.36 0 0,1 12,15.64Z"></xt-graphic>
+    <xt-button id="910" name="Instrument" label="Nylon Guitar" menumode="pulldown" rect="46,112,232,136" xt-style="menu" tooltip="The 128 General MIDI instruments, by family" text="Piano&#10;&#9;Acoustic Grand Piano&#10;&#9;Bright Acoustic Piano&#10;&#9;Electric Grand Piano&#10;&#9;Honkytonk Piano&#10;&#9;Rhodes Piano&#10;&#9;Chorused Piano&#10;&#9;Harpsichord&#10;&#9;Clavinet&#10;Chromatic Percussion&#10;&#9;Celesta&#10;&#9;Glockenspiel&#10;&#9;Music Box&#10;&#9;Vibraphone&#10;&#9;Marimba&#10;&#9;Xylophone&#10;&#9;Tubular Bells&#10;&#9;Dulcimer&#10;Organ&#10;&#9;Hammond Organ&#10;&#9;Percussive Organ&#10;&#9;Rock Organ&#10;&#9;Church Organ&#10;&#9;Reed Organ&#10;&#9;Accordion&#10;&#9;Harmonica&#10;&#9;Tango Accordion&#10;Guitar&#10;&#9;Nylon Guitar&#10;&#9;Steel Guitar&#10;&#9;Jazz Guitar&#10;&#9;Clean Electric Guitar&#10;&#9;Muted Electric Guitar&#10;&#9;Overdrive Guitar&#10;&#9;Distorted Guitar&#10;&#9;Guitar Harmonics&#10;Bass&#10;&#9;Acoustic Bass&#10;&#9;Fingered Bass&#10;&#9;Picked Bass&#10;&#9;Fretless Bass&#10;&#9;Slap Bass 1&#10;&#9;Slap Bass 2&#10;&#9;Synth Bass 1&#10;&#9;Synth Bass 2&#10;Strings&#10;&#9;Violin&#10;&#9;Viola&#10;&#9;Cello&#10;&#9;Contrabass&#10;&#9;Tremolo Strings&#10;&#9;Pizzicato Strings&#10;&#9;Orchestral Harp&#10;&#9;Timpani&#10;Ensemble&#10;&#9;String Ensemble1&#10;&#9;String Ensemble2&#10;&#9;Synth Strings 1&#10;&#9;Synth Strings 2&#10;&#9;Choir Aahs&#10;&#9;Voice Oohs&#10;&#9;Synth Voice&#10;&#9;Orchestra Hit&#10;Brass&#10;&#9;Trumpet&#10;&#9;Trombone&#10;&#9;Tuba&#10;&#9;Muted Trumpet&#10;&#9;French Horn&#10;&#9;Brass Section&#10;&#9;Synth Brass 1&#10;&#9;Synth Brass 2&#10;Reed&#10;&#9;Soprano Sax&#10;&#9;Alto Sax&#10;&#9;Tenor Sax&#10;&#9;Baritone Sax&#10;&#9;Oboe&#10;&#9;English Horn&#10;&#9;Bassoon&#10;&#9;Clarinet&#10;Pipe&#10;&#9;Piccolo&#10;&#9;Flute&#10;&#9;Recorder&#10;&#9;Pan Flute&#10;&#9;Bottle Blow&#10;&#9;Shakuhachi&#10;&#9;Whistle&#10;&#9;Ocarina&#10;Synth&#10;&#9;Lead 1 Square&#10;&#9;Lead 2 Sawtooth&#10;&#9;Lead 3 Calliope&#10;&#9;Lead 4 Chiff&#10;&#9;Lead 5 Charang&#10;&#9;Lead 6 Voice&#10;&#9;Lead 7 Fifths&#10;&#9;Lead 8 Bass+Lead&#10;&#9;Pad 1 New Age&#10;&#9;Pad 2 Warm&#10;&#9;Pad 3 Polysynth&#10;&#9;Pad 4 Choir&#10;&#9;Pad 5 Bowed&#10;&#9;Pad 6 Metallic&#10;&#9;Pad 7 Halo&#10;&#9;Pad 8 Sweep&#10;&#9;FX 1 Rain&#10;&#9;FX 2 Soundtrack&#10;&#9;FX 3 Crystal&#10;&#9;FX 4 Atmosphere&#10;&#9;FX 5 Brightness&#10;&#9;FX 6 Goblins&#10;&#9;FX 7 Echoes&#10;&#9;FX 8 Sci-Fi&#10;Ethnic&#10;&#9;Sitar&#10;&#9;Banjo&#10;&#9;Shamisen&#10;&#9;Koto&#10;&#9;Kalimba&#10;&#9;Bagpipe&#10;&#9;Fiddle&#10;&#9;Shanai&#10;Percussive&#10;&#9;Tinkle Bell&#10;&#9;Agogo&#10;&#9;Steel Drums&#10;&#9;Woodblock&#10;&#9;Taiko Drum&#10;&#9;Melodic Tom&#10;&#9;Synth Drum&#10;&#9;Reverse Cymbal&#10;Sound Effects&#10;&#9;Guitar Fret Noise&#10;&#9;Breath Noise&#10;&#9;Seashore&#10;&#9;Bird Tweet&#10;&#9;Telephone Ring&#10;&#9;Helicopter&#10;&#9;Applause&#10;&#9;Gunshot"></xt-button>
+    <xt-button id="911" name="Play instrument" label="Play notes" rect="238,112,350,136" tooltip="play the notes above with instrument ..."></xt-button>
+    <xt-button id="912" name="Play chords" label="Play chords" rect="356,112,484,136" tooltip="Chords are notes in parentheses, sounding together"></xt-button>
+    <xt-part id="67" xt-part="piano" name="Keys" lowoctave="4" highoctave="5" opaque="false" showborder="false" threed="false" rect="20,142,480,250"></xt-part>
     <xt-field id="68" name="Played" locktext="true" textalign="center" rect="124,258,376,284">
       <p></p>
     </xt-field>
@@ -1321,6 +1420,61 @@ end mouseUp
     <xt-field id="285" name="Fruit" locktext="true" listbehavior="true" dontwrap="true" rect="16,112,160,196"><p>Apples</p><p>Pears</p><p>Plums</p><p>Cherries</p></xt-field>
     <xt-field id="286" name="Field status" locktext="true" rect="16,206,484,248"><p>Click a line of the list, or rows of the pickList; type in the others.</p></xt-field>
   </xt-card>
+  <xt-card id="940" xt-background="1" name="Choosing and finding">
+    <script type="text/x-xtalk">
+-- What there is to find: the names of the colors.
+on preOpenCard
+  if the text of button "Find a color" is empty then set the text of button "Find a color" to the colorNames
+  pass preOpenCard
+end preOpenCard
+
+-- As the text changes, and when an item is chosen.
+on textChanged
+  if the short name of the target is "Find a color" then showColor the label of the target
+end textChanged
+
+on menuPick pItem
+  switch the short name of the target
+    case "Find a color"
+      showColor pItem
+      break
+    case "Fruit"
+      put "Fruit:" && pItem into field "Chosen"
+      break
+    default
+      pass menuPick
+  end switch
+end menuPick
+
+on showColor pName
+  if pName is not empty and pName is a color then
+    set the backColor of graphic "Found" to pName
+    put "Color:" && pName into field "Chosen"
+  end if
+end showColor
+
+-- The slider moves the other two.
+on scrollbarDrag pPosition
+  if the short name of the target is not "Slider" then pass scrollbarDrag
+  set the thumbPosition of scrollbar "Progress" to pPosition
+  set the thumbPosition of scrollbar "Bar" to pPosition
+  put "Slider:" && round(pPosition) into field "Chosen"
+end scrollbarDrag
+</script>
+    <xt-field id="941" name="About choosing" locktext="true" rect="16,12,484,48">
+      <p>Type part of a color's name in the search field. The box beside it takes what you type or pick from its list.</p>
+    </xt-field>
+    <xt-button id="942" xt-part="searchField" name="Find a color" menumode="comboBox" xt-style="menu" rect="16,58,236,86"></xt-button>
+    <xt-graphic id="943" name="Found" backcolor="white" rect="16,96,236,140" xt-style="roundRect"></xt-graphic>
+    <xt-button id="944" name="Fruit" label="Fig" menumode="comboBox" autocomplete="complete" xt-style="menu" text="Apple&#10;Apricot&#10;Banana&#10;Fig&#10;Pear" rect="256,58,484,86"></xt-button>
+    <xt-field id="945" name="Chosen" locktext="true" rect="256,96,484,140"></xt-field>
+    <xt-field id="946" name="About bars" locktext="true" opaque="false" showborder="false" rect="16,146,484,170">
+      <p>One kind of object, three styles: drag the slider.</p>
+    </xt-field>
+    <xt-scrollbar id="947" name="Slider" xt-style="scale" startvalue="0" endvalue="100" thumbposition="40" showvalue="false" rect="16,174,484,198"></xt-scrollbar>
+    <xt-scrollbar id="948" name="Progress" xt-style="progress" startvalue="0" endvalue="100" thumbposition="40" rect="16,206,484,222"></xt-scrollbar>
+    <xt-scrollbar id="949" name="Bar" xt-style="scrollbar" startvalue="0" endvalue="100" thumbposition="40" thumbsize="20" rect="16,230,484,248"></xt-scrollbar>
+  </xt-card>
   <xt-card id="170" xt-background="1" name="Windows">
     <script type="text/x-xtalk">
 -- Windows and screens: a card's own scaleFactor zooms it inside the window
@@ -1391,6 +1545,77 @@ end mouseUp
     <xt-button id="175" name="Size limits" rect="16,98,166,126"></xt-button>
     <xt-button id="176" name="Dictionary" label="The dictionary" rect="176,98,326,126"></xt-button>
     <xt-field id="177" name="Window info" locktext="true" textsize="12" rect="16,136,484,244"></xt-field>
+  </xt-card>
+  <xt-card id="960" xt-background="1" name="Screen and paper">
+    <script type="text/x-xtalk">
+on mouseUp
+  switch the short name of the target
+    case "Fill the screen"
+      if the fullscreen of this stack then
+        set the fullscreen of this stack to false
+      else
+        set the fullscreenMode of this stack to the label of button "Mode"
+        set the fullscreen of this stack to true
+      end if
+      break
+    case "Shaped window"
+      shapedWindow
+      break
+    case "Make a PDF"
+      -- A file, with no dialog.
+      open printing to pdf "Tour card.pdf"
+      print this card
+      close printing
+      if the result is empty then put "Saved as Tour card.pdf" into field "Paper status"
+      else put the result into field "Paper status"
+      break
+    case "Print"
+      print this card
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+
+-- A window in the shape of a picture: a click closes it.
+on shapedWindow
+  if there is a stack "Balloon" then
+    go stack "Balloon"
+    exit shapedWindow
+  end if
+  put the topLeft of this stack into tAt
+  lock screen
+  create stack "Balloon"
+  set the defaultStack to "Balloon"
+  set the rect of this stack to item 1 of tAt + 160, item 2 of tAt + 40, item 1 of tAt + 360, item 2 of tAt + 240
+  set the backColor of this stack to "#e94b3c"
+  create image "Shape"
+  set the rect of image "Shape" to 0,0,200,200
+  set the svgXML of image "Shape" to "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'><circle cx='100' cy='88' r='86'/><path d='M100,164 L84,198 L116,198 Z'/></svg>"
+  hide image "Shape"
+  create button "Pop"
+  set the rect of button "Pop" to 50,72,150,102
+  set the script of button "Pop" to "on mouseUp" & return & "close this stack" & return & "end mouseUp"
+  set the windowShape of this stack to the id of image "Shape"
+  go this stack
+  unlock screen
+end shapedWindow
+</script>
+    <xt-field id="961" name="About screen" locktext="true" rect="16,12,484,48">
+      <p>A stack can cover the whole screen, with its card fitted in one of these ways. Press the button again to come back.</p>
+    </xt-field>
+    <xt-button id="962" name="Mode" label="letterbox" menumode="option" xt-style="menu" text="letterbox&#10;exactFit&#10;noBorder&#10;noScale&#10;showAll" rect="16,58,196,86"></xt-button>
+    <xt-button id="963" name="Fill the screen" rect="204,58,344,86"></xt-button>
+    <xt-field id="964" name="About shape" locktext="true" opaque="false" showborder="false" rect="16,98,344,134">
+      <p>A window can take the shape of a picture, too:</p>
+    </xt-field>
+    <xt-button id="965" name="Shaped window" rect="350,98,484,126"></xt-button>
+    <xt-field id="966" name="About paper" locktext="true" rect="16,144,484,180">
+      <p>Cards print as they are drawn, or go into a PDF file. A web page downloads the file.</p>
+    </xt-field>
+    <xt-button id="967" name="Make a PDF" rect="16,190,146,218"></xt-button>
+    <xt-button id="968" name="Print" label="Print this card…" rect="152,190,302,218"></xt-button>
+    <xt-field id="969" name="Paper status" locktext="true" rect="310,190,484,218"></xt-field>
   </xt-card>
   <xt-card id="180" xt-background="1" name="Tables">
     <script type="text/x-xtalk">
@@ -1678,6 +1903,12 @@ end mouseUp
       <p>put {"name": "Ada", "languages": ["xTalk", "Rust"]} into tPerson</p>
       <p>put tPerson["name"] &amp;&amp; "knows" &amp;&amp; the number of elements in tPerson["languages"] &amp;&amp; "languages" &amp; return after tOut</p>
       <p>put the JSON of tPerson &amp; return after tOut</p>
+      <p></p>
+      <p>-- merge puts values into a text; a pattern finds the parts of one.</p>
+      <p>put merge("Six times seven is [[6 * 7]].") &amp; return after tOut</p>
+      <p>if matchText("Due 2026-12-31", "([0-9]+)-([0-9]+)", tYear, tMonth) then</p>
+      <p>  put "Month " &amp; tMonth &amp; " of " &amp; tYear &amp; return after tOut</p>
+      <p>end if</p>
       <p></p>
       <p>-- A function in the card's script, and the Tour's objects.</p>
       <p>put greeting("libreXTalk") &amp; return after tOut</p>

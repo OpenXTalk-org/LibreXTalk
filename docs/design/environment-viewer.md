@@ -1,4 +1,4 @@
-# The Environment Viewer (EVW-1 to EVW-8)
+# The Environment Viewer (EVW-1 to EVW-9)
 
 The maintainer, 2026-12-22: "very important", libreXTalk's answer to MetaCard's Application Overview and LiveCode's and OpenXTalk's Project Browser and Application Browser.
 Written from what those tools are publicly described as doing (names only; no IDE stack or script of LiveCode or OpenXTalk was opened).
@@ -21,6 +21,7 @@ Below the tree, the chosen object's long id, kind, rect, visible, and script len
 - A click chooses (goes to the card, selects the control); the arrow keys only move the hilite, since in edit mode the arrow keys nudge the selected object.
 - It doesn't delete stacks: closing one is the File menu's job.
 - A stack's audioClips and videoClips are listed, described, played, and deleted (EVW-7, 2026-12-24), and one's sound or movie replaced from a file with everything else about it kept (EVW-8, 2026-12-24).
+- Any row can be inspected (EVW-9, 2026-12-27): a stack, a card, or a clip can't be selected as a control is, so the Inspector is given it with `xtInspectObject` (IDE-25), on a double-click, by Inspect, or on a click while the Inspector is open.
 
 ## Later
 

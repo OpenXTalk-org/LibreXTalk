@@ -3136,11 +3136,91 @@ put (the text of tSound is url "binfile:tone.wav") && (the text of tMovie is url
         "isn't a sound file",
         "replace: can't open file \"none.wav\"",
         "replace: \"tone.wav\" isn't a movie file",
-        "isn't an audioClip or a videoClip",
+        "isn't an image, an audioClip, or a videoClip",
         "true true",
     ];
     assert_eq!(disk.out.len(), expect.len(), "{:?}", disk.out);
     for (got, want) in disk.out.iter().zip(expect) {
         assert!(got.contains(want), "{got:?} should say {want:?}");
     }
+}
+
+#[test]
+fn med_5_a_clip_plays_the_file_or_web_address_it_is_linked_to() {
+    // With no text, `play` reads the clip's filename: a path from the
+    // defaultFolder, a file url, or a web address.
+    let mut disk = disk6();
+    disk.files.insert("ding.wav".into(), vec![7, 7]);
+    disk.files.insert("/snd/ding.wav".into(), vec![8]);
+    disk.files.insert("//a.org/movie.mp4".into(), vec![9]);
+    run_disk(
+        &mut disk,
+        r#"
+create audioClip "Linked"
+set the filename of audioClip "Linked" to "ding.wav"
+play "Linked"
+put the result
+set the filename of audioClip "Linked" to "file:///snd/ding.wav"
+play audioClip "Linked" looping
+create videoClip "Film"
+set the filename of videoClip "Film" to "https://a.org/movie.mp4"
+play videoClip "Film"
+put the movie
+set the filename of audioClip "Linked" to "gone.wav"
+play "Linked"
+put the result is not empty
+"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, ["", "Film", "true"]);
+    let played: Vec<_> = disk
+        .sounds
+        .iter()
+        .map(|s| (s.name.as_str(), s.data.clone(), s.looping, s.video))
+        .collect();
+    assert_eq!(
+        played,
+        [
+            ("Linked", vec![7, 7], false, false),
+            ("Linked", vec![8], true, false),
+            ("Film", vec![9], false, true),
+        ]
+    );
+}
+
+#[test]
+fn med_6_an_image_or_clip_is_linked_or_embedded_never_both() {
+    let mut disk = disk6();
+    run_disk(
+        &mut disk,
+        r#"
+create audioClip "A"
+set the text of audioClip "A" to "sound"
+set the filename of audioClip "A" to "a.wav"
+put "[" & the text of audioClip "A" & "]" && the filename of audioClip "A"
+-- An emptied link, or emptied data, leaves the other alone.
+set the text of audioClip "A" to empty
+put the filename of audioClip "A"
+set the text of audioClip "A" to "again"
+put the text of audioClip "A" && "[" & the filename of audioClip "A" & "]"
+set the filename of audioClip "A" to empty
+put the text of audioClip "A"
+create image "I"
+set the filename of image "I" to "i.png"
+set the text of image "I" to "<svg xmlns='http://www.w3.org/2000/svg'/>"
+put "[" & the filename of image "I" & "]" && (the svgXML of image "I" is not empty)
+set the filename of image "I" to "i.png"
+put "[" & the svgXML of image "I" & "]"
+-- A player only links; its text is its own.
+create player "P"
+set the text of player "P" to "note"
+set the filename of player "P" to "m.mp4"
+put the text of player "P"
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        ["[] a.wav", "a.wav", "again []", "again", "[] true", "[]", "note"]
+    );
 }

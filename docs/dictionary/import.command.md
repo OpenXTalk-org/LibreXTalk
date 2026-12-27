@@ -3,7 +3,7 @@ name: import
 type: command
 layer: core syntax, standard library
 status: partial
-synonyms:
+synonyms: xtPictureFromFile
 helpers: xtImportPaint, xtPictureInfo, xtPictureNotes, xtImportSnapshot, xtImportAudioClip, xtImportVideoClip, xtSoundKind, xtSoundAsWav
 rules: IMG-6, IMG-22, SNP-2, MED-1, MED-2, MED-3, MED-4
 compat: MetaCard, LiveCode, OpenXTalk
