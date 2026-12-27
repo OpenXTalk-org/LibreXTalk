@@ -3,6 +3,7 @@
 ```
 tools/check.sh quick                # format, engine and stack file tests; short output
 tools/check.sh                      # every test that stays off the network
+tools/check.sh mac                  # on a Mac: what GitHub's macOS jobs would run
 tools/wait-checks.sh 172            # wait for a pull request's checks
 cargo build --workspace
 cargo test  --workspace            # shell tests run only on Unix
@@ -29,15 +30,15 @@ node tools/dictionary.mjs           # the dictionary page: target/web/dictionary
 node --test web/dictionary.test.mjs
 ```
 
-- **CI runs on macOS only for macOS changes** (maintainer, 2026-12-02): GitHub's macOS runners are scarce, and a job no runner takes within about 15 minutes fails without running.
-  `.github/scripts/needs-macos.sh` decides: macOS-specific files (`apps/xt-app/`, `system_colors.rs`, `tools/standalone.mjs`), a changed line of code naming macOS-only things (`target_os = "macos"`, `osascript`, AppKit, WKWebView, ...), a pull request labelled `macos`, or a run started by hand.
-  Otherwise CI runs on Linux and Windows.
+- **macOS changes are tested on the maintainer's Mac** (maintainer, 2026-12-26), with `tools/check.sh mac`, before they are merged; CI runs on Linux and Windows.
+  GitHub's macOS runners are scarce, and a job no runner takes within about 15 minutes fails without running.
+  They run only when asked for: a pull request labelled `macos`, or a run started by hand. Ask for them when something may depend on the macOS version, as theirs is newer (it found speech behaving differently on macOS 26 than on 15).
+  `.github/scripts/needs-macos.sh` leaves a warning on a run whose change is about macOS: macOS-specific files (`apps/xt-app/`, `system_colors.rs`, `apple.rs`, `tools/standalone.mjs`), or a changed line of code naming macOS-only things (`target_os = "macos"`, `osascript`, AppKit, WKWebView, ...).
   The test release on main always builds a macOS binary too (maintainer, 2026-12-02: for trying by hand); if that build fails or gets no runner, the release goes out with the others.
   Such failures are not retried.
   Only the newest commit on main gets a test release: a later push cancels an earlier test release run still waiting or building, so a run of merges doesn't fill every runner (2026-12-23); a tag's run is never cancelled.
   The test release also carries the IDE as a native app, zipped (STA-25, maintainer, 2026-12-12): for each system, `librextalk-ide-<system>-<arch>.zip` (a window for each stack), `librextalk-ide-one-window-<system>-<arch>.zip`, and `librextalk-xt-<system>-<arch>`; they aren't signed, so macOS asks before opening one (Control-click, Open).
   Architectures (STA-26, maintainer, 2026-12-13): Linux and Windows `x86_64` and `arm64`, on GitHub's own runners for each (free for public repositories); macOS `arm64`, `x86_64` (built on the Apple Silicon runner), and `universal` (joined with `lipo`).
-  When code may behave differently on macOS without saying so, add the `macos` label.
 - **Node.js 24 or newer** for the WebAssembly tests (2026-12-23): Node 22.24 crashed with a segmentation fault partway through `cargo test --target wasm32-wasip1` once the engine had about 1,020 tests, at a different test each run, whether V8 compiled the wasm with Liftoff only or TurboFan only; Node 24 and 26 ran them all. The engine's own wasm memory stayed at 9 MB, so it isn't a leak. CI, Pages, and the test release use Node 24.
 - **FreeBSD** (maintainer, 2026-12-22: build only, on main): `.github/workflows/freebsd.yml` builds `xt` and the crates it is made of for `x86_64-unknown-freebsd` with `cross` (pinned, in Docker on a Linux runner) after each push to main or when started by hand, and keeps the program as a workflow artifact.
   It is its own workflow, so a FreeBSD failure never stops the test release, which waits only for CI; nothing runs the tests on FreeBSD.

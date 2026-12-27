@@ -22,10 +22,10 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Which systems to run on. macOS runners are scarce, so the macOS jobs
-  # run only for macOS changes, a pull request labelled `macos`, or a run
-  # started by hand (.github/scripts/needs-macos.sh). A macOS job that no
-  # runner takes is not retried.
+  # Which systems to run on. macOS runners are scarce, so changes
+  # about macOS are tested on the maintainer's Mac (`tools/check.sh mac`);
+  # the macOS jobs run only for a pull request labelled `macos` or a run
+  # started by hand (.github/scripts/needs-macos.sh).
   platforms:
     runs-on: ubuntu-latest
     outputs:
