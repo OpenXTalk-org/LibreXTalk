@@ -125,7 +125,9 @@ on xtPlayMusic pNotes, pTempo, pInstrument, pBank, pChannel, pLooping
   put playSentenceToMIDIData(pNotes, pTempo, pInstrument, pChannel) into tData
   play stop
   if pBank is empty then put the defaultSoundBank into pBank
-  if pBank is empty or pBank is hostInfo("defaultSoundBank") then
+  if pBank is "libreXTalk Voices" then
+    put empty into tSeconds
+  else if pBank is empty or pBank is hostInfo("defaultSoundBank") then
     put xtPlayMIDI(tData, empty, pLooping) into tSeconds
   else
     put xtPlayMIDIWith(tData, pBank, pLooping) into tSeconds
@@ -239,6 +241,8 @@ on AVMIDIPlayerLoad pFile, pBank
   put the result into tProblem
   if tProblem is not empty then throw "AVMIDIPlayerLoad:" && tProblem
   if pBank is empty then put the defaultSoundBank into pBank
+  -- A bank with a name and no file (SBK-13) can't be loaded from here.
+  if not (pBank contains "/" or pBank contains "\") then put empty into pBank
   get xtLoadMIDI(tData, pBank)
 end AVMIDIPlayerLoad
 

@@ -1518,8 +1518,8 @@ test("play with an instrument uses the app's synthesizer, else our own voices (P
   const web = await host();
   const heard = [];
   web.ui.play = (sound) => heard.push(sound.name);
-  await web.h.run('play "c4q" with instrument "Pan Flute"\nput the sound');
-  assert.deepEqual([heard, web.ui.out], [["flute"], ["flute"]]);
+  await web.h.run('play "c4q" with instrument "Pan Flute"\nput the sound\nput the defaultSoundBank\nput soundBanks()');
+  assert.deepEqual([heard, web.ui.out], [["flute"], ["flute", "libreXTalk Voices", "libreXTalk Voices"]]);
   // In the app: it plays, `the sound` says so until it ends, and a stop
   // reaches the app before the next music does.
   const asked = [];

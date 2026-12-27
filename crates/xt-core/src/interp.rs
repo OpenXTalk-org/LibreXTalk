@@ -2771,11 +2771,15 @@ impl Interpreter {
                     let v = group.and_then(|g| self.world.name_form(g, "long id"));
                     self.push(v.unwrap_or_default());
                 }
-                // SBK-7: until a script sets one, the first bank the host
-                // found.
+                // SBK-7: until a script sets one, the bank the host plays
+                // with; SBK-13: with none, our own voices, never empty.
                 "defaultsoundbank" => {
                     let set = self.hints.get("defaultsoundbank").cloned();
-                    let found = || host.host_info("defaultSoundBank").unwrap_or_default();
+                    let found = || {
+                        host.host_info("defaultSoundBank")
+                            .filter(|b| !b.is_empty())
+                            .unwrap_or_else(|| crate::foreign::OWN_VOICES.to_string())
+                    };
                     self.push(set.filter(|b| !b.is_empty()).unwrap_or_else(found));
                 }
                 // The paint tools' settings (PNT-4) and the IDE's (SET-5),
@@ -17094,7 +17098,7 @@ const PAINT_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     // repeat on their own yet.
     ("moveSpeed", "200", SettingCheck::Whole(0, 65535)),
     // SBK-7: the bank `play ... with instrument` uses when it names none;
-    // empty for the first of the soundBanks.
+    // empty for the one the host plays with.
     ("defaultSoundBank", "", SettingCheck::Any),
     ("typingRate", "100", SettingCheck::Whole(0, 65535)),
     ("syncRate", "20", SettingCheck::Whole(1, 65535)),

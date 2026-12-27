@@ -44,7 +44,7 @@ A sound that can't be found or played puts the reason in `the result` (`can't fi
 **Instruments** (PLY-15): `with instrument`, `from soundBank`, or `on channel`, in any order, plays the notes with the system's MIDI synthesizer instead of the built-in voices.
 
 - The instrument is one of the 128 of General MIDI, or a GS drum kit, by name or by number from 1: `"Nylon Guitar"` and `25` are the same. Part of a name finds the first with it: `"distorted"` is Distorted Guitar. [`gsInstrumentNames`](gsInstrumentNames.function.md) lists them.
-- The sound bank is an `.sf2` or `.dls` file, for this music alone; without it [`the defaultSoundBank`](defaultSoundBank.property.md) plays, which is the system's own until you set it.
+- The sound bank is an `.sf2` or `.dls` file, or `"libreXTalk Voices"` for the built-in voices, for this music alone; without it [`the defaultSoundBank`](defaultSoundBank.property.md) plays, which is the system's own until you set it.
 - The channel is 1 to 16; 10 is the drums' in General MIDI.
 - The notes may have all that [`playSentenceToMIDIData`](playSentenceToMIDIData.function.md) knows: chords, `(c e g)h`, several parts, loudness, pedal, and more.
 

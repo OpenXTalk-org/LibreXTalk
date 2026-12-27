@@ -18,6 +18,10 @@ use crate::base64;
 use crate::error::XtError;
 use crate::value::{Bytes, Kind, Value};
 
+/// The sound bank that is always there (SBK-13): the engine's own voices,
+/// by name, as they are in no file.
+pub const OWN_VOICES: &str = "libreXTalk Voices";
+
 /// One function or command of a library outside the engine, as the engine
 /// needs to know it.
 #[derive(Debug, Clone, Copy)]

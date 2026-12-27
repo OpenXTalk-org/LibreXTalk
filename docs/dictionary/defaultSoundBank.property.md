@@ -4,25 +4,27 @@ type: property
 layer: engine, host
 status: built
 synonyms: 
-rules: SBK-7
+rules: SBK-7, SBK-13
 compat: libreXTalk
 platforms: desktop
 ---
 
 # defaultSoundBank
 
-The path of the sound bank `play` uses for instruments when it names none.
+The sound bank `play` uses for instruments when it names none.
 
 ## Syntax
 
 ```syntax
 the defaultSoundBank
-set the defaultSoundBank to <path>
+set the defaultSoundBank to <path or name>
 ```
 
 ## Description
 
-Until it is set, it is the first bank the system has (see [`soundBanks`](soundBanks.function.md)); set it to empty to go back to that. `from soundBank` in [`play`](play.command.md) uses another bank for that music alone, and doesn't change this.
+Until it is set, it is the bank that plays here; set it to empty to go back to that. It is never empty. A bank is a file's path, or a name where the sounds are in no file: `libreXTalk Voices` is the built-in voices, which are always there. On macOS it starts as the system's own General MIDI bank (see [`soundBanks`](soundBanks.function.md)); where nothing can play a bank, as on Windows, Linux, and web pages for now, it is `libreXTalk Voices`.
+
+`from soundBank` in [`play`](play.command.md) uses another bank for that music alone, and doesn't change this.
 
 ## Examples
 

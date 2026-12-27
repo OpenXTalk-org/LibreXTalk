@@ -133,6 +133,29 @@ fn ply_15_without_a_synthesizer_our_own_voices_play() {
     );
     assert_eq!(band.played, ["flute"]);
     assert!(!band.said[0].contains("avmidiplay"), "{:?}", band.said);
+    assert!(
+        band.said[0].starts_with("[libreXTalk Voices"),
+        "{:?}",
+        band.said
+    );
+}
+
+/// SBK-13: our own voices are a bank with a name, where a synthesizer is
+/// too, and a name in any case will do.
+#[test]
+fn sbk_13_our_own_voices_are_a_bank() {
+    let band = run(
+        true,
+        r#"play "c4q" with instrument "Flute" from soundBank "librextalk voices"
+set the defaultSoundBank to "libreXTalk Voices"
+play "c4q" with instrument "Acoustic Grand Piano"
+put the defaultSoundBank
+set the defaultSoundBank to empty
+put the defaultSoundBank"#,
+    );
+    assert_eq!(band.played, ["flute", "piano"]);
+    assert!(band.asked.is_empty(), "{:?}", band.asked);
+    assert_eq!(band.said, ["libreXTalk Voices", "/banks/first.dls"]);
 }
 
 #[test]
