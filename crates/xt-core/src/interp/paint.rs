@@ -11,7 +11,7 @@ use crate::paint::{ImageCodec, Pixels, Playing, Settings, Tool};
 /// The most pixels `crop` and `rotate` make an image of: a slip in a script
 /// shouldn't ask for all the computer's memory.
 /// What undo keeps of an image (`Picture`), in its order.
-const PICTURE: [&str; 4] = ["text", "svgxml", "angle", "xtunturned"];
+const PICTURE: [&str; 5] = ["text", "svgxml", "angle", "xtunturned", "filename"];
 const MOST_PIXELS: f64 = 64_000_000.0;
 
 impl Interpreter {
@@ -964,12 +964,14 @@ impl Interpreter {
         if let Some(obj) = self.world.get_mut(image) {
             obj.props.insert("text".to_string(), Value::from(png));
             obj.props.remove("svgxml");
+            // MED-6: painted pixels are embedded, so it is linked no more.
+            obj.props.remove("filename");
             // The pixels are those shown, so they are turned already.
             obj.forget_turn();
         }
     }
 
-    /// The image's picture file, SVG, and angle, for undo.
+    /// The image's picture file, SVG, angle, and link (MED-6), for undo.
     pub(super) fn picture_of(&self, image: ObjId) -> Picture {
         let props = self.world.get(image).map(|o| &o.props);
         PICTURE.map(|key| props.and_then(|p| p.get(key).cloned()))
@@ -1354,8 +1356,11 @@ impl Interpreter {
         };
         let made = codec.with_frame(&file.bytes(), index, &pixels);
         let made = made.map_err(XtError::new)?;
-        let [_, _, angle, unturned] = before.clone();
-        self.set_picture(image, &[Some(Value::from(made)), None, angle, unturned]);
+        let [_, _, angle, unturned, _] = before.clone();
+        self.set_picture(
+            image,
+            &[Some(Value::from(made)), None, angle, unturned, None],
+        );
         // As for its colors: undo is the person's, while they edit.
         let stack = self.world.stack_of(image);
         if stack.is_some_and(|s| self.is_editing(s)) {
@@ -1395,8 +1400,11 @@ impl Interpreter {
                 "This image's picture has no table of colors to change: a GIF has one, and a PNG of 256 colors or fewer. Export it as PNG with optimized palette to make one",
             ));
         };
-        let [_, _, angle, unturned] = before.clone();
-        self.set_picture(image, &[Some(Value::from(file)), None, angle, unturned]);
+        let [_, _, angle, unturned, _] = before.clone();
+        self.set_picture(
+            image,
+            &[Some(Value::from(file)), None, angle, unturned, None],
+        );
         // While the person edits the stack, as with a swatch list, undo
         // takes it back; a script that cycles colors leaves undo alone.
         let stack = self.world.stack_of(image);

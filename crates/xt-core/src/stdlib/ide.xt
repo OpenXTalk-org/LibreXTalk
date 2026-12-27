@@ -374,7 +374,7 @@ end xtFolder
 -- The IDE's own stacks, by name: they get a section of their own in the
 -- Windows menu (WIN-35).
 function xtIdeStack pName
-  if pName is among the items of "Message Box,Tools,Dictionary,Inspector,My Snippets,Object Menu" then return true
+  if pName is among the items of "Message Box,Tools,Dictionary,Inspector,Array Editor,Property Text,My Snippets,Object Menu" then return true
   if pName is among the lines of xtPaletteNames() then return true
   if pName is "About libreXTalk" then return true
   return pName is among the lines of xtEditors()
@@ -524,6 +524,8 @@ function xtEnvClipInfo pClip
   local tData, tKind, tInfo, tAt, tId, tSize, tRate, tBits, tChannels, tBytes, tNote, tLoops
   put the text of pClip into tData
   put length(tData) into tBytes
+  -- MED-5: a linked one says where its file is.
+  if tBytes = 0 and the filename of pClip is not empty then return "linked to" && the filename of pClip
   if tBytes = 0 then return "nothing in it yet"
   if byte 1 to 4 of tData is "RIFF" and byte 9 to 12 of tData is "WAVE" then
     put "WAV" into tKind
@@ -842,7 +844,9 @@ end xtGatherWindows
 -- one-line field; a read-only one is shown disabled. The rows are in a
 -- scrolling group (SCL-3), made again only when the list of properties
 -- changes; otherwise only their values are put in. It follows the
--- selection.
+-- selection. IDE-25: with nothing selected it shows the object it was
+-- last given with xtInspectObject, which may be one that can't be
+-- selected, such as a stack or an audioClip.
 on xtShowInspector
   if there is not a stack "Inspector" then
     lock messages
@@ -870,6 +874,60 @@ on xtShowInspector
   xtInspect
 end xtShowInspector
 
+-- IDE-25: show any object in the Inspector, until something is selected:
+-- a stack, a card, or a clip as well as a control.
+on xtInspectObject pObj
+  put the long id of pObj into tObj
+  if xtCanSelect(tObj) and the owner of tObj is not empty and there is a tObj then
+    -- A control that is on show is selected, as a click would.
+    try
+      select tObj
+      xtShowInspector
+      exit xtInspectObject
+    catch tError
+    end try
+  end if
+  select empty
+  if there is not a stack "Inspector" then xtShowInspector
+  set the cPinned of stack "Inspector" to tObj
+  xtShowInspector
+end xtInspectObject
+
+-- An object's own name; empty for one that has none, which is called by
+-- its id.
+private function xtNameOf pObj
+  put the short name of pObj into tName
+  if the number of words of tName > 1 and word 2 to -1 of tName is ("id" && the short id of pObj) then return empty
+  return tName
+end xtNameOf
+
+private function xtCanSelect pObj
+  return word 1 of pObj is not among the items of "stack,card,background,audioClip,videoClip"
+end xtCanSelect
+
+-- The Object menu's items, for what isn't selected by a click.
+on xtInspectCard
+  xtInspectObject the long id of this card of the topStack
+end xtInspectCard
+
+on xtInspectStack
+  xtInspectObject the long id of the topStack
+end xtInspectStack
+
+-- What the Inspector shows: the selection, else the object it was given.
+private function xtInspected
+  put the selectedObject into tObjects
+  if tObjects is not empty then
+    set the cPinned of stack "Inspector" to empty
+    return tObjects
+  end if
+  put the cPinned of stack "Inspector" into tObj
+  if tObj is empty then return empty
+  if there is a tObj then return tObj
+  set the cPinned of stack "Inspector" to empty
+  return empty
+end xtInspected
+
 -- The scrolling group the rows go in, filling the window (IDE-23).
 on xtInspectorGroup
   put the rect of this card into tRect
@@ -883,7 +941,7 @@ end xtInspectorGroup
 -- Fill the rows from the selection (IDE-5, IDE-23).
 on xtInspect
   if there is not a stack "Inspector" then exit xtInspect
-  put the selectedObject into tObjects
+  put xtInspected() into tObjects
   put empty into tRows
   put the number of lines of tObjects into tCount
   if tCount > 0 then
@@ -893,6 +951,8 @@ on xtInspect
       put the xtPropertyInfo of tObj into tInfo
       repeat for each line tLine in tInfo
         put item 1 of tLine into tName
+        -- What only the engine and the library themselves use.
+        if tName is among the items of "xtMenuOpener,xtMenuButton,xtMenuPlace,xtUnturned,xtCompletionText,xtTreeOpen,xtTreePaths" then next repeat
         if tInfoOf[tName] is empty then
           put 1 into tHas[tName]
           put tLine into tInfoOf[tName]
@@ -910,11 +970,27 @@ on xtInspect
       put empty into tValue
       put true into tFirst
       repeat for each line tObj in tObjects
-        do "put the " & tName & " of " & tObj & " into tOne"
-        -- IDE-24: an array shows how many keys it has.
-        if tOne is an array then put "(" & the number of lines of the keys of tOne && "keys)" into tOne
-        -- One line a value: a property that holds lines shows its first.
-        put line 1 of tOne into tOne
+        if tName is "name" then
+          -- The name alone, as it is set: Tone, not audioClip "Tone".
+          put xtNameOf(tObj) into tOne
+        else
+          do "put the " & tName & " of " & tObj & " into tOne"
+        end if
+        if item 2 of tInfoOf[tName] is "data" then
+          -- IDE-25: bytes that aren't text show only how many there are.
+          if length(tOne) = 0 then put "(none)" into tOne
+          else if length(tOne) < 1024 then put "(" & length(tOne) && "bytes)" into tOne
+          else put "(" & round(length(tOne) / 1024) && "KB)" into tOne
+        else if tOne is an array then
+          -- IDE-24: an array shows how many keys it has.
+          put "(" & the number of lines of the keys of tOne && "keys)" into tOne
+        else if item 2 of tInfoOf[tName] is "array" then
+          put "(none)" into tOne
+        else if the number of lines of tOne > 1 then
+          -- One line a value: one that holds lines shows its first and
+          -- that there are more, and is edited in a window (IDE-25).
+          put line 1 of tOne & " …" into tOne
+        end if
         replace tab with space in tOne
         if tFirst then
           put tOne into tValue
@@ -931,7 +1007,7 @@ on xtInspect
   lock messages
   put the defaultStack into tWas
   set the defaultStack to "Inspector"
-  put char 1 to -2 of tRows into tRows
+  if tRows is not empty then delete the last char of tRows
   if tRows is not the cRows of group "Rows" then xtInspectorRows tRows
   set the cObjects of group "Rows" to tObjects
   repeat with i = 1 to the number of lines of tRows
@@ -959,7 +1035,9 @@ on xtInspectorRows pRows
     add 1 to i
     put item 1 of tLine into tName
     put item 2 of tLine into tType
-    put item 4 of tLine into tChoices
+    -- Only some have choices, and a missing item would be warned about.
+    put empty into tChoices
+    if the number of items of tLine > 3 then put item 4 of tLine into tChoices
     put (i - 1) * 24 + 4 into y
     create field ("n" & i) in group "Rows"
     set the style of field ("n" & i) to "transparent"
@@ -998,6 +1076,11 @@ on xtInspectorRows pRows
       set the style of button tV to "rectangle"
       set the script of button tV to "on mouseUp; xtInspectorColor the long id of me; end mouseUp"
       put "color" into tKind
+    else if tType is "data" then
+      -- IDE-25: an image's or a clip's embedded file, replaced by another.
+      create button tV in group "Rows"
+      set the script of button tV to "on mouseUp; xtInspectorReplace the long id of me; end mouseUp"
+      put "data" into tKind
     else
       create field tV in group "Rows"
       set the dontWrap of field tV to true
@@ -1006,8 +1089,21 @@ on xtInspectorRows pRows
     end if
     set the cProp of control tV to tName
     set the cKind of control tV to tKind
-    set the rect of control tV to 128, y, w - 20, y + 22
-    xtStick the long id of control tV, "scaleRight -20"
+    put w - 20 into tRight
+    if tKind is "text" and item 3 of tLine is not "readonly" and tType is among the items of ("lines" & tab & "file") then
+      -- IDE-25: a window for text of several lines, and a file dialog.
+      put "b" & i into tB
+      create button tB in group "Rows"
+      set the label of button tB to "…"
+      set the cRow of button tB to tV
+      set the cType of button tB to tType
+      set the script of button tB to "on mouseUp; xtInspectorMore the long id of me; end mouseUp"
+      set the rect of button tB to w - 46, y, w - 20, y + 22
+      xtStick the long id of button tB, "moveH -33"
+      put w - 48 into tRight
+    end if
+    set the rect of control tV to 128, y, tRight, y + 22
+    xtStick the long id of control tV, "scaleRight" && tRight - w
   end repeat
 end xtInspectorRows
 
@@ -1031,6 +1127,9 @@ on xtInspectorShow i, pValue
     case "array"
       set the label of button tV to pValue & " Edit…"
       break
+    case "data"
+      set the label of button tV to pValue & " Replace…"
+      break
     case "color"
       set the label of button tV to pValue
       try
@@ -1041,6 +1140,9 @@ on xtInspectorShow i, pValue
       break
     default
       if the long id of field tV is not the focusedObject then put pValue into field tV
+      -- IDE-25: typing over the first of several lines would lose the
+      -- rest, so those are changed only in their window.
+      if the disabled of field tV is false then set the lockText of field tV to (pValue ends with " …")
   end switch
 end xtInspectorShow
 
@@ -1051,6 +1153,12 @@ on xtInspectorSet pCtl, pValue
   if tName is empty or pValue is "(mixed)" then exit xtInspectorSet
   if pValue is the cValue of pCtl then exit xtInspectorSet
   put the cObjects of group "Rows" of stack "Inspector" into tObjects
+  -- MED-6: linking to a file drops what is embedded, so that is asked.
+  if tName is "filename" and pValue is not empty and not xtMayLink(tObjects) then
+    set the cShown of pCtl to false
+    xtInspect
+    exit xtInspectorSet
+  end if
   repeat for each line tObj in tObjects
     try
       do "set the " & tName & " of " & tObj & " to pValue"
@@ -1061,6 +1169,93 @@ on xtInspectorSet pCtl, pValue
   xtInspect
 end xtInspectorSet
 
+-- MED-6: may these objects be linked to a file? Asked when one of them
+-- has a picture, sound, or movie embedded, which the link would drop.
+private function xtMayLink pObjects
+  put 0 into n
+  repeat for each line tObj in pObjects
+    if word 1 of tObj is not among the items of "image,audioClip,videoClip" then next repeat
+    if the text of tObj is not empty then add 1 to n
+    else if word 1 of tObj is "image" and the svgXML of tObj is not empty then add 1 to n
+  end repeat
+  if n = 0 then return true
+  answer "Link to the file instead? What is embedded in the stack will be removed." with "Cancel" or "Link"
+  return it is "Link"
+end xtMayLink
+
+-- IDE-25: the "…" beside a row: a file dialog for a filename, else the
+-- Text Editor window with all the property's lines.
+on xtInspectorMore pButton
+  put the cRow of pButton into tV
+  put the long id of field tV of stack "Inspector" into tCtl
+  if the cType of pButton is "file" then
+    answer file "Choose the file it shows or plays:"
+    if it is not empty then xtInspectorSet tCtl, it
+    exit xtInspectorMore
+  end if
+  put the cProp of tCtl into tName
+  put the cObjects of group "Rows" of stack "Inspector" into tObjects
+  if tObjects is empty then exit xtInspectorMore
+  do "put the " & tName & " of " & line 1 of tObjects & " into tText"
+  lock messages
+  put the defaultStack into tWas
+  if there is not a stack "Property Text" then
+    create stack "Property Text"
+    set the cantModify of this stack to true
+    set the cantSelect of this card to true
+    set the rect of this stack to 200, 120, 560, 400
+    set the resizable of this stack to true
+    set the minWidth of this stack to 220
+    set the minHeight of this stack to 140
+    create button "Apply"
+    set the rect of button "Apply" to 8, 8, 88, 32
+    set the script of button "Apply" to "on mouseUp; xtInspectorApplyText; end mouseUp"
+    create field "Lines"
+    set the vScrollbar of field "Lines" to true
+    set the rect of field "Lines" to 8, 40, 352, 272
+    xtStick the long id of field "Lines", "scaleRight -8,scaleBottom -8"
+  end if
+  set the defaultStack to "Property Text"
+  set the label of this stack to tName
+  set the cProp of this stack to tName
+  set the cObjects of this stack to tObjects
+  set the text of field "Lines" to tText
+  set the defaultStack to tWas
+  unlock messages
+  palette stack "Property Text"
+  xtKeepOnScreen "Property Text"
+end xtInspectorMore
+
+on xtInspectorApplyText
+  put the cProp of stack "Property Text" into tName
+  put the text of field "Lines" of stack "Property Text" into tText
+  repeat for each line tObj in the cObjects of stack "Property Text"
+    try
+      do "set the " & tName & " of " & tObj & " to tText"
+    catch tError
+      beep
+    end try
+  end repeat
+  if there is a stack "Inspector" then xtInspect
+end xtInspectorApplyText
+
+-- IDE-25: another file in place of what an image or a clip has embedded.
+on xtInspectorReplace pCtl
+  put the cObjects of group "Rows" of stack "Inspector" into tObjects
+  if tObjects is empty then exit xtInspectorReplace
+  answer file "Embed which file?"
+  if it is empty then exit xtInspectorReplace
+  put it into tFile
+  try
+    repeat for each line tObj in tObjects
+      xtReplaceClip tObj, tFile
+    end repeat
+  catch tProblem
+    answer "Nothing was replaced." & return & tProblem
+  end try
+  xtInspect
+end xtInspectorReplace
+
 -- IDE-24: an array property opens in the Array Editor window, holding the
 -- first selected object's array; Apply sets it on every selected object.
 on xtInspectorArray pCtl
@@ -1068,6 +1263,7 @@ on xtInspectorArray pCtl
   put the cObjects of group "Rows" of stack "Inspector" into tObjects
   if tName is empty or tObjects is empty then exit xtInspectorArray
   do "put the " & tName & " of " & line 1 of tObjects & " into tData"
+  if tData is not an array then put xtStartArray(tName) into tData
   lock messages
   put the defaultStack into tWas
   if there is not a stack "Array Editor" then
@@ -1076,12 +1272,19 @@ on xtInspectorArray pCtl
     set the cantSelect of this card to true
     set the rect of this stack to 200, 120, 520, 440
     set the resizable of this stack to true
-    set the minWidth of this stack to 220
+    set the minWidth of this stack to 280
     set the minHeight of this stack to 160
     -- Apply at the top, so only the tree follows the window's size.
     create button "Apply"
     set the rect of button "Apply" to 8, 8, 88, 32
     set the script of button "Apply" to "on mouseUp; xtInspectorApplyArray; end mouseUp"
+    -- IDE-25: keys are added and removed here; a double-click changes one.
+    create button "Add Key"
+    set the rect of button "Add Key" to 96, 8, 176, 32
+    set the script of button "Add Key" to "on mouseUp; xtInspectorAddKey; end mouseUp"
+    create button "Remove"
+    set the rect of button "Remove" to 184, 8, 264, 32
+    set the script of button "Remove" to "on mouseUp; xtInspectorRemoveKey; end mouseUp"
     create arrayEditor "Tree"
     set the rect of arrayEditor "Tree" to 8, 40, 312, 312
     xtStick the long id of arrayEditor "Tree", "scaleRight -8,scaleBottom -8"
@@ -1096,6 +1299,74 @@ on xtInspectorArray pCtl
   palette stack "Array Editor"
   xtKeepOnScreen "Array Editor"
 end xtInspectorArray
+
+-- IDE-25: what an effect or a gradient that isn't there yet starts as, so
+-- there is something to change: the engine's own defaults, from a graphic
+-- made for it and deleted again. Any other array starts empty.
+private function xtStartArray pName
+  put empty into tData
+  put empty into tKey
+  if pName is among the items of "dropShadow,innerShadow,outerGlow,innerGlow,colorOverlay" then put "color" into tKey
+  if pName ends with "Gradient" then put "type" into tKey
+  if tKey is empty then return tData
+  lock messages
+  put the defaultStack into tWas
+  create invisible stack "xtStartArray"
+  set the defaultStack to "xtStartArray"
+  create graphic "g"
+  if tKey is "type" then
+    set the fillGradient["type"] of graphic "g" to "linear"
+    put the fillGradient of graphic "g" into tData
+    -- Where it goes is the object's own, worked out when it is set.
+    delete variable tData["from"]
+    delete variable tData["to"]
+    delete variable tData["via"]
+  else
+    do "set the " & pName & "[" & quote & "color" & quote & "] of graphic " & quote & "g" & quote & " to " & quote & "0,0,0" & quote
+    do "put the " & pName & " of graphic " & quote & "g" & quote & " into tData"
+  end if
+  set the defaultStack to tWas
+  delete stack "xtStartArray"
+  unlock messages
+  return tData
+end xtStartArray
+
+-- A new key goes beside the one chosen, or at the top.
+on xtInspectorAddKey
+  put the long id of arrayEditor "Tree" of stack "Array Editor" into tTree
+  put the hilitedElement of tTree into tPath
+  ask "New key:"
+  if it is empty or the result is "Cancel" then exit xtInspectorAddKey
+  put it into tNew
+  ask "Value of" && tNew & ":"
+  if the result is "Cancel" then exit xtInspectorAddKey
+  if the number of items of tPath > 1 then put item 1 to -2 of tPath & comma before tNew
+  xtInspectorPutKey tNew, it
+end xtInspectorAddKey
+
+-- Set the element at a path in the Array Editor, and choose it.
+on xtInspectorPutKey pPath, pValue
+  put the long id of arrayEditor "Tree" of stack "Array Editor" into tTree
+  put xtTreeWith(the arrayData of tTree, pPath, pValue) into tData
+  put the xtTreeOpen of tTree into tOpen
+  set the arrayData of tTree to tData
+  set the xtTreeOpen of tTree to tOpen
+  set the hilitedElement of tTree to pPath
+end xtInspectorPutKey
+
+on xtInspectorRemoveKey
+  put the long id of arrayEditor "Tree" of stack "Array Editor" into tTree
+  put the hilitedElement of tTree into tPath
+  if tPath is empty then
+    beep
+    exit xtInspectorRemoveKey
+  end if
+  put xtTreeWithout(the arrayData of tTree, tPath) into tData
+  put the xtTreeOpen of tTree into tOpen
+  set the arrayData of tTree to tData
+  set the xtTreeOpen of tTree to tOpen
+  dispatch "xtTreeShow" to tTree
+end xtInspectorRemoveKey
 
 on xtInspectorApplyArray
   put the cProp of stack "Array Editor" into tName
@@ -2255,7 +2526,7 @@ end xtCloseBlock
 function xtObjectMenuItems
   global gXtObjectItems
   if gXtObjectItems is empty then
-    put "Edit Script,xtEditScripts" & return & "Edit Card Script,xtEditCardScript,control" & return & "Edit Stack Script,xtEditStackScript" & return & "Inspector,xtShowInspector" into tOwn
+    put "Edit Script,xtEditScripts" & return & "Edit Card Script,xtEditCardScript,control" & return & "Edit Stack Script,xtEditStackScript" & return & "Inspector,xtShowInspector" & return & "Card Inspector,xtInspectCard" & return & "Stack Inspector,xtInspectStack" into tOwn
     put return & "-,-,control" & return & "Cut,xtObjectCut,control" & return & "Copy,xtObjectCopy,control" after tOwn
     put return & "Paste,xtObjectPaste" & return & "Duplicate,xtObjectDuplicate,control" & return & "Clear,xtObjectClear,control" after tOwn
     put return & "-,-,control" & return & "Bring to Front,xtBringToFront,control" & return & "Send to Back,xtSendToBack,control" after tOwn

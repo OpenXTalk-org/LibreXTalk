@@ -112,7 +112,7 @@ pub(super) enum Step {
 
 /// An image's `text` and `svgXML`, as stored, and how it is turned
 /// (IMG-19): its `angle` and `xtUnturned`.
-pub(super) type Picture = [Option<Value>; 4];
+pub(super) type Picture = [Option<Value>; 5];
 
 impl Interpreter {
     /// Does the person edit this stack in its window (EDM-1, EDM-2)?

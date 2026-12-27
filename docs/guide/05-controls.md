@@ -252,6 +252,27 @@ false
 1
 ```
 
+## Pictures and sounds: kept in the stack, or linked
+
+An image, an audioClip, or a videoClip is either embedded, its file kept in the stack, or linked to a file or a web address by its [`filename`](../dictionary/filename.property.md). An embedded one goes wherever the stack goes; a linked one keeps the stack small, but needs its file. Setting the `filename` removes what was embedded.
+
+```xtalk
+create audioClip "Tune"
+set the text of audioClip "Tune" to "the bytes of a sound file"
+set the filename of audioClip "Tune" to "music/tune.mp3"
+put the text of audioClip "Tune" is empty
+```
+
+```output
+true
+```
+
+[`import`](../dictionary/import.command.md) makes an embedded one from a file. In the Environment Viewer (Tools menu), a stack's sounds and movies are under `media`; click one, then Inspect, to see and change its settings.
+
+## Seeing and changing any setting
+
+Tools > Inspector shows the properties of what is selected, each with a control that suits it. A `…` button opens a window for text of several lines, or chooses a file; shadows, gradients, and custom properties open in the Array Editor. Right-click while editing for the Card Inspector and Stack Inspector.
+
 ## Sharing one script
 
 When many controls should act alike, such as every square of a game board, give them one script with [`the behavior`](../dictionary/behavior.property.md): a button holds the script, and each control sets its behavior to that button's long id. In the behavior's handlers, `me` is the control that was clicked.

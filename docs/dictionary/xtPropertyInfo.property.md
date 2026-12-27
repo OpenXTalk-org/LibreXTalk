@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: IDE-5
+rules: IDE-5, IDE-25
 compat:
 platforms: all
 ---
@@ -21,7 +21,7 @@ the xtPropertyInfo of <object>
 
 ## Description
 
-The lines are the object's `name` and `id`, its `rect` (not a card's), the properties its kind declares in the standard library, and those of a scripted kind it belongs to, then its colors. The type is the one the declaration gives (`text`, `boolean`, `integer`, `number`, `color`, `rect`, ...), so an inspector can choose how to edit each.
+The lines are the object's `name` and `id`, its `rect` (not a card's), the properties its kind declares in the standard library, those of a scripted kind it belongs to, and the ones the engine works out or keeps only once they are set (`behavior`, `layer`, a group's `radioBehavior`, ...), then its colors, patterns, gradients, and effects. The type is `text`, `boolean`, `integer`, `number`, `color`, `rect`, `array`, `lines` (text of several lines), `file` (a path or web address), or `data` (bytes that aren't text), so an inspector can choose how to edit each.
 
 ## Examples
 

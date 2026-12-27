@@ -4873,3 +4873,135 @@ put the iconPresetName of it
         ]
     );
 }
+
+#[test]
+fn ide_25_the_inspector_is_told_every_property_a_script_can_set() {
+    // Each property listed as settable can be set to what it is, and what
+    // the engine keeps without a declaration is listed too.
+    let out = run(r#"
+create stack "S"
+go stack "S"
+create button "B"
+create field "F"
+create graphic "G"
+create image "I"
+create player "P"
+create scrollbar "R"
+create audioClip "A"
+create videoClip "V"
+create button "In"
+group button "In"
+put the long id of stack "S" & cr & the long id of card 1 of stack "S" & cr & the long id of group 1 into tObjs
+put cr & the long id of button "B" & cr & the long id of field "F" & cr & the long id of graphic "G" after tObjs
+put cr & the long id of image "I" & cr & the long id of player "P" & cr & the long id of scrollbar "R" after tObjs
+put cr & the long id of audioClip "A" & cr & the long id of videoClip "V" after tObjs
+set the itemDelimiter to tab
+repeat for each line tObj in tObjs
+  put the xtPropertyInfo of tObj into tInfo
+  put empty into tNames
+  repeat for each line tLine in tInfo
+    put item 1 of tLine into tName
+    if tName is among the lines of tNames then put "twice:" && tName
+    put tName & cr after tNames
+    if item 3 of tLine is "readonly" or tName is "name" or tName is "title" then next repeat
+    try
+      do "put the" && tName && "of tObj into tValue"
+      do "set the" && tName && "of tObj to tValue"
+    catch tError
+      put word 1 of tObj && tName & ":" && tError
+    end try
+  end repeat
+  if "behavior" is not among the lines of tNames then put "no behavior:" && tObj
+  if "customProperties" is not among the lines of tNames then put "no customProperties:" && tObj
+end repeat
+function has pObj, pWanted
+  set the itemDelimiter to tab
+  repeat for each line tLine in the xtPropertyInfo of pObj
+    if item 1 of tLine is pWanted then return item 2 to 3 of tLine
+  end repeat
+  return "missing"
+end has
+put has(the long id of audioClip "A", "filename") & "," & has(the long id of audioClip "A", "text") & "," & has(the long id of audioClip "A", "rect")
+put has(the long id of field "F", "vScrollbar") & "," & has(the long id of button "B", "text") & "," & has(the long id of button "B", "dropShadow")
+put has(the long id of graphic "G", "fillGradient") & "," & has(the long id of graphic "G", "backGradient") & "," & has(the long id of player "P", "duration")
+"#);
+    assert_eq!(
+        out,
+        [
+            "file\tsettable,data\tsettable,missing",
+            "boolean\tsettable,lines\tsettable,array\tsettable",
+            "array\tsettable,missing,integer\treadonly"
+                .replace("integer", "number")
+                .as_str(),
+        ]
+    );
+}
+
+#[test]
+fn ide_25_the_inspector_shows_and_edits_what_cant_be_selected() {
+    // A clip, a stack, or a card is given to it; text of several lines and
+    // arrays are edited in windows of their own.
+    let out = run(r#"
+create stack "S"
+go stack "S"
+create audioClip "A"
+create button "B"
+function row pName
+  repeat with i = 1 to the number of lines of the cRows of group "Rows" of stack "Inspector"
+    if the cProp of control ("v" & i) of stack "Inspector" is pName then return i
+  end repeat
+end row
+put the long id of button "B" into tB
+xtInspectObject the long id of audioClip "A"
+put the label of stack "Inspector"
+put field ("v" & row("name")) of stack "Inspector" && the label of button ("v" & row("text")) of stack "Inspector"
+xtInspectorSet the long id of field ("v" & row("filename")) of stack "Inspector", "a.wav"
+put the filename of audioClip "A" of stack "S"
+xtInspectObject the long id of stack "S"
+put the label of stack "Inspector"
+xtInspectObject tB
+put the label of stack "Inspector"
+set the text of tB to "one" & cr & "two"
+xtInspect
+put row("text") into n
+put field ("v" & n) of stack "Inspector" && the lockText of field ("v" & n) of stack "Inspector"
+xtInspectorMore the long id of button ("b" & n) of stack "Inspector"
+put cr & "three" after field "Lines" of stack "Property Text"
+xtInspectorApplyText
+put the number of lines of the text of tB
+xtInspectorArray the long id of button ("v" & row("dropShadow")) of stack "Inspector"
+xtInspectorPutKey "size", 9
+xtInspectorApplyArray
+put the dropShadow["size"] of tB
+xtInspectorArray the long id of button ("v" & row("backGradient")) of stack "Inspector"
+xtInspectorPutKey "type", "radial"
+xtInspectorApplyArray
+put the backGradient["type"] of tB
+xtInspectorArray the long id of button ("v" & row("customProperties")) of stack "Inspector"
+xtInspectorPutKey "cMine", "yes"
+xtInspectorApplyArray
+put the cMine of tB
+set the hilitedElement of arrayEditor "Tree" of stack "Array Editor" to "cMine"
+xtInspectorRemoveKey
+xtInspectorApplyArray
+put "[" & the cMine of tB & "]"
+put there is a stack "xtStartArray"
+"#);
+    assert_eq!(
+        out,
+        [
+            "Inspector: audioClip \"A\"",
+            "A (none) Replace…",
+            "a.wav",
+            "Inspector: stack \"S\"",
+            "Inspector: button \"B\"",
+            "one … true",
+            "3",
+            "9",
+            "radial",
+            "yes",
+            "[]",
+            "false"
+        ]
+    );
+}

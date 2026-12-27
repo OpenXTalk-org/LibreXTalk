@@ -151,6 +151,17 @@ fn write_one_stack(
         match other.kind.to_lowercase().as_str() {
             "card" | "background" | "stack" => {}
             "audioclip" | "videoclip" => {
+                // MED-5: a linked clip has nothing OXT's record can hold.
+                let mut props = Props::of(other);
+                let link = props.text("filename");
+                let empty = props.take("text").is_none_or(|v| v.bytes().is_empty());
+                if empty && !link.is_empty() {
+                    notes.push(format!(
+                        "The clip \"{}\" is linked to \"{link}\", which OpenXTalk's format has no place for; it wasn't saved",
+                        props.text("name")
+                    ));
+                    continue;
+                }
                 if let Err(why) = w.clip(&mut clips, other) {
                     notes.push(format!(
                         "The {} \"{}\" wasn't saved in OpenXTalk's format: {why}",

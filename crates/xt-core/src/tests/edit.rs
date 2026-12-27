@@ -1869,12 +1869,12 @@ put the short name of this stack && the number of lines of the openStacks",
     assert_eq!(
         out,
         [
-            "Edit Script\nEdit Card Script\nEdit Stack Script\nInspector\n-\nCut\nCopy\nPaste\nDuplicate\nClear\n-\nBring to Front\nSend to Back\nSay Names",
+            "Edit Script\nEdit Card Script\nEdit Stack Script\nInspector\nCard Inspector\nStack Inspector\n-\nCut\nCopy\nPaste\nDuplicate\nClear\n-\nBring to Front\nSend to Back\nSay Names",
             "button \"Go\"",
             "2",
             "Send to Back",
             "2",
-            "Edit Script\nEdit Stack Script\nInspector",
+            "Edit Script\nEdit Stack Script\nInspector\nCard Inspector\nStack Inspector",
             "Untitled 2"
         ]
     );

@@ -75,3 +75,32 @@ end specialFolderPath
 on publish pTopic
   publish pTopic with empty
 end publish
+
+-- The element at a path of keys (joined by commas) in a nested array, and
+-- the array with it set or gone: the arrayEditor's (TRV-1), and the
+-- Inspector's Array Editor window's (IDE-25).
+function xtTreeAt pArray, pPath
+  repeat for each item tKey in pPath
+    if pArray is not an array then return empty
+    put pArray[tKey] into pArray
+  end repeat
+  return pArray
+end xtTreeAt
+
+function xtTreeWith pArray, pPath, pValue
+  if the number of items of pPath is 1 then
+    put pValue into pArray[pPath]
+  else
+    put xtTreeWith(pArray[item 1 of pPath], item 2 to -1 of pPath, pValue) into pArray[item 1 of pPath]
+  end if
+  return pArray
+end xtTreeWith
+
+function xtTreeWithout pArray, pPath
+  if the number of items of pPath is 1 then
+    delete variable pArray[pPath]
+  else
+    put xtTreeWithout(pArray[item 1 of pPath], item 2 to -1 of pPath) into pArray[item 1 of pPath]
+  end if
+  return pArray
+end xtTreeWithout
