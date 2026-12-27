@@ -89,6 +89,7 @@ pub mod names {
     pub fn engine_functions() -> &'static [&'static str] {
         &[
             "shell",
+            "flushEvents",
             "hostinfo",
             "value",
             "files",

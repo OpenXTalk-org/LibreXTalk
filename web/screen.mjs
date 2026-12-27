@@ -39,6 +39,11 @@ const DOUBLE_CLICK_MS = 500;
  * (whose default needs to know if they were passed), drags, and a field's
  * messages are always sent.
  */
+/** What flushEvents (EVT-24) calls the mouse's messages. */
+const EVENT_KINDS = {
+  mouseDown: "mouseDown", mouseDoubleDown: "mouseDown", mouseStillDown: "mouseDown",
+  mouseUp: "mouseUp", mouseDoubleUp: "mouseUp", mouseRelease: "mouseUp",
+};
 const QUIET_UNHEARD = new Set([
   "scrollbarDrag",
   "textChanged",
@@ -297,6 +302,7 @@ export class Screen {
     this.host.snapshot = (what) => snapshotPart(this.#measuringBox(), what);
     this.host.print = (job) => (job.pdf ? printPdf(this.#measuringBox(), job) : this.#print(job));
     this.host.native = this.native;
+    this.host.onFlush = (kind) => this.#flush(kind);
     this.host.onSleep = () => this.show({ waiting: true });
     // `popup button` (MNU-30), over the stacks wherever they are drawn.
     this.host.onMenu = (menu) => popupMenu(this.#documents(), menu, this.events);
@@ -341,6 +347,37 @@ export class Screen {
       .catch((e) => this.onError(e))
       .finally(() => this.#afterRun());
     return this.queue;
+  }
+
+  /**
+   * EVT-24: a job for something the person did, `kind` as flushEvents
+   * names it. It is skipped if a script has flushed such events since it
+   * happened: also one the browser only tells now, because the script kept
+   * it busy, as an event knows when it was made. Gives undefined then.
+   */
+  #enqueueEvent(kind, job) {
+    const at = this.#eventTime();
+    return this.enqueue(() => {
+      const since = Math.max(this.#flushed[kind] ?? 0, this.#flushed.all ?? 0);
+      return at < since ? undefined : job();
+    });
+  }
+  #flushed = {};
+
+  #flush(kind) {
+    const names = { all: "all", mousedown: "mouseDown", mouseup: "mouseUp", keydown: "keyDown", keyup: "keyUp", autokey: "autoKey" };
+    const name = names[kind.toLowerCase()];
+    if (name) this.#flushed[name] = performance.timeOrigin + performance.now();
+  }
+
+  /** When what the person is doing now happened. A system window's page
+   *  counts from its own start, so times are from 1970. */
+  #eventTime() {
+    for (const doc of this.#documents()) {
+      const win = doc.defaultView;
+      if (win?.event) return win.performance.timeOrigin + win.event.timeStamp;
+    }
+    return performance.timeOrigin + performance.now();
   }
 
   /** Put a snippet in the script last typed in (IDE-9), once the script
@@ -1281,7 +1318,9 @@ export class Screen {
         // A mouse message nothing on the message path handles isn't sent
         // (EVT-12): no job in the queue, and no redraw after it.
         if (QUIET_UNHEARD.has(sent) && quietly(() => this.host.heard(ref, sent)) === false) return Promise.resolve();
-        return this.enqueue(() => this.host.sendEvent(ref, sent, args));
+        const kind = EVENT_KINDS[sent];
+        const tell = () => this.host.sendEvent(ref, sent, args);
+        return kind ? this.#enqueueEvent(kind, tell) : this.enqueue(tell);
       },
       // Would anything hear the message (EVT-12)? True if it can't tell.
       heard: (ref, message) => quietly(() => this.host.heard(ref, message)) !== false,
@@ -1384,7 +1423,7 @@ export class Screen {
       // A key in a field: run its handlers, then say whether to type it
       // (EVT-1).
       key: (ref, message, args) =>
-        this.enqueue(async () => {
+        this.#enqueueEvent(this.#keyKind(message), async () => {
           await this.host.sendEvent(ref, message, args);
           return this.host.eventPassed();
         }),
@@ -1625,7 +1664,7 @@ export class Screen {
     const leaves = e.key === "Escape" && this.#fullscreenStack();
     if (!raw && !own && !leaves) return;
     e.preventDefault();
-    this.enqueue(async () => {
+    this.#enqueueEvent(this.#keyKind("keyDown"), async () => {
       if (raw) {
         await this.host.sendEvent(card, "rawKeyDown", [String(code)]);
         if (!this.host.eventPassed()) return;
@@ -1686,8 +1725,14 @@ export class Screen {
       } catch {
         // The engine can't tell: send it.
       }
-      if (heard) this.enqueue(() => this.host.sendEvent(card, message, args));
+      if (heard) this.#enqueueEvent("keyUp", () => this.host.sendEvent(card, message, args));
     }
+  }
+
+  /** What flushEvents calls a key's message: a key held down repeats. */
+  #keyKind(message) {
+    if (/keyup$/i.test(message)) return "keyUp";
+    return this.#documents().some((doc) => doc.defaultView?.event?.repeat) ? "autoKey" : "keyDown";
   }
 
   /** The current card of the front window, or null. */

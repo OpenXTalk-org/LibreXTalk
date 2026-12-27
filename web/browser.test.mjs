@@ -1189,6 +1189,33 @@ put "set up"`);
   await waitForMessage(page, "255,0,0");
 });
 
+test("flushEvents drops the clicks and keys made while a script runs", { skip }, async () => {
+  // EVT-24.
+  const page = await pageWith(`
+create button "Slow"
+set the rect of button "Slow" to "20,20,120,50"
+set the script of button "Slow" to "on mouseUp; put began; wait 700 milliseconds; get flushEvents(all); put slow && done; end mouseUp"
+create button "Other"
+set the rect of button "Other" to "20,60,120,90"
+set the script of button "Other" to "on mouseUp; put other; end mouseUp"
+set the script of this card to "on keyDown k; put key && k; end keyDown"
+put "set up"`);
+  await waitForMessage(page, "set up");
+  await page.click('[data-name="Slow"]');
+  await waitForMessage(page, "began");
+  await page.click('[data-name="Other"]');
+  await page.key("z");
+  await waitForMessage(page, "slow done");
+  // What comes after it is told.
+  await page.click('[data-name="Other"]');
+  await waitForMessage(page, "other");
+  await page.key("y");
+  await waitForMessage(page, "key y");
+  const said = JSON.parse(await page.eval("JSON.stringify(window.xtUi.puts)"));
+  assert.equal(said.filter((m) => m === "other").length, 1, JSON.stringify(said));
+  assert.ok(!said.includes("key z"), JSON.stringify(said));
+});
+
 test("a windowShape cuts the window out, and a system window is in front", { skip }, async () => {
   // WIN-54, WIN-55.
   const page = await pageWith(`
