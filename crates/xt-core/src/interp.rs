@@ -13849,15 +13849,24 @@ impl Interpreter {
             item.set("colors", Value::from(colors));
             item.set("appearance", Value::from(self.appearance_for(id, dark)));
             // STY-10: a card's link colors, its stack's own or the global
-            // ones, as #RRGGBB, and whether links are underlined.
+            // ones, as #RRGGBB, and whether links are underlined. The
+            // defaults are for a light card: a dark one, where dark blue
+            // can't be read, has lighter ones unless someone set a color.
             if obj.kind == ObjKind::Card {
                 let stack = self.world.stack_of(id);
+                let is_dark = self.appearance_for(id, dark) == "dark";
+                let default = |name: &str| match name {
+                    "linkcolor" if is_dark => "#7db0ff",
+                    "linkhilitecolor" if is_dark => "#ff8a80",
+                    "linkvisitedcolor" if is_dark => "#c9a6f5",
+                    _ => paint_setting(name).map_or("", |s| s.1),
+                };
                 let pick = |name: &str| -> String {
                     let own = stack
                         .and_then(|s| self.world.get_prop(s, name).ok())
                         .filter(|v| !v.trim().is_empty());
                     own.or_else(|| self.hints.get(name).cloned())
-                        .unwrap_or_else(|| paint_setting(name).map_or("", |s| s.1).to_string())
+                        .unwrap_or_else(|| default(name).to_string())
                 };
                 let mut links = Array::new();
                 for (name, key) in [

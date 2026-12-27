@@ -26,7 +26,7 @@ set the underlineLinks [of <stack>] to {true | false}
 
 `linkColor` is a link's color; `linkHiliteColor` its color while it is pressed; `linkVisitedColor` its color once clicked; `underlineLinks` whether links are underlined. Each is a global setting, and a stack can set its own, which comes first; a stack's is empty until set. A link with a text color of its own keeps it.
 
-The global colors at first are OpenXTalk's: 0,0,238 (blue), 255,0,0 (red) while pressed, and 81,24,128 (dark purple) once visited. Visited links are remembered while the page is open.
+The global colors at first are OpenXTalk's: 0,0,238 (blue), 255,0,0 (red) while pressed, and 81,24,128 (dark purple) once visited. Those are for a light card: in a stack drawn dark (see `stackAppearance`), a link color that neither the stack nor a script has set is drawn lighter, so it can be read. Visited links are remembered while the page is open.
 
 ## Examples
 
