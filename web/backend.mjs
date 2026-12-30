@@ -7282,7 +7282,7 @@ function build(doc, d, events) {
       break;
     case "image":
       if (d.src) {
-        el.src = d.src;
+        showPicture(el, d.src, events);
         el.alt = d.name;
       }
       if (d.pictFile && events.picturePng) showPictFile(el, d.pictFile, events);
@@ -8307,6 +8307,37 @@ export function findAccelButton(root, e) {
   return null;
 }
 
+// ----- linked images (MED-9) ---------------------------------------------------
+
+/** The addresses a native app's files were given, once they were read. */
+const readyUrls = new WeakMap();
+
+/**
+ * Show a picture: one kept in the stack (a data: or blob: address), or the
+ * file an image is linked to, found as a player's is: a file a script wrote
+ * or the person picked, a file on the disk in a native app, else an address.
+ */
+function showPicture(el, src, events) {
+  const url = events.mediaUrl ? events.mediaUrl(src) : src;
+  if (typeof url === "string") {
+    el.src = url;
+    return;
+  }
+  // A native app reads the file first. The next drawings have its address
+  // at once, so the image doesn't blink.
+  if (readyUrls.has(url)) {
+    el.src = readyUrls.get(url);
+    return;
+  }
+  url.then(
+    (ready) => {
+      readyUrls.set(url, ready);
+      el.src = ready;
+    },
+    (e) => console.error(e),
+  );
+}
+
 // ----- QuickDraw picture files (IMG-22) ---------------------------------------
 
 /** The PNG shown for each QuickDraw picture file, by its address. */
@@ -8318,7 +8349,8 @@ async function showPictFile(el, file, events) {
   if (!pictFiles.has(file)) {
     pictFiles.set(
       file,
-      fetch(file)
+      Promise.resolve(events.mediaUrl ? events.mediaUrl(file) : file)
+        .then((url) => fetch(url))
         .then((r) => (r.ok ? r.arrayBuffer() : null))
         .then((b) => (b ? events.picturePng(new Uint8Array(b)) : null))
         .then((png) => (png ? URL.createObjectURL(new Blob([png], { type: "image/png" })) : ""))

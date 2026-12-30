@@ -3095,6 +3095,37 @@ impl Parser {
             {
                 self.parse_image_command()
             }
+            // `embed <object> from file <path>` (MED-7) and `reference
+            // <object> from file <path>` (MED-8): only in this form, so
+            // handlers of these names still work; `embed <object>` is one,
+            // in the standard library, which does the work (media.xt).
+            word @ ("embed" | "reference") if self.media_from().is_some() => {
+                let name = if word == "embed" {
+                    "xtEmbedFrom"
+                } else {
+                    "xtReference"
+                };
+                // `from` also means `of`, so the object would take it for
+                // where it is. Read it as `into`, which ends the object.
+                if let Some(at) = self.media_from() {
+                    self.tokens[at].kind = TokenKind::Word("into".to_string());
+                }
+                self.pos += 1;
+                let of = self.parse_object_operand()?;
+                if !self.is_word("into") {
+                    return Err(self.err_here("Expected from file and its path here"));
+                }
+                self.pos += 2;
+                let path = self.parse_expr()?;
+                let object = Expr::Prop {
+                    name: "long id".to_string(),
+                    of,
+                };
+                Ok(StmtKind::Call {
+                    name: name.to_string(),
+                    args: vec![object, path],
+                })
+            }
             // Packages (PKG-5, PKG-16): `load package|extension from
             // file|data <x> [with resource path <p>]` and `unload
             // package|extension <id>`, OpenXTalk's words and our own; the
@@ -5193,6 +5224,19 @@ impl Parser {
                 "Expected a variable or a chunk of one here",
             )),
         }
+    }
+
+    /// Where the `from` of `embed` or `reference <object> from file <path>`
+    /// (MED-7, MED-8) is among the tokens, if this statement is one.
+    fn media_from(&self) -> Option<usize> {
+        let mut offset = 2;
+        while !self.is_line_end_at(offset) {
+            if self.is_word_at(offset, "from") && self.is_word_at(offset + 1, "file") {
+                return Some(self.pos + offset);
+            }
+            offset += 1;
+        }
+        None
     }
 
     /// Is this `export`, `import`, `prepare`, or `resolve` one of the image

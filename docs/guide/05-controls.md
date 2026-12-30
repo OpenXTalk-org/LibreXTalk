@@ -267,7 +267,14 @@ put the text of audioClip "Tune" is empty
 true
 ```
 
-[`import`](../dictionary/import.command.md) makes an embedded one from a file. In the Environment Viewer (Tools menu), a stack's sounds and movies are under `media`; click one, then Inspect, to see and change its settings.
+[`import`](../dictionary/import.command.md) makes an embedded one from a file. [`embed`](../dictionary/embed.command.md) and [`reference`](../dictionary/reference.command.md) change one you have; both check the file first, so a wrong name loses nothing:
+
+```xtalk norun
+embed image "Logo"
+reference image "Logo" from file "logo.png"
+```
+
+In the Environment Viewer (Tools menu), a stack's sounds and movies are under `media`; click one, then Inspect, to see and change its settings.
 
 ## Seeing and changing any setting
 

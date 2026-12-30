@@ -3050,6 +3050,227 @@ end try
     assert!(disk.out[2].contains("isn't a movie file"), "{:?}", disk.out);
 }
 
+/// As `run_disk`, with a stand-in for what `xt-image` says of a picture
+/// file (its format and size), as the engine alone reads none.
+fn run_with_pictures(host: &mut Disk, src: &str) -> Result<(), XtError> {
+    let mut interp = Interpreter::new();
+    interp.register_native("xtPictureInfo", |args| {
+        let bytes = args.first().map(|v| v.bytes()).unwrap_or_default();
+        Ok(Value::from(match bytes.get(..2) {
+            Some(b"GI") => "gif,1,1",
+            Some(b"P1") => "paint,2,2",
+            _ => "",
+        }))
+    });
+    interp.run_source(src, host)
+}
+
+/// The smallest GIF: one clear pixel.
+const GIF: &[u8] = b"GIF89a\x01\0\x01\0\x80\0\0\0\0\0\xFF\xFF\xFF!\xF9\x04\x01\0\0\0\0,\0\0\0\0\x01\0\x01\0\0\x02\x02D\x01\0;";
+
+#[test]
+fn med_7_embed_keeps_the_linked_file_in_the_stack() {
+    // MED-7: read and checked as import does it, and the link goes; what is
+    // embedded already stays; a file that is refused changes nothing.
+    let mut disk = disk6();
+    disk.files
+        .insert("beep.au".into(), au_file(3, &[0x12, 0x34]));
+    disk.files
+        .insert("intro.mp4".into(), b"\0\0\0\x20ftypisom-movie".to_vec());
+    disk.files.insert("logo.gif".into(), GIF.to_vec());
+    disk.files.insert(
+        "logo.svg".into(),
+        b"<svg width=\"9\" height=\"9\"/>".to_vec(),
+    );
+    run_with_pictures(
+        &mut disk,
+        r#"
+create image "Logo"
+set the filename of image "Logo" to "logo.gif"
+embed image "Logo"
+put (the text of image "Logo" is url "binfile:logo.gif") && (the filename of image "Logo" is empty)
+embed image "Logo"
+put the text of image "Logo" is url "binfile:logo.gif"
+create image "Drawn"
+set the filename of image "Drawn" to "logo.svg"
+put the long id of image "Drawn" into tImage
+embed tImage
+put (the svgXML of image "Drawn" is not empty) && (the filename of image "Drawn" is empty)
+create audioClip "Beep"
+set the filename of audioClip "Beep" to "beep.au"
+embed audioClip "Beep"
+put char 1 to 4 of the text of audioClip "Beep" && (the filename of audioClip "Beep" is empty)
+create videoClip "Film"
+repeat for each item tFile in ",none.mp4,beep.au"
+  set the filename of videoClip "Film" to tFile
+  try
+    embed videoClip "Film"
+  catch tError
+    put tError
+  end try
+  put the filename of videoClip "Film" is tFile
+end repeat
+embed videoClip "Film" from file "intro.mp4"
+put (the text of videoClip "Film" is url "binfile:intro.mp4") && (the filename of videoClip "Film" is empty)
+try
+  embed videoClip "Film" from file "beep.au"
+catch tError
+  put the text of videoClip "Film" is url "binfile:intro.mp4"
+end try
+create button "B"
+try
+  embed button "B"
+catch tError
+  put tError
+end try
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out[..5],
+        [
+            "true true",
+            "true",
+            "true true",
+            "RIFF true",
+            disk.out[4].as_str()
+        ]
+    );
+    let said = [
+        (4, "isn't linked to a file"),
+        (6, "can't open file \"none.mp4\""),
+        (8, "isn't a movie file"),
+        (12, "isn't an image, an audioClip, or a videoClip"),
+    ];
+    for (n, text) in said {
+        assert!(
+            disk.out[n].starts_with("embed: ") && disk.out[n].contains(text),
+            "{:?}",
+            disk.out
+        );
+    }
+    assert_eq!([&disk.out[5], &disk.out[7], &disk.out[9]], ["true"; 3]);
+    assert_eq!(disk.out[10..12], ["true true", "true"]);
+}
+
+#[test]
+fn med_8_reference_links_to_a_file_that_is_there() {
+    // MED-8: the file is checked, never written, and what was embedded goes.
+    let mut disk = disk6();
+    disk.files.insert("logo.gif".into(), GIF.to_vec());
+    disk.files.insert("tone.wav".into(), wav8(&[128; 10]));
+    disk.files
+        .insert("intro.mp4".into(), b"\0\0\0\x20ftypisom-movie".to_vec());
+    let before = disk.files.clone();
+    run_with_pictures(
+        &mut disk,
+        r#"
+import paint from file "logo.gif"
+set the name of it to "Logo"
+reference image "Logo" from file "logo.gif"
+put the filename of image "Logo" && (the text of image "Logo" is empty)
+import audioClip from file "tone.wav"
+put it into tClip
+put "tone" into tName
+reference tClip from file tName & ".wav"
+put the filename of tClip && (the text of tClip is empty)
+create videoClip "Film"
+reference videoClip "Film" of this stack from file "intro.mp4"
+put the filename of videoClip "Film"
+embed videoClip "Film"
+put (the text of videoClip "Film" is url "binfile:intro.mp4") && (the filename of videoClip "Film" is empty)
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        ["logo.gif true", "tone.wav true", "intro.mp4", "true true"]
+    );
+    assert_eq!(disk.files, before);
+}
+
+#[test]
+fn med_8_a_refused_file_loses_nothing() {
+    // MED-8: a missing file or one of another kind is an error, and what is
+    // embedded stays.
+    let mut disk = disk6();
+    disk.files.insert("logo.gif".into(), GIF.to_vec());
+    disk.files
+        .insert("old.pbm".into(), b"P1\n2 2\n1 0\n0 1\n".to_vec());
+    disk.files.insert("tone.wav".into(), wav8(&[128; 10]));
+    disk.files
+        .insert("intro.mp4".into(), b"\0\0\0\x20ftypisom-movie".to_vec());
+    run_with_pictures(
+        &mut disk,
+        r#"
+import paint from file "logo.gif"
+put it into tImage
+import audioClip from file "tone.wav"
+put it into tSound
+import videoClip from file "intro.mp4"
+put it into tMovie
+create button "B"
+repeat for each item tFile in "none.gif,tone.wav,old.pbm"
+  try
+    reference tImage from file tFile
+  catch tError
+    put tError
+  end try
+end repeat
+try
+  reference tSound from file "intro.mp4"
+catch tError
+  put tError
+end try
+try
+  reference tMovie from file "tone.wav"
+catch tError
+  put tError
+end try
+try
+  reference button "B" from file "logo.gif"
+catch tError
+  put tError
+end try
+put (the text of tImage is url "binfile:logo.gif") && (the text of tSound is url "binfile:tone.wav") && (the text of tMovie is url "binfile:intro.mp4")
+put the filename of tImage & the filename of tSound & the filename of tMovie is empty
+"#,
+    )
+    .unwrap();
+    let said = [
+        "can't open file \"none.gif\"",
+        "isn't a picture file",
+        "can only be embedded",
+        "isn't a sound file",
+        "isn't a movie file",
+        "isn't an image, an audioClip, or a videoClip",
+    ];
+    for (line, text) in disk.out.iter().zip(said) {
+        assert!(line.contains(text), "{:?}", disk.out);
+    }
+    assert_eq!(disk.out[6..], ["true true true", "true"]);
+}
+
+#[test]
+fn med_7_med_8_handlers_named_embed_and_reference_still_work() {
+    let mut disk = disk6();
+    run_with_pictures(
+        &mut disk,
+        r#"
+on embed pWhat
+  put "my embed" && pWhat
+end embed
+on reference pWhat, pMore
+  put "my reference" && pWhat && pMore
+end reference
+embed "a"
+reference "b", "c"
+"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, ["my embed a", "my reference b c"]);
+}
+
 #[test]
 fn evw_8_replacing_a_clip_keeps_all_but_its_sound_or_movie() {
     // EVW-8: only the clip's `text` changes, converted as import does it

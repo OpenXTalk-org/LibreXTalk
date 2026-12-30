@@ -58,6 +58,12 @@ function keptBytes(text) {
   return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 }
 
+/** A file's bytes for an element to load. Browsers know pictures, sounds,
+ *  and movies by their first bytes, but SVG only by its type. */
+export function mediaBlob(name, bytes) {
+  return new Blob([bytes], /\.svg$/i.test(name) ? { type: "image/svg+xml" } : {});
+}
+
 export class StackLibrary {
   /**
    * `storage` is anything with getItem, setItem, removeItem, key, and
@@ -107,16 +113,21 @@ export class StackLibrary {
   }
 
   /**
-   * An address a video or audio element can play (PRT-11): a web or data
-   * address as it is, a picked or written file as a blob address.
+   * An address a video or audio element can play (PRT-11), or an image can
+   * show (MED-9): a web or data address as it is, a picked or written file
+   * as a blob address, and any other name as it is, for a file beside the
+   * page.
    */
   mediaUrl(name) {
     if (/^(https?|data|blob):/i.test(name)) return name;
+    const given = name;
     name = this.#key(name);
+    // Scripts write files from the default folder, "/" at first (FLD-1).
+    if (!this.#known(name) && !name.startsWith("/")) name = `/${name}`;
     const bytes = this.written.get(name) ?? this.pickedBytes.get(name);
-    if (!bytes) return name;
+    if (!bytes) return given;
     this.blobs ??= new Map();
-    if (!this.blobs.has(name)) this.blobs.set(name, URL.createObjectURL(new Blob([bytes])));
+    if (!this.blobs.has(name)) this.blobs.set(name, URL.createObjectURL(mediaBlob(given, bytes)));
     return this.blobs.get(name);
   }
 
@@ -137,6 +148,8 @@ export class StackLibrary {
     all.set(before);
     all.set(bytes, before.length);
     this.written.set(path, all);
+    // `mediaUrl` made an address for the old contents.
+    this.blobs?.delete(path);
     this.times.set(path, Math.floor(Date.now() / 1000));
     if (kept(path) && this.storage) {
       try {
