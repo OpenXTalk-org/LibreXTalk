@@ -7019,6 +7019,38 @@ put "viewer up"
   assert.deepEqual(errors, []);
 });
 
+test("an image linked to a file the page holds is shown, and embed and reference go back and forth", { skip }, async () => {
+  // MED-7 to MED-9, with the real picture reader: a PNG and an SVG file a
+  // script wrote are found by an image's filename, as a player finds its.
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const page = await pageWith(`
+put base64Decode("${png}") into url "binfile:dot.png"
+put "<svg xmlns='http://www.w3.org/2000/svg' width='7' height='5'><rect width='7' height='5'/></svg>" into url "binfile:box.svg"
+create image "Dot"
+embed image "Dot" from file "dot.png"
+put "embedded" && (the text of image "Dot" is url "binfile:dot.png") && (the filename of image "Dot" is empty)
+reference image "Dot" from file "dot.png"
+put "linked" && (the text of image "Dot" is empty) && the filename of image "Dot"
+create image "Box"
+reference image "Box" from file "box.svg"
+create image "Kept"
+set the filename of image "Kept" to "dot.png"
+embed image "Kept"
+put "kept" && (the text of image "Kept" is url "binfile:dot.png")
+try
+  reference image "Kept" from file "none.png"
+catch tError
+  put "refused" && (the text of image "Kept" is not empty)
+end try
+`);
+  for (const text of ["embedded true true", "linked true dot.png", "kept true", "refused true"]) await waitForMessage(page, text);
+  for (const [name, width] of [["Dot", 1], ["Box", 7], ["Kept", 1]]) {
+    await page.waitFor(`document.querySelector('img[data-name="${name}"]')?.naturalWidth === ${width}`, { what: `the picture of ${name}` });
+  }
+  const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
 test("the Environment Viewer replaces a clip's sound from a file", { skip }, async () => {
   // EVW-8: Replace asks for a file; Cancel and a file of the wrong kind
   // change nothing; a sound takes the old one's place under the same name.

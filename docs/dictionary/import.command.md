@@ -33,7 +33,7 @@ The picture is kept in the stack, in a new image on the current card: as large a
 
 An AIFF file's base note and loops come in with its sound, kept in the WAV file's sampler chunk, as a HyperCard stack's sounds keep theirs (MED-3). OpenXTalk's format has no place for them, so saving a stack in it says which were lost.
 
-To show a file without keeping it in the stack, set an image's or a player's [`filename`](filename.property.md) instead. Not built yet: mask files, and snapshots of the screen.
+To show a file without keeping it in the stack, use [`reference`](reference.command.md), or set an image's or a player's [`filename`](filename.property.md). [`embed`](embed.command.md) reads a file into an image or a clip that is there already. Not built yet: mask files, and snapshots of the screen.
 
 ## Examples
 
@@ -47,4 +47,4 @@ import videoClip from file "intro.mp4"
 
 ## Related
 
-[`export`](export.command.md), [`filename`](filename.property.md)
+[`export`](export.command.md), [`embed`](embed.command.md), [`reference`](reference.command.md), [`filename`](filename.property.md)

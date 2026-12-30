@@ -26,7 +26,7 @@ The image gets the new rectangle, in the card's coordinates. Pixels outside it a
 
 With the pointer tool, hold down Option (Alt) and drag a handle of a selected image to do the same with the mouse (EDM-14). `undo` takes that back.
 
-An image that only shows a file can't be cropped, as in OpenXTalk: [`import`](import.command.md) its picture first. A rectangle with no width or height, or more than 64 million pixels, is an error.
+An image that only shows a file can't be cropped, as in OpenXTalk: [`embed`](embed.command.md) its picture first. A rectangle with no width or height, or more than 64 million pixels, is an error.
 
 ## Examples
 

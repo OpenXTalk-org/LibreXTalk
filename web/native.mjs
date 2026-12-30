@@ -12,6 +12,7 @@
 // comes as `xtNative.menu(ref, line)`.
 
 import { describeWindows, describeMenus } from "./backend.mjs";
+import { mediaBlob } from "./library.mjs";
 
 
 /** Where the page's own file store is in a native app (VFS-2). */
@@ -255,6 +256,8 @@ export class NativeApp {
   }
 
   write(path, bytes, append) {
+    // `mediaUrl` made an address for the old contents.
+    this.#media.delete(path);
     return this.#ask("write", { path, append, data: bytesToBase64(bytes) });
   }
 
@@ -272,10 +275,11 @@ export class NativeApp {
     return this.#ask("list", { path, folders, detailed });
   }
 
-  /** An address a player can play a file from (PRT-11). */
+  /** An address a player can play a file from (PRT-11), or an image show
+   *  it from (MED-9). */
   mediaUrl(path) {
     if (!this.#media.has(path)) {
-      const url = this.read(path).then((bytes) => URL.createObjectURL(new Blob([bytes])));
+      const url = this.read(path).then((bytes) => URL.createObjectURL(mediaBlob(path, bytes)));
       // A file that couldn't be read may be there the next time.
       url.catch(() => this.#media.delete(path));
       this.#media.set(path, url);

@@ -911,7 +911,7 @@ impl Interpreter {
         }
         if has("filename") {
             return Err(XtError::new(format!(
-                "{command}: this image shows a file; use import paint to keep its picture in the stack first"
+                "{command}: this image shows a file; use embed to keep its picture in the stack first"
             )));
         }
         Ok(None)

@@ -85,26 +85,95 @@ end xtImportVideoClip
 -- working; a sound's base note and loops are in its WAV file (MED-3), so
 -- none of the old sound's are left. A file that is refused is an error,
 -- before anything is changed.
-on xtReplaceClip pClip, pFile
+on xtReplaceClip pClip, pFile, pVerb
   local tClip, tData
+  if pVerb is empty then put "replace" into pVerb
   put the long id of pClip into tClip
   switch word 1 of tClip
     case "audioClip"
-      put xtSoundFromFile(pFile, "replace") into tData
+      put xtSoundFromFile(pFile, pVerb) into tData
       break
     case "videoClip"
-      put xtMovieFromFile(pFile, "replace") into tData
+      put xtMovieFromFile(pFile, pVerb) into tData
       break
     case "image"
       -- SVG is text, and is kept as the image's svgXML (DRW-3).
       put xtReadMedia(pFile) into tData
-      if the result is not empty or not xtIsSVG(tData) then put xtPictureFromFile(pFile, "replace") into tData
+      if the result is not empty or not xtIsSVG(tData) then put xtPictureFromFile(pFile, pVerb) into tData
       break
     default
-      throw "replace:" && tClip && "isn't an image, an audioClip, or a videoClip"
+      throw pVerb & ":" && tClip && "isn't an image, an audioClip, or a videoClip"
   end switch
   set the text of tClip to tData
 end xtReplaceClip
+
+-- MED-7: `embed <object>` keeps in the stack what an image or a clip is
+-- linked to, read and checked as import does it. Setting the text drops the
+-- link (MED-6), and a file that is refused changes nothing. One that is
+-- embedded already is left as it is, so a script can embed every image.
+on embed pObject
+  local tObject, tFile, tError
+  -- A button or a field gives its text here, which is no object.
+  try
+    put the long id of pObject into tObject
+  catch tError
+    put empty into tObject
+  end try
+  if not xtHoldsMedia(tObject) then throw "embed: that isn't an image, an audioClip, or a videoClip"
+  if xtIsEmbedded(tObject) then return empty
+  put the filename of tObject into tFile
+  if tFile is empty then throw "embed:" && tObject && "isn't linked to a file"
+  xtReplaceClip tObject, tFile, "embed"
+  return empty
+end embed
+
+-- `embed <object> from file <path>`: any file, in place of what the image
+-- or clip has, linked or embedded.
+on xtEmbedFrom pObject, pFile
+  if not xtHoldsMedia(pObject) then throw "embed:" && pObject && "isn't an image, an audioClip, or a videoClip"
+  xtReplaceClip pObject, pFile, "embed"
+  return empty
+end xtEmbedFrom
+
+-- MED-8: `reference <object> from file <path>`: the opposite. The file is
+-- there already and is never written. Setting the filename drops what is
+-- embedded (MED-6), so the file is read first: one that is missing, or that
+-- the object can't show or play, is an error, and nothing is lost.
+on xtReference pObject, pFile
+  local tData, tKind, tNeeds
+  if not xtHoldsMedia(pObject) then throw "reference:" && pObject && "isn't an image, an audioClip, or a videoClip"
+  put xtReadMedia(pFile) into tData
+  if the result is not empty then throw "reference: can't open file" && quote & pFile & quote & "; to link to it unchecked, set the filename"
+  if word 1 of pObject is "image" then
+    if not xtIsSVG(tData) then
+      put item 1 of xtPictureInfo(tData) into tKind
+      if tKind is empty then put "a picture" into tNeeds
+      -- Embedded ones are kept as PNG; a linked file is shown as it is.
+      if tKind is "paint" then throw "reference:" && quote & pFile & quote && "is a PBM, PGM, or PPM picture, which can only be embedded: use import paint"
+    end if
+  else
+    put xtSoundKind(tData) into tKind
+    if word 1 of pObject is "audioClip" then
+      if tKind is empty or xtIsMovieKind(tKind) then
+        put "a sound" into tNeeds
+      end if
+    else if not xtIsMovieKind(tKind) then
+      put "a movie" into tNeeds
+    end if
+  end if
+  if tNeeds is not empty then throw "reference:" && quote & pFile & quote && "isn't" && tNeeds && "file libreXTalk knows"
+  set the filename of pObject to pFile
+  return empty
+end xtReference
+
+private function xtHoldsMedia pObject
+  return word 1 of pObject is among the items of "image,audioClip,videoClip"
+end xtHoldsMedia
+
+private function xtIsEmbedded pObject
+  if the text of pObject is not empty then return true
+  return word 1 of pObject is "image" and the svgXML of pObject is not empty
+end xtIsEmbedded
 
 private function xtIsSVG pData
   return "<svg" is in char 1 to 2000 of pData
