@@ -47,6 +47,7 @@ end closeCard
 on ubSelectionChanged
    local tChunk, tField
    put the selectedChunk into tChunk
+   if tChunk is empty then exit ubSelectionChanged
    if word 1 of tChunk is not "char" then exit ubSelectionChanged
    put the long id of the selectedField into tField
    if xtIdeStack(the short name of xtEnvStackOf(tField)) then exit ubSelectionChanged

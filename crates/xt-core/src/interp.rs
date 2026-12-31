@@ -10804,7 +10804,9 @@ impl Interpreter {
     /// true, so the send itself reports it.
     pub fn heard(&self, reference: &str, message: &str) -> bool {
         let Ok(target) = self.world.lookup_ref(reference) else {
-            return true;
+            // Deleted while the pointer was on it: nothing is left to tell.
+            return !["mouseleave", "mousewithin", "dragleave"]
+                .contains(&message.to_lowercase().as_str());
         };
         let held_back = self.edit_holds_back(target, message);
         // DRG-8: a drag does nothing in a stack being edited.

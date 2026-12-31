@@ -7697,6 +7697,77 @@ put ready
   await page.waitFor(`${bg("Btn")} === ${JSON.stringify(dragged)}`, { what: "the button colored by the drop" });
 });
 
+for (const tool of ["browse", "pointer"]) test(`a swatch dragged onto a card colors it, a gradient goes behind the controls, and a palette takes neither (${tool} tool)`, { skip }, async () => {
+  // SWL-10, IDE-27.
+  const page = await pageWith(`set the rect of this stack to "560,40,860,300"
+set the name of this stack to "To"
+create button "Btn"
+set the rect of button "Btn" to 160,20,260,60
+create stack "Bar"
+set the rect of stack "Bar" to "560,350,760,440"
+create button "Tell"
+set the rect of button "Tell" to 10,10,90,34
+set the script of button "Tell" to "on mouseUp; put the backColor of card 1 of stack " & quote & "To" & quote & " into c; put the number of graphics of card 1 of stack " & quote & "To" & quote & " into n; put empty into g; if n > 0 then put the layer of graphic 1 of card 1 of stack " & quote & "To" & quote & " && (the rect of graphic 1 of card 1 of stack " & quote & "To" & quote & " is the rect of card 1 of stack " & quote & "To" & quote & ") && the backGradient[" & quote & "type" & quote & "] of graphic 1 of card 1 of stack " & quote & "To" & quote & " into g; put " & quote & "[" & quote & " & c & " & quote & "] " & quote & " & n && g && (the backColor of this card is empty); end mouseUp"
+palette stack "Bar"
+open stack "swatches.xtstack.html"
+palette stack "Color Swatches"
+set the topLeft of stack "Color Swatches" to 20,20
+hide message box
+go stack "To"
+choose ${tool} tool`);
+  const middle = (name) => page.eval(`(() => { const r = document.querySelector('[data-name="${name}"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  const corner = (title) => page.eval(`(() => { const r = [...document.querySelectorAll(".xt-window")].find((w) => w.querySelector(".xt-title")?.textContent === "${title}").querySelector(".xt-card").getBoundingClientRect(); return [r.left, r.top]; })()`);
+  await page.waitFor(`!!document.querySelector('[data-name="swatch 30"]')`, { what: "the swatches" });
+  const drag = async (swatch, [x, y], escape = false) => {
+    const [sx, sy] = await middle(swatch);
+    await page.mouse("mousePressed", sx, sy);
+    await page.mouse("mouseMoved", sx + 10, sy + 10, { buttons: 1 });
+    await page.waitFor(`document.querySelector(".xt-drag-ghost")`, { what: "the drag" });
+    for (const d of [2, 1, 0]) {
+      await page.mouse("mouseMoved", x + d, y, { buttons: 1 });
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    if (escape) await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await page.mouse("mouseReleased", x, y);
+    await new Promise((r) => setTimeout(r, 300));
+  };
+  const rgb = async (swatch) => (await page.eval(`document.querySelector('[data-name="${swatch}"]').title`)).match(/\d+,\d+,\d+/)[0];
+  const tell = async (expected) => {
+    await page.eval("xtUi.puts.length = 0");
+    await page.click('[data-name="Tell"]');
+    await waitForMessage(page, expected);
+  };
+  const [tx, ty] = await corner("To");
+  const [bx, by] = await corner("Bar");
+  const place = [tx + 60, ty + 150];
+  const first = await rgb("swatch 30");
+  await drag("swatch 30", [bx + 150, by + 60]);
+  await drag("swatch 30", place, true);
+  await tell("[] 0  true");
+  await drag("swatch 30", place);
+  await tell(`[${first}] 0  true`);
+  await page.click({ selector: '[data-name="Kind"] [role=tab], [data-name="Kind"] button', text: "Gradients" });
+  await page.waitFor(`!!document.querySelector('[data-name="gradient 2"]')`, { what: "the gradients" });
+  await drag("gradient 2", place);
+  await tell(`[${first}] 1 1 true linear true`);
+  await drag("gradient 1", place);
+  await tell(`[${first}] 1 1 true linear true`);
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-card-swatch.png`, Buffer.from(data, "base64"));
+  }
+  await page.click({ selector: '[data-name="Kind"] [role=tab], [data-name="Kind"] button', text: "Colors" });
+  await page.waitFor(`!!document.querySelector('[data-name="swatch 100"]')`, { what: "the colors again" });
+  const second = await rgb("swatch 100");
+  await drag("swatch 100", place);
+  // The button still gets a color of its own.
+  await drag("swatch 30", await middle("Btn"));
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector('[data-name="Btn"]')).backgroundColor`), `rgb(${first.replaceAll(",", ", ")})`);
+  await tell(`[${second}] 0  true`);
+  const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
 test("Draw Filled in the Tools palette fills the paint tools' shapes, as in HyperCard", { skip }, async () => {
   // TL-13: the FILLED swatch turns the global filled on and off, and shows
   // a square filled while it is on.
