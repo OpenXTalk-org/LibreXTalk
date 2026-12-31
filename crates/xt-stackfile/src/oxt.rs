@@ -1562,6 +1562,12 @@ fn read_props(r: &mut Reader, node: &mut PartNode, cx: &mut Cx) -> Result<(), Xt
     if !sets.is_empty() {
         set(node, "custompropertysets", sets.join("\n"));
     }
+    // OXT-37: the drawing saved for OpenXTalk was made from the SVG saved
+    // beside it, which says more: the image's pixels are drawn from that.
+    if node.kind == "image" && node.props.iter().any(|(k, _)| k == "svgxml") {
+        node.props
+            .retain(|(k, v)| k != "text" || !xt_core::drawing::is_drawing(&v.bytes()));
+    }
     Ok(())
 }
 

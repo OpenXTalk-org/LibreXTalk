@@ -2955,6 +2955,50 @@ fn med_5_a_linked_clip_is_noted_when_saved_for_openxtalk() {
 /// has no place for one: it is a custom property there, and the drawing
 /// again here.
 #[test]
+fn oxt_37_drawings_are_written_as_openxtalk_writes_them() {
+    // The samples' stack, saved again, holds each drawing as it was; they
+    // were left out before.
+    // Built in, as the WebAssembly run of these tests has no files.
+    let file = include_bytes!("../../../svgdraw-spec/samples/drawing-samples.livecode");
+    let stack = decode(file).unwrap();
+    let (file, _) = crate::oxt_write::write_stack(&stack, 8100).unwrap();
+    let again = decode(&file).unwrap();
+    let texts = |stack: &PartNode| -> Vec<Vec<u8>> {
+        let card = stack.children.iter().find(|c| c.kind == "card").unwrap();
+        let of = |i: &PartNode| {
+            let text = i.props.iter().find(|(k, _)| k == "text");
+            text.map(|(_, v)| v.bytes().into_owned())
+                .unwrap_or_default()
+        };
+        card.children.iter().map(of).collect()
+    };
+    assert_eq!(texts(&again).len(), 6);
+    assert!(texts(&again).iter().all(|t| t.starts_with(b"LCD")));
+    assert_eq!(texts(&again), texts(&stack));
+}
+
+#[test]
+fn oxt_37_what_a_drawing_leaves_out_is_told() {
+    let mut disk = Disk::default();
+    xt_core::Interpreter::new()
+        .run_source(
+            r#"create stack "Pics"
+set the defaultStack to "Pics"
+create image "Dot"
+set the svgXML of image "Dot" to "<svg width='20' height='30'><text>Hi</text><rect width='5' height='5'/></svg>"
+save stack "Pics" as "/t/p.oxtstack""#,
+            &mut disk,
+        )
+        .expect("the script runs");
+    let kept = decode(&disk.files["/t/p.oxtstack"]).unwrap();
+    let (_, notes) = crate::oxt_write::write_stack(&kept, 8100).unwrap();
+    assert_eq!(
+        notes,
+        ["OpenXTalk shows the SVG drawing of image \"Dot\" without its text"]
+    );
+}
+
+#[test]
 fn oxt_36_an_images_svg_is_kept_as_a_custom_property() {
     let mut disk = Disk::default();
     xt_core::Interpreter::new()
@@ -2971,10 +3015,16 @@ put the result & "|saved""#,
         )
         .expect("the script runs");
     assert_eq!(disk.out, ["|saved"]);
-    // The host is told that OpenXTalk shows it empty.
-    let kept = decode(&disk.files["/t/p.oxtstack"]).unwrap();
+    // OXT-37: for OpenXTalk it is a drawing too, with bit 22 of its flags
+    // set, and here its own SVG again, not one made from the drawing.
+    let file = &disk.files["/t/p.oxtstack"];
+    let at = file.windows(4).position(|w| w == b"LCD\0").expect("LCD");
+    let size = u32::from_be_bytes(file[at - 4..at].try_into().unwrap()) as usize;
+    let drawn = xt_core::drawing::to_svg(&file[at..at + size], "red").unwrap();
+    assert_eq!((drawn.width, drawn.height, drawn.fault), (20, 30, None));
+    let kept = decode(file).unwrap();
     let (_, notes) = crate::oxt_write::write_stack(&kept, 8100).unwrap();
-    assert!(notes.iter().any(|n| n.contains("svgXML")), "{notes:?}");
+    assert_eq!(notes, Vec::<String>::new());
     disk.out.clear();
     xt_core::Interpreter::new()
         .run_source(

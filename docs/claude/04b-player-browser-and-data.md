@@ -173,7 +173,11 @@ Names and signatures below are to be checked against OXT's documentation before 
   A conical gradient's stops are drawn reversed, as LiveCode draws them; a stroke width of 0 is a hairline.
   A wrong header shows nothing; a fault further on stops the drawing there, and what came before is shown (DRW-6).
   Import keeps an image's drawing (flags bit 22 with "LCD" data) instead of skipping it, and notes one that can't be shown whole (DRW-7).
-  Not yet: making drawings (our `drawingSvgCompile` still gives SVG), `the imageData` of a drawing, its natural size as the formatted size, and `the paintCompression`.
+  **Making drawings (DRW-9, DRW-10, maintainer, 2026-12-31):** `drawing_write::from_svg` turns SVG into such a drawing, from the same description and the SVG standard; the six samples come out as OpenXTalk's compiler makes them (same length, same shapes and state).
+  It follows groups, `use`, `symbol`, simple style sheets (`rect`, `.name`, `#name`), gradients, clip paths, and SVG's own color names; a group's opacity goes to each of its shapes, as the format has none for groups (DRW-9).
+  Text, pictures, filters, masks, patterns, and markers have no place in the format: they are left out and named (DRW-10).
+  A gradient with a focal point is written as OpenXTalk's compiler writes it, so OpenXTalk draws its colors the other way round, as it does its own; it is named among what is left out, so an image already drawn is saved as its pixels.
+  Not yet: a script's own way to ask for one (our `drawingSvgCompile` still gives SVG, which our images hold whole), `the imageData` of a drawing, its natural size as the formatted size, and `the paintCompression`.
 **Painting in images (PNT-1 to PNT-3, maintainer, 2026-12-05; built 2026-12-11):** paint tools paint into image parts.
   `the enablePainting of` an image says whether painting in it is allowed; true by default (PNT-1).
   Painting adds its edits to the image's existing pixels: the result is those pixels plus the new strokes (PNT-2).
