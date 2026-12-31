@@ -1384,6 +1384,8 @@ impl World {
             && key != "invisible"
             // PRT-17: kept as the opposite of enabled, not as a custom property.
             && !(key == "disabled" && (is_control(obj.kind) || obj.kind == ObjKind::Background))
+            // A field's vScroll by its older name (SCL-2).
+            && !(key == "scroll" && obj.kind == ObjKind::Field)
             // SCL-3: kept as the person's or script's scroll, as a field's.
             && !(is_group(obj.kind)
                 && matches!(

@@ -747,8 +747,10 @@ function applyColors(d, part) {
         if ((style === "transparent" || style === "oval") && !d.filled && !props.backcolor && !(props.backpattern && part.patterns?.backpattern)) d.style.background = "transparent";
         // A button whose opaque is false draws nothing behind it, whatever
         // its backColor, as in OpenXTalk: a palette sets a hover color, then
-        // opaque to false to take it away (BTN-5).
-        if (props.opaque !== undefined && !isTrue(props.opaque) && !d.filled) d.style.background = "transparent";
+        // opaque to false to take it away (BTN-5). An option menu keeps its
+        // body and arrows (BTN-23), or a white label is lost on a white card.
+        const optionMenu = d.menuMode === "option";
+        if (props.opaque !== undefined && !isTrue(props.opaque) && !d.filled && !optionMenu) d.style.background = "transparent";
         if (d.keepFill) {
           d.vars["--xt-pressed"] = d.style.background;
           d.vars["--xt-hilite-text"] = c.hilitecolor;
@@ -4662,6 +4664,14 @@ function mouseMessages(el, ref, events) {
       const [mx, my] = cardPoint(shownNow(), m);
       sendMove(ref, mx, my, events);
     };
+    // EVT-28: told on the way down to the part, whose own listener sends
+    // mouseUp: in it `the mouse` is up already.
+    let told = false;
+    const letGo = (up) => {
+      if (told) return;
+      told = true;
+      tellPointer(shownNow(), up, false, events);
+    };
     const done = (up) => {
       clearInterval(timer);
       over = true;
@@ -4672,9 +4682,7 @@ function mouseMessages(el, ref, events) {
       }
       pressing = null;
       el.ownerDocument.removeEventListener("keydown", giveUp, true);
-      // A redraw may have replaced the element: measure the one shown now.
-      const shown = shownNow();
-      tellPointer(shown, up, false, events);
+      letGo(up);
       // A handler that changed what is shown (a `put` showing in the
       // message box, MSG-3) redraws the screen between press and release,
       // and a browser sends "click" only when both land on the same
@@ -4707,10 +4715,12 @@ function mouseMessages(el, ref, events) {
         }
       }
       pressedIn.removeEventListener("pointermove", move);
+      pressedIn.removeEventListener("pointerup", letGo, { capture: true });
       pressedIn.removeEventListener("pointerup", done);
       pressedIn.removeEventListener("pointercancel", done);
     };
     pressedIn.addEventListener("pointermove", move);
+    pressedIn.addEventListener("pointerup", letGo, { capture: true });
     pressedIn.addEventListener("pointerup", done);
     pressedIn.addEventListener("pointercancel", done);
   });

@@ -4447,12 +4447,25 @@ impl Interpreter {
                 } else {
                     return Err(XtError::new(format!("the {name} has no keys")));
                 };
-                let v = data.get(&key.to_lowercase()).cloned().unwrap_or_default();
+                // CPY-14: `unicode` is the text, as UTF-16.
+                let v = match (key.to_lowercase().as_str(), data.get("text")) {
+                    ("unicode", Some(text)) => {
+                        Value::from(crate::base64::text_encode(&text.text(), "utf-16")?)
+                    }
+                    (key, _) => data.get(key).cloned().unwrap_or_default(),
+                };
                 self.push(v);
             }
             Op::SetTheKey(name) => {
-                let key = self.pop()?;
-                let value = self.pop_value()?;
+                let mut key = self.pop()?;
+                let mut value = self.pop_value()?;
+                if key.eq_ignore_ascii_case("unicode")
+                    && (is_clipboard_data(&name) || is_drag_data(&name))
+                    && !matches!(value, Value::Array(_))
+                {
+                    key = "text".to_string();
+                    value = Value::from(crate::base64::text_decode(&value.bytes(), "utf-16")?);
+                }
                 if name.eq_ignore_ascii_case("clipboarddata") {
                     self.set_clipboard(&key, value, host)?;
                 } else if name.eq_ignore_ascii_case("fullclipboarddata") {

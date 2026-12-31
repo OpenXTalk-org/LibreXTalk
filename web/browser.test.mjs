@@ -3634,6 +3634,47 @@ put "bad:" & value("gbIconSVG(" & quote & "M0 0');alert('" & quote & ",false)", 
   await waitForMessage(page, "bad:");
 });
 
+test("an option menu that isn't opaque keeps its body, so a white label can be read", { skip }, async () => {
+  // BTN-23, as OXT-Beyond draws one.
+  const page = await pageWith(`create button "Menu"
+set the style of button "Menu" to "menu"
+set the menuMode of button "Menu" to "option"
+set the backColor of button "Menu" to "0,0,0"
+set the opaque of button "Menu" to false
+create button "Push"
+set the backColor of button "Push" to "0,0,0"
+set the opaque of button "Push" to false`);
+  const color = (name) => page.eval(`getComputedStyle(document.querySelector('[data-name="${name}"]')).backgroundColor`);
+  assert.equal(await color("Menu"), "rgb(0, 0, 0)");
+  assert.equal(await color("Push"), "rgba(0, 0, 0, 0)");
+});
+
+test("in mouseUp the mouse is up, for a button, an icon, a field, and a list", { skip }, async () => {
+  // EVT-28: found in the maintainer's Unicode Glyph Browser, whose loops
+  // stop if the mouse is down.
+  const page = await pageWith(`create button "Button"
+create svgIcon "Icon"
+create field "Field"
+set the lockText of field "Field" to true
+create field "List"
+put "a" & return & "b" into field "List"
+set the lockText of field "List" to true
+set the listBehavior of field "List" to true
+put 10 into tTop
+repeat for each item tName in "Button,Icon,Field,List"
+  set the rect of control tName to 20, tTop, 120, tTop + 40
+  set the script of control tName to "on mouseDown; put the short name of me && the mouse; end mouseDown" & return & "on mouseUp; put the short name of me && the mouse; end mouseUp"
+  add 50 to tTop
+end repeat
+put the text of field "Field"`);
+  for (const name of ["Button", "Icon", "Field", "List"]) {
+    await page.click(`[data-name="${name}"]`);
+    await page.waitFor(`xtUi.puts.length >= ${{ Button: 3, Icon: 5, Field: 7, List: 9 }[name]}`, { what: `${name}'s mouseUp` });
+  }
+  const said = (await messages(page)).slice(1);
+  assert.deepEqual(said, ["Button", "Icon", "Field", "List"].flatMap((name) => [`${name} down`, `${name} up`]));
+});
+
 test("a stack built as a standalone opens by itself and runs", { skip }, async () => {
   // R7, 5.18: tools/standalone.mjs's page with one stack, opened from disk.
   const { XtEngine } = await import("../crates/xt-wasm/js/xt.mjs");

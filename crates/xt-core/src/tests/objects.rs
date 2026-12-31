@@ -3644,6 +3644,53 @@ put the short name of the selectedObject && the mode of stack "Bar""#);
 }
 
 #[test]
+fn cpy_14_the_clipboards_unicode_is_its_text() {
+    // As the maintainer's Unicode browser copies a glyph.
+    let out = run(r#"
+set the clipboardData["text"] to "予"
+set the clipboardData["unicode"] to textEncode("予a", "utf-16")
+put the clipboardData["text"] && the keys of the clipboardData
+put the number of bytes of the clipboardData["unicode"]
+put textDecode(the clipboardData["unicode"], "utf-16")
+set the dragData["unicode"] to textEncode("é", "utf-16")
+put the dragData["text"]"#);
+    assert_eq!(out, ["予a text", "4", "予a", "é"]);
+}
+
+#[test]
+fn scl_2_a_fields_scroll_is_no_custom_property() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create field \"F\"\nset the scroll of field \"F\" to 30\nput the vScroll of field \"F\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["30"]);
+    assert!(host.warnings.is_empty(), "{:?}", host.warnings);
+}
+
+#[test]
+fn enb_1_enable_and_disable_take_any_object() {
+    let out = run(r#"
+create button "B"
+create group "Pager"
+disable group "Pager"
+disable button "B" -- as the maintainer's Unicode browser does
+put the enabled of group "Pager" && the disabled of button "B"
+enable group "Pager"; enable button "B" of this card
+put the enabled of group "Pager" && the disabled of button "B"
+set the script of button "B" to "on go2; disable me; put the enabled of me; end go2"
+send "go2" to button "B"
+on disable pWhat
+  put "mine" && pWhat
+end disable
+disable 5"#);
+    assert_eq!(out, ["false true", "true false", "false", "mine 5"]);
+}
+
+#[test]
 fn cpy_13_a_control_copied_to_a_stack_goes_on_the_card_it_shows() {
     let out = run(r#"
 create stack "To"
