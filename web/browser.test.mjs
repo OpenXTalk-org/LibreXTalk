@@ -8861,6 +8861,45 @@ put tSaid
   }
 });
 
+test("the Gradients tab fades the Tools palette's fill color to none, over a checkerboard", { skip }, async () => {
+  // SWL-15.
+  const page = await pageWith(`set the rect of this stack to 560,160,900,400
+set the backColor of this card to "255,120,0"
+create graphic "Box"
+set the rect of graphic "Box" to 20,20,220,120
+set the lineSize of graphic "Box" to 0
+open stack "tools.xtstack.html"
+palette stack "Tools"
+set the topLeft of stack "Tools" to 10,440
+open stack "swatches.xtstack.html"
+palette stack "Color Swatches"
+set the topLeft of stack "Color Swatches" to 40,60
+dispatch "swatchesShowKind" to stack "Color Swatches" with "Gradients"
+put the cGradient of graphic "current horizontal" of stack "Color Swatches" into tSaid
+dispatch "toolsSwatchSet" to stack "Tools" with "fill", "#0080FF"
+put return & the cGradient of graphic "current vertical" of stack "Color Swatches" after tSaid
+put return & (there is an image "checks gradient 2" of stack "Color Swatches") && (there is an image "checks gradient 1" of stack "Color Swatches") after tSaid
+hide message box
+choose pointer tool
+select graphic "Box" of card 1 of stack "Untitled"
+put tSaid`);
+  await waitForMessage(page, "Current color to none, horizontal|linear|0,0,0,0,255;1,0,0,0,0|0,0.5,1,0.5,0,1\nCurrent color to none, vertical|linear|0,0,128,255,255;1,0,128,255,0|0.5,0,0.5,1,1,0\ntrue false");
+  await page.click('[data-name="current vertical"]');
+  await page.waitFor(`/url\\(/.test(document.querySelector('[data-name="Box"]').style.backgroundImage + document.querySelector('[data-name="Box"]').innerHTML)`, { what: "the box filled" });
+  const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+  if (process.env.XT_SHOT) writeFileSync(`${process.env.XT_SHOT}-fades.png`, Buffer.from(data, "base64"));
+  const at = (dy) => page.eval(`(async () => {
+    const r = document.querySelector('[data-name="Box"]').getBoundingClientRect();
+    const img = new Image(); img.src = "data:image/png;base64,${data}"; await img.decode();
+    const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+    const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+    return [...g.getImageData(Math.round(r.left + r.width / 2), Math.round(r.top + r.height * ${dy}), 1, 1).data].slice(0, 3);
+  })()`);
+  const near = (got, want) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) <= 12), `${got} isn't near ${want}`);
+  near(await at(0.03), [0, 128, 255]);
+  near(await at(0.97), [255, 120, 0]);
+});
+
 test("the Color Swatches palette reads GIMP gradient files from the palettes folder", { skip }, async () => {
   // SWL-8: the folder's librextalk-dawn.ggr is a tile after the built-in
   // gradients; each segment gives stops at its ends and its middle.

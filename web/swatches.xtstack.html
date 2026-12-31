@@ -641,9 +641,72 @@ command swatchesOpenGradientFile
   swatchesDrawGradients
 end swatchesOpenGradientFile
 
+-- SWL-15: a tile's gradient. Where it fades to clear, a checkerboard
+-- behind it shows through, as image editors draw none.
+command swatchesGradientTile pName, pLine, pAt, pW
+  local tG, tRect, tSvg
+  put 8 + (pAt mod 4) * pW & "," & 68 + (pAt div 4) * 26 into tRect
+  put tRect & "," & item 1 of tRect + pW - 4 & "," & item 2 of tRect + 22 into tRect
+  if swatchesFades(pLine) then
+    create image ("checks " & pName) in group "Grid"
+    put it into tG
+    put "<svg xmlns='http://www.w3.org/2000/svg' width='" & (pW - 4) & "' height='22'><defs><pattern id='c' width='10' height='10' patternUnits='userSpaceOnUse'><path fill='#fff' d='M0 0h10v10H0z'/><path fill='#b8b8b8' d='M0 0h5v5H0zM5 5h5v5H5z'/></pattern></defs><path fill='url(#c)' d='M0 0h" & (pW - 4) & "v22H0z'/></svg>" into tSvg
+    set the text of tG to tSvg
+    set the rect of tG to tRect
+  end if
+  create graphic pName in group "Grid"
+  put it into tG
+  swatchesPlain tG
+  set the style of tG to "rectangle"
+  set the opaque of tG to true
+  set the foreColor of tG to "128,128,128"
+  set the rect of tG to tRect
+  set the fillGradient of tG to xtGradientFrom(pLine, tRect)
+  set the itemDelimiter to "|"
+  set the tooltip of tG to item 1 of pLine
+  set the cGradient of tG to pLine
+end swatchesGradientTile
+
+-- Whether a gradient line has a stop that isn't solid.
+function swatchesFades pLine
+  local tStop
+  split pLine by "|"
+  put pLine[3] into pLine
+  replace ";" with return in pLine
+  repeat for each line tStop in pLine
+    if the number of items of tStop > 4 and item 5 of tStop < 255 then return true
+  end repeat
+  return false
+end swatchesFades
+
+-- SWL-15 (maintainer, 2026-12-31): the Tools palette's FILL color fading to
+-- none, across or down; black when it has none. The clear stop keeps the
+-- color, so that only its strength changes on the way.
+function swatchesCurrentFade pWay
+  local tColor, tPixel, tFills
+  if there is a stack "Tools" then put the cColors of stack "Tools" into tFills
+  put tFills["fill"] into tColor
+  if tColor is empty or tColor is "none" then put "black" into tColor
+  -- A color can be a name or #RRGGBB: the backPixel is its number.
+  lock messages
+  set the backColor of field "Info" to tColor
+  put the backPixel of field "Info" into tPixel
+  set the backColor of field "Info" to empty
+  unlock messages
+  put tPixel div 65536 & "," & tPixel div 256 mod 256 & "," & tPixel mod 256 into tColor
+  put "Current color to none, " & pWay & "|linear|0," & tColor & ",255;1," & tColor & ",0" into tColor
+  if pWay is "horizontal" then return tColor & "|0,0.5,1,0.5,0,1"
+  return tColor & "|0.5,0,0.5,1,1,0"
+end swatchesCurrentFade
+
+-- The Tools palette's FILL has another color (toolsSwatchSet).
+command swatchesFillChanged
+  if the cKind of this stack is "Gradients" then swatchesDrawGradients
+end swatchesFillChanged
+
 -- Four tiles a row, each showing its gradient.
 command swatchesDrawGradients
-  local tLine, tN, tW, tX, tY, tG, tA, tRows
+  local tLine, tN, tW, tRows
   lock screen
   lock messages
   if there is a group "Grid" then delete group "Grid"
@@ -651,26 +714,16 @@ command swatchesDrawGradients
   set the lockLocation of group "Grid" to true
   put (the width of this stack - 16) div 4 into tW
   swatchesNoneTile 8, 68, tW - 4, 22
+  swatchesGradientTile "current horizontal", swatchesCurrentFade("horizontal"), 1, tW
+  swatchesGradientTile "current vertical", swatchesCurrentFade("vertical"), 2, tW
   put 1 into tN
   repeat for each line tLine in swatchesGradients()
     if tLine is empty then next repeat
-    put tLine into tA
-    split tA by "|"
-    put 8 + (tN mod 4) * tW into tX
-    put 68 + (tN div 4) * 26 into tY
-    create graphic ("gradient " & tN) in group "Grid"
-    put it into tG
-    swatchesPlain tG
-    set the style of tG to "rectangle"
-    set the opaque of tG to true
-    set the foreColor of tG to "128,128,128"
-    set the rect of tG to tX & "," & tY & "," & (tX + tW - 4) & "," & (tY + 22)
-    set the fillGradient of tG to xtGradientFrom(tLine, the rect of tG)
-    set the tooltip of tG to tA[1]
-    set the cGradient of tG to tLine
+    -- After No Color and the current color's two.
+    swatchesGradientTile "gradient " & tN, tLine, tN + 2, tW
     add 1 to tN
   end repeat
-  put (tN + 3) div 4 into tRows
+  put (tN + 5) div 4 into tRows
   set the top of field "Info" to 72 + tRows * 26
   set the height of this stack to the bottom of field "Info" + 8
   put "Click: fill. Shift-click: line. Or drag onto an object or a card." into field "Info"
