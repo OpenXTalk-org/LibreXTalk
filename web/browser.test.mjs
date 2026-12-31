@@ -3507,6 +3507,133 @@ hide message box`);
   await logged("start end copy up");
 });
 
+test("a drag that a front script follows copies a control to another stack, in use or being edited", { skip }, async () => {
+  // DRG-8, EVT-27, CPY-13: as the maintainer's SVG Glyphs Browser does it.
+  // The front script notes the stack under the pointer, and dragEnd, which
+  // comes after the release, copies the control there.
+  for (const tool of ["browse", "pointer"]) {
+    const page = await pageWith(`create stack "To"
+set the rect of stack "To" to "20,60,260,260"
+create stack "Glyphs"
+create button "Watch"
+hide button "Watch"
+set the script of button "Watch" to "global gTo" & return & "on dragMove; put the mouseStack into gTo; end dragMove"
+create button "Glyph"
+set the rect of button "Glyph" to "20,20,120,50"
+set the script of button "Glyph" to "global gTo" & return & "on mouseDown; set the dragData[" & quote & "private" & quote & "] to 1; end mouseDown" & return & "on dragStart; insert script of button " & quote & "Watch" & quote & " into front; end dragStart" & return & "on dragEnd; remove script of button " & quote & "Watch" & quote & " from front; if gTo is not empty then; copy me to stack gTo; set the defaultStack to gTo; set the loc of it to the mouseLoc; put gTo; end if; end dragEnd" & return & "on mouseUp; put the mouseStack && the short name of the mouseControl; end mouseUp"
+palette stack "Glyphs"
+set the rect of stack "Glyphs" to "400,60,600,200"
+hide message box
+go stack "To"
+choose ${tool} tool`);
+    const at = async (selector) => JSON.parse(await page.eval(`JSON.stringify((({ left, top, width, height }) => [Math.round(left + width / 2), Math.round(top + height / 2)])(document.querySelector('${selector}').getBoundingClientRect()))`));
+    const mouse = (type, [x, y], buttons) => page.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
+    // A click first: what is under the pointer is known in mouseUp.
+    await page.click('[data-name="Glyph"]');
+    await waitForMessage(page, "Glyphs Glyph");
+    const from = await at('[data-name="Glyph"]');
+    const card = JSON.parse(await page.eval(`JSON.stringify((({ left, top }) => [left, top])([...document.querySelectorAll(".xt-window")].find((w) => w.querySelector(".xt-title")?.textContent === "To").querySelector(".xt-card").getBoundingClientRect()))`));
+    const to = [Math.round(card[0] + 100), Math.round(card[1] + 80)];
+    await mouse("mousePressed", from, 1);
+    await mouse("mouseMoved", [from[0] - 10, from[1]], 1);
+    await page.waitFor(`document.querySelector(".xt-drag-ghost")`, { what: "the drag" });
+    for (const x of [2, 1, 0]) {
+      await mouse("mouseMoved", [to[0] + x, to[1]], 1);
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    await mouse("mouseReleased", to, 0);
+    await waitForMessage(page, "To");
+    const [x, y] = await at(`[data-name="Glyph"][data-ref$="stack id 2"]`);
+    assert.ok(Math.abs(x - to[0]) <= 1 && Math.abs(y - to[1]) <= 1, `${tool}: dropped at ${to}, shown at ${x},${y}`);
+  }
+});
+
+test("an icon dragged from the SVG Glyphs Browser goes into a stack that can be edited, and nowhere else", { skip }, async () => {
+  // IDE-26, IDE-27: dropped while browsing, it is selected with the
+  // pointer tool; a palette, a stack that can't be modified, and a drag
+  // given up with Escape get nothing.
+  const page = await pageWith(`set the rect of this stack to "20,30,260,240"
+set the name of this stack to "To"
+create stack "Shut"
+set the rect of stack "Shut" to "290,30,560,150"
+create stack "Bar"
+set the rect of stack "Bar" to "290,180,560,290"
+palette stack "Bar"
+create button "Tell"
+set the rect of button "Tell" to 10,10,90,34
+set the script of button "Tell" to "on mouseUp; put the number of graphics of card 1 of stack " & quote & "To" & quote & " && the number of graphics of card 1 of stack " & quote & "Shut" & quote & " && the number of graphics of card 1 of stack " & quote & "Bar" & quote & " && the tool; end mouseUp"
+set the cantModify of stack "Shut" to true
+hide message box
+xtShowPalette "glyphs", "SVG Glyphs Browser"
+set the topLeft of stack "SVG Glyphs Browser" to 600,40
+go stack "To"
+choose browse tool
+put the mode of stack "SVG Glyphs Browser" && (the number of lines of field "Names" of card 1 of stack "SVG Glyphs Browser" > 50)`);
+  await waitForMessage(page, "4 true");
+  const box = (selector) => page.eval(`JSON.stringify((({ left, top, width, height }) => [left, top, width, height].map(Math.round))((${selector}).getBoundingClientRect()))`).then(JSON.parse);
+  const card = (name) => box(`[...document.querySelectorAll(".xt-window")].find((w) => w.querySelector(".xt-title")?.textContent === "${name}").querySelector(".xt-card")`);
+  const mouse = (type, [x, y], buttons) => page.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
+  const [gl, gt, gw, gh] = await box(`document.querySelector('[data-name="Glyph"]')`);
+  const from = [gl + gw / 2, gt + gh / 2];
+  const dragTo = async (to, escape = false) => {
+    await mouse("mousePressed", from, 1);
+    // The picture of the icon is made first.
+    await new Promise((r) => setTimeout(r, 400));
+    await mouse("mouseMoved", [from[0] - 12, from[1]], 1);
+    await page.waitFor(`document.querySelector(".xt-drag-ghost")`, { what: "the drag" });
+    for (const x of [2, 1, 0]) {
+      await mouse("mouseMoved", [to[0] + x, to[1]], 1);
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    if (escape) await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await mouse("mouseReleased", to, 0);
+    await new Promise((r) => setTimeout(r, 400));
+  };
+  const inside = async (name) => {
+    const [l, t] = await card(name);
+    return [l + 150, t + 60];
+  };
+  const tell = (expected) => page.click('[data-name="Tell"]').then(() => waitForMessage(page, expected));
+  await dragTo(await inside("Shut"));
+  await dragTo(await inside("Bar"));
+  const to = await inside("To");
+  await dragTo(to, true);
+  await tell("0 0 0 browse tool");
+  await dragTo(to);
+  await tell("1 0 0 pointer tool");
+  // Again, now that the stack is being edited.
+  await dragTo([to[0] - 80, to[1] + 80]);
+  await tell("2 0 0 pointer tool");
+  const [l, t, w, h] = await box(`document.querySelectorAll('.xt-editing [data-ref^="graphic"]')[0]`);
+  assert.ok(Math.abs(l + w / 2 - to[0]) <= 1 && Math.abs(t + h / 2 - to[1]) <= 1, `dropped at ${to}, shown at ${[l, t, w, h]}`);
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-glyphs.png`, Buffer.from(data, "base64"));
+  }
+  const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
+test("the SVG Glyphs Browser finds icons by name, shows a set a script added, and makes an SVG file of one", { skip }, async () => {
+  // IDE-26.
+  const page = await pageWith(`xtShowPalette "glyphs", "SVG Glyphs Browser"
+put the long id of card 1 of stack "SVG Glyphs Browser" into tCard
+put "brush" into field "Search" of tCard
+dispatch "gbFilter" to tCard
+put field "Count" of tCard && the iconPresetName of widget "Glyph" of tCard into tFound
+put empty into field "Search" of tCard
+put "M0 0H4V4Z" into tIcons["One"]
+put "M0 0H5V5Z" into tIcons["Two"]
+addIconFamily "Mine", tIcons
+dispatch "gbShowFamily" to tCard with "Mine"
+put tFound && the label of button "Family" of tCard && field "Count" of tCard && the iconPath of widget "Glyph" of tCard
+put value("gbIconSVG(" & quote & "M2 4H12V10H2Z" & quote & ",true)", tCard)
+put "bad:" & value("gbIconSVG(" & quote & "M0 0');alert('" & quote & ",false)", tCard)`);
+  await waitForMessage(page, "3 OXTide/Airbrush Mine 2 M0 0H4V4Z");
+  await waitForMessage(page, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 4 10 6"><path d="M2 4H12V10H2Z" transform="matrix(1 0 0 -1 0 14)"/></svg>\n');
+  await waitForMessage(page, "bad:");
+});
+
 test("a stack built as a standalone opens by itself and runs", { skip }, async () => {
   // R7, 5.18: tools/standalone.mjs's page with one stack, opened from disk.
   const { XtEngine } = await import("../crates/xt-wasm/js/xt.mjs");

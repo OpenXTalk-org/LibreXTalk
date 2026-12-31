@@ -10793,9 +10793,12 @@ impl Interpreter {
         let Ok(target) = self.world.lookup_ref(reference) else {
             return true;
         };
-        if self.edit_holds_back(target, message)
-            || self.find_handler(target, message, None).is_some()
-        {
+        let held_back = self.edit_holds_back(target, message);
+        // DRG-8: a drag does nothing in a stack being edited.
+        if held_back && message.to_lowercase().starts_with("drag") {
+            return false;
+        }
+        if held_back || self.find_handler(target, message, None).is_some() {
             return true;
         }
         // An item of a stack shown as a menu needs no handler (MNU-28).

@@ -276,6 +276,12 @@ reference image "Logo" from file "logo.png"
 
 In the Environment Viewer (Tools menu), a stack's sounds and movies are under `media`; click one, then Inspect, to see and change its settings.
 
+## Icons from the icon sets
+
+**Tools > SVG Glyphs Browser** lists the icons libreXTalk has. Type part of a name to find one, then drag its picture into your stack: the icon stays where you drop it, selected, with the pointer tool chosen so you can move or resize it. The menu under the search field switches sets, loads the larger ones, and opens a file of your own icons.
+
+An icon goes only into a stack you can edit. Palettes, the ones that come with libreXTalk too, take none until you make them ordinary windows with `topLevel stack "Name"`.
+
 ## Seeing and changing any setting
 
 Tools > Inspector shows the properties of what is selected, each with a control that suits it. A `…` button opens a window for text of several lines, or chooses a file; shadows, gradients, and custom properties open in the Array Editor. Right-click while editing for the Card Inspector and Stack Inspector.

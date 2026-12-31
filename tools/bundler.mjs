@@ -9,7 +9,7 @@
 // are inlined, and the JavaScript modules are inlined into the page's own
 // script.
 
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -153,6 +153,20 @@ export async function idePage(extra = {}) {
     XT_PICTURES: await text(PICTURES),
     ...extra,
   });
+}
+
+/**
+ * SVI-6: the bigger icon sets, with every set's license, as JSON (path:
+ * text), for the native IDE, which has no files beside its page. They are
+ * 3.5 MB, so the page for browsers goes without.
+ */
+export async function iconSets() {
+  const files = {};
+  for (const name of (await readdir(at("web/icons"))).sort()) {
+    if (name === "OpenXtalkSVGIcons.tsv" || !/\.(tsv|txt)$/.test(name)) continue;
+    files[`icons/${name}`] = await readFile(at(`web/icons/${name}`), "utf8");
+  }
+  return JSON.stringify(files);
 }
 
 /** SWL-7: `palettes/index.txt` and the files it names, as JSON. */

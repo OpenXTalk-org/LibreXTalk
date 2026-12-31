@@ -382,8 +382,37 @@ end xtIdeStack
 
 -- The stacks of the IDE's palettes in the ide folder (IDE-20).
 function xtPaletteNames
-  return "Align & Distribute Objects" & return & "TextPalette" & return & "Window Manager" & return & "Environment Viewer" & return & "Brush Settings"
+  return "Align & Distribute Objects" & return & "TextPalette" & return & "Window Manager" & return & "Environment Viewer" & return & "Brush Settings" & return & "SVG Glyphs Browser"
 end xtPaletteNames
+
+-- IDE-27 (maintainer, 2026-12-31): may a part be dropped into the stack
+-- this object is in? Only into one open in a window of its own that can be
+-- edited (mode 1). A palette, the IDE's among them, a dialog, or a stack
+-- whose cantModify is true takes none until it is made topLevel, and
+-- modifiable, again.
+function xtTakesParts pObject
+  local tStack
+  if pObject is empty then return false
+  put xtEnvStackOf(pObject) into tStack
+  return the mode of tStack is 1
+end xtTakesParts
+
+-- IDE-27: a part dragged from a palette was dropped on this object: a copy
+-- of it goes on the card shown there, centered under the pointer, and is
+-- selected with the pointer tool, ready to move or resize. The result is
+-- the copy's long id, or empty where nothing may be dropped.
+command xtPlacePart pPart, pObject
+  local tStack, tNew
+  if not xtTakesParts(pObject) then return empty
+  put xtEnvStackOf(pObject) into tStack
+  copy pPart to tStack
+  put it into tNew
+  set the defaultStack to tStack
+  set the loc of tNew to the mouseLoc
+  choose pointer tool
+  select tNew
+  return tNew
+end xtPlacePart
 
 -- Show one of the IDE's palettes (IDE-20): "ide/<pFile>.xtstack.html",
 -- opened the first time; closing it keeps its stack, so the file is read

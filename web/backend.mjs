@@ -4314,7 +4314,7 @@ function cardPoint(el, e) {
  * give it. The messages go out one at a time, in order; dragMove only when
  * the one before has finished. It can't leave for another program yet.
  */
-function dragFrom(source, text, image, start, events) {
+function dragFrom(source, text, image, start, events, from) {
   const doc = start.target?.ownerDocument ?? start.view.document;
   const ghost = doc.createElement("div");
   ghost.className = "xt-drag-ghost";
@@ -4348,9 +4348,12 @@ function dragFrom(source, text, image, start, events) {
   const under = (e) => {
     const at = events.dropPlace?.(doc, e.clientX, e.clientY) ?? { doc, x: e.clientX, y: e.clientY };
     const el = at.doc.elementFromPoint(at.x, at.y)?.closest("[data-ref]");
-    return el && !el.closest(".xt-editing") ? { el, ref: el.dataset.ref, at: textPlace(el, at.x, at.y) } : null;
+    // DRG-8: a stack being edited hears it as its card, as its controls
+    // aren't in use; only front scripts get those messages.
+    return el ? { el, ref: el.dataset.ref, at: textPlace(el, at.x, at.y) } : null;
   };
-  const follow = (e) => {
+  const follow = (e, down = true) => {
+    tellPointer(from, e, down, events);
     Object.assign(ghost.style, { left: `${e.clientX + 10}px`, top: `${e.clientY + 10}px` });
     place = under(e);
     const ref = place?.ref ?? "";
@@ -4373,7 +4376,7 @@ function dragFrom(source, text, image, start, events) {
     /** The button came up, or (`dropped` false) the drag was given up. */
     async end(e, dropped) {
       ghost.remove();
-      if (dropped) follow(e);
+      if (dropped) follow(e, false);
       await queue;
       const to = place;
       if (dropped && to && events.drag(to.ref, "over", to.at === null ? {} : { at: toChars(to.el.value, to.at) }).accept) {
@@ -4479,6 +4482,20 @@ function screenPoint(el, e) {
   const screen = el.closest(".xt-screen") ?? el.ownerDocument.body;
   const r = screen.getBoundingClientRect();
   return { sx: Math.round(e.clientX - r.left), sy: Math.round(e.clientY - r.top) };
+}
+
+/**
+ * Tell the engine where the pointer is, and over what, from an event of the
+ * window that was pressed in: a drag or a release may be over another stack,
+ * in another system window (DRG-8, EVT-27). Without it `the mouseStack` and
+ * `the mouseControl` were empty from a release to the next move.
+ */
+function tellPointer(el, e, down, events) {
+  const doc = el.ownerDocument;
+  const at = events.dropPlace?.(doc, e.clientX, e.clientY) ?? { doc, x: e.clientX, y: e.clientY };
+  const over = at.doc.elementFromPoint(at.x, at.y)?.closest("[data-ref]");
+  const [x, y] = over ? cardPoint(over, { clientX: at.x, clientY: at.y }) : cardPoint(el, e);
+  events.pointer(x, y, down, false, { ...screenPoint(el, e), over: over?.dataset.ref ?? "", held: down ? 1 : 0 });
 }
 
 /**
@@ -4596,7 +4613,7 @@ function mouseMessages(el, ref, events) {
       clearInterval(timer);
       el.ownerDocument.addEventListener("keydown", giveUp, true);
       dragged = true;
-      drag = dragFrom(ref, text, image, m, events);
+      drag = dragFrom(ref, text, image, m, events, shownNow());
     };
     // The release comes to the window pressed in: a stack's own system
     // window, not always this page's (STA-11).
@@ -4657,8 +4674,7 @@ function mouseMessages(el, ref, events) {
       el.ownerDocument.removeEventListener("keydown", giveUp, true);
       // A redraw may have replaced the element: measure the one shown now.
       const shown = shownNow();
-      const [ux, uy] = cardPoint(shown, up);
-      events.pointer(ux, uy, false, false, screenPoint(shown, up));
+      tellPointer(shown, up, false, events);
       // A handler that changed what is shown (a `put` showing in the
       // message box, MSG-3) redraws the screen between press and release,
       // and a browser sends "click" only when both land on the same

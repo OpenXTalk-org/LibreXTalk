@@ -4144,10 +4144,16 @@ impl World {
         copied: &Copied,
         place: ObjId,
     ) -> Result<(ObjId, Vec<(ObjId, String)>), XtError> {
-        let holder = self.get(place).map(|o| o.kind).ok_or_else(gone)?;
+        let mut place = place;
+        let mut holder = self.get(place).map(|o| o.kind).ok_or_else(gone)?;
+        // CPY-13: a control copied to a stack goes on the card it shows.
+        if holder == ObjKind::Stack && !copied.is_card() {
+            place = self.shown_card(place).ok_or_else(gone)?;
+            holder = ObjKind::Card;
+        }
         if (holder == ObjKind::Stack) != copied.is_card() {
             return Err(XtError::new(
-                "Cards can be copied to a stack, and controls to a card or a group",
+                "Cards can be copied to a stack, and controls to a card, a group, or a stack",
             ));
         }
         let mut scripts = Vec::new();
