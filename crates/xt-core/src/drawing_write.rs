@@ -1416,7 +1416,7 @@ impl<'a> Writer<'a> {
                 // OpenXTalk draws its colors the other way round (10.5).
                 self.left_out.insert("gradient focal point".to_string());
             }
-            let focus = conical.then(|| [(fx - cx) / r, (fy - cy) / r, fr / r]);
+            let focus = conical.then_some([(fx - cx) / r, (fy - cy) / r, fr / r]);
             ([r, 0.0, 0.0, r, cx, cy], focus)
         } else {
             let (x1, y1) = (get("x1", "0%", whole.0), get("y1", "0%", whole.1));
