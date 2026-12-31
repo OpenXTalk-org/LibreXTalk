@@ -490,10 +490,11 @@ command swatchesDraw
 end swatchesDraw
 
 -- SWL-5: the gradients, each a name, a type, and its stops (offset,red,
--- green,blue,alpha) separated by semicolons. These are libreXTalk's own;
+-- green,blue,alpha) separated by semicolons, and maybe where it runs
+-- (SWL-14, xtGradientFrom). These are libreXTalk's own;
 -- the ones added follow (cGradients of this stack, the same lines).
 function swatchesGradients
-  local tG
+  local tG, tLinear, tLine
   put "Gray|linear|0,0,0,0,255;1,255,255,255,255" & return after tG
   put "Fade|linear|0,0,0,0,255;1,0,0,0,0" & return after tG
   put "Sky|linear|0,30,80,170,255;1,170,215,255,255" & return after tG
@@ -508,6 +509,15 @@ function swatchesGradients
   put "Sun|radial|0,255,250,200,255;0.5,255,190,40,255;1,230,80,0,255" & return after tG
   put "Ball|radial|0,255,255,255,255;0.3,120,160,255,255;1,10,30,90,255" & return after tG
   put "Cone|conical|0,255,0,0,255;0.33,0,255,0,255;0.67,0,0,255,255;1,255,0,0,255" after tG
+  -- SWL-14: each linear one from edge to edge, across and then down.
+  put tG into tLinear
+  filter tLinear with "*|linear|*"
+  repeat for each line tLine in tLinear
+    put return & swatchesNamed(tLine, "horizontal") & "|0,0.5,1,0.5,0,1" after tG
+  end repeat
+  repeat for each line tLine in tLinear
+    put return & swatchesNamed(tLine, "vertical") & "|0.5,0,0.5,1,1,0" after tG
+  end repeat
   -- SWL-8: GIMP gradient files from the palettes folder, then opened ones.
   repeat for each line tLine in swatchesFolderGradients()
     put return & tLine after tG
@@ -515,6 +525,13 @@ function swatchesGradients
   if the cGradients of this stack is not empty then put return & the cGradients of this stack after tG
   return tG
 end swatchesGradients
+
+-- A gradient line with a word added to its name.
+function swatchesNamed pLine, pWord
+  set the itemDelimiter to "|"
+  put " " & pWord after item 1 of pLine
+  return pLine
+end swatchesNamed
 
 -- SWL-8: a GIMP gradient file (.ggr, GIMP's own format; nothing to do with
 -- the GPL license) as a gradient line: its name, "linear", and its stops.
@@ -624,12 +641,6 @@ command swatchesOpenGradientFile
   swatchesDrawGradients
 end swatchesOpenGradientFile
 
--- A gradient line's stops as a ramp: one stop a line.
-function swatchesRamp pStops
-  replace ";" with return in pStops
-  return pStops
-end swatchesRamp
-
 -- Four tiles a row, each showing its gradient.
 command swatchesDrawGradients
   local tLine, tN, tW, tX, tY, tG, tA, tRows
@@ -654,8 +665,7 @@ command swatchesDrawGradients
     set the opaque of tG to true
     set the foreColor of tG to "128,128,128"
     set the rect of tG to tX & "," & tY & "," & (tX + tW - 4) & "," & (tY + 22)
-    set the fillGradient["type"] of tG to tA[2]
-    set the fillGradient["ramp"] of tG to swatchesRamp(tA[3])
+    set the fillGradient of tG to xtGradientFrom(tLine, the rect of tG)
     set the tooltip of tG to tA[1]
     set the cGradient of tG to tLine
     add 1 to tN
@@ -670,12 +680,14 @@ end swatchesDrawGradients
 
 -- The selected graphic's fill gradient as a new tile.
 command swatchesAddGradient
-  local tObj, tRamp, tLine
+  local tObj, tRamp, tLine, tRuns
   repeat for each line tObj in the selectedObject
     if word 1 of tObj is "graphic" and the fillGradient["ramp"] of tObj is not empty then
       put the fillGradient["ramp"] of tObj into tRamp
       replace return with ";" in tRamp
       put "Added|" & the fillGradient["type"] of tObj & "|" & tRamp into tLine
+      put xtGradientRuns(the fillGradient of tObj, the rect of tObj) into tRuns
+      if tRuns is not empty then put "|" & tRuns after tLine
       exit repeat
     end if
   end repeat
@@ -696,17 +708,10 @@ end swatchesAddGradient
 -- Set a gradient line on an object: its backGradient (a graphic's fill),
 -- or its foreGradient (a graphic's line).
 command swatchesSetGradient pObj, pLine, pFore
-  local tA
-  put pLine into tA
-  split tA by "|"
   if pFore then
-    set the foreGradient of pObj to empty
-    set the foreGradient["type"] of pObj to tA[2]
-    set the foreGradient["ramp"] of pObj to swatchesRamp(tA[3])
+    set the foreGradient of pObj to xtGradientFrom(pLine, the rect of pObj)
   else
-    set the backGradient of pObj to empty
-    set the backGradient["type"] of pObj to tA[2]
-    set the backGradient["ramp"] of pObj to swatchesRamp(tA[3])
+    set the backGradient of pObj to xtGradientFrom(pLine, the rect of pObj)
     set the opaque of pObj to true
   end if
 end swatchesSetGradient

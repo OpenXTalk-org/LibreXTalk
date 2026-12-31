@@ -397,6 +397,51 @@ function xtTakesParts pObject
   return the mode of tStack is 1
 end xtTakesParts
 
+-- SWL-14: a gradient of the Color Swatches palette, as the settings of a
+-- fillGradient or backGradient for an object with this rect. The line is a
+-- name, a type, its stops separated by semicolons, and maybe where it runs:
+-- the x and y of its from, to, and via points as parts of the rect, 0 to 1.
+-- Without those it has the points a new gradient gets (GRD-2).
+function xtGradientFrom pLine, pRect
+  local tA, tG, tW, tH, tKey, tAt
+  split pLine by "|"
+  put pLine[2] into tG["type"]
+  put pLine[3] into tA
+  replace ";" with return in tA
+  put tA into tG["ramp"]
+  put pLine[4] into tAt
+  if tAt is not empty then
+    put item 3 of pRect - item 1 of pRect into tW
+    put item 4 of pRect - item 2 of pRect into tH
+    repeat for each item tKey in "from,to,via"
+      put round(item 1 of pRect + item 1 of tAt * tW) & "," & round(item 2 of pRect + item 2 of tAt * tH) into tG[tKey]
+      delete item 1 to 2 of tAt
+    end repeat
+  end if
+  return tG
+end xtGradientFrom
+
+-- SWL-14: where the gradient pG runs in the rect, as xtGradientFrom reads
+-- it; empty for the points a new gradient gets.
+function xtGradientRuns pG, pRect
+  local tW, tH, tKey, tAt, tUsual, tSame
+  put max(1, item 3 of pRect - item 1 of pRect) into tW
+  put max(1, item 4 of pRect - item 2 of pRect) into tH
+  put "0.5,0.5,0.875,0.5,0.5,0.875" into tUsual
+  repeat for each item tKey in "from,to,via"
+    put round((item 1 of pG[tKey] - item 1 of pRect) / tW * 1000) / 1000 & "," after tAt
+    put round((item 2 of pG[tKey] - item 2 of pRect) / tH * 1000) / 1000 & "," after tAt
+  end repeat
+  delete last char of tAt
+  put true into tSame
+  repeat with i = 1 to 6
+    -- A point is a whole pixel, so it can be up to one off.
+    if abs(item i of tAt - item i of tUsual) * (item ((i + 1) mod 2 + 1) of (tW & "," & tH)) > 1 then put false into tSame
+  end repeat
+  if tSame then return empty
+  return tAt
+end xtGradientRuns
+
 -- IDE-27: a part dragged from a palette was dropped on this object: a copy
 -- of it goes on the card shown there, centered under the pointer, and is
 -- selected with the pointer tool, ready to move or resize. The result is

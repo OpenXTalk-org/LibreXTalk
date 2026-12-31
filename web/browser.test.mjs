@@ -8819,16 +8819,58 @@ hide message box`);
   await page.waitFor(`(window.xtUi?.puts ?? []).filter((m) => m === "button").length === 2`, { what: "the button again" });
 });
 
+test("the Color Swatches palette has horizontal and vertical gradients, which run edge to edge on any object", { skip }, async () => {
+  // SWL-14.
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+create button "Btn"
+set the rect of button "Btn" to 40,20,140,60
+create graphic "Box"
+set the rect of graphic "Box" to 40,80,240,140
+create graphic "Slant"
+set the rect of graphic "Slant" to 260,80,360,130
+set the fillGradient["ramp"] of graphic "Slant" to "0,255,0,0,255" & return & "1,0,0,255,255"
+set the fillGradient["from"] of graphic "Slant" to "260,80"
+set the fillGradient["to"] of graphic "Slant" to "360,130"
+put the long id of graphic "Slant" into tSlant
+put the long id of button "Btn" into tBtn
+put the long id of graphic "Box" into tBox
+open stack "tools.xtstack.html"
+palette stack "Tools"
+open stack "swatches.xtstack.html"
+palette stack "Color Swatches"
+put "Color Swatches" into tPal
+dispatch "swatchesShowKind" to stack tPal with "Gradients"
+put the cGradient of graphic "gradient 15" of stack tPal into tAcross
+put the cGradient of graphic "gradient 25" of stack tPal into tDown
+dispatch "swatchesSetGradient" to stack tPal with tBtn, tAcross, false
+dispatch "swatchesSetGradient" to stack tPal with tBox, tDown, false
+put the tooltip of graphic "gradient 15" of stack tPal & slash & the tooltip of graphic "gradient 34" of stack tPal into tSaid
+put slash & the backGradient["from"] of tBtn && the backGradient["to"] of tBtn after tSaid
+put slash & the fillGradient["from"] of tBox && the fillGradient["to"] of tBox after tSaid
+dispatch "toolsSwatchSet" to stack "Tools" with "gfill", tDown
+put slash & the fillGradient["from"] of the templateGraphic && the fillGradient["to"] of the templateGraphic && the rect of the templateGraphic after tSaid
+select tSlant
+dispatch "swatchesAddGradient" to stack tPal
+put slash & the cGradients of stack tPal after tSaid
+put tSaid
+`);
+  await waitForMessage(page, "Gray horizontal/Copper vertical/40,40 140,40/140,80 140,140/50,0 50,100 0,0,100,100/Added|linear|0.00000,255,0,0,255;1.00000,0,0,255,255|0,0,1,1,0.5,0.88");
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-runs.png`, Buffer.from(data, "base64"));
+  }
+});
+
 test("the Color Swatches palette reads GIMP gradient files from the palettes folder", { skip }, async () => {
   // SWL-8: the folder's librextalk-dawn.ggr is a tile after the built-in
   // gradients; each segment gives stops at its ends and its middle.
   const page = await pageWith(`set the topLeft of this stack to 560,160
 open stack "swatches.xtstack.html"
 dispatch "swatchesShowKind" to stack "Color Swatches" with "Gradients"
-put the cGradient of graphic "gradient 15" of stack "Color Swatches"
+put the cGradient of graphic "gradient 35" of stack "Color Swatches"
 `);
   await waitForMessage(page, "Dawn|linear|0,26,26,77,255;0.4,128,64,77,255;0.6,230,102,77,255;0.8,243,166,115,255;1,255,230,153,255");
-  assert.equal(await page.eval(`document.querySelector('[data-name="gradient 15"]')?.title`), "Dawn");
+  assert.equal(await page.eval(`document.querySelector('[data-name="gradient 35"]')?.title`), "Dawn");
 });
 
 test("a part gone from under the mouse is left before the next is entered", { skip }, async () => {
