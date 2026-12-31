@@ -5845,11 +5845,44 @@ impl World {
         Ok(())
     }
 
+    /// IMG-24: an image's id can be set, as in OpenXTalk, so that icons keep
+    /// their numbers. OpenXTalk leaves it to scripts not to take one that is
+    /// in use in the stack; here that is an error, as one of the two objects
+    /// couldn't be found any more.
+    fn set_image_id(&mut self, id: ObjId, value: &str) -> Result<(), XtError> {
+        let new: i64 = value
+            .trim()
+            .parse()
+            .ok()
+            .filter(|n| *n > 0)
+            .ok_or_else(|| XtError::new("The id of an image is a whole number from 1"))?;
+        let stack = self.stack_of(id).ok_or_else(gone)?;
+        let old = self.get(id).ok_or_else(gone)?.id;
+        if new == old {
+            return Ok(());
+        }
+        if self.by_id.contains_key(&(stack, new)) {
+            return Err(XtError::new(format!(
+                "Another object of this stack has the id {new}"
+            )));
+        }
+        self.by_id.remove(&(stack, old));
+        self.by_id.insert((stack, new), id);
+        self.get_mut(id).ok_or_else(gone)?.id = new;
+        // The next object made gets a higher one: ids aren't used again.
+        let last = self.next_ids.entry(stack).or_insert(0);
+        *last = (*last).max(new);
+        Ok(())
+    }
+
     /// Set a property, without the PRT-17 and PRT-18 links between
     /// properties that `set_prop` keeps.
     fn set_prop_plain(&mut self, id: ObjId, name: &str, value: &str) -> Result<(), XtError> {
         let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
+        if key == "id" && kind == ObjKind::Image {
+            return self.set_image_id(id, value);
+        }
         if matches!(
             key.as_str(),
             "id" | "number"

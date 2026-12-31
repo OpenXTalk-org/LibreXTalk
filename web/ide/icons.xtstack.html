@@ -213,7 +213,12 @@ on mouseUp
    if it is empty then exit mouseUp
    put it into tName
    put textEncode(tSVG, "UTF-8") into url ("binfile:" & tName)
-   if the result is not empty then answer "The icon couldn't be saved:" && the result
+   if the result is not empty then
+      answer "The icon couldn't be saved:" && the result
+      exit mouseUp
+   end if
+   xtOfferFile tName
+   if the result is not empty then answer the result
 end mouseUp
 </script>
     </xt-graphic>

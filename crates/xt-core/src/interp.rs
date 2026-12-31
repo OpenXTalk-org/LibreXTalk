@@ -7433,6 +7433,10 @@ impl Interpreter {
                         self.push(value);
                         return Ok(());
                     }
+                    if let Some(value) = self.pack_function(name, &args)? {
+                        self.push(value);
+                        return Ok(());
+                    }
                 }
                 // `shell(command)` runs a command and waits for it.
                 // `files(path)` and `folders(path)` (FLD-2), as LiveCode 8
@@ -9484,7 +9488,17 @@ impl Interpreter {
         }
 
         let (list, holders) = if kind == ObjKind::Stack {
-            (self.world.stacks.clone(), Vec::new())
+            // `stack "Resources" of stack "Main"` (SUB-4): only its
+            // substacks, as other stacks may have one of the same name.
+            let list = match &container {
+                Some(c) => {
+                    let c = self.world.lookup_ref(c)?;
+                    let home = self.world.stack_of(c).ok_or_else(object_gone)?;
+                    self.world.substacks(self.world.mainstack(home))
+                }
+                None => self.world.stacks.clone(),
+            };
+            (list, Vec::new())
         } else {
             let parent = self.container_for(kind, container)?;
             layer = self.layer_meant(kind, parent, layer);
@@ -13589,12 +13603,54 @@ impl Interpreter {
             .find_map(|stack| within(&self.world, stack, name))
     }
 
-    /// Every stack in memory, the object's own first.
+    /// Every stack in memory, in the order OXT's Dictionary gives for icons
+    /// (ICN-3): the object's own, its mainstack, that one's substacks, then
+    /// the others. A stack may come twice, which finds nothing new.
     fn stacks_from(&self, owner: ObjId) -> impl Iterator<Item = ObjId> + '_ {
         let home = self.world.stack_of(owner);
-        let others = self.world.stacks.iter().copied();
+        let main = home.map(|s| self.world.mainstack(s));
+        let family = main.map(|m| self.world.substacks(m)).unwrap_or_default();
         home.into_iter()
-            .chain(others.filter(move |s| Some(*s) != home))
+            .chain(main)
+            .chain(family)
+            .chain(self.world.stacks.iter().copied())
+    }
+
+    /// A picture pack's pictures for scripts (PIC-3): `xtPackNumbers(kind)`
+    /// is the numbers of its icons, patterns, cursors, or brushes, one a
+    /// line, and `xtPackPicture(kind, number)` is one's file, empty if there
+    /// is none.
+    fn pack_function(&self, name: &str, args: &[Value]) -> Result<Option<Value>, XtError> {
+        let one = name.eq_ignore_ascii_case("xtPackPicture");
+        if !one && !name.eq_ignore_ascii_case("xtPackNumbers") {
+            return Ok(None);
+        }
+        let word = args.first().map(|a| a.text().to_lowercase());
+        let kind = match word.as_deref().unwrap_or("") {
+            "icon" => PictureKind::Icon,
+            "pattern" => PictureKind::Pattern,
+            "cursor" => PictureKind::Cursor,
+            "brush" => PictureKind::Brush,
+            _ => {
+                return Err(XtError::new(format!(
+                    "{name} needs icon, pattern, cursor, or brush"
+                )))
+            }
+        };
+        if !one {
+            let numbers: Vec<String> = self
+                .pictures
+                .numbers(kind)
+                .iter()
+                .map(|n| n.to_string())
+                .collect();
+            return Ok(Some(Value::from(numbers.join("\n"))));
+        }
+        let number = args.get(1).and_then(|n| n.text().trim().parse().ok());
+        let picture = number.and_then(|n| self.pictures.get(kind, n));
+        Ok(Some(picture.map_or_else(Value::default, |p| {
+            Value::Data(Rc::new(Bytes::new(p.bytes.clone())))
+        })))
     }
 
     /// The snippets in use (IDE-9): the person's, then the standard ones.

@@ -59,6 +59,13 @@ impl Pictures {
         Ok(())
     }
 
+    /// The numbers of the pictures of a kind, in order (PIC-3).
+    pub fn numbers(&self, kind: PictureKind) -> Vec<i64> {
+        let mut out: Vec<i64> = self.0.keys().filter(|k| k.0 == kind).map(|k| k.1).collect();
+        out.sort_unstable();
+        out
+    }
+
     pub fn get(&self, kind: PictureKind, number: i64) -> Option<&Picture> {
         self.0.get(&(kind, number))
     }

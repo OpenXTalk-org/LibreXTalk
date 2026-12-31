@@ -3649,6 +3649,105 @@ set the opaque of button "Push" to false`);
   assert.equal(await color("Push"), "rgba(0, 0, 0, 0)");
 });
 
+test("the Image Library places pictures, makes them buttons' icons, and keeps libraries of one's own", { skip }, async () => {
+  // IDE-29, IDE-30.
+  const page = await pageWith(`set the rect of this stack to "560,40,860,300"
+set the name of this stack to "To"
+create button "Btn"
+set the rect of button "Btn" to 160,20,260,90
+create stack "Bar"
+set the rect of stack "Bar" to "560,350,860,440"
+create button "Tell"
+set the rect of button "Tell" to 10,10,90,34
+set the script of button "Tell" to "on mouseUp; put the icon of button 1 of card 1 of stack " & quote & "To" & quote & " && the number of images of card 1 of stack " & quote & "To" & quote & " && the substacks of stack " & quote & "To" & quote & " into t; if there is a stack " & quote & "Resources" & quote & " then put space & the number of images of card 1 of stack " & quote & "Resources" & quote & " after t; put t; end mouseUp"
+palette stack "Bar"
+xtShowPalette "images", "Image Library"
+set the rect of stack "Image Library" to "20,24,340,300"
+hide message box
+go stack "To"
+choose browse tool`);
+  const middle = (name) => page.eval(`(() => { const r = document.querySelector('[data-name="${name}"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  await page.waitFor(`!!document.querySelector('[data-name="cell 4"]')`, { what: "the pictures" }).catch(async (e) => { throw new Error(e.message + JSON.stringify(await consoleLines(page))); });
+  const drag = async (from, [x, y]) => {
+    const [sx, sy] = await middle(from);
+    await page.mouse("mousePressed", sx, sy);
+    await new Promise((r) => setTimeout(r, 200));
+    await page.mouse("mouseMoved", sx + 10, sy + 10, { buttons: 1 });
+    await page.waitFor(`document.querySelector(".xt-drag-ghost")`, { what: "the drag" });
+    for (const d of [2, 1, 0]) {
+      await page.mouse("mouseMoved", x + d, y, { buttons: 1 });
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    await page.mouse("mouseReleased", x, y);
+    await new Promise((r) => setTimeout(r, 400));
+  };
+  const tell = async (expected) => {
+    await page.eval("xtUi.puts.length = 0");
+    await page.click('[data-name="Tell"]');
+    await waitForMessage(page, expected).catch(async (e) => {
+      const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+      writeFileSync(`${process.env.XT_SHOT}-dbg.png`, Buffer.from(data, "base64"));
+      throw new Error(e.message + JSON.stringify([await consoleLines(page), await page.eval("xtUi.puts")]));
+    });
+  };
+  const btn = await middle("Btn");
+  await drag("cell 2", btn);
+  await tell("200001 0 Resources 1");
+  // Dropped again, the same picture isn't kept twice.
+  await drag("cell 2", btn);
+  await tell("200001 0 Resources 1");
+  await drag("cell 3", btn);
+  await tell("200002 0 Resources 2");
+  await drag("cell 4", [btn[0], btn[1] + 120]);
+  await tell("200002 1 Resources 2");
+  await page.click('[data-name="Next"]');
+  await page.waitFor(`/^(?!1 -).* of 507/.test(document.querySelector('[data-name="Range"]').value.trim())`, { what: "the next page" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-images.png`, Buffer.from(data, "base64"));
+  }
+  // A library of one's own: made, filled with the image just placed (it is
+  // selected), emptied, filled again, and saved in OpenXTalk's format.
+  const library = async (item) => {
+    const [x, y] = await page.eval(`(() => { const r = document.querySelector('[data-name="Library"]').getBoundingClientRect(); return [r.right - 6, r.top + r.height / 2]; })()`);
+    await page.mouse("mousePressed", x, y);
+    await page.mouse("mouseReleased", x, y);
+    await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the Library menu" });
+    await page.click({ selector: ".xt-menu-item", text: item });
+  };
+  const press = async (label) => {
+    await page.waitFor(`document.querySelector("dialog[open]")`, { what: `the dialog with ${label}` });
+    await page.click({ selector: "dialog[open] button", text: label });
+    await page.waitFor(`!document.querySelector("dialog[open]")`, { what: "the dialog closed" });
+  };
+  const range = (text) => page.waitFor(`document.querySelector('[data-name="Range"]').value.trim() === "${text}"`, { what: text });
+  await library("New Library...");
+  await press("OK");
+  await range("No pictures");
+  await library("Add the Selected Images");
+  await range("1 - 1 of 1");
+  await library("Remove the Picture...");
+  await press("Remove");
+  await range("No pictures");
+  await library("Add the Selected Images");
+  await range("1 - 1 of 1");
+  assert.match(await page.eval("xtUnsavedStacks()"), /^My Images$/m);
+  // STA-29: a web page offers what was saved as a download.
+  await page.eval(`globalThis.offered = []; HTMLAnchorElement.prototype.click = function () { offered.push(this.download); }`);
+  await library("Save Library As...");
+  await press("OK");
+  await page.waitFor(`offered[0] === "My Images.oxtstack"`, { what: "the saved library" });
+  assert.doesNotMatch(await page.eval("xtUnsavedStacks()"), /My Images|Image Library/);
+  await library("Save the Picture As...");
+  await press("OK");
+  await page.waitFor(`offered[1] === "MetaCard icon 304.png"`, { what: "the saved picture" });
+  // A picture of the library keeps its number as an icon, if it is free.
+  await drag("cell 1", btn);
+  await tell("200003 1 Resources 3");
+  const errors = (await consoleLines(page)).filter((line) => /error|warning/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
 test("the Unicode Glyph Browser turns pages, and a click on a character copies it and types it", { skip }, async () => {
   // IDE-28: it goes where the insertion point was, in another stack.
   const page = await pageWith(`create field "F"

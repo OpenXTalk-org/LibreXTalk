@@ -382,7 +382,7 @@ end xtIdeStack
 
 -- The stacks of the IDE's palettes in the ide folder (IDE-20).
 function xtPaletteNames
-  return "Align & Distribute Objects" & return & "TextPalette" & return & "Window Manager" & return & "Environment Viewer" & return & "Brush Settings" & return & "SVG Icon Browser" & return & "Unicode Glyph Browser"
+  return "Align & Distribute Objects" & return & "TextPalette" & return & "Window Manager" & return & "Environment Viewer" & return & "Brush Settings" & return & "SVG Icon Browser" & return & "Image Library" & return & "Unicode Glyph Browser"
 end xtPaletteNames
 
 -- IDE-27 (maintainer, 2026-12-31): may a part be dropped into the stack
@@ -413,6 +413,80 @@ command xtPlacePart pPart, pObject
   select tNew
   return tNew
 end xtPlacePart
+
+-- IDE-30 (maintainer, 2026-12-31): make a picture a button's icon. Icons
+-- are found by number, so a copy of the picture is kept in a substack of
+-- the button's own file, "Resources", made when there is none: the button
+-- has its icon wherever the file is opened. A picture that is there
+-- already is used again. The copy keeps its id, or pId, where the file has
+-- no object of that number, and else gets one from 200001, the numbers
+-- OpenXTalk leaves to applications. The result is the icon's id, or empty
+-- where nothing may be changed (IDE-27).
+command xtPictureAsIcon pPicture, pButton, pId
+  local tMain, tStore, tWas, tId, tCopy, tText, tSVG
+  if not xtTakesParts(pButton) then return empty
+  put the long id of pButton into pButton
+  put the long id of pPicture into pPicture
+  put the text of pPicture into tText
+  put the svgXML of pPicture into tSVG
+  put xtEnvStackOf(pButton) into tMain
+  if the owner of tMain is not empty then put the owner of tMain into tMain
+  put the long id of tMain into tMain
+  lock screen
+  if there is no stack "Resources" of tMain then
+    put the long id of this stack into tWas
+    lock messages
+    create invisible stack "Resources"
+    put the long id of it into tStore
+    set the mainStack of tStore to the short name of tMain
+    close stack tStore
+    set the defaultStack to tWas
+    unlock messages
+  end if
+  put the long id of stack "Resources" of tMain into tStore
+  repeat with i = 1 to the number of images of card 1 of tStore
+    if the text of image i of card 1 of tStore is tText and the svgXML of image i of card 1 of tStore is tSVG then
+      put the id of image i of card 1 of tStore into tId
+      exit repeat
+    end if
+  end repeat
+  if tId is empty then
+    put pId into tId
+    if tId is empty then put the short id of pPicture into tId
+    if tId is not an integer or tId <= 1000 or xtImageIdUsed(tId, tMain) then
+      put 200001 into tId
+      repeat while xtImageIdUsed(tId, tMain)
+        add 1 to tId
+      end repeat
+    end if
+    copy pPicture to tStore
+    put it into tCopy
+    set the visible of tCopy to true
+    set the id of tCopy to tId
+  end if
+  set the icon of pButton to tId
+  unlock screen
+  return tId
+end xtPictureAsIcon
+
+-- STA-29: on a web page, a file a palette just saved is offered as a
+-- download too; a native app wrote it where the person chose. The result
+-- is empty, or why it couldn't be.
+command xtOfferFile pPath
+  replace "\" with "\\" in pPath
+  replace quote with "\" & quote in pPath
+  do "xtOfferSavedStack(" & quote & pPath & quote & ")" as javascript
+  return the result
+end xtOfferFile
+
+-- Would an icon's number be taken for another image of the file?
+function xtImageIdUsed pId, pMain
+  if there is an image id pId of pMain then return true
+  repeat with i = 1 to the number of lines of the substacks of pMain
+    if there is an image id pId of stack (line i of the substacks of pMain) of pMain then return true
+  end repeat
+  return false
+end xtImageIdUsed
 
 -- Show one of the IDE's palettes (IDE-20): "ide/<pFile>.xtstack.html",
 -- opened the first time; closing it keeps its stack, so the file is read

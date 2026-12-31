@@ -288,6 +288,8 @@ An icon goes only into a stack you can edit. Palettes, the ones that come with l
 
 ## Characters you can't type
 
+**Tools > Image Library** shows sets of pictures: the ones that come with libreXTalk, those in your open stacks, and libraries of your own. Drag a picture into a stack to place it, or onto a button to make it the button's icon; the button's stack then keeps a copy in a substack named "Resources". The **Library** menu makes a library, adds picture files or the images you selected, removes one, and saves it. A library saved as `.oxtstack` works in OpenXTalk too.
+
 **Tools > Unicode Glyph Browser** shows every character of Unicode, a block at a time, in the font you choose. Click a place in one of your fields, then click a character: it is typed there, and copied too, so you can paste it elsewhere.
 
 ## Seeing and changing any setting

@@ -1,0 +1,676 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="libreXTalk">
+<meta name="xt-format" content="1">
+<title>Image Library</title>
+</head>
+<body>
+<xt-stack id="7961" name="Image Library" label="Image Library" rect="60,60,360,480" minwidth="250" minheight="260">
+<script type="text/x-xtalk">
+-- The Image Library (IDE-29, IDE-30; maintainer, 2026-12-31): looks through
+-- sets of pictures, places them in stacks and as buttons' icons, and makes,
+-- fills, and saves libraries of one's own. Written for libreXTalk, from the
+-- maintainer's description and the layout of a library file of theirs.
+on preOpenStack
+   if the shiftKey is "down" or the optionKey is "down" then
+      set the style of this stack to "topLevel"
+   else
+      set the style of this stack to "palette"
+   end if
+   pass preOpenStack
+end preOpenStack
+</script>
+  <xt-card id="1002" cantselect="true">
+<script type="text/x-xtalk">
+-- The set shown: "pack icon", or the long id of a stack; its pictures, a
+-- line each ("icon 302", or an image's long id), those the Search field's
+-- text is in; and the first one on the page shown.
+local sSet, sItems, sFirst, sPicked, sColumns, sRows
+-- The stacks in the Set menu's lines, and the libraries opened or made
+-- here, by long id: their windows are closed, but they stay in memory.
+local sMenuSets, sLibraries, sChanged, sDragging
+constant kCell = 48
+
+on openCard
+   ilInk
+   ilLayOut the width of this stack, the height of this stack
+   if sSet is empty then
+      put "pack icon" into sSet
+      set the label of button "Set" of me to "MetaCard Icons"
+   end if
+   -- A stack's pictures may have changed while this was closed.
+   ilList
+end openCard
+
+-- The Set menu, made when it is pressed: stacks come and go.
+command ilFillMenu
+   local tText, tStack, tName
+   put "MetaCard Icons" & return & "MetaCard Patterns" & return & "MetaCard Cursors" & return & "MetaCard Brushes" into tText
+   put "pack icon" & return & "pack pattern" & return & "pack cursor" & return & "pack brush" into sMenuSets
+   ilForgetGone
+   if sLibraries is not empty then
+      put return & "-" after tText
+      put return & "-" after sMenuSets
+      repeat for each line tStack in sLibraries
+         put return & ilMenuName(tStack) after tText
+         put return & tStack after sMenuSets
+      end repeat
+   end if
+   put empty into tName
+   repeat for each line tStack in the openStacks
+      if xtIdeStack(tStack) or tStack is the short name of this stack then next repeat
+      put the long id of stack tStack into tStack
+      if tStack is among the lines of sLibraries then next repeat
+      if tName is empty then
+         put return & "-" after tText
+         put return & "-" after sMenuSets
+      end if
+      put "some" into tName
+      put return & ilMenuName(tStack) after tText
+      put return & tStack after sMenuSets
+      repeat with i = 1 to the number of lines of the substacks of tStack
+         put return & "   " & ilMenuName(stack (line i of the substacks of tStack) of tStack) after tText
+         put return & the long id of stack (line i of the substacks of tStack) of tStack after sMenuSets
+      end repeat
+   end repeat
+   put tText into button "Set" of me
+end ilFillMenu
+
+function ilMenuSets
+   return sMenuSets
+end ilMenuSets
+
+function ilMenuName pStack
+   local tName
+   put the short name of pStack into tName
+   replace "/" with "-" in tName
+   replace "&" with "&&" in tName
+   if tName begins with "-" or tName begins with "(" or tName begins with "!" then put space before tName
+   return tName
+end ilMenuName
+
+command ilForgetGone
+   local tKept
+   repeat for each line tStack in sLibraries
+      if there is a tStack then put tStack & return after tKept
+   end repeat
+   if tKept is not empty then delete the last char of tKept
+   put tKept into sLibraries
+end ilForgetGone
+
+command ilShowSet pSet
+   put pSet into sSet
+   if word 1 of pSet is "pack" then
+      set the label of button "Set" of me to "MetaCard" && toUpper(char 1 of word 2 of pSet) & char 2 to -1 of word 2 of pSet & "s"
+   else
+      set the label of button "Set" of me to the short name of pSet
+   end if
+   put 1 into sFirst
+   put empty into sPicked
+   put empty into field "Search" of me
+   ilList
+end ilShowSet
+
+-- What is in the set and has the text looked for in its name or number.
+command ilList
+   local tWanted, tImage, tKind
+   put empty into sItems
+   put field "Search" of me into tWanted
+   if word 1 of sSet is "pack" then
+      put word 2 of sSet into tKind
+      repeat for each line tImage in xtPackNumbers(tKind)
+         if tWanted is empty or tWanted is in tImage then put tKind && tImage & return after sItems
+      end repeat
+   else if there is a sSet then
+      repeat with c = 1 to the number of cards of sSet
+         repeat with i = 1 to the number of images of card c of sSet
+            put the long id of image i of card c of sSet into tImage
+            -- A background's images are on many cards.
+            if tImage is among the lines of sItems then next repeat
+            if the text of tImage is empty and the svgXML of tImage is empty then next repeat
+            if tWanted is empty or tWanted is in the short name of tImage or tWanted is the short id of tImage then put tImage & return after sItems
+         end repeat
+      end repeat
+   end if
+   if sItems is not empty then delete the last char of sItems
+   if sPicked is not among the lines of sItems then put empty into sPicked
+   if sFirst is empty or sFirst > the number of lines of sItems then put 1 into sFirst
+   ilDraw
+end ilList
+
+-- What an item's picture is: into the image given, at its own size or, if
+-- pBox is a side in points, made to fit there.
+command ilFill pImage, pItem, pBox
+   local tWide, tHigh, tScale, tMiddle
+   put the loc of pImage into tMiddle
+   if word 1 of pItem is not "image" then
+      set the svgXML of pImage to empty
+      set the text of pImage to xtPackPicture(word 1 of pItem, word 2 of pItem)
+      put item 2 of xtPictureInfo(the text of pImage) into tWide
+      put item 3 of xtPictureInfo(the text of pImage) into tHigh
+   else
+      if the svgXML of pItem is not empty then
+         set the svgXML of pImage to the svgXML of pItem
+      else
+         set the svgXML of pImage to empty
+         set the text of pImage to the text of pItem
+      end if
+      put the width of pItem into tWide
+      put the height of pItem into tHigh
+   end if
+   if pBox is not empty and tWide > 0 and tHigh > 0 then
+      put min(1, pBox / tWide, pBox / tHigh) into tScale
+      put max(1, round(tWide * tScale)) into tWide
+      put max(1, round(tHigh * tScale)) into tHigh
+   end if
+   set the width of pImage to tWide
+   set the height of pImage to tHigh
+   set the loc of pImage to tMiddle
+end ilFill
+
+function ilName pItem
+   if word 1 of pItem is "image" then return the short name of pItem
+   return "MetaCard" && pItem
+end ilName
+
+-- The page of pictures from sFirst on.
+command ilDraw
+   local tCell, tItem, tCount, tEach, tTo
+   put the number of lines of sItems into tCount
+   put sColumns * sRows into tEach
+   if tEach is empty or tEach < 1 then exit ilDraw
+   lock screen
+   repeat with i = 1 to max(tEach, the number of images of group "Grid" of me)
+      put "cell " & i into tCell
+      if there is no image tCell of group "Grid" of me then
+         create image tCell in group "Grid" of me
+         set the lockLocation of image tCell of group "Grid" of me to false
+         set the threeD of image tCell of group "Grid" of me to false
+         set the showBorder of image tCell of group "Grid" of me to false
+      end if
+      put empty into tItem
+      if i <= tEach and sFirst + i - 1 <= tCount then put line (sFirst + i - 1) of sItems into tItem
+      if tItem is empty then
+         set the visible of image tCell of group "Grid" of me to false
+         set the cItem of image tCell of group "Grid" of me to empty
+      else
+         set the loc of image tCell of group "Grid" of me to ilCellLoc(i)
+         ilFill the long id of image tCell of group "Grid" of me, tItem, kCell - 10
+         set the cItem of image tCell of group "Grid" of me to tItem
+         set the tooltip of image tCell of group "Grid" of me to ilName(tItem)
+         set the visible of image tCell of group "Grid" of me to true
+      end if
+   end repeat
+   put min(tCount, sFirst + tEach - 1) into tTo
+   if tCount is 0 then
+      put "No pictures" into field "Range" of me
+   else
+      put sFirst & " - " & tTo && "of" && tCount into field "Range" of me
+   end if
+   set the enabled of button "Previous" of me to sFirst > 1
+   set the enabled of button "Next" of me to tTo < tCount
+   ilMark
+   unlock screen
+end ilDraw
+
+function ilCellLoc pN
+   local tLeft, tTop
+   put item 1 of the rect of graphic "Paper" of me into tLeft
+   put item 2 of the rect of graphic "Paper" of me into tTop
+   add (the width of graphic "Paper" of me - sColumns * kCell) div 2 to tLeft
+   return tLeft + ((pN - 1) mod sColumns) * kCell + kCell div 2, tTop + 4 + ((pN - 1) div sColumns) * kCell + kCell div 2
+end ilCellLoc
+
+-- The frame around the picture picked, and what the Info line says of it.
+command ilMark
+   local tAt, tLoc
+   if sPicked is not empty then put lineOffset(sPicked, sItems) - sFirst + 1 into tAt
+   if tAt is empty or tAt < 1 or tAt > sColumns * sRows then
+      set the visible of graphic "Frame" of me to false
+   else
+      put ilCellLoc(tAt) into tLoc
+      set the rect of graphic "Frame" of me to item 1 of tLoc - kCell div 2 + 1, item 2 of tLoc - kCell div 2 + 1, item 1 of tLoc + kCell div 2 - 1, item 2 of tLoc + kCell div 2 - 1
+      set the visible of graphic "Frame" of me to true
+   end if
+   if sPicked is empty then
+      if ilIsLibrary() and sSet is among the lines of sChanged then
+         put "Changed: Library > Save Library As... keeps it" into field "Info" of me
+      else
+         put "Drag a picture into a stack, or onto a button" into field "Info" of me
+      end if
+   else if word 1 of sPicked is "image" then
+      put the short name of sPicked && "  " & the width of sPicked && "x" && the height of sPicked && "  id" && the short id of sPicked into field "Info" of me
+   else
+      put "MetaCard" && sPicked into field "Info" of me
+   end if
+end ilMark
+
+command ilTurnPage pBy
+   local tEach
+   put sColumns * sRows into tEach
+   if sFirst + pBy * tEach > the number of lines of sItems then exit ilTurnPage
+   put max(1, sFirst + pBy * tEach) into sFirst
+   ilDraw
+end ilTurnPage
+
+-- A press on a picture picks it, and may start a drag of it.
+on mouseDown
+   local tItem, tPicture
+   put the cItem of the target into tItem
+   if tItem is empty then pass mouseDown
+   put tItem into sPicked
+   put tItem into sDragging
+   ilMark
+   export snapshot from the target to tPicture as PNG
+   set the text of image "Drag picture" of me to tPicture
+   set the dragImage to the id of image "Drag picture" of me
+   set the dragData["private"] to ilName(tItem)
+end mouseDown
+
+on dragStart
+   if sDragging is empty then pass dragStart
+   insert script of button "Drop watch" of me into front
+end dragStart
+
+on dragEnd
+   local tItem, tPlace, tControl, tSource, tNew
+   put sDragging into tItem
+   if tItem is empty then pass dragEnd
+   put empty into sDragging
+   remove script of button "Drop watch" of me from front
+   -- "none" when nothing took the drop, or Escape gave it up.
+   if the dragAction is "none" then exit dragEnd
+   put the dragDestination into tPlace
+   if word 1 of tItem is "image" then
+      if there is no tItem then exit dragEnd
+      put tItem into tSource
+   else
+      ilFill the long id of image "Carrier" of me, tItem
+      set the name of image "Carrier" of me to ilName(tItem)
+      put the long id of image (ilName(tItem)) of me into tSource
+   end if
+   -- On a button, it is the button's icon (IDE-30). In a stack being
+   -- edited the drag is over its card, so the place says which control.
+   put controlAtScreenLoc(the screenMouseLoc) into tControl
+   if tControl is empty then
+      put "none" into tControl
+   else
+      put the long id of tControl into tControl
+   end if
+   if word 1 of tControl is "button" and the long id of xtEnvStackOf(tControl) is the long id of xtEnvStackOf(tPlace) then
+      if word 1 of tItem is "image" then
+         xtPictureAsIcon tSource, tControl
+      else
+         xtPictureAsIcon tSource, tControl, 200001
+      end if
+      put "The icon of" && the short name of tControl & ": a copy is in Resources" into field "Info" of card 1 of stack "Image Library"
+   else
+      xtPlacePart tSource, tPlace
+      put the result into tNew
+      if tNew is not empty then set the visible of tNew to true
+   end if
+   if word 1 of tItem is not "image" then
+      set the name of tSource to "Carrier"
+   end if
+end dragEnd
+
+-- The maintainer's libraries (IDE-30): stacks with images on their cards,
+-- as OpenXTalk's are, so the same files work in both.
+function ilIsLibrary
+   return sSet is among the lines of sLibraries
+end ilIsLibrary
+
+command ilLibraryMenu pItem
+   switch pItem
+      case "New Library..."
+         ilNew
+         break
+      case "Open Library..."
+         ilOpen
+         break
+      case "Save Library As..."
+         ilSave
+         break
+      case "Add Picture Files..."
+         ilAddFiles
+         break
+      case "Add the Selected Images"
+         ilAddSelected
+         break
+      case "Remove the Picture..."
+         ilRemove
+         break
+      case "Save the Picture As..."
+         ilSavePicture
+         break
+   end switch
+end ilLibraryMenu
+
+command ilNew
+   local tName, tStack, tWas
+   ask "The new library's name:" with "My Images"
+   if it is empty then exit ilNew
+   put it into tName
+   if there is a stack tName then
+      answer "There is a stack of that name already."
+      exit ilNew
+   end if
+   put the long id of the defaultStack into tWas
+   lock screen
+   lock messages
+   create invisible stack tName
+   put the long id of it into tStack
+   close stack tStack
+   set the defaultStack to tWas
+   unlock messages
+   unlock screen
+   ilKeepLibrary tStack
+   ilShowSet tStack
+end ilNew
+
+-- Opened with messages locked, so none of its scripts run, and its window
+-- closed at once.
+command ilOpen
+   local tFile, tStack, tWas, tSaid, tBefore
+   answer file "Choose an image library: a stack with pictures in it" of type "stack"
+   if it is empty then exit ilOpen
+   put it into tFile
+   put the long id of the defaultStack into tWas
+   put the openStacks into tBefore
+   lock screen
+   lock messages
+   open stack tFile
+   put the result into tSaid
+   put the long id of the topStack into tStack
+   if the short name of tStack is among the lines of tBefore then
+      put empty into tStack
+   else
+      close stack tStack
+   end if
+   set the defaultStack to tWas
+   unlock messages
+   unlock screen
+   if tStack is empty or there is no tStack then
+      if tSaid is empty then put "That stack is open already: choose it in the menu of sets." into tSaid
+      answer tSaid
+      exit ilOpen
+   end if
+   ilKeepLibrary tStack
+   ilShowSet tStack
+end ilOpen
+
+command ilKeepLibrary pStack
+   if pStack is among the lines of sLibraries then exit ilKeepLibrary
+   if sLibraries is not empty then put return after sLibraries
+   put pStack after sLibraries
+end ilKeepLibrary
+
+function ilNeedsLibrary
+   if ilIsLibrary() then return false
+   answer "Make or open a library first: New Library... or Open Library... in this menu."
+   return true
+end ilNeedsLibrary
+
+command ilNoteChange
+   if sSet is not among the lines of sChanged then put sSet & return after sChanged
+end ilNoteChange
+
+command ilAddFiles
+   local tFiles, tFile, tNew, tWas, tError, tFailed
+   if ilNeedsLibrary() then exit ilAddFiles
+   answer files "Choose pictures to add to the library:"
+   if it is empty then exit ilAddFiles
+   put it into tFiles
+   put the long id of the defaultStack into tWas
+   lock screen
+   repeat for each line tFile in tFiles
+      set the defaultStack to sSet
+      create image
+      put the long id of it into tNew
+      set the defaultStack to tWas
+      try
+         embed tNew from file tFile
+         set the itemDelimiter to "/"
+         set the name of tNew to the last item of tFile
+         set the itemDelimiter to ","
+         ilSettle tNew
+      catch tError
+         set the itemDelimiter to ","
+         delete tNew
+         put return & tFile after tFailed
+      end try
+   end repeat
+   unlock screen
+   ilAdded
+   if tFailed is not empty then answer "These couldn't be read as pictures:" & tFailed
+end ilAddFiles
+
+command ilAddSelected
+   local tImage, tMany, tList
+   if ilNeedsLibrary() then exit ilAddSelected
+   put the selectedObject into tList
+   put 0 into tMany
+   lock screen
+   repeat for each line tImage in tList
+      if word 1 of tImage is not "image" then next repeat
+      copy tImage to sSet
+      ilSettle it, the width of tImage, the height of tImage
+      add 1 to tMany
+   end repeat
+   unlock screen
+   if tMany is 0 then
+      answer "Select one or more images in a stack first, with the pointer tool."
+   else
+      ilAdded
+   end if
+end ilAddSelected
+
+-- A picture just put in the library: at its own size, unless one is given,
+-- in the corner, with an id from 200001, the numbers OpenXTalk leaves to
+-- applications.
+command ilSettle pImage, pWide, pHigh
+   if pWide is empty then
+      put the width of pImage into pWide
+      put the height of pImage into pHigh
+      -- An SVG drawing has the size it was given when it was read.
+      if the svgXML of pImage is empty and the text of pImage is not empty then
+         put item 2 of xtPictureInfo(the text of pImage) into pWide
+         put item 3 of xtPictureInfo(the text of pImage) into pHigh
+      end if
+   end if
+   set the rect of pImage to 0, 0, pWide, pHigh
+   set the visible of pImage to true
+   local tId
+   if the short id of pImage < 200001 then
+      put 200001 into tId
+      repeat while there is an image id tId of sSet
+         add 1 to tId
+      end repeat
+      set the id of pImage to tId
+   end if
+end ilSettle
+
+-- Shows the end of the library, where new pictures are.
+command ilAdded
+   local tEach
+   ilNoteChange
+   put empty into field "Search" of me
+   ilList
+   put sColumns * sRows into tEach
+   put ((max(1, the number of lines of sItems) - 1) div tEach) * tEach + 1 into sFirst
+   put the last line of sItems into sPicked
+   ilDraw
+end ilAdded
+
+command ilRemove
+   if ilNeedsLibrary() then exit ilRemove
+   if sPicked is empty then
+      answer "Click the picture to remove first."
+      exit ilRemove
+   end if
+   answer "Remove" && quote & ilName(sPicked) & quote && "from this library? The library's file changes only when you save it." with "Cancel" or "Remove"
+   if it is not "Remove" then exit ilRemove
+   delete sPicked
+   put empty into sPicked
+   ilNoteChange
+   ilList
+end ilRemove
+
+-- Always asks where: the file it came from is written over only if the
+-- person chooses that. A name ending in .oxtstack is OpenXTalk's format.
+command ilSave
+   local tFile, tWas, tAt
+   if ilNeedsLibrary() then exit ilSave
+   ask file "Save the library (.oxtstack to use it in OpenXTalk too):" with the short name of sSet & ".oxtstack"
+   if it is empty then exit ilSave
+   put it into tFile
+   save stack sSet as tFile
+   if the result is not empty then
+      answer "The library couldn't be saved:" && the result
+      exit ilSave
+   end if
+   put lineOffset(sSet, sChanged) into tAt
+   if tAt > 0 then delete line tAt of sChanged
+   xtOfferFile tFile
+   if the result is not empty then answer the result
+   ilMark
+end ilSave
+
+-- The file of a picture as it is, in its own format; one a file can't
+-- hold as it is, such as a HyperCard picture, as a PNG.
+command ilSavePicture
+   local tData, tKind, tName, tFile
+   if sPicked is empty then
+      answer "Click the picture to save first."
+      exit ilSavePicture
+   end if
+   if word 1 of sPicked is "image" then
+      put the svgXML of sPicked into tData
+      if tData is not empty then
+         put "svg" into tKind
+         put textEncode(tData, "UTF-8") into tData
+      else
+         put the text of sPicked into tData
+         put item 1 of xtPictureInfo(tData) into tKind
+         if tKind is not among the items of "png,gif,jpeg,bmp,webp" then
+            export sPicked to tData as PNG
+            put "png" into tKind
+         end if
+      end if
+   else
+      put xtPackPicture(word 1 of sPicked, word 2 of sPicked) into tData
+      put "png" into tKind
+   end if
+   if tKind is "jpeg" then put "jpg" into tKind
+   put ilName(sPicked) into tName
+   if not (tName ends with ("." & tKind)) then put "." & tKind after tName
+   ask file "Save the picture as:" with tName
+   if it is empty then exit ilSavePicture
+   put it into tFile
+   put tData into url ("binfile:" & tFile)
+   if the result is not empty then
+      answer "The picture couldn't be saved:" && the result
+      exit ilSavePicture
+   end if
+   xtOfferFile tFile
+   if the result is not empty then answer the result
+end ilSavePicture
+
+on resizeStack pWidth, pHeight
+   ilLayOut pWidth, pHeight
+   ilDraw
+   pass resizeStack
+end resizeStack
+
+command ilLayOut pWidth, pHeight
+   lock screen
+   set the rect of button "Set" of me to 8, 8, pWidth - 96, 30
+   set the rect of button "Library" of me to pWidth - 90, 8, pWidth - 8, 30
+   set the rect of field "Search" of me to 8, 36, pWidth - 8, 60
+   set the rect of graphic "Paper" of me to 8, 66, pWidth - 8, pHeight - 62
+   set the rect of button "Previous" of me to 8, pHeight - 54, 38, pHeight - 32
+   set the rect of field "Range" of me to 42, pHeight - 52, pWidth - 42, pHeight - 34
+   set the rect of button "Next" of me to pWidth - 38, pHeight - 54, pWidth - 8, pHeight - 32
+   set the rect of field "Info" of me to 8, pHeight - 26, pWidth - 20, pHeight - 6
+   put max(1, (pWidth - 16) div kCell) into sColumns
+   put max(1, (pHeight - 62 - 66 - 8) div kCell) into sRows
+   unlock screen
+end ilLayOut
+
+-- The pictures are shown on light paper in dark windows too: most of
+-- MetaCard's are black lines on nothing.
+command ilInk
+   set the backColor of graphic "Paper" of me to "248,248,248"
+end ilInk
+
+on systemAppearanceChanged
+   ilInk
+end systemAppearanceChanged
+</script>
+    <xt-button id="1003" name="Set" xt-style="menu" menumode="option" rect="8,8,204,30" text="" label="MetaCard Icons" tooltip="Whose pictures are shown">
+<script type="text/x-xtalk">
+on mouseDown
+   ilFillMenu
+end mouseDown
+
+-- By line, as two stacks can have substacks of the same name.
+on menuPick pItem, pWas
+   local tSet
+   put line (the menuHistory of me) of ilMenuSets() into tSet
+   if tSet is empty or tSet is "-" then
+      set the label of me to pWas
+   else
+      ilShowSet tSet
+   end if
+end menuPick
+</script>
+    </xt-button>
+    <xt-button id="1004" name="Library" xt-style="menu" menumode="pulldown" label="Library" rect="210,8,292,30" tooltip="Make, open, fill, and save libraries of pictures" text="New Library...&#10;Open Library...&#10;Save Library As...&#10;-&#10;Add Picture Files...&#10;Add the Selected Images&#10;Remove the Picture...&#10;-&#10;Save the Picture As...">
+<script type="text/x-xtalk">
+on menuPick pItem
+   ilLibraryMenu pItem
+end menuPick
+</script>
+    </xt-button>
+    <xt-field id="1005" name="Search" rect="8,36,292,60" textsize="12" dontwrap="true" tooltip="Part of a picture's name, or its number">
+<script type="text/x-xtalk">
+on textChanged
+   ilList
+end textChanged
+</script>
+    </xt-field>
+    <xt-graphic id="1006" name="Paper" xt-style="rectangle" opaque="true" linesize="1" rect="8,66,292,358"></xt-graphic>
+    <xt-graphic id="1007" name="Frame" xt-style="rectangle" opaque="false" linesize="2" forecolor="51,120,220" visible="false" rect="10,70,56,116"></xt-graphic>
+    <xt-group id="1008" name="Grid" showborder="false" rect="8,66,292,358"></xt-group>
+    <xt-button id="1009" name="Previous" label="&#9664;" rect="8,366,38,388" tooltip="The pictures before these">
+<script type="text/x-xtalk">
+on mouseUp
+   ilTurnPage -1
+end mouseUp
+</script>
+    </xt-button>
+    <xt-field id="1010" name="Range" locktext="true" opaque="false" showborder="false" rect="42,368,258,386" textalign="center" textsize="12"></xt-field>
+    <xt-button id="1011" name="Next" label="&#9654;" rect="262,366,292,388" tooltip="The pictures after these">
+<script type="text/x-xtalk">
+on mouseUp
+   ilTurnPage 1
+end mouseUp
+</script>
+    </xt-button>
+    <xt-field id="1012" name="Info" locktext="true" opaque="false" showborder="false" rect="8,394,280,414" textalign="center" textsize="11"></xt-field>
+    <xt-image id="1013" name="Drag picture" rect="102,82,150,130" visible="false"></xt-image>
+    <xt-image id="1014" name="Carrier" rect="102,82,134,114" visible="false"></xt-image>
+    <xt-button id="1015" name="Drop watch" rect="0,0,60,20" visible="false">
+<script type="text/x-xtalk">
+-- In front only while a picture is dragged (DRG-8, IDE-27).
+on dragEnter
+   set the acceptDrop to xtTakesParts(the long id of the target)
+end dragEnter
+</script>
+    </xt-button>
+  </xt-card>
+</xt-stack>
+</body>
+</html>

@@ -29,7 +29,7 @@ xtPlacePart <part>, <object dropped on>
 
 The IDE's palettes are stack files in the `ide` folder beside the IDE's page (IDE-20), each named in the folder's `index.txt`. `xtShowPalette` opens `ide/<file name>.xtstack.html` the first time, then shows the named stack as a palette and keeps its title bar on the screen ([`xtKeepOnScreen`](xtKeepOnScreen.command.md)). Closing a palette keeps its stack, so the file is read once. A file that isn't there does nothing.
 
-The Tools menu's Align & Distribute, Text Palette, SVG Icon Browser, Unicode Glyph Browser, and Window Manager items call it. `xtPaletteNames()` gives the palettes' stack names, one a line; the Windows menu lists them with the IDE's own windows ([`xtIdeStack`](xtIdeStack.function.md)).
+The Tools menu's Align & Distribute, Text Palette, SVG Icon Browser, Image Library, Unicode Glyph Browser, and Window Manager items call it. `xtPaletteNames()` gives the palettes' stack names, one a line; the Windows menu lists them with the IDE's own windows ([`xtIdeStack`](xtIdeStack.function.md)).
 
 `xtShowBrushSettings` shows Brush Settings (TL-24): the brush's shape, and sliders for [`brushHardness`, `brushSpacing`, and `brushOpacity`](brush.property.md) with a preview of a stroke. Tools > Brush Settings..., a double-click on BRUSH # in the Tools palette, and the Tour's Painting card call it.
 
