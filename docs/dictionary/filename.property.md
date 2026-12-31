@@ -17,9 +17,9 @@ An image's file can be any picture the page shows, and a QuickDraw picture (`.pi
 
 An image or a clip is either linked (it has a `filename`) or embedded (its `text`, or an image's `svgXML`), never both (MED-6). Setting a `filename` removes what was embedded, and embedding something, by setting the `text`, importing, or painting, removes the `filename`. Setting the `filename` to empty leaves an embedded picture or sound alone. To embed a linked file, use [`embed`](embed.command.md); [`reference`](reference.command.md) links to a file after checking it.
 
-A relative path of an image or a player (`art/logo.png`) is looked for from [`the defaultFolder`](defaultFolder.property.md), then from the folder the stack is saved in, as in OpenXTalk (MED-10), so pictures kept beside a stack move with it. In a web page it is a file a script wrote or the person picked, else a file beside the page.
+A relative path of an image, a clip, or a player (`art/logo.png`) is looked for from [`the defaultFolder`](defaultFolder.property.md), then from the folder the stack is saved in, as in OpenXTalk (MED-10), so files kept beside a stack move with it. In a web page it is a file a script wrote or the person picked, else a file beside the page.
 
-A linked clip's relative path is from the defaultFolder only. Its file is read each time it is played, and a web page can only read a web address whose site allows it. A linked clip isn't saved in OpenXTalk's format, which has no place for one; `the result` says so.
+A linked clip's file is read each time it is played, and a web page can only read a web address whose site allows it. A linked clip isn't saved in OpenXTalk's format, which has no place for one; `the result` says so.
 
 ## Syntax
 
