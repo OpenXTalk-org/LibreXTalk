@@ -3658,12 +3658,12 @@ put the dragData["text"]"#);
 }
 
 #[test]
-fn scl_2_a_fields_scroll_is_no_custom_property() {
+fn wrn_2_a_fields_scroll_and_html_text_give_no_warning() {
     let mut interp = Interpreter::new();
     let mut host = Capture::default();
     interp
         .run_source(
-            "create field \"F\"\nset the scroll of field \"F\" to 30\nput the vScroll of field \"F\"",
+            "create field \"F\"\nset the scroll of field \"F\" to 30\nset the htmlText of field \"F\" to \"<p>a</p>\"\nput the vScroll of field \"F\"",
             &mut host,
         )
         .unwrap();

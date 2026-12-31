@@ -4450,7 +4450,7 @@ impl Interpreter {
                 // CPY-14: `unicode` is the text, as UTF-16.
                 let v = match (key.to_lowercase().as_str(), data.get("text")) {
                     ("unicode", Some(text)) => {
-                        Value::from(crate::base64::text_encode(&text.text(), "utf-16")?)
+                        Value::from(crate::base64::text_encode(text.text(), "utf-16")?)
                     }
                     (key, _) => data.get(key).cloned().unwrap_or_default(),
                 };
@@ -14488,9 +14488,14 @@ impl Interpreter {
         let key = crate::objects::canonical_prop(&name.to_lowercase());
         // An image's are its color table (IMG-14); other objects' eight
         // aren't built yet.
-        let image_colors =
-            key == "colors" && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image);
-        if image_colors
+        let kind = self.world.get(id).map(|o| o.kind);
+        let built_here = match key.as_str() {
+            "colors" => kind == Some(ObjKind::Image),
+            // Forms of a field's text; other objects have none.
+            "htmltext" | "rtftext" | "styledtext" => kind == Some(ObjKind::Field),
+            _ => false,
+        };
+        if built_here
             || !is_unbuilt_standard(&key)
             || !self.world.is_custom_prop(id, &key)
             || self.warned_props.contains(&key)

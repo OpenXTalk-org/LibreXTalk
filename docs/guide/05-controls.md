@@ -278,9 +278,13 @@ In the Environment Viewer (Tools menu), a stack's sounds and movies are under `m
 
 ## Icons from the icon sets
 
-**Tools > SVG Glyphs Browser** lists the icons libreXTalk has. Type part of a name to find one, then drag its picture into your stack: the icon stays where you drop it, selected, with the pointer tool chosen so you can move or resize it. The menu under the search field switches sets, loads the larger ones, and opens a file of your own icons.
+**Tools > SVG Icon Browser** lists the icons libreXTalk has. Type part of a name to find one, then drag its picture into your stack: the icon stays where you drop it, selected, with the pointer tool chosen so you can move or resize it. The menu under the search field switches sets, loads the larger ones, and opens a file of your own icons.
 
 An icon goes only into a stack you can edit. Palettes, the ones that come with libreXTalk too, take none until you make them ordinary windows with `topLevel stack "Name"`.
+
+## Characters you can't type
+
+**Tools > Unicode Glyph Browser** shows every character of Unicode, a block at a time, in the font you choose. Click a place in one of your fields, then click a character: it is typed there, and copied too, so you can paste it elsewhere.
 
 ## Seeing and changing any setting
 

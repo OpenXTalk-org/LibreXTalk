@@ -3508,7 +3508,7 @@ hide message box`);
 });
 
 test("a drag that a front script follows copies a control to another stack, in use or being edited", { skip }, async () => {
-  // DRG-8, EVT-27, CPY-13: as the maintainer's SVG Glyphs Browser does it.
+  // DRG-8, EVT-27, CPY-13: as the maintainer's SVG Icon Browser does it.
   // The front script notes the stack under the pointer, and dragEnd, which
   // comes after the release, copies the control there.
   for (const tool of ["browse", "pointer"]) {
@@ -3548,7 +3548,7 @@ choose ${tool} tool`);
   }
 });
 
-test("an icon dragged from the SVG Glyphs Browser goes into a stack that can be edited, and nowhere else", { skip }, async () => {
+test("an icon dragged from the SVG Icon Browser goes into a stack that can be edited, and nowhere else", { skip }, async () => {
   // IDE-26, IDE-27: dropped while browsing, it is selected with the
   // pointer tool; a palette, a stack that can't be modified, and a drag
   // given up with Escape get nothing.
@@ -3564,11 +3564,11 @@ set the rect of button "Tell" to 10,10,90,34
 set the script of button "Tell" to "on mouseUp; put the number of graphics of card 1 of stack " & quote & "To" & quote & " && the number of graphics of card 1 of stack " & quote & "Shut" & quote & " && the number of graphics of card 1 of stack " & quote & "Bar" & quote & " && the tool; end mouseUp"
 set the cantModify of stack "Shut" to true
 hide message box
-xtShowPalette "glyphs", "SVG Glyphs Browser"
-set the topLeft of stack "SVG Glyphs Browser" to 600,40
+xtShowPalette "icons", "SVG Icon Browser"
+set the topLeft of stack "SVG Icon Browser" to 600,40
 go stack "To"
 choose browse tool
-put the mode of stack "SVG Glyphs Browser" && (the number of lines of field "Names" of card 1 of stack "SVG Glyphs Browser" > 50)`);
+put the mode of stack "SVG Icon Browser" && (the number of lines of field "Names" of card 1 of stack "SVG Icon Browser" > 50)`);
   await waitForMessage(page, "4 true");
   const box = (selector) => page.eval(`JSON.stringify((({ left, top, width, height }) => [left, top, width, height].map(Math.round))((${selector}).getBoundingClientRect()))`).then(JSON.parse);
   const card = (name) => box(`[...document.querySelectorAll(".xt-window")].find((w) => w.querySelector(".xt-title")?.textContent === "${name}").querySelector(".xt-card")`);
@@ -3614,10 +3614,10 @@ put the mode of stack "SVG Glyphs Browser" && (the number of lines of field "Nam
   assert.deepEqual(errors, []);
 });
 
-test("the SVG Glyphs Browser finds icons by name, shows a set a script added, and makes an SVG file of one", { skip }, async () => {
+test("the SVG Icon Browser finds icons by name, shows a set a script added, and makes an SVG file of one", { skip }, async () => {
   // IDE-26.
-  const page = await pageWith(`xtShowPalette "glyphs", "SVG Glyphs Browser"
-put the long id of card 1 of stack "SVG Glyphs Browser" into tCard
+  const page = await pageWith(`xtShowPalette "icons", "SVG Icon Browser"
+put the long id of card 1 of stack "SVG Icon Browser" into tCard
 put "brush" into field "Search" of tCard
 dispatch "gbFilter" to tCard
 put field "Count" of tCard && the iconPresetName of widget "Glyph" of tCard into tFound
@@ -3647,6 +3647,44 @@ set the opaque of button "Push" to false`);
   const color = (name) => page.eval(`getComputedStyle(document.querySelector('[data-name="${name}"]')).backgroundColor`);
   assert.equal(await color("Menu"), "rgb(0, 0, 0)");
   assert.equal(await color("Push"), "rgba(0, 0, 0, 0)");
+});
+
+test("the Unicode Glyph Browser turns pages, and a click on a character copies it and types it", { skip }, async () => {
+  // IDE-28: it goes where the insertion point was, in another stack.
+  const page = await pageWith(`create field "F"
+set the rect of field "F" to 20,20,220,60
+put "ab" into field "F"
+create field "Locked"
+put "no" into field "Locked"
+set the lockText of field "Locked" to true
+put the long id of field "F" into gF
+xtShowPalette "unicode", "Unicode Glyph Browser"
+set the topLeft of stack "Unicode Glyph Browser" to 500,30
+hide message box
+create button "Tell" of card 1 of stack id 1
+set the rect of button "Tell" of card 1 of stack id 1 to 20,100,120,124
+set the script of button "Tell" of card 1 of stack id 1 to "on mouseUp; put field 1 && the clipboardData[" & quote & "text" & quote & "] && field " & quote & "Range" & quote & " of card 1 of stack " & quote & "Unicode Glyph Browser" & quote & "; end mouseUp"
+dispatch "ubShowBlock" to card 1 of stack "Unicode Glyph Browser" with "0 - 127; Basic Latin"
+select after char 1 of gF`);
+  const glyph = (text) => page.click({ selector: '[data-name="Glyphs"] [data-link]', text });
+  await glyph("&");
+  await glyph("Z");
+  await page.click('[data-name="Tell"]');
+  await waitForMessage(page, "a&Zb Z 33 - 127");
+  await page.eval(`xtUi.puts.length = 0`);
+  await page.click('[data-name="Block"]');
+  await page.eval(`[...document.querySelectorAll(".xt-menu-item")].find((e) => /; Cyrillic$/.test(e.textContent)).scrollIntoView({ block: "center" })`);
+  await page.click({ selector: ".xt-menu-item", text: "1024 - 1279; Cyrillic" });
+  await page.waitFor(`document.querySelector('[data-name="Range"]').textContent.includes("1024 - 1151") || document.querySelector('[data-name="Range"]').value === "1024 - 1151"`, { what: "the block" });
+  await page.click('[data-name="Next"]');
+  await page.waitFor(`[...document.querySelectorAll('[data-name="Glyphs"] [data-link]')][0]?.dataset.link === "1152"`, { what: "the next page" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-unicode.png`, Buffer.from(data, "base64"));
+  }
+  assert.equal(await page.eval(`document.querySelector('[data-name="Next"]').disabled`), true);
+  const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
+  assert.deepEqual(errors, []);
 });
 
 test("in mouseUp the mouse is up, for a button, an icon, a field, and a list", { skip }, async () => {

@@ -5,4 +5,5 @@ windows.xtstack.html
 about.xtstack.html
 environment.xtstack.html
 brush.xtstack.html
-glyphs.xtstack.html
+icons.xtstack.html
+unicode.xtstack.html

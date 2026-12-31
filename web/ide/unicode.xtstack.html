@@ -1,0 +1,218 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="libreXTalk">
+<meta name="xt-format" content="1">
+<title>Unicode Glyph Browser</title>
+</head>
+<body>
+<xt-stack id="7951" name="Unicode Glyph Browser" label="Unicode Glyph Browser" rect="60,60,420,500" minwidth="300" minheight="260">
+<script type="text/x-xtalk">
+-- The Unicode Glyph Browser (IDE-28): the maintainer's own stack, for
+-- looking through Unicode's blocks in any font. A click on a character
+-- copies it, and types it where the insertion point is.
+on preOpenStack
+   if the shiftKey is "down" or the optionKey is "down" then
+      set the style of this stack to "topLevel"
+   else
+      set the style of this stack to "palette"
+   end if
+   pass preOpenStack
+end preOpenStack
+</script>
+  <xt-card id="1002" cantselect="true">
+<script type="text/x-xtalk">
+-- The block shown, and the first character of the page shown.
+local sFirst, sLast, sStart
+-- Where text was last selected in someone's stack: its field, and from
+-- which character to which. A click here selects in this palette instead.
+local sField, sFrom, sTo
+constant kPage = 128
+
+on openCard
+   ubInk
+   ubLayOut the width of this stack, the height of this stack
+   if sFirst is empty then ubShowBlock the label of button "Block" of me
+   -- Told when the selection changes (PUB-7); nothing is asked on a timer.
+   subscribe me to "textSelection" with message "ubSelectionChanged"
+   ubSelectionChanged
+end openCard
+
+on closeCard
+   unsubscribe me from "textSelection"
+end closeCard
+
+-- "char 3 to 2 of field 1": the insertion point after character 2.
+on ubSelectionChanged
+   local tChunk, tField
+   put the selectedChunk into tChunk
+   if word 1 of tChunk is not "char" then exit ubSelectionChanged
+   put the long id of the selectedField into tField
+   if xtIdeStack(the short name of xtEnvStackOf(tField)) then exit ubSelectionChanged
+   put tField into sField
+   put word 2 of tChunk into sFrom
+   put word 4 of tChunk into sTo
+end ubSelectionChanged
+
+-- "880 - 1023; Greek and Coptic", as the menu lists it.
+command ubShowBlock pBlock
+   if word 1 of pBlock is not an integer or word 3 of pBlock is empty then exit ubShowBlock
+   put word 1 of pBlock into sFirst
+   put word 3 of pBlock into sLast
+   set the label of button "Block" of me to pBlock
+   replace ";" with empty in sLast
+   -- The first characters are controls, and nothing to see.
+   if sFirst < 33 then put 33 into sFirst
+   ubShowPage sFirst
+end ubShowBlock
+
+command ubShowPage pStart
+   local tEnd, tHTML, tGlyph
+   put max(sFirst, pStart) into sStart
+   put min(sLast, sStart + kPage - 1) into tEnd
+   repeat with i = sStart to tEnd
+      -- 127 to 159 are controls too.
+      if i > 126 and i < 160 then next repeat
+      put numToCodepoint(i) into tGlyph
+      if tGlyph is "&" then put "&amp;" into tGlyph
+      if tGlyph is "<" then put "&lt;" into tGlyph
+      if tGlyph is ">" then put "&gt;" into tGlyph
+      put "<a href=" & quote & i & quote & ">" & tGlyph & "</a> " after tHTML
+   end repeat
+   lock screen
+   set the htmlText of field "Glyphs" of me to "<p>" & tHTML & "</p>"
+   set the vScroll of field "Glyphs" of me to 0
+   put sStart & " - " & tEnd into field "Range" of me
+   set the enabled of button "Previous" of me to sStart > sFirst
+   set the enabled of button "Next" of me to tEnd < sLast
+   unlock screen
+end ubShowPage
+
+command ubTurnPage pWay
+   ubShowPage sStart + pWay * kPage
+end ubTurnPage
+
+on linkClicked pCode
+   local tGlyph
+   if pCode is not an integer then pass linkClicked
+   put numToCodepoint(pCode) into tGlyph
+   set the clipboardData["text"] to tGlyph
+   put tGlyph && " U+" & ubHex(pCode) && " " & pCode && " copied" into field "Info" of me
+   ubType tGlyph
+end linkClicked
+
+-- Type it in the field being typed in, in place of what is selected there,
+-- and leave the insertion point after it. A locked field takes nothing.
+command ubType pGlyph
+   if sField is empty then exit ubType
+   if there is no sField then exit ubType
+   if the lockText of sField then exit ubType
+   -- The field's long id goes in the statement: "char 1 of sField" would
+   -- be the first character of that id.
+   if sTo < sFrom then
+      do "put pGlyph after char" && sFrom - 1 && "of" && sField
+   else
+      do "put pGlyph into char" && sFrom && "to" && sTo && "of" && sField
+   end if
+   add the number of chars of pGlyph to sFrom
+   put sFrom - 1 into sTo
+   do "select after char" && sTo && "of" && sField
+end ubType
+
+function ubHex pCode
+   local tHex
+   put baseConvert(pCode, 10, 16) into tHex
+   repeat while the number of chars of tHex < 4
+      put "0" before tHex
+   end repeat
+   return tHex
+end ubHex
+
+on resizeStack pWidth, pHeight
+   ubLayOut pWidth, pHeight
+   pass resizeStack
+end resizeStack
+
+command ubLayOut pWidth, pHeight
+   lock screen
+   set the rect of button "Font" of me to 8, 8, pWidth - 84, 30
+   set the rect of button "Size" of me to pWidth - 76, 8, pWidth - 8, 30
+   set the rect of button "Block" of me to 8, 36, pWidth - 8, 58
+   set the rect of field "Glyphs" of me to 8, 66, pWidth - 8, pHeight - 62
+   set the rect of button "Previous" of me to 8, pHeight - 54, 38, pHeight - 32
+   set the rect of field "Range" of me to 42, pHeight - 52, pWidth - 42, pHeight - 34
+   set the rect of button "Next" of me to pWidth - 38, pHeight - 54, pWidth - 8, pHeight - 32
+   set the rect of field "Info" of me to 8, pHeight - 26, pWidth - 20, pHeight - 6
+   unlock screen
+end ubLayOut
+
+-- The characters are links, drawn as plain text in the window's ink, dark
+-- or light (THM-4).
+command ubInk
+   local tInk
+   put "40,40,40" into tInk
+   if the effective stackAppearance of this stack is "dark" then put "235,235,235" into tInk
+   lock screen
+   set the underlineLinks of this stack to false
+   set the linkColor of this stack to tInk
+   set the linkVisitedColor of this stack to tInk
+   set the foregroundColor of field "Info" of me to tInk
+   set the foregroundColor of field "Range" of me to tInk
+   unlock screen
+end ubInk
+
+on systemAppearanceChanged
+   ubInk
+end systemAppearanceChanged
+</script>
+    <xt-button id="1003" name="Font" xt-style="menu" menumode="option" label="Default Font" rect="8,8,276,30" text="Default Font" tooltip="The font to show">
+<script type="text/x-xtalk">
+on mouseDown
+   local tFonts
+   put the fontNames into tFonts
+   sort lines of tFonts
+   put "Default Font" & return & tFonts into me
+end mouseDown
+
+on menuPick pFont
+   if pFont is "Default Font" then put empty into pFont
+   set the textFont of field "Glyphs" to pFont
+end menuPick
+</script>
+    </xt-button>
+    <xt-button id="1004" name="Size" xt-style="menu" menumode="option" label="24" rect="284,8,352,30" text="12&#10;16&#10;18&#10;20&#10;24&#10;36&#10;48&#10;64&#10;72&#10;96&#10;128" tooltip="The characters' size">
+<script type="text/x-xtalk">
+on menuPick pSize
+   set the textSize of field "Glyphs" to pSize
+end menuPick
+</script>
+    </xt-button>
+    <xt-button id="1005" name="Block" xt-style="menu" menumode="option" menulines="30" label="9984 - 10175; Dingbats" rect="8,36,352,58" text="0 - 127; Basic Latin&#10;128 - 255; Latin-1 Supplement&#10;256 - 383; Latin Extended-A&#10;384 - 591; Latin Extended-B&#10;592 - 687; IPA Extensions&#10;688 - 767; Spacing Modifier Letters&#10;768 - 879; Combining Diacritical Marks&#10;880 - 1023; Greek and Coptic&#10;1024 - 1279; Cyrillic&#10;1280 - 1327; Cyrillic Supplement&#10;1328 - 1423; Armenian&#10;1424 - 1535; Hebrew&#10;1536 - 1791; Arabic&#10;1792 - 1871; Syriac&#10;1872 - 1919; Arabic Supplement&#10;1920 - 1983; Thaana&#10;1984 - 2047; NKo&#10;2048 - 2111; Samaritan&#10;2112 - 2143; Mandaic&#10;2144 - 2159; Syriac Supplement&#10;2160 - 2207; Arabic Extended-B&#10;2208 - 2303; Arabic Extended-A&#10;2304 - 2431; Devanagari&#10;2432 - 2559; Bengali&#10;2560 - 2687; Gurmukhi&#10;2688 - 2815; Gujarati&#10;2816 - 2943; Oriya&#10;2944 - 3071; Tamil&#10;3072 - 3199; Telugu&#10;3200 - 3327; Kannada&#10;3328 - 3455; Malayalam&#10;3456 - 3583; Sinhala&#10;3584 - 3711; Thai&#10;3712 - 3839; Lao&#10;3840 - 4095; Tibetan&#10;4096 - 4255; Myanmar&#10;4256 - 4351; Georgian&#10;4352 - 4607; Hangul Jamo&#10;4608 - 4991; Ethiopic&#10;4992 - 5023; Ethiopic Supplement&#10;5024 - 5119; Cherokee&#10;5120 - 5759; Unified Canadian Aboriginal Syllabics&#10;5760 - 5791; Ogham&#10;5792 - 5887; Runic&#10;5888 - 5919; Tagalog&#10;5920 - 5951; Hanunoo&#10;5952 - 5983; Buhid&#10;5984 - 6015; Tagbanwa&#10;6016 - 6143; Khmer&#10;6144 - 6319; Mongolian&#10;6320 - 6399; Unified Canadian Aboriginal Syllabics Extended&#10;6400 - 6479; Limbu&#10;6480 - 6527; Tai Le&#10;6528 - 6623; New Tai Lue&#10;6624 - 6655; Khmer Symbols&#10;6656 - 6687; Buginese&#10;6688 - 6831; Tai Tham&#10;6832 - 6911; Combining Diacritical Marks Extended&#10;6912 - 7039; Balinese&#10;7040 - 7103; Sundanese&#10;7104 - 7167; Batak&#10;7168 - 7247; Lepcha&#10;7248 - 7295; Ol Chiki&#10;7296 - 7311; Cyrillic Extended-C&#10;7312 - 7359; Georgian Extended&#10;7360 - 7375; Sundanese Supplement&#10;7376 - 7423; Vedic Extensions&#10;7424 - 7551; Phonetic Extensions&#10;7552 - 7615; Phonetic Extensions Supplement&#10;7616 - 7679; Combining Diacritical Marks Supplement&#10;7680 - 7935; Latin Extended Additional&#10;7936 - 8191; Greek Extended&#10;8192 - 8303; General Punctuation&#10;8304 - 8351; Superscripts and Subscripts&#10;8352 - 8399; Currency Symbols&#10;8400 - 8447; Combining Diacritical Marks for Symbols&#10;8448 - 8527; Letterlike Symbols&#10;8528 - 8591; Number Forms&#10;8592 - 8703; Arrows&#10;8704 - 8959; Mathematical Operators&#10;8960 - 9215; Miscellaneous Technical&#10;9216 - 9279; Control Pictures&#10;9280 - 9311; Optical Character Recognition&#10;9312 - 9471; Enclosed Alphanumerics&#10;9472 - 9599; Box Drawing&#10;9600 - 9631; Block Elements&#10;9632 - 9727; Geometric Shapes&#10;9728 - 9983; Miscellaneous Symbols&#10;9984 - 10175; Dingbats&#10;10176 - 10223; Miscellaneous Mathematical Symbols-A&#10;10224 - 10239; Supplemental Arrows-A&#10;10240 - 10495; Braille Patterns&#10;10496 - 10623; Supplemental Arrows-B&#10;10624 - 10751; Miscellaneous Mathematical Symbols-B&#10;10752 - 11007; Supplemental Mathematical Operators&#10;11008 - 11263; Miscellaneous Symbols and Arrows&#10;11264 - 11359; Glagolitic&#10;11360 - 11391; Latin Extended-C&#10;11392 - 11519; Coptic&#10;11520 - 11567; Georgian Supplement&#10;11568 - 11647; Tifinagh&#10;11648 - 11743; Ethiopic Extended&#10;11744 - 11775; Cyrillic Extended-A&#10;11776 - 11903; Supplemental Punctuation&#10;11904 - 12031; CJK Radicals Supplement&#10;12032 - 12255; Kangxi Radicals&#10;12272 - 12287; Ideographic Description Characters&#10;12288 - 12351; CJK Symbols and Punctuation&#10;12352 - 12447; Hiragana&#10;12448 - 12543; Katakana&#10;12544 - 12591; Bopomofo&#10;12592 - 12687; Hangul Compatibility Jamo&#10;12688 - 12703; Kanbun&#10;12704 - 12735; Bopomofo Extended&#10;12736 - 12783; CJK Strokes&#10;12784 - 12799; Katakana Phonetic Extensions&#10;12800 - 13055; Enclosed CJK Letters and Months&#10;13056 - 13311; CJK Compatibility&#10;13312 - 19903; CJK Unified Ideographs Extension A&#10;19904 - 19967; Yijing Hexagram Symbols&#10;19968 - 40959; CJK Unified Ideographs&#10;40960 - 42127; Yi Syllables&#10;42128 - 42191; Yi Radicals&#10;42192 - 42239; Lisu&#10;42240 - 42559; Vai&#10;42560 - 42655; Cyrillic Extended-B&#10;42656 - 42751; Bamum&#10;42752 - 42783; Modifier Tone Letters&#10;42784 - 43007; Latin Extended-D&#10;43008 - 43055; Syloti Nagri&#10;43056 - 43071; Common Indic Number Forms&#10;43072 - 43135; Phags-pa&#10;43136 - 43231; Saurashtra&#10;43232 - 43263; Devanagari Extended&#10;43264 - 43311; Kayah Li&#10;43312 - 43359; Rejang&#10;43360 - 43391; Hangul Jamo Extended-A&#10;43392 - 43487; Javanese&#10;43488 - 43519; Myanmar Extended-B&#10;43520 - 43615; Cham&#10;43616 - 43647; Myanmar Extended-A&#10;43648 - 43743; Tai Viet&#10;43744 - 43775; Meetei Mayek Extensions&#10;43776 - 43823; Ethiopic Extended-A&#10;43824 - 43887; Latin Extended-E&#10;43888 - 43967; Cherokee Supplement&#10;43968 - 44031; Meetei Mayek&#10;44032 - 55215; Hangul Syllables&#10;55216 - 55295; Hangul Jamo Extended-B&#10;57344 - 63743; Private Use Area&#10;63744 - 64255; CJK Compatibility Ideographs&#10;64256 - 64335; Alphabetic Presentation Forms&#10;64336 - 65023; Arabic Presentation Forms-A&#10;65024 - 65039; Variation Selectors&#10;65040 - 65055; Vertical Forms&#10;65056 - 65071; Combining Half Marks&#10;65072 - 65103; CJK Compatibility Forms&#10;65104 - 65135; Small Form Variants&#10;65136 - 65279; Arabic Presentation Forms-B&#10;65280 - 65519; Halfwidth and Fullwidth Forms&#10;65520 - 65535; Specials&#10;65536 - 65663; Linear B Syllabary&#10;65664 - 65791; Linear B Ideograms&#10;65792 - 65855; Aegean Numbers&#10;65856 - 65935; Ancient Greek Numbers&#10;65936 - 65999; Ancient Symbols&#10;66000 - 66047; Phaistos Disc&#10;66176 - 66207; Lycian&#10;66208 - 66271; Carian&#10;66272 - 66303; Coptic Epact Numbers&#10;66304 - 66351; Old Italic&#10;66352 - 66383; Gothic&#10;66384 - 66431; Old Permic&#10;66432 - 66463; Ugaritic&#10;66464 - 66527; Old Persian&#10;66560 - 66639; Deseret&#10;66640 - 66687; Shavian&#10;66688 - 66735; Osmanya&#10;66736 - 66815; Osage&#10;66816 - 66863; Elbasan&#10;66864 - 66927; Caucasian Albanian&#10;66928 - 67007; Vithkuqi&#10;67072 - 67455; Linear A&#10;67456 - 67519; Latin Extended-F&#10;67584 - 67647; Cypriot Syllabary&#10;67648 - 67679; Imperial Aramaic&#10;67680 - 67711; Palmyrene&#10;67712 - 67759; Nabataean&#10;67808 - 67839; Hatran&#10;67840 - 67871; Phoenician&#10;67872 - 67903; Lydian&#10;67968 - 67999; Meroitic Hieroglyphs&#10;68000 - 68095; Meroitic Cursive&#10;68096 - 68191; Kharoshthi&#10;68192 - 68223; Old South Arabian&#10;68224 - 68255; Old North Arabian&#10;68288 - 68351; Manichaean&#10;68352 - 68415; Avestan&#10;68416 - 68447; Inscriptional Parthian&#10;68448 - 68479; Inscriptional Pahlavi&#10;68480 - 68527; Psalter Pahlavi&#10;68608 - 68687; Old Turkic&#10;68736 - 68863; Old Hungarian&#10;68864 - 68927; Hanifi Rohingya&#10;69216 - 69247; Rumi Numeral Symbols&#10;69248 - 69311; Yezidi&#10;69312 - 69375; Arabic Extended-C&#10;69376 - 69423; Old Sogdian&#10;69424 - 69487; Sogdian&#10;69488 - 69551; Old Uyghur&#10;69552 - 69599; Chorasmian&#10;69600 - 69631; Elymaic&#10;69632 - 69759; Brahmi&#10;69760 - 69839; Kaithi&#10;69840 - 69887; Sora Sompeng&#10;69888 - 69967; Chakma&#10;69968 - 70015; Mahajani&#10;70016 - 70111; Sharada&#10;70112 - 70143; Sinhala Archaic Numbers&#10;70144 - 70223; Khojki&#10;70272 - 70319; Multani&#10;70320 - 70399; Khudawadi&#10;70400 - 70527; Grantha&#10;70656 - 70783; Newa&#10;70784 - 70879; Tirhuta&#10;71040 - 71167; Siddham&#10;71168 - 71263; Modi&#10;71264 - 71295; Mongolian Supplement&#10;71296 - 71375; Takri&#10;71424 - 71503; Ahom&#10;71680 - 71759; Dogra&#10;71840 - 71935; Warang Citi&#10;71936 - 72031; Dives Akuru&#10;72096 - 72191; Nandinagari&#10;72192 - 72271; Zanabazar Square&#10;72272 - 72367; Soyombo&#10;72368 - 72383; Unified Canadian Aboriginal Syllabics Extended-A&#10;72384 - 72447; Pau Cin Hau&#10;72448 - 72543; Devanagari Extended-A&#10;72704 - 72815; Bhaiksuki&#10;72816 - 72895; Marchen&#10;72960 - 73055; Masaram Gondi&#10;73056 - 73135; Gunjala Gondi&#10;73440 - 73471; Makasar&#10;73472 - 73567; Kawi&#10;73648 - 73663; Lisu Supplement&#10;73664 - 73727; Tamil Supplement&#10;73728 - 74751; Cuneiform&#10;74752 - 74879; Cuneiform Numbers and Punctuation&#10;74880 - 75087; Early Dynastic Cuneiform&#10;77712 - 77823; Cypro-Minoan&#10;77824 - 78895; Egyptian Hieroglyphs&#10;78896 - 78943; Egyptian Hieroglyph Format Controls&#10;82944 - 83583; Anatolian Hieroglyphs&#10;92160 - 92735; Bamum Supplement&#10;92736 - 92783; Mro&#10;92784 - 92879; Tangsa&#10;92880 - 92927; Bassa Vah&#10;92928 - 93071; Pahawh Hmong&#10;93760 - 93855; Medefaidrin&#10;93952 - 94111; Miao&#10;94176 - 94207; Ideographic Symbols and Punctuation&#10;94208 - 100351; Tangut&#10;100352 - 101119; Tangut Components&#10;101120 - 101631; Khitan Small Script&#10;101632 - 101759; Tangut Supplement&#10;110576 - 110591; Kana Extended-B&#10;110592 - 110847; Kana Supplement&#10;110848 - 110895; Kana Extended-A&#10;110896 - 110959; Small Kana Extension&#10;110960 - 111359; Nushu&#10;113664 - 113823; Duployan&#10;113824 - 113839; Shorthand Format Controls&#10;118528 - 118735; Znamenny Musical Notation&#10;118784 - 119039; Byzantine Musical Symbols&#10;119040 - 119295; Musical Symbols&#10;119296 - 119375; Ancient Greek Musical Notation&#10;119488 - 119519; Kaktovik Numerals&#10;119520 - 119551; Mayan Numerals&#10;119552 - 119647; Tai Xuan Jing Symbols&#10;119648 - 119679; Counting Rod Numerals&#10;119808 - 120831; Mathematical Alphanumeric Symbols&#10;120832 - 121519; Sutton SignWriting&#10;122624 - 122879; Latin Extended-G&#10;122880 - 122927; Glagolitic Supplement&#10;122928 - 123023; Cyrillic Extended-D&#10;123136 - 123215; Nyiakeng Puachue Hmong&#10;123536 - 123583; Toto&#10;123584 - 123647; Wancho&#10;124112 - 124159; Nag Mundari&#10;124896 - 124927; Ethiopic Extended-B&#10;124928 - 125151; Mende Kikakui&#10;125184 - 125279; Adlam&#10;126064 - 126143; Indic Siyaq Numbers&#10;126208 - 126287; Ottoman Siyaq Numbers&#10;126464 - 126719; Arabic Mathematical Alphabetic Symbols&#10;126976 - 127023; Mahjong Tiles&#10;127024 - 127135; Domino Tiles&#10;127136 - 127231; Playing Cards&#10;127232 - 127487; Enclosed Alphanumeric Supplement&#10;127488 - 127743; Enclosed Ideographic Supplement&#10;127744 - 128511; Miscellaneous Symbols and Pictographs&#10;128512 - 128591; Emoticons&#10;128592 - 128639; Ornamental Dingbats&#10;128640 - 128767; Transport and Map Symbols&#10;128768 - 128895; Alchemical Symbols&#10;128896 - 129023; Geometric Shapes Extended&#10;129024 - 129279; Supplemental Arrows-C&#10;129280 - 129535; Supplemental Symbols and Pictographs&#10;129536 - 129647; Chess Symbols&#10;129648 - 129791; Symbols and Pictographs Extended-A&#10;129792 - 130047; Symbols for Legacy Computing&#10;131072 - 173791; CJK Unified Ideographs Extension B&#10;173824 - 177983; CJK Unified Ideographs Extension C&#10;177984 - 178207; CJK Unified Ideographs Extension D&#10;178208 - 183983; CJK Unified Ideographs Extension E&#10;183984 - 191471; CJK Unified Ideographs Extension F&#10;191472 - 192095; CJK Unified Ideographs Extension I&#10;194560 - 195103; CJK Compatibility Ideographs Supplement&#10;196608 - 201551; CJK Unified Ideographs Extension G&#10;201552 - 205743; CJK Unified Ideographs Extension H&#10;917504 - 917631; Tags&#10;917760 - 917999; Variation Selectors Supplement&#10;983040 - 1048575; Supplementary Private Use Area-A&#10;1048576 - 1114111; Supplementary Private Use Area-B" tooltip="The block of characters to show">
+<script type="text/x-xtalk">
+on menuPick pBlock
+   ubShowBlock pBlock
+end menuPick
+</script>
+    </xt-button>
+    <xt-field id="1006" name="Glyphs" locktext="true" vscrollbar="true" rect="8,66,352,378" textsize="24"></xt-field>
+    <xt-button id="1007" name="Previous" label="&#9664;" rect="8,386,38,408" tooltip="The characters before these">
+<script type="text/x-xtalk">
+on mouseUp
+   ubTurnPage -1
+end mouseUp
+</script>
+    </xt-button>
+    <xt-field id="1008" name="Range" locktext="true" opaque="false" showborder="false" rect="42,388,318,406" textalign="center" textsize="12"></xt-field>
+    <xt-button id="1009" name="Next" label="&#9654;" rect="322,386,352,408" tooltip="The characters after these">
+<script type="text/x-xtalk">
+on mouseUp
+   ubTurnPage 1
+end mouseUp
+</script>
+    </xt-button>
+    <xt-field id="1010" name="Info" locktext="true" opaque="false" showborder="false" rect="8,414,340,434" textalign="center" textsize="12"><p>Click a character to copy it, or type it in a field</p></xt-field>
+  </xt-card>
+</xt-stack>
+</body>
+</html>

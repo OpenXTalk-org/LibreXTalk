@@ -97,7 +97,9 @@ on menuPick pItem
       -- TL-24: the brush's shape, hardness, spacing, and opacity.
       if pItem is "Brush Settings..." then xtShowBrushSettings
       -- IDE-26: the icon sets' icons, to drag into a stack.
-      if pItem is "SVG Glyphs Browser" then xtShowPalette "glyphs", "SVG Glyphs Browser"
+      if pItem is "SVG Icon Browser" then xtShowPalette "icons", "SVG Icon Browser"
+      -- IDE-28: any font's characters, to copy or type.
+      if pItem is "Unicode Glyph Browser" then xtShowPalette "unicode", "Unicode Glyph Browser"
       -- EVW-1: every open stack as a tree, and the engine's side.
       if pItem is "Environment Viewer" then xtShowEnvironment
       -- Shown again, opened again if its window was closed (MSG-7).
@@ -264,7 +266,7 @@ end downloadStack
       <xt-button id="4" name="File" xt-style="menu" text="New Stack&#10;Open Stack...&#10;Close Stack&#10;Close and Remove from Memory&#10;-&#10;Save Stack As...&#10;-&#10;Download Stack&#10;Download as Standalone&#10;-&#10;Show Warnings&#10;Warn About Unsaved Stacks&#10;Allow Shell Commands"></xt-button>
       <xt-button id="5" name="Edit" xt-style="menu" text="Undo/Z&#10;Redo/^@Z&#10;-&#10;Cut/X&#10;Copy/C&#10;Paste/V&#10;Clear&#10;Duplicate/D&#10;-&#10;Select All/A&#10;Deselect All"></xt-button>
       <xt-button id="9" name="View" xt-style="menu" text="First Card&#10;Previous Card&#10;Next Card&#10;Last Card&#10;-&#10;Light Appearance&#10;Dark Appearance&#10;System Appearance"></xt-button>
-      <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette/T&#10;Color Swatches&#10;Align &amp;&amp; Distribute&#10;Text Palette&#10;Brush Settings...&#10;SVG Glyphs Browser&#10;Window Manager&#10;Environment Viewer&#10;Message Box/M&#10;Inspector&#10;Script Editor&#10;Console&#10;-&#10;Browse&#10;Edit"></xt-button>
+      <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette/T&#10;Color Swatches&#10;Align &amp;&amp; Distribute&#10;Text Palette&#10;Brush Settings...&#10;SVG Icon Browser&#10;Unicode Glyph Browser&#10;Window Manager&#10;Environment Viewer&#10;Message Box/M&#10;Inspector&#10;Script Editor&#10;Console&#10;-&#10;Browse&#10;Edit"></xt-button>
       <xt-button id="8" name="Windows" xt-style="menu" text="Gather All Windows"></xt-button>
       <xt-button id="7" name="Help" xt-style="menu" text="Dictionary&#10;User Guide&#10;-&#10;About libreXTalk"></xt-button>
     </xt-group>

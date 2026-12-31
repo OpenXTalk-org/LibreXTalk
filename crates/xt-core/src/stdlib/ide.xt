@@ -382,7 +382,7 @@ end xtIdeStack
 
 -- The stacks of the IDE's palettes in the ide folder (IDE-20).
 function xtPaletteNames
-  return "Align & Distribute Objects" & return & "TextPalette" & return & "Window Manager" & return & "Environment Viewer" & return & "Brush Settings" & return & "SVG Glyphs Browser"
+  return "Align & Distribute Objects" & return & "TextPalette" & return & "Window Manager" & return & "Environment Viewer" & return & "Brush Settings" & return & "SVG Icon Browser" & return & "Unicode Glyph Browser"
 end xtPaletteNames
 
 -- IDE-27 (maintainer, 2026-12-31): may a part be dropped into the stack
