@@ -2958,11 +2958,9 @@ fn med_5_a_linked_clip_is_noted_when_saved_for_openxtalk() {
 fn oxt_37_drawings_are_written_as_openxtalk_writes_them() {
     // The samples' stack, saved again, holds each drawing as it was; they
     // were left out before.
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../svgdraw-spec/samples/drawing-samples.livecode"
-    );
-    let stack = decode(&std::fs::read(path).unwrap()).unwrap();
+    // Built in, as the WebAssembly run of these tests has no files.
+    let file = include_bytes!("../../../svgdraw-spec/samples/drawing-samples.livecode");
+    let stack = decode(file).unwrap();
     let (file, _) = crate::oxt_write::write_stack(&stack, 8100).unwrap();
     let again = decode(&file).unwrap();
     let texts = |stack: &PartNode| -> Vec<Vec<u8>> {

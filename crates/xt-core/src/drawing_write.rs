@@ -1709,9 +1709,20 @@ mod tests {
     use super::*;
     use crate::drawing::to_svg;
 
-    fn sample(name: &str) -> Vec<u8> {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../svgdraw-spec/samples/");
-        std::fs::read(format!("{dir}{name}")).expect(name)
+    /// A sample's SVG and what OpenXTalk made of it, built in: the
+    /// WebAssembly run of these tests has no files to read.
+    macro_rules! sample {
+        ($name:literal) => {
+            (
+                $name,
+                include_str!(concat!("../../../svgdraw-spec/samples/", $name, ".svg")),
+                &include_bytes!(concat!(
+                    "../../../svgdraw-spec/samples/compiled/",
+                    $name,
+                    ".lcd"
+                ))[..],
+            )
+        };
     }
 
     fn made(svg: &str) -> Compiled {
@@ -1730,17 +1741,15 @@ mod tests {
     /// operations means nothing (spec 10.9), so the bytes may differ.
     #[test]
     fn drw_9_samples_are_as_openxtalk_makes_them() {
-        for (svg, lcd) in [
-            ("minimal", "minimal"),
-            ("shapes", "shapes"),
-            ("paths", "paths"),
-            ("gradients", "gradients"),
-            ("clip", "clip"),
-            ("longpoly", "longpoly"),
+        for (svg, text, theirs) in [
+            sample!("minimal"),
+            sample!("shapes"),
+            sample!("paths"),
+            sample!("gradients"),
+            sample!("clip"),
+            sample!("longpoly"),
         ] {
-            let text = String::from_utf8(sample(&format!("{svg}.svg"))).unwrap();
-            let ours = made(&text);
-            let theirs = sample(&format!("compiled/{lcd}.lcd"));
+            let ours = made(text);
             // It is there, but OpenXTalk draws one with its colors reversed.
             let told: &[&str] = match svg {
                 "gradients" => &["gradient focal point"],
@@ -1748,7 +1757,7 @@ mod tests {
             };
             assert_eq!(ours.left_out, told, "{svg}");
             let show = |d: &[u8]| to_svg(d, "red").unwrap().svg;
-            let (ours_svg, theirs_svg) = (show(&ours.data), show(&theirs));
+            let (ours_svg, theirs_svg) = (show(&ours.data), show(theirs));
             for (a, b) in ours_svg.split('<').zip(theirs_svg.split('<')) {
                 assert_eq!(a, b, "{svg}");
             }
