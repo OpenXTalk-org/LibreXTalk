@@ -123,6 +123,9 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   All 507 of its Icons stack come with libreXTalk since 2026-12-20 (maintainer), ids 301 to 608 and 801 to 999, as historical versions of the logos and icons they show.
   **Picture packs (PIC-1, PIC-2; maintainer, 2026-12-20: not in the engine, and out of an app that doesn't use them):** PIC-1: `web/pictures/metacard.tsv` has the icons, patterns, and cursors, with their license; the page gives it to the engine (`Interpreter::add_pictures`, `xt_pictures`) when it starts, and a later pack's picture takes the place of an earlier one's.
   OXT-36 (2026-12-31): an image's `svgXML` is saved in OpenXTalk's format as a custom property of that name (it was left out, without a word), and read back as the drawing; the host is told of images with no pixels.
+  OXT-37 (maintainer, 2026-12-31): the image's data there is a compiled drawing made from the SVG (`drawing_write.rs`, DRW-9), so OpenXTalk shows it at once, sharp at any size; opened here, the `svgXML` is used and the drawing dropped.
+  If the drawing can't hold all of the SVG, pixels already drawn are saved instead; with none, the host is told what is missing.
+  An imported image that holds a compiled drawing is written back as it was; before, saving left it out without a word.
   PIC-2: a standalone carries only the pictures its stack's properties and plain `set` lines name (`web/pictures.mjs`), all of a kind when a script works the number out, or all with `--all-pictures`; with none, no license either.
   **Cursors (CUR-1 to CUR-3, 2026-12-20):** its 18 cursors too (ids 1 to 28, 16 to 23 the busy ball's turns).
   CUR-1: `the cursor` is in the view while a handler runs or `the lockCursor` is true; the page sets it apart from the drawing, so a cursor never redraws a card; `the defaultCursor` is for cards.

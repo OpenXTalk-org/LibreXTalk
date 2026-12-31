@@ -197,15 +197,6 @@ fn write_one_stack(
             if tuned == 1 { "" } else { "s" }
         ));
     }
-    // OXT-36: said, as those images are empty in OXT until a script there
-    // draws them. One that has been shown has its pixels too.
-    let drawings = count_undrawn(stack);
-    if drawings > 0 {
-        notes.push(format!(
-            "{drawings} image{} only an SVG drawing, kept in OpenXTalk's format as the custom property svgXML: there, set the image's text to drawingSvgCompile of it",
-            if drawings == 1 { " has" } else { "s have" }
-        ));
-    }
     // The stack's own record.
     let props = &mut Props::of(stack);
     // Only libreXTalk's: what the reader made of the file it came from.
@@ -1268,7 +1259,47 @@ impl Writer {
         let mut f = k.flags;
         let file = props.text("filename");
         let picture = props.take("text").map(|v| v.bytes().into_owned());
-        let picture = picture.unwrap_or_default();
+        let mut picture = picture.unwrap_or_default();
+        // OXT-37: SVG goes as a compiled drawing, which OXT draws as sharp
+        // as it is here; its text stays as a custom property (OXT-36). If a
+        // drawing can't say all of it, pixels already drawn say more.
+        // Read from the node: they are still to be written further on.
+        let stored = |name: &str| {
+            let found = node.props.iter().find(|(k, _)| k == name);
+            found.map(|(_, v)| v.text().to_string()).unwrap_or_default()
+        };
+        let svg = stored("svgxml");
+        if file.is_empty() && !svg.is_empty() {
+            let name = || match stored("name") {
+                n if n.is_empty() => format!("image id {}", node.id),
+                n => format!("image \"{n}\""),
+            };
+            let missing = match xt_core::drawing_write::from_svg(&svg) {
+                Ok(made) if made.left_out.is_empty() => {
+                    picture = made.data;
+                    None
+                }
+                _ if !picture.is_empty() => None,
+                Ok(made) => {
+                    picture = made.data;
+                    Some(format!(
+                        "OpenXTalk shows the SVG drawing of {} without its {}",
+                        name(),
+                        made.left_out.join(", ")
+                    ))
+                }
+                Err(e) => Some(format!(
+                    "OpenXTalk shows nothing in {}: {}",
+                    name(),
+                    e.message
+                )),
+            };
+            // The clipboard's have nobody to tell.
+            if let (Some(note), Some(f)) = (missing, &mut self.file) {
+                f.notes.push(note);
+            }
+        }
+        let drawing = file.is_empty() && xt_core::drawing::is_drawing(&picture);
         // Bits 17 and 18: GIF, JPEG, or both for PNG.
         let format = match xt_core::clipboard::picture_kind(&picture) {
             _ if !file.is_empty() => 0,
@@ -1278,6 +1309,8 @@ impl Writer {
             _ => 0,
         };
         f |= format << 17;
+        // Bit 22: a compiled drawing (DRW-7), laid out as a picture is.
+        on(&mut f, 22, drawing);
         on(&mut f, 16, !file.is_empty());
         let angle = props.number("angle", 0.0).rem_euclid(360.0).round() as usize % 360;
         on(&mut f, 26, angle != 0);
@@ -1285,7 +1318,7 @@ impl Writer {
         self.common(out, &k, node, props, f);
         if !file.is_empty() {
             out.string(&file);
-        } else if format != 0 {
+        } else if format != 0 || drawing {
             out.data(&picture);
             out.u32(0); // No mask: the picture has its own.
         }
@@ -1783,21 +1816,6 @@ fn count_tuned_sounds(node: &PartNode) -> usize {
         .iter()
         .filter(|c| !c.kind.eq_ignore_ascii_case("stack"));
     usize::from(own) + children.map(count_tuned_sounds).sum::<usize>()
-}
-
-/// How many images have an SVG drawing and no pixels (OXT-36).
-fn count_undrawn(node: &PartNode) -> usize {
-    let has = |key: &str| {
-        node.props
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case(key) && !v.bytes().is_empty())
-    };
-    let own = node.kind.eq_ignore_ascii_case("image") && has("svgxml") && !has("text");
-    let children = node
-        .children
-        .iter()
-        .filter(|c| !c.kind.eq_ignore_ascii_case("stack"));
-    usize::from(own) + children.map(count_undrawn).sum::<usize>()
 }
 
 /// Whether a WAV file has a `smpl` chunk, walking its chunks.

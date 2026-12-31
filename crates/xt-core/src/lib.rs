@@ -19,6 +19,7 @@ mod compile;
 pub mod datetime;
 mod digest;
 pub mod drawing;
+pub mod drawing_write;
 pub mod effects;
 mod error;
 pub mod foreign;
