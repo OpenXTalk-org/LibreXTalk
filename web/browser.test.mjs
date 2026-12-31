@@ -3649,6 +3649,279 @@ set the opaque of button "Push" to false`);
   assert.equal(await color("Push"), "rgba(0, 0, 0, 0)");
 });
 
+test("the Image Library places pictures, makes them buttons' icons, and keeps libraries of one's own", { skip }, async () => {
+  // IDE-29, IDE-30.
+  const page = await pageWith(`set the rect of this stack to "560,40,860,300"
+set the name of this stack to "To"
+create button "Btn"
+set the rect of button "Btn" to 160,20,260,90
+create stack "Bar"
+set the rect of stack "Bar" to "560,350,860,440"
+create button "Tell"
+set the rect of button "Tell" to 10,10,90,34
+set the script of button "Tell" to "on mouseUp; put the icon of button 1 of card 1 of stack " & quote & "To" & quote & " && the number of images of card 1 of stack " & quote & "To" & quote & " && the substacks of stack " & quote & "To" & quote & " into t; if there is a stack " & quote & "Resources" & quote & " then put space & the number of images of card 1 of stack " & quote & "Resources" & quote & " after t; put t; end mouseUp"
+palette stack "Bar"
+xtShowPalette "images", "Image Library"
+set the rect of stack "Image Library" to "20,24,340,300"
+hide message box
+go stack "To"
+choose browse tool`);
+  const middle = (name) => page.eval(`(() => { const r = document.querySelector('[data-name="${name}"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  await page.waitFor(`!!document.querySelector('[data-name="cell 4"]')`, { what: "the pictures" });
+  const drag = async (from, [x, y]) => {
+    const [sx, sy] = await middle(from);
+    await page.mouse("mousePressed", sx, sy);
+    await new Promise((r) => setTimeout(r, 200));
+    await page.mouse("mouseMoved", sx + 10, sy + 10, { buttons: 1 });
+    await page.waitFor(`document.querySelector(".xt-drag-ghost")`, { what: "the drag" });
+    for (const d of [2, 1, 0]) {
+      await page.mouse("mouseMoved", x + d, y, { buttons: 1 });
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    await page.mouse("mouseReleased", x, y);
+    await new Promise((r) => setTimeout(r, 400));
+  };
+  const tell = async (expected) => {
+    await page.eval("xtUi.puts.length = 0");
+    await page.click('[data-name="Tell"]');
+    await waitForMessage(page, expected);
+  };
+  const btn = await middle("Btn");
+  await drag("cell 2", btn);
+  await tell("200001 0 Resources 1");
+  // Dropped again, the same picture isn't kept twice.
+  await drag("cell 2", btn);
+  await tell("200001 0 Resources 1");
+  await drag("cell 3", btn);
+  await tell("200002 0 Resources 2");
+  await drag("cell 4", [btn[0], btn[1] + 120]);
+  await tell("200002 1 Resources 2");
+  // A double-click places one in the middle of the card.
+  const [cx, cy] = await middle("cell 5");
+  for (const clickCount of [1, 2]) {
+    await page.mouse("mousePressed", cx, cy, { clickCount });
+    await page.mouse("mouseReleased", cx, cy, { clickCount });
+  }
+  await new Promise((r) => setTimeout(r, 300));
+  await tell("200002 2 Resources 2");
+  await page.click('[data-name="Next"]');
+  await page.waitFor(`/^(?!1 -).* of 507/.test(document.querySelector('[data-name="Range"]').value.trim())`, { what: "the next page" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-images.png`, Buffer.from(data, "base64"));
+  }
+  // A library of one's own: made, filled with the image just placed (it is
+  // selected), emptied, filled again, and saved in OpenXTalk's format.
+  const library = async (item) => {
+    const [x, y] = await page.eval(`(() => { const r = document.querySelector('[data-name="Library"]').getBoundingClientRect(); return [r.right - 6, r.top + r.height / 2]; })()`);
+    await page.mouse("mousePressed", x, y);
+    await page.mouse("mouseReleased", x, y);
+    await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the Library menu" });
+    await page.click({ selector: ".xt-menu-item", text: item });
+  };
+  const press = async (label) => {
+    await page.waitFor(`document.querySelector("dialog[open]")`, { what: `the dialog with ${label}` });
+    await page.click({ selector: "dialog[open] button", text: label });
+    await page.waitFor(`!document.querySelector("dialog[open]")`, { what: "the dialog closed" });
+  };
+  const range = (text) => page.waitFor(`document.querySelector('[data-name="Range"]').value.trim() === "${text}"`, { what: text });
+  await library("New Library...");
+  await press("OK");
+  await range("No pictures");
+  await library("Add the Selected Images");
+  await range("1 - 1 of 1");
+  await library("Remove the Picture...");
+  await press("Remove");
+  await range("No pictures");
+  await library("Add the Selected Images");
+  await range("1 - 1 of 1");
+  assert.match(await page.eval("xtUnsavedStacks()"), /^My Images$/m);
+  // STA-29: a web page offers what was saved as a download.
+  await page.eval(`globalThis.offered = []; HTMLAnchorElement.prototype.click = function () { offered.push(this.download); }`);
+  await library("Save Library As...");
+  await press("OK");
+  await page.waitFor(`offered[0] === "My Images.oxtstack"`, { what: "the saved library" });
+  assert.doesNotMatch(await page.eval("xtUnsavedStacks()"), /My Images|Image Library/);
+  await library("Save the Picture As...");
+  await press("OK");
+  await page.waitFor(`offered[1] === "MetaCard icon 305.png"`, { what: "the saved picture" });
+  // A picture of the library keeps its number as an icon, if it is free.
+  await drag("cell 1", btn);
+  await tell("200003 2 Resources 3");
+  const errors = (await consoleLines(page)).filter((line) => /error|warning/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
+test("the Image Library opens a library saved in OpenXTalk's format, and adds picture files to it", { skip }, async () => {
+  // IDE-29. The library is saved by one page and opened by another, which
+  // hasn't its stack in memory.
+  const saver = await pageWith(`create stack "Kept Pictures"
+set the defaultStack to "Kept Pictures"
+create image "dot"
+set the svgXML of image "dot" to "<svg xmlns='http://www.w3.org/2000/svg' width='20' height='30'><path d='M0 0L9 9'/></svg>"
+set the id of image "dot" to 231001
+set the script of this stack to "on openStack; put 1 into url " & quote & "file:ran.txt" & quote & "; end openStack"
+save stack "Kept Pictures" as "kept.oxtstack"
+put "saved" & the result`);
+  await waitForMessage(saver, "saved");
+  const kept = await saver.eval(`(async () => {
+    let href;
+    HTMLAnchorElement.prototype.click = function () { href = this.href; };
+    xtDownloadStack("kept.oxtstack", false);
+    const bytes = new Uint8Array(await (await fetch(href)).arrayBuffer());
+    return btoa(String.fromCharCode(...bytes));
+  })()`);
+  const page = await pageWith(`xtShowPalette "images", "Image Library"
+set the rect of stack "Image Library" to "20,24,340,300"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const library = async (item) => {
+    const [x, y] = await page.eval(`(() => { const r = document.querySelector('[data-name="Library"]').getBoundingClientRect(); return [r.right - 6, r.top + r.height / 2]; })()`);
+    await page.mouse("mousePressed", x, y);
+    await page.mouse("mouseReleased", x, y);
+    await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the Library menu" });
+    await page.click({ selector: ".xt-menu-item", text: item });
+    await page.waitFor(`document.querySelector("dialog[open]")`, { what: `the dialog of ${item}` });
+  };
+  // What the browser's own file picker does once a file is chosen.
+  const choose = (name, base64) => page.eval(`(() => {
+    const input = document.querySelector('dialog[open] input[type="file"]');
+    const chosen = new DataTransfer();
+    chosen.items.add(new File([Uint8Array.from(atob("${base64}"), (c) => c.charCodeAt(0))], "${name}"));
+    input.files = chosen.files;
+    input.dispatchEvent(new Event("change"));
+  })()`);
+  const range = (text) => page.waitFor(`document.querySelector('[data-name="Range"]').value.trim() === "${text}"`, { what: text });
+  const info = () => page.eval(`document.querySelector('[data-name="Info"]').value.trim()`);
+  // Adding needs a library.
+  await library("Add Picture Files...");
+  assert.match(await page.eval(`document.querySelector("dialog[open]").textContent`), /Make or open a library first/);
+  await page.click("dialog[open] button");
+  await library("Open Library...");
+  await choose("kept.oxtstack", kept);
+  await range("1 - 1 of 1");
+  assert.equal(await page.eval(`[...document.querySelectorAll(".xt-title")].some((t) => t.textContent === "Kept Pictures")`), false, "no window of its own");
+  assert.equal(await page.eval(`Object.keys(localStorage).some((k) => k.endsWith("ran.txt"))`), false, "its scripts didn't run");
+  const png = Buffer.from(readFileSync(new URL("./pictures/metacard.tsv", import.meta.url), "utf8").split("\n").find((l) => l.startsWith("icon\t302\t")).split("\t")[3], "base64").toString("base64");
+  await library("Add Picture Files...");
+  await choose("hand.png", png);
+  await range("1 - 2 of 2");
+  assert.equal(await info(), "hand.png   32 x 32   id 231002");
+  await library("Add Picture Files...");
+  await choose("wide.svg", Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="20"><rect width="60" height="20"/></svg>').toString("base64"));
+  await range("1 - 3 of 3");
+  assert.equal(await info(), "wide.svg   60 x 20   id 231003");
+  // Not a picture: said, and nothing is added.
+  await library("Add Picture Files...");
+  await choose("notes.txt", Buffer.from("just words").toString("base64"));
+  await page.waitFor(`/couldn't be read as pictures/.test(document.querySelector("dialog[open]")?.textContent)`, { what: "what couldn't be read" });
+  await page.click("dialog[open] button");
+  await range("1 - 3 of 3");
+  const errors = (await consoleLines(page)).filter((line) => /error|warning/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
+test("in a native app, a palette's drag lands in the front window under it, quick or slow", { skip }, async () => {
+  // DRG-9. Work is behind New, made later, where the drop is. The pointer's
+  // events are made here, as WebKit sends them to the window pressed in.
+  const url = autorunPage(`create stack "Work"
+set the rect of stack "Work" to 500,200,900,500
+create stack "New"
+set the rect of stack "New" to 520,220,920,520
+xtShowPalette "images", "Image Library"
+set the rect of stack "Image Library" to 40,60,360,460
+xtShowPalette "icons", "SVG Icon Browser"
+set the topLeft of stack "SVG Icon Browser" to 40,500
+open stack "swatches.xtstack.html"
+palette stack "Color Swatches"
+set the topLeft of stack "Color Swatches" to 960,60
+go stack "New"
+create stack "Teller"
+set the rect of stack "Teller" to 1300,600,1500,700
+create button "Tell"
+set the script of it to "on mouseUp; put the number of controls of card 1 of stack " & quote & "Work" & quote & " && the number of controls of card 1 of stack " & quote & "New" & quote & " && the backColor of card 1 of stack " & quote & "New" & quote & "; end mouseUp"
+create field "F" in card 1 of stack "New"
+set the rect of field "F" of card 1 of stack "New" to 10,200,200,240
+put "some words" into field "F" of card 1 of stack "New"
+palette stack "Teller"
+go stack "New"
+put "set up"`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "", windows: true };
+    window.ipc = { postMessage(text) {
+      let req;
+      try { req = JSON.parse(text); } catch { return; }
+      if (req.op === "window") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: {
+        x: 0, y: 0, frame: "0,0,0,0", screens: [{ rect: "0,0,1600,1000", working: "0,25,1600,960", scale: 2 }],
+      } }));
+    } };
+    window.opened = [];
+    const open = window.open.bind(window);
+    window.open = (...args) => { const w = open(...args); opened.push(w); return w; };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(url);
+  await waitForMessage(page, "set up");
+  const win = (title) => `opened.find((w) => !w.closed && w.document.title === ${JSON.stringify(title)})`;
+  for (const [title, part] of [["Image Library", "cell 3"], ["Color Swatches", "swatch 30"], ["SVG Icon Browser", "Glyph"], ["Teller", "Tell"]]) {
+    await page.waitFor(`!!${win(title)}?.document.querySelector('[data-name="${part}"]')`, { what: `${title}'s window` });
+  }
+  // Headless Chrome makes every window one size; the app makes each as
+  // large as its stack.
+  await page.eval(`(() => { for (const [title, w, h] of [["Work", 400, 300], ["New", 400, 300], ["Image Library", 320, 400], ["SVG Icon Browser", 300, 460], ["Color Swatches", 240, 400], ["Teller", 200, 100], ["Untitled", 1, 1], ["Message Box", 1, 1]]) {
+    const win = opened.find((x) => !x.closed && x.document.title === title);
+    Object.defineProperty(win, "innerWidth", { value: w });
+    Object.defineProperty(win, "innerHeight", { value: h });
+  } })()`);
+  const at = { "Image Library": [40, 60], "Color Swatches": [960, 60], "SVG Icon Browser": [40, 500] };
+  const send = (title, part, steps) =>
+    page.eval(`(async () => {
+      const w = ${win(title)};
+      const el = w.document.querySelector('[data-name="${part}"]');
+      const r = el.getBoundingClientRect();
+      const [cx, cy] = [r.left + r.width / 2, r.top + r.height / 2];
+      const go = (type, x, y, buttons, detail = 1) => (el.isConnected && type !== "pointermove" && type !== "pointerup" ? el : w).dispatchEvent(new w[type === "click" ? "MouseEvent" : "PointerEvent"](type, { bubbles: true, cancelable: true, view: w, clientX: x, clientY: y, screenX: x, screenY: y, button: type === "pointermove" ? -1 : 0, buttons, detail, pointerId: 1, isPrimary: true }));
+      const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+      ${steps}
+      await wait(400);
+    })()`);
+  const dragTo = (title, part, [x, y], pause) => {
+    const [left, top] = at[title];
+    return send(title, part, `const [tx, ty] = [${x - left}, ${y - top}];
+      go("pointerdown", cx, cy, 1); await wait(${pause});
+      for (const f of [0.1, 0.5, 0.9, 1]) { go("pointermove", cx + (tx - cx) * f, cy + (ty - cy) * f, 1); await wait(${pause}); }
+      go("pointerup", tx, ty, 0);`);
+  };
+  const tell = async (expected) => {
+    await page.eval("xtUi.puts.length = 0");
+    await page.eval(`${win("Teller")}.document.querySelector('[data-name="Tell"]').click()`);
+    await waitForMessage(page, expected);
+  };
+  const spot = [700, 350]; // over both stacks
+  await dragTo("Image Library", "cell 3", spot, 60);
+  await tell("0 2 ");
+  // Quick: let go before the scripts have made it a drag.
+  await dragTo("Image Library", "cell 4", spot, 0);
+  await tell("0 3 ");
+  await dragTo("SVG Icon Browser", "Glyph", spot, 60);
+  await tell("0 4 ");
+  await dragTo("SVG Icon Browser", "Glyph", spot, 0);
+  await tell("0 5 ");
+  await dragTo("Color Swatches", "swatch 30", [560, 260], 0);
+  const color = (await page.eval(`${win("Color Swatches")}.document.querySelector('[data-name="swatch 30"]').title`)).match(/\d+,\d+,\d+/)[0];
+  await tell(`0 5 ${color}`);
+  await dragTo("Color Swatches", "swatch none", [560, 260], 60);
+  await tell("0 5 ");
+  const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
 test("the Unicode Glyph Browser turns pages, and a click on a character copies it and types it", { skip }, async () => {
   // IDE-28: it goes where the insertion point was, in another stack.
   const page = await pageWith(`create field "F"
@@ -6913,6 +7186,38 @@ put "ready"
   assert.deepEqual(look, ["hello 700 italic none 24px", " world 400 normal underline 24px"]);
 });
 
+test("the Text Palette's size menu sets the size picked, shows it, and opens there", { skip }, async () => {
+  // MNU-51: 9 chose the ninth size, 20, and 24 none at all.
+  const page = await pageWith(`
+create stack "Work"
+set the rect of stack "Work" to 60,220,400,420
+create field "F" in card 1 of stack "Work"
+set the rect of field "F" of card 1 of stack "Work" to 20,20,240,90
+put "hello world" into field "F" of card 1 of stack "Work"
+xtShowPalette "text", "TextPalette"
+set the topLeft of stack "TextPalette" to 30,40
+select char 1 to 5 of field "F" of card 1 of stack "Work"
+put "ready"
+`);
+  await waitForMessage(page, "ready");
+  const button = '[data-name="tpSize"]';
+  await page.waitFor(`/chars 1 to 5/.test(document.querySelector('[data-name="tpSelInfo"]')?.value)`, { what: "the selection" });
+  for (const size of ["24", "9", "36"]) {
+    await page.click(button);
+    await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the menu" });
+    // The size is out of sight: scrolled to, as by hand.
+    await page.eval(`[...document.querySelectorAll(".xt-menu-item")].find((i) => i.textContent === "${size}").scrollIntoView({ block: "center" })`);
+    await page.click({ selector: ".xt-menu-item", text: size });
+    await page.waitFor(`document.querySelector('${button}').textContent === "${size}"`, { what: `the button at ${size}` });
+    await page.waitFor(`[...document.querySelectorAll('[data-name="F"] span')].some((s) => s.textContent === "hello" && getComputedStyle(s).fontSize === "${size}px")`, { what: `text of size ${size}` });
+    await page.click(button);
+    await page.waitFor(`document.activeElement?.textContent === "${size}" && document.activeElement.matches(".xt-menu-item")`, { what: `the menu open at ${size}` });
+    await page.key("Escape");
+    await page.waitFor(`!document.querySelector(".xt-menu-item")`, { what: "the menu closed" });
+  }
+  assert.deepEqual(await consoleLines(page), []);
+});
+
 test("the Window Manager's screens and stand-ins keep a thin flat edge, whatever the template says", { skip }, async () => {
   // WIN-44: the Tools palette's widths reach new graphics through the
   // templateGraphic; the palette's own small shapes keep one pixel, flat.
@@ -7764,6 +8069,9 @@ choose ${tool} tool`);
   await drag("swatch 30", await middle("Btn"));
   assert.equal(await page.eval(`getComputedStyle(document.querySelector('[data-name="Btn"]')).backgroundColor`), `rgb(${first.replaceAll(",", ", ")})`);
   await tell(`[${second}] 0  true`);
+  // SWL-11: No Color takes the card's away again.
+  await drag("swatch none", place);
+  await tell("[] 0  true");
   const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
   assert.deepEqual(errors, []);
 });
@@ -7972,7 +8280,7 @@ put ready
   await pick("Grays");
   await pick("CSS2 Web Colors");
   await page.waitFor(`${tip(17)} === "orange (255,165,0)"`, { what: "the CSS2 colors" });
-  assert.equal(await page.eval(`document.querySelectorAll('[data-name^="swatch "]').length`), 17);
+  assert.equal(await page.eval(`document.querySelectorAll('[data-name^="swatch "]:not([data-name="swatch none"])').length`), 17);
   await pick("libreXTalk Colors");
   await page.waitFor(`document.querySelectorAll('[data-name^="swatch "]').length > 500`, { what: "the engine's colors" });
   assert.equal(await page.eval(tip(1)), "black (0,0,0)");

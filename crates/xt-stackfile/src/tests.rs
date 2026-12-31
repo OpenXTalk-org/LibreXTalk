@@ -2950,3 +2950,38 @@ fn med_5_a_linked_clip_is_noted_when_saved_for_openxtalk() {
     let clips = again.children.iter().filter(|c| c.kind == "audioClip");
     assert_eq!(clips.count(), 1);
 }
+
+/// OXT-36: an image's SVG drawing isn't lost in OpenXTalk's format, which
+/// has no place for one: it is a custom property there, and the drawing
+/// again here.
+#[test]
+fn oxt_36_an_images_svg_is_kept_as_a_custom_property() {
+    let mut disk = Disk::default();
+    xt_core::Interpreter::new()
+        .run_source(
+            r#"create stack "Pics"
+set the defaultStack to "Pics"
+create image "Dot"
+set the svgXML of image "Dot" to "<svg xmlns='http://www.w3.org/2000/svg' width='20' height='30'><path d='M0 0L9 9'/></svg>"
+set the id of image "Dot" to 231001
+set the cNote of image "Dot" to "mine"
+save stack "Pics" as "/t/p.oxtstack"
+put the result & "|saved""#,
+            &mut disk,
+        )
+        .expect("the script runs");
+    assert_eq!(disk.out, ["|saved"]);
+    // The host is told that OpenXTalk shows it empty.
+    let kept = decode(&disk.files["/t/p.oxtstack"]).unwrap();
+    let (_, notes) = crate::oxt_write::write_stack(&kept, 8100).unwrap();
+    assert!(notes.iter().any(|n| n.contains("svgXML")), "{notes:?}");
+    disk.out.clear();
+    xt_core::Interpreter::new()
+        .run_source(
+            r#"open stack "/t/p.oxtstack"
+put the id of image "Dot" && the cNote of image "Dot" && char 1 to 4 of the svgXML of image "Dot" && the width of image "Dot""#,
+            &mut disk,
+        )
+        .expect("it opens");
+    assert_eq!(disk.out, ["231001 mine <svg 100"]);
+}

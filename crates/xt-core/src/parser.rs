@@ -4567,7 +4567,12 @@ impl Parser {
                     || (self.is_word_at(1, "this") && self.is_word_at(2, "stack")) =>
             {
                 self.pos += 1;
-                let target = self.parse_object_operand()?;
+                let mut target = self.parse_object_operand()?;
+                // `in stack "y"` says where it is shown, not whose substack
+                // it is (SUB-4).
+                if let ObjSpec::Find { of, .. } = &mut target {
+                    *of = None;
+                }
                 self.sheet_or_drawer_place(&word)?;
                 let mode = sheet_mode(&word).to_string();
                 Ok(StmtKind::StackMode { target, mode })

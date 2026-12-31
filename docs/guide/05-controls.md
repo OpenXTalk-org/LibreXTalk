@@ -278,7 +278,7 @@ In the Environment Viewer (Tools menu), a stack's sounds and movies are under `m
 
 ## Colors from the Color Swatches
 
-Drag a color from **Tools > Color Swatches** onto a control to fill it, or onto an empty place to color the card. With Shift held, it sets the text color instead. A gradient dropped on a card goes into a graphic behind everything else, named "Card gradient"; drop a plain color to take it away again.
+Drag a color from **Tools > Color Swatches** onto a control to fill it, or onto an empty place to color the card. With Shift held, it sets the text color instead. **No Color** takes the color away, so the object has its owner's again. A gradient dropped on a card goes into a graphic behind everything else, named "Card gradient"; drop a plain color to take it away again.
 
 ## Icons from the icon sets
 
@@ -287,6 +287,8 @@ Drag a color from **Tools > Color Swatches** onto a control to fill it, or onto 
 An icon goes only into a stack you can edit. Palettes, the ones that come with libreXTalk too, take none until you make them ordinary windows with `topLevel stack "Name"`.
 
 ## Characters you can't type
+
+**Tools > Image Library** shows sets of pictures: the ones that come with libreXTalk, those in your open stacks, and libraries of your own. Double-click a picture to place it in the middle of the front stack, drag it to where you want it, or drag it onto a button to make it the button's icon; the button's stack then keeps a copy in a substack named "Resources". The **Library** menu makes a library, adds picture files or the images you selected, removes one, and saves it. A library saved as `.oxtstack` works in OpenXTalk too.
 
 **Tools > Unicode Glyph Browser** shows every character of Unicode, a block at a time, in the font you choose. Click a place in one of your fields, then click a character: it is typed there, and copied too, so you can paste it elsewhere.
 

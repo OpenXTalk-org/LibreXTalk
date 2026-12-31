@@ -210,7 +210,7 @@ export class Screen {
         const [ref] = bySeq(seq) ?? [];
         if (ref) this.events.close(ref);
       };
-      this.native.onMenu = (ref, line) => this.events.pick(ref, line);
+      this.native.onMenu = (ref, line) => this.events.pick(ref, { line });
       this.native.onPlace = (place) => {
         this.place = place;
         this.reportScreen();
@@ -595,7 +595,7 @@ export class Screen {
     this.openMenus = shown.filter((w) => isMenuMode(w.mode));
     const front = shown.find((w) => w.top);
     const seen = new Set();
-    for (const w of shown) {
+    for (const [depth, w] of shown.entries()) {
       const one = withoutNativeFrame(
         onlyWindows(view, (x) => x.ref === w.ref),
         w.ref,
@@ -629,6 +629,9 @@ export class Screen {
         }
       }
       seen.add(w.ref);
+      // How far to the front it is, for a drag over windows that overlap
+      // (DRG-9): the engine's order, and the system keeps palettes above.
+      sys.depth = depth + (panel ? shown.length : 0);
       sys.corner = { left: drawn.box.left, top: drawn.box.top };
       // A menubar drawn in the window sits above the card.
       sys.above = drawn.box.height - drawn.content.height;
@@ -1378,8 +1381,9 @@ export class Screen {
         const from = all.find((s) => s.container.ownerDocument === doc);
         if (!from) return { doc, x, y };
         const [sx, sy] = [from.corner.left + x, from.corner.top + y];
-        const holds = ({ corner, win }) => !win.closed && sx >= corner.left && sy >= corner.top && sx < corner.left + win.innerWidth && sy < corner.top + win.innerHeight;
-        const to = holds(from) ? from : (all.find((s) => holds(s)) ?? from);
+        // The one in front there (DRG-9), not the one made first.
+        const holds = ({ corner, win, closing }) => !win.closed && !closing && sx >= corner.left && sy >= corner.top && sx < corner.left + win.innerWidth && sy < corner.top + win.innerHeight;
+        const to = all.filter(holds).sort((a, b) => (b.depth ?? 0) - (a.depth ?? 0))[0] ?? from;
         return { doc: to.container.ownerDocument, x: sx - to.corner.left, y: sy - to.corner.top };
       },
       // What was dropped: files go into the page's file list (as if

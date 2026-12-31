@@ -4025,3 +4025,113 @@ fn win_52_escape_leaves_fullscreen() {
         ["1024,768", "300,200", "false 10,20,310,220"]
     );
 }
+
+#[test]
+fn scripts_can_list_and_read_a_pictures_pack() {
+    // PIC-3.
+    let mut interp = Interpreter::new();
+    interp
+        .add_pictures(include_str!("../../../../web/pictures/metacard.tsv"))
+        .unwrap();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "put line 1 to 2 of xtPackNumbers(\"icon\")\n\
+             put the number of lines of xtPackNumbers(\"cursor\")\n\
+             put byte 2 to 4 of xtPackPicture(\"icon\", 302)\n\
+             put xtPackPicture(\"icon\", 7) is empty",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["301\n302", "18", "PNG", "true"]);
+}
+
+#[test]
+fn an_images_id_can_be_set_to_one_that_is_free() {
+    // IMG-24.
+    let out = run("create image \"A\"\n\
+         create button \"B\"\n\
+         put the long id of image \"A\" into was\n\
+         set the id of image \"A\" to 231001\n\
+         put the id of image \"A\" && the short name of image id 231001 && there is a was\n\
+         create image \"C\"\n\
+         put the id of image \"C\"\n\
+         try\n set the id of image \"C\" to 4\ncatch e\n put e\nend try\n\
+         try\n set the id of image \"C\" to 0\ncatch e\n put e\nend try\n\
+         try\n set the id of button \"B\" to 900\ncatch e\n put e\nend try");
+    assert_eq!(
+        out,
+        [
+            "231001 A false",
+            "231002",
+            "Another object of this stack has the id 4",
+            "The id of an image is a whole number from 1",
+            "The id of an object can't be changed",
+        ]
+    );
+}
+
+#[test]
+fn a_picture_becomes_a_buttons_icon_and_is_kept_in_its_files_resources() {
+    // IDE-30, and SUB-4: each file has a "Resources" of its own. The
+    // picture keeps its number; one from 1 to 1000 or in use gets another.
+    let out = run("create stack \"One\"\n\
+         create button \"B\"\n\
+         create stack \"Two\"\n\
+         create button \"B\"\n\
+         create stack \"Lib\"\n\
+         create image \"P\"\n\
+         set the svgXML of image \"P\" to \"<svg xmlns='http://www.w3.org/2000/svg' width='20' height='30'><path d='M0 0L9 9'/></svg>\"\n\
+         set the id of image \"P\" to 231001\n\
+         create image \"Q\"\n\
+         put the long id of image \"P\" into p\n\
+         put the long id of image \"Q\" into q\n\
+         repeat for each item s in \"One,Two,Two\"\n\
+         xtPictureAsIcon p, the long id of button \"B\" of stack s\n\
+         put the result && the number of images of card 1 of stack \"Resources\" of stack s\n\
+         end repeat\n\
+         xtPictureAsIcon q, the long id of button \"B\" of stack \"Two\", 500\n\
+         put the result && the icon of button \"B\" of stack \"Two\"\n\
+         put the substacks of stack \"One\" && the substacks of stack \"Two\"\n\
+         put the short name of this stack && (\"Resources\" is among the lines of the openStacks)\n\
+         put there is a stack \"Resources\" of stack \"Lib\"\n\
+         set the cantModify of stack \"One\" to true\n\
+         xtPictureAsIcon q, the long id of button \"B\" of stack \"One\"\n\
+         put (the result is empty) && the icon of button \"B\" of stack \"One\"");
+    assert_eq!(
+        out,
+        [
+            "231001 1",
+            "231001 1",
+            "231001 1",
+            "200001 200001",
+            "Resources Resources",
+            "Lib false",
+            "false",
+            "true 231001",
+        ]
+    );
+}
+
+#[test]
+fn an_icon_is_looked_for_in_its_own_file_before_other_stacks() {
+    // ICN-3: here "Other" is older, and has an image of the same number.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let svg = |w: u32| format!("<svg xmlns='http://www.w3.org/2000/svg' width='{w}' height='9'/>");
+    let script = format!(
+        "create stack \"Other\"\ncreate image \"I\"\nset the svgXML of image \"I\" to \"{}\"\nset the id of image \"I\" to 5000\n\
+         create stack \"Main\"\ncreate stack \"Sub\"\nset the mainStack of stack \"Sub\" to \"Main\"\ncreate image \"I\"\nset the svgXML of image \"I\" to \"{}\"\nset the id of image \"I\" to 5000\n\
+         go stack \"Main\"\ncreate button \"B\"\nset the icon of button \"B\" to 5000",
+        svg(11),
+        svg(22)
+    );
+    interp.run_source(&script, &mut host).unwrap();
+    let view = interp.view().unwrap();
+    let text = crate::json::to_json(&view, crate::json::Layout::Minified, None);
+    let from = text.find("\"icon\":\"data:").expect("an icon") + 8;
+    let url = &text[from..from + text[from..].find('"').unwrap()];
+    let data = crate::base64::decode(url.split("base64,").nth(1).unwrap()).unwrap();
+    let shown = String::from_utf8(data).unwrap();
+    assert!(shown.contains("22"), "{shown}");
+}

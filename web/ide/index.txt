@@ -7,3 +7,4 @@ environment.xtstack.html
 brush.xtstack.html
 icons.xtstack.html
 unicode.xtstack.html
+images.xtstack.html

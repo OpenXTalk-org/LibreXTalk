@@ -4,19 +4,20 @@ type: property
 layer: object model
 status: built
 synonyms: short id, long id, abbreviated id
-rules: OBJ-15, NAM-1, OBJ-43
+rules: OBJ-15, NAM-1, OBJ-43, IMG-24
 compat: HyperCard, LiveCode
 platforms: all
 ---
 
 # id
 
-An object's id: unique within its stack (a stack's own id is unique in the engine), never reused, kept when saved. Read-only.
+An object's id: unique within its stack (a stack's own id is unique in the engine), never reused, kept when saved. Read-only, but for an image's, which can be set to a number no other object of its stack has (IMG-24), so that icons keep their numbers.
 
 ## Syntax
 
 ```syntax
 the [short | long | abbreviated] id of <object>
+set the id of <image> to <number>
 ```
 
 ## Description

@@ -197,6 +197,15 @@ fn write_one_stack(
             if tuned == 1 { "" } else { "s" }
         ));
     }
+    // OXT-36: said, as those images are empty in OXT until a script there
+    // draws them. One that has been shown has its pixels too.
+    let drawings = count_undrawn(stack);
+    if drawings > 0 {
+        notes.push(format!(
+            "{drawings} image{} only an SVG drawing, kept in OpenXTalk's format as the custom property svgXML: there, set the image's text to drawingSvgCompile of it",
+            if drawings == 1 { " has" } else { "s have" }
+        ));
+    }
     // The stack's own record.
     let props = &mut Props::of(stack);
     // Only libreXTalk's: what the reader made of the file it came from.
@@ -664,6 +673,11 @@ impl Writer {
             );
             if custom && named(name).is_none() && !engines {
                 unnamed.set(name, value.clone());
+            }
+            // OXT-36: an image's drawing, which OXT has no property for. A
+            // script there can compile it, and here it is the drawing again.
+            if name == "svgxml" && !custom && !value.bytes().is_empty() {
+                unnamed.set("svgXML", value.clone());
             }
         }
         // A file's object with no custom properties at all has no empty
@@ -1769,6 +1783,21 @@ fn count_tuned_sounds(node: &PartNode) -> usize {
         .iter()
         .filter(|c| !c.kind.eq_ignore_ascii_case("stack"));
     usize::from(own) + children.map(count_tuned_sounds).sum::<usize>()
+}
+
+/// How many images have an SVG drawing and no pixels (OXT-36).
+fn count_undrawn(node: &PartNode) -> usize {
+    let has = |key: &str| {
+        node.props
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case(key) && !v.bytes().is_empty())
+    };
+    let own = node.kind.eq_ignore_ascii_case("image") && has("svgxml") && !has("text");
+    let children = node
+        .children
+        .iter()
+        .filter(|c| !c.kind.eq_ignore_ascii_case("stack"));
+    usize::from(own) + children.map(count_undrawn).sum::<usize>()
 }
 
 /// Whether a WAV file has a `smpl` chunk, walking its chunks.
