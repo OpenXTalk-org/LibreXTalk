@@ -13696,6 +13696,15 @@ impl Interpreter {
             props.remove("text");
             props.remove("svgxml");
         }
+        // MED-10: where a file named by a relative path may be.
+        let player = matches!(obj.part.as_deref(), Some(p) if p.eq_ignore_ascii_case("player"));
+        if player || (obj.kind == ObjKind::Image && item.get("src").is_none()) {
+            let file = props.get("filename").map(|v| v.text().to_string());
+            let paths = self.linked_paths(id, file.as_deref().unwrap_or_default());
+            if !paths.is_empty() {
+                item.set("filePaths", Value::from(paths.join("\n")));
+            }
+        }
         // SCH-2: the box around a search field's icon. A path that can't be
         // read has none, so no icon is drawn.
         if obj.kind == ObjKind::Button {
@@ -15018,6 +15027,35 @@ impl Interpreter {
     fn resolve_path(&mut self, path: &str, host: &mut dyn Host) -> String {
         let folder = self.default_folder(host);
         path_from(&folder, path)
+    }
+
+    /// MED-10: the full paths a relative `filename` of an image or a player
+    /// may mean, the first that is there: from the default folder, then from
+    /// the folder the object's stack is saved in, as OpenXTalk's dictionary
+    /// says. None for a full path or an address, or when neither folder is
+    /// known, as in a web page.
+    fn linked_paths(&self, id: ObjId, file: &str) -> Vec<String> {
+        let file = file.trim();
+        // A scheme (`https:`, `data:`) or a Windows drive.
+        let named = file.split('/').next().is_some_and(|p| p.contains(':'));
+        if file.is_empty() || named || path_from("/", file) == file {
+            return Vec::new();
+        }
+        let stack = self.world.stack_of(id);
+        let saved = stack.and_then(|s| {
+            let files = &self.world.files;
+            let path = files.get(&s).or(files.get(&self.world.mainstack(s)))?;
+            let cut = path.rfind(['/', '\\'])?;
+            Some(path[..cut.max(1)].to_string())
+        });
+        let mut paths: Vec<String> = Vec::new();
+        for folder in [self.default_folder.clone(), saved].into_iter().flatten() {
+            let path = path_from(&folder, file);
+            if path != file && !paths.contains(&path) {
+                paths.push(path);
+            }
+        }
+        paths
     }
 
     /// The file to read for a stack that isn't in memory, by its name

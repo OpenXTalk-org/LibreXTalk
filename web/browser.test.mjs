@@ -4496,6 +4496,45 @@ save this stack as "mover.xtstack.html"`,
   assert.deepEqual(await page.eval(`(() => { const f = document.querySelector(".xt-top"); return [f.offsetLeft, f.offsetTop]; })()`), [0, 0]);
 });
 
+test("in a native app, an image linked by a relative path shows the file beside its stack", { skip }, async () => {
+  // MED-10. The stand-in program has one picture on its disk; the button
+  // says where the stack is, as opening it from the disk would.
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const { XtEngine } = await import("../crates/xt-wasm/js/xt.mjs");
+  const { buildPage, engineBytes } = await import("../tools/bundler.mjs");
+  const engine = await XtEngine.instantiate(await engineBytes());
+  let stackText = "";
+  await engine.runScript(
+    `create stack "Album"
+create button "Place"
+set the script of button "Place" to "on mouseUp" & return & "set the filename of this stack to " & quote & "/stacks/album.xtstack.html" & quote & return & "end mouseUp"
+create image "Beside"
+set the filename of image "Beside" to "art/dot.png"
+set the topLeft of image "Beside" to "20,60"
+save this stack as "album.xtstack.html"`,
+    { save: async (req) => (stackText = req.text) },
+  );
+  const html = await buildPage("web/player.html", { XT_STACK_NAME: "album.xtstack.html", XT_STACK_TEXT: stackText });
+  const file = join(dir, "Album.html");
+  writeFileSync(file, html.replace("<head>", () => `<head><script>
+    window.xtNativeApp = { key: "k", menus: "" };
+    window.reads = [];
+    window.ipc = { postMessage(m) {
+      if (!m.startsWith("{")) return;
+      const { id, op, path } = JSON.parse(m);
+      if (!id) return;
+      if (op === "read") reads.push(path);
+      const there = op === "read" && path === "/stacks/art/dot.png";
+      setTimeout(() => xtNative.reply(id, there ? { ok: true, value: "${png}" } : { ok: false, error: "Can't " + op }));
+    } };
+  </script>`));
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-button")`, { what: "the stack", timeout: 10000 });
+  await page.click(".xt-button");
+  await page.waitFor(`document.querySelector('img[data-name="Beside"]')?.naturalWidth === 1`, { what: "the picture beside the stack" });
+  assert.deepEqual(await page.eval(`reads`), ["/stacks/art/dot.png"]);
+});
+
 test("a standalone's fullscreen stack asks for the whole screen, and Escape gives the window back", { skip }, async () => {
   // WIN-53. The stand-in program makes the view as large as its screen.
   const { XtEngine } = await import("../crates/xt-wasm/js/xt.mjs");

@@ -15,7 +15,7 @@ import { KEPT_FOLDERS } from "./library.mjs";
 import { VFS_MOUNT } from "./native.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts, applyTextZoom } from "./fonts.mjs";
 import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, fullscreenRect, isNamedKey, shortcutKey, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, printPages, printPdf, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, modifierMessage, typeInto, QUIET_KEYS } from "./backend.mjs";
-import { NativeApp } from "./native.mjs";
+import { linkedUrl, NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
 /**
@@ -1352,7 +1352,7 @@ export class Screen {
       pathPreview: (ref, data) => quietly(() => this.host.pathPreview(ref, data)) ?? {},
       // What a player plays (PRT-11): a picked or written file as a blob.
       // VFS-2: in a native app, /xtVFS is the page's own store.
-      mediaUrl: (name) => (this.native?.has(name) ? this.native.mediaUrl(name) : this.library.mediaUrl(this.native?.inStore(name) ?? name)),
+      mediaUrl: (name, paths) => linkedUrl(this.native, this.library, name, paths),
       focus: (ref) => this.enqueue(() => this.host.focusWindow(ref)),
       // Drawn places are in the window; the engine's are on the screen.
       move: (ref, rect) => this.enqueue(() => this.host.moveWindow(ref, this.#onScreen(rect))),
