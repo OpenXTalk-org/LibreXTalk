@@ -280,6 +280,8 @@ In the Environment Viewer (Tools menu), a stack's sounds and movies are under `m
 
 Drag a color from **Tools > Color Swatches** onto a control to fill it, or onto an empty place to color the card. With Shift held, it sets the text color instead. The first swatch, white with a red slash, takes the color away, so the object has its owner's again. A gradient dropped on a card goes into a graphic behind everything else, named "Card gradient"; drop a plain color to take it away again.
 
+The Gradients tab works the same way. Its second and third swatches fade the Tools palette's fill color to nothing, across and down: click a color with nothing selected to change it. A checkerboard shows where a gradient is clear.
+
 ## Icons from the icon sets
 
 **Tools > SVG Icon Browser** lists the icons libreXTalk has. Type part of a name to find one, then drag its picture into your stack: the icon stays where you drop it, selected, with the pointer tool chosen so you can move or resize it. The menu under the search field switches sets, loads the larger ones, and opens a file of your own icons.

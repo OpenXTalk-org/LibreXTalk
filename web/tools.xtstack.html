@@ -943,6 +943,8 @@ command toolsSwatchSet pKey, pValue
    set the cColors of this stack to tA
    toolsApplyNow
    toolsRefreshSwatches
+   -- SWL-15: the Gradients tab has this color fading to none.
+   if pKey is "fill" and there is a stack "Color Swatches" then dispatch "swatchesFillChanged" to stack "Color Swatches"
 end toolsSwatchSet
 
 command toolsSwatchClick pKey
