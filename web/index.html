@@ -123,6 +123,10 @@ let menubarText = null;
 const ICONS_OXT = "icons/OpenXtalkSVGIcons.tsv";
 // MetaCard's icons, patterns, and cursors (PIC-1), carried as XT_PICTURES.
 const PICTURES = "pictures/metacard.tsv";
+// Our icons for HyperCard's built-in ones (HCI-1), carried as
+// XT_HYPERCARD_ICONS. A stack has the ones it uses in it (HCI-2), so a
+// standalone needs none.
+const HYPERCARD_ICONS = "pictures/hypercard.tsv";
 let pictures = "";
 const $ = (id) => document.getElementById(id);
 
@@ -608,6 +612,7 @@ $("fonts").addEventListener("click", async () => {
 
 try {
   const gettingPictures = loadStack(PICTURES, typeof XT_PICTURES === "string" ? XT_PICTURES : null);
+  const gettingIcons = loadStack(HYPERCARD_ICONS, typeof XT_HYPERCARD_ICONS === "string" ? XT_HYPERCARD_ICONS : null);
   if (typeof XT_WASM_BASE64 === "string") {
     // The single-file build (tools/bundle.mjs) carries the engine inside the
     // page, so it works when opened straight from a file, with no server.
@@ -618,7 +623,7 @@ try {
     wasmBytes = await response.arrayBuffer();
   }
   pictures = (await gettingPictures) ?? "";
-  await screen.start(wasmBytes, pictures);
+  await screen.start(wasmBytes, `${pictures}\n${(await gettingIcons) ?? ""}`);
   // In a native app, the real screens, where the stacks' windows go (STA-9);
   // not waited for, since the page needs nothing from it to start.
   if (screen.native) screen.findNativeWindow();

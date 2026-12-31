@@ -3,8 +3,8 @@ name: xtPackPicture
 type: function
 layer: object model
 status: built
-synonyms:
-rules: PIC-3
+synonyms: xtPackName
+rules: PIC-3, HCI-1, HCI-2, HCI-3
 compat:
 platforms: all
 ---
@@ -16,8 +16,11 @@ One of the pictures that come with libreXTalk, by its number, as the bytes of a 
 ## Syntax
 
 ```syntax
-xtPackPicture("icon" | "pattern" | "cursor" | "brush", <number>)
+xtPackPicture("icon" | "pattern" | "cursor" | "brush" | "hypercard", <number>)
+xtPackName("hypercard", <number>)
 ```
+
+With `"hypercard"` it is an icon drawn for libreXTalk in place of the built-in HyperCard icon of that number, as the text of an SVG file, and `xtPackName` gives its name. A HyperCard stack that uses one gets it when it opens, in a substack named "Resources".
 
 ## Examples
 

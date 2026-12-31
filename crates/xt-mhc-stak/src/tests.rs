@@ -871,6 +871,7 @@ fn mhc_14_card_and_background_pictures_become_images() {
     assert_eq!(prop(&card.children[0], "visible"), Some("false"));
 
     // MHC-15: in the engine they aren't parts, and showPict shows them.
+    let picture = card.children[0].id;
     let mut host = OneFile {
         tree,
         out: Vec::new(),
@@ -881,10 +882,12 @@ open stack "x"
 go card "Atelier"
 put the number of images && the number of card parts && the number of bg fields
 show card picture
-put the visible of image id 3007 && the showPict of this card
+put the visible of image id PICTURE && the showPict of this card
 "#;
+    // Above every number an icon can have (HCI-2).
+    assert!(picture > 32767);
     Interpreter::new()
-        .run_source(script, &mut host)
+        .run_source(&script.replace("PICTURE", &picture.to_string()), &mut host)
         .expect("runs");
     assert_eq!(host.out, ["0 3 2", "true true"]);
 }
@@ -1087,6 +1090,20 @@ fn mhc_16_a_stacks_icons_and_sounds_open_with_it() {
         .unwrap()
         .children[0];
     assert!(picture.id > 9831);
+    // HCI-2: with the icon pack, a built-in icon a script names comes too.
+    let mut with_icons = tree.clone();
+    with_icons.script.push_str("\n-- the icon 1011\n");
+    let mut engine = Interpreter::new();
+    engine
+        .add_pictures(include_str!("../../../web/pictures/hypercard.tsv"))
+        .expect("the pack");
+    let mut home = OneFile {
+        tree: with_icons,
+        out: Vec::new(),
+    };
+    let script = "lock messages\nopen stack \"x\"\nput the short name of image id 1011 of stack \"Resources\" && the number of images of card 1 of stack \"Resources\"\nput there is an image id 9831 of stack \"Icons\"";
+    engine.run_source(script, &mut home).expect("runs");
+    assert_eq!(home.out, ["Home 1", "true"]);
     let mut host = OneFile {
         tree,
         out: Vec::new(),

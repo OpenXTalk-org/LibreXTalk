@@ -1262,6 +1262,11 @@ fn file_info(name: String, meta: &fs::Metadata) -> xt_core::FileInfo {
 
 /// The native standard-library modules (LIB-6) this build of `xt` has.
 fn register_modules(interp: &mut Interpreter) {
+    // HCI-2: the icons HyperCard stacks expect, so one opened and saved
+    // here has them.
+    interp
+        .add_pictures(include_str!("../../../web/pictures/hypercard.tsv"))
+        .expect("the icons that come with the program are read by a test");
     xt_compress::register(interp);
     xt_image::register(interp);
     xt_xml::register(interp);

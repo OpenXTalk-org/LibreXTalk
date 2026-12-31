@@ -1,0 +1,69 @@
+// hypercard-icons.mjs: make web/pictures/hypercard.tsv (HCI-1) from a folder
+// of SVG files named "<number> - <name>.svg".
+//
+//   node tools/hypercard-icons.mjs "<folder>"
+//
+// These are the maintainer's own icons for the numbers HyperCard's built-in
+// icons had, for stacks that ask for them. The files come from drawing
+// programs, so what isn't the drawing is left out: comments, titles, the
+// program's own names, and above all pictures inside a file, which can be
+// the ones it was drawn from.
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const LICENSE = `# Icons for the numbers of HyperCard's built-in icons (HCI-1).
+# One a line: hypercard, number, name, and an SVG file.
+# Copyright (c) 2026 OpenXTalk.org
+# License: MIT OR Apache-2.0, as libreXTalk. Drawn for it; none of HyperCard's own pictures are here.
+`;
+
+/** Only the drawing, 32 by 32 as HyperCard's icons are. */
+export function cleaned(svg) {
+  let s = svg
+    .replace(/<\?xml[\s\S]*?\?>|<!DOCTYPE[^>]*>|<!--[\s\S]*?-->/g, "")
+    .replace(/<title>[\s\S]*?<\/title>|<desc>[\s\S]*?<\/desc>|<metadata[\s\S]*?<\/metadata>/g, "")
+    .replace(/<image\b[^>]*?(?:\/>|>[\s\S]*?<\/image>)/g, "")
+    .replace(/\s(?:data-name|xml:space|xmlns:xlink|baseProfile|version)="[^"]*"/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/> </g, "><")
+    .trim();
+  // Names nothing points to.
+  const used = new Set([...s.matchAll(/url\(#([^)]+)\)|href="#([^"]+)"/g)].map((m) => m[1] ?? m[2]));
+  s = s.replace(/\sid="([^"]*)"/g, (all, id) => (used.has(id) ? all : ""));
+  for (let before = ""; before !== s; ) {
+    before = s;
+    s = s.replace(/<(g|defs)\b[^>]*>\s*<\/\1>|<(?:g|defs)\b[^>]*\/>/g, "");
+  }
+  const root = /^<svg\b[^>]*>/.exec(s)?.[0];
+  const box = root && /viewBox="([^"]+)"/.exec(root)?.[1];
+  if (!box) throw new Error("it isn't an SVG file with a viewBox");
+  if (/<(?:script|foreignObject|image)\b|\son\w+=|href="(?!#)/i.test(s)) throw new Error("it has more than a drawing");
+  return s.replace(root, `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="${box}">`);
+}
+
+/** The pack's text from [number, name, svg] rows. */
+export function iconPack(rows) {
+  const seen = new Set();
+  const lines = [...rows].sort((a, b) => a[0] - b[0]).map(([number, name, svg]) => {
+    if (seen.has(number)) throw new Error(`Two files have the number ${number}`);
+    seen.add(number);
+    return ["hypercard", number, name, cleaned(svg)].join("\t");
+  });
+  return `${LICENSE}${lines.join("\n")}\n`;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [folder, ...leave] = process.argv.slice(2);
+  if (!folder) throw new Error("Usage: node tools/hypercard-icons.mjs <folder> [file to leave out]...");
+  const rows = [];
+  for (const file of readdirSync(folder)) {
+    if (!file.endsWith(".svg") || leave.includes(file)) continue;
+    const m = /^(\d+)(?:\s+-\s*(.*?))?\s*\.svg$/.exec(file);
+    if (!m) throw new Error(`${file}: its name doesn't start with a number`);
+    rows.push([Number(m[1]), (m[2] ?? "").replace(/\s+/g, " "), readFileSync(join(folder, file), "utf8")]);
+  }
+  const text = iconPack(rows);
+  writeFileSync(fileURLToPath(new URL("../web/pictures/hypercard.tsv", import.meta.url)), text);
+  console.log(`${rows.length} icons, ${Math.round(text.length / 1024)} KB`);
+}

@@ -4135,3 +4135,107 @@ fn an_icon_is_looked_for_in_its_own_file_before_other_stacks() {
     let shown = String::from_utf8(data).unwrap();
     assert!(shown.contains("22"), "{shown}");
 }
+
+/// A pack line for HCI tests.
+#[cfg(test)]
+const HYPERCARD_PACK: &str = "hypercard\t1011\tHome\t<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\" viewBox=\"0 0 32 32\"><path d=\"M0 0h9v9z\"/></svg>
+hypercard\t21574\t\t<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\" viewBox=\"0 0 32 32\"><path d=\"M0 0h1v1z\"/></svg>
+hypercard\t8538\tMagnify\t<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\" viewBox=\"0 0 32 32\"><path d=\"M0 0h2v2z\"/></svg>
+hypercard\t2002\tBill\t<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\" viewBox=\"0 0 32 32\"><path d=\"M0 0h3v3z\"/></svg>";
+
+#[test]
+fn hci_2_a_hypercard_stack_gets_the_built_in_icons_it_uses() {
+    let node = |kind: &str, id: i64, props: &[(&str, &str)]| crate::PartNode {
+        kind: kind.to_string(),
+        id,
+        props: props
+            .iter()
+            .map(|(k, v)| (k.to_string(), Value::from(*v)))
+            .collect(),
+        ..crate::PartNode::default()
+    };
+    let mut tree = node("stack", 0, &[("hcaddressing", "true"), ("name", "Old")]);
+    tree.imported = true;
+    // One frame by number, one icon by name, and one the pack hasn't.
+    tree.script = "on idle\n  set icon of btn 1 to 21574\n  set the icon of btn 2 to \"magnify\"\n  put 2002 into x\nend idle".to_string();
+    let mut card = node("card", 5, &[]);
+    card.children = vec![
+        node("button", 6, &[("icon", "1011")]),
+        node("button", 7, &[("icon", "777")]),
+        node("button", 8, &[("icon", "2002")]),
+    ];
+    // The stack's own icon 2002 stays.
+    let mut own = node("stack", 1, &[("name", "Icons")]);
+    let mut shown = node("card", 2003, &[]);
+    shown.children = vec![node("image", 2002, &[("name", "Mine")])];
+    own.children = vec![shown];
+    tree.children = vec![card, own];
+    tree.notes = vec![crate::pictures::missing_icons_note(&tree).unwrap()];
+    assert!(tree.notes[0].ends_with(": 777, 1011"), "{}", tree.notes[0]);
+
+    let mut interp = Interpreter::new();
+    interp.add_pictures(HYPERCARD_PACK).unwrap();
+    let stack = interp.import_stack(&tree).unwrap();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            &format!(
+                "put the long id of {stack} into tOld\n\
+                 repeat with i = 1 to the number of images of card 1 of stack \"Resources\" of tOld\n\
+                 put the short id of image i of card 1 of stack \"Resources\" of tOld && the rect of image i of card 1 of stack \"Resources\" of tOld\n\
+                 end repeat\n\
+                 put the short name of image id 1011 of stack \"Resources\" of tOld\n\
+                 put the svgXML of image id 1011 of stack \"Resources\" of tOld contains \"h9v9\"\n\
+                 put xtPackName(\"hypercard\", 8538) && the number of lines of xtPackNumbers(\"hypercard\")\n\
+                 go {stack}"
+            ),
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out,
+        [
+            "1011 8,8,40,40",
+            "8538 56,8,88,40",
+            "21574 104,8,136,40",
+            "Home",
+            "true",
+            "Magnify 4"
+        ]
+    );
+    let view = interp.view().unwrap();
+    let text = crate::json::to_json(&view, crate::json::Layout::Minified, None);
+    assert!(text.contains("\"icon\":\"data:image/svg+xml"), "{text}");
+
+    // What is still missing is said; a stack not from HyperCard gets none.
+    let pack = |p: &mut crate::pictures::Pictures| p.add(HYPERCARD_PACK).unwrap();
+    let mut pictures = crate::pictures::Pictures::default();
+    pack(&mut pictures);
+    let (mut filled, mut notes) = (tree.clone(), tree.notes.clone());
+    pictures.add_hypercard_icons(&mut filled, &mut notes);
+    assert_eq!(notes.len(), 1);
+    assert!(notes[0].ends_with(": 777"), "{}", notes[0]);
+    let mut other = tree.clone();
+    other.props.remove(0);
+    let before = other.clone();
+    pictures.add_hypercard_icons(&mut other, &mut notes);
+    assert_eq!(other, before);
+}
+
+#[test]
+fn hci_1_the_icons_that_come_with_librextalk_are_drawings_of_their_own() {
+    let pack = include_str!("../../../../web/pictures/hypercard.tsv");
+    let mut pictures = crate::pictures::Pictures::default();
+    pictures.add(pack).unwrap();
+    let kind = crate::pictures::PictureKind::HyperCard;
+    assert_eq!(pictures.numbers(kind).len(), 181);
+    // No picture inside a file, which could be one of HyperCard's.
+    for line in pack.lines().filter(|l| !l.starts_with('#')) {
+        let file = line.split('\t').nth(3).unwrap();
+        assert!(
+            !file.contains("<image") && !file.contains("data:"),
+            "{}",
+            &line[..40]
+        );
+    }
+}

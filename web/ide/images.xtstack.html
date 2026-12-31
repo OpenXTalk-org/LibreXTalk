@@ -47,8 +47,8 @@ end openCard
 -- The Set menu, made when it is pressed: stacks come and go.
 command ilFillMenu
    local tText, tStack, tName
-   put "MetaCard Icons" & return & "MetaCard Patterns" & return & "MetaCard Cursors" & return & "MetaCard Brushes" into tText
-   put "pack icon" & return & "pack pattern" & return & "pack cursor" & return & "pack brush" into sMenuSets
+   put "MetaCard Icons" & return & "MetaCard Patterns" & return & "MetaCard Cursors" & return & "MetaCard Brushes" & return & "HyperCard Icons" into tText
+   put "pack icon" & return & "pack pattern" & return & "pack cursor" & return & "pack brush" & return & "pack hypercard" into sMenuSets
    ilForgetGone
    if sLibraries is not empty then
       put return & "-" after tText
@@ -102,7 +102,9 @@ end ilForgetGone
 
 command ilShowSet pSet
    put pSet into sSet
-   if word 1 of pSet is "pack" then
+   if pSet is "pack hypercard" then
+      set the label of button "Set" of me to "HyperCard Icons"
+   else if word 1 of pSet is "pack" then
       set the label of button "Set" of me to "MetaCard" && toUpper(char 1 of word 2 of pSet) & char 2 to -1 of word 2 of pSet & "s"
    else
       set the label of button "Set" of me to the short name of pSet
@@ -121,7 +123,7 @@ command ilList
    if word 1 of sSet is "pack" then
       put word 2 of sSet into tKind
       repeat for each line tImage in xtPackNumbers(tKind)
-         if tWanted is empty or tWanted is in tImage then put tKind && tImage & return after sItems
+         if tWanted is empty or tWanted is in tImage or tWanted is in xtPackName(tKind, tImage) then put tKind && tImage & return after sItems
       end repeat
    else if there is a sSet then
       repeat with c = 1 to the number of cards of sSet
@@ -145,7 +147,11 @@ end ilList
 command ilFill pImage, pItem, pBox
    local tWide, tHigh, tScale, tMiddle
    put the loc of pImage into tMiddle
-   if word 1 of pItem is not "image" then
+   if word 1 of pItem is "hypercard" then
+      set the svgXML of pImage to textDecode(xtPackPicture("hypercard", word 2 of pItem), "UTF-8")
+      put 32 into tWide
+      put 32 into tHigh
+   else if word 1 of pItem is not "image" then
       set the svgXML of pImage to empty
       set the text of pImage to xtPackPicture(word 1 of pItem, word 2 of pItem)
       put item 2 of xtPictureInfo(the text of pImage) into tWide
@@ -172,6 +178,7 @@ end ilFill
 
 function ilName pItem
    if word 1 of pItem is "image" then return the short name of pItem
+   if word 1 of pItem is "hypercard" then return word 1 to -1 of (word 2 of pItem && xtPackName("hypercard", word 2 of pItem))
    return "MetaCard" && pItem
 end ilName
 
@@ -243,7 +250,7 @@ command ilMark
    else if word 1 of sPicked is "image" then
       put the short name of sPicked && "  " & the width of sPicked && "x" && the height of sPicked && "  id" && the short id of sPicked into field "Info" of me
    else
-      put "MetaCard" && sPicked into field "Info" of me
+      put ilName(sPicked) into field "Info" of me
    end if
 end ilMark
 
@@ -332,7 +339,12 @@ on dragEnd
       if word 1 of tItem is "image" then
          xtPictureAsIcon tSource, tControl
       else
-         xtPictureAsIcon tSource, tControl, 200001
+         -- A HyperCard icon keeps its number, as scripts may name it.
+         if word 1 of tItem is "hypercard" then
+            xtPictureAsIcon tSource, tControl, word 2 of tItem
+         else
+            xtPictureAsIcon tSource, tControl, 200001
+         end if
       end if
       put "The icon of" && the short name of tControl & ": a copy is in Resources" into field "Info" of card 1 of stack "Image Library"
    else
@@ -613,6 +625,7 @@ command ilSavePicture
    else
       put xtPackPicture(word 1 of sPicked, word 2 of sPicked) into tData
       put "png" into tKind
+      if word 1 of sPicked is "hypercard" then put "svg" into tKind
    end if
    if tKind is "jpeg" then put "jpg" into tKind
    put ilName(sPicked) into tName

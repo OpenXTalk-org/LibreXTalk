@@ -41,8 +41,9 @@ pub fn read(bytes: &[u8]) -> Result<PartNode, XtError> {
 /// (MHC-16, MHC-17): icons become images, and every resource that isn't
 /// imported is named in the notes.
 pub fn read_with_resources(bytes: &[u8], rsrc: &[Resource]) -> Result<PartNode, XtError> {
-    let floor = rsrc.iter().map(|r| i64::from(r.id)).max().unwrap_or(0);
-    let mut node = build::stack(format::read(bytes)?, floor);
+    // Above every number an icon can have, as the stack may get HyperCard's
+    // built-in ones too (HCI-2).
+    let mut node = build::stack(format::read(bytes)?, i64::from(i16::MAX));
     resources::attach(&mut node, rsrc);
     Ok(node)
 }
