@@ -4025,6 +4025,54 @@ put "set up"`);
   }
 });
 
+test("the color swatches keep their colors after a gradient was chosen for the Tools palette", { skip }, async () => {
+  // SWL-12: the gradient reached them through the templateGraphic.
+  const page = await pageWith(`open stack "tools.xtstack.html"
+palette stack "Tools"
+set the topLeft of stack "Tools" to 10,440
+set the lineSize of the templateGraphic to 6
+open stack "swatches.xtstack.html"
+palette stack "Color Swatches"
+set the topLeft of stack "Color Swatches" to 460,60
+create stack "Pal"
+set the rect of stack "Pal" to 20,60,240,200
+create button "Mine" in card 1 of stack "Pal"
+palette stack "Pal"
+create stack "Teller"
+set the rect of stack "Teller" to 300,60,440,120
+create button "Tell" in card 1 of stack "Teller"
+set the rect of button "Tell" of card 1 of stack "Teller" to 10,10,100,40
+set the script of button "Tell" of card 1 of stack "Teller" to "on mouseUp; put (the fillGradient[type] of the templateGraphic) & slash & (the fillGradient[type] of graphic 1 of stack " & quote & "Color Swatches" & quote & ") & slash & (the lineSize of graphic 1 of stack " & quote & "Color Swatches" & quote & "); end mouseUp"
+create button "Pick" in card 1 of stack "Teller"
+set the rect of button "Pick" of card 1 of stack "Teller" to 10,42,60,58
+set the script of button "Pick" of card 1 of stack "Teller" to "on mouseUp; if the cHow of this stack is empty then set the cHow of this stack to " & quote & "palette" & quote & return & "if the cAgain of this stack is true then" & return & "topLevel stack " & quote & "Pal" & quote & return & "set the cHow of this stack to " & quote & "topLevel" & quote & return & "end if" & return & "set the cAgain of this stack to true" & return & "select button 1 of card 1 of stack " & quote & "Pal" & quote & return & "put the cHow of this stack" & return & "end mouseUp"
+create button "Said" in card 1 of stack "Teller"
+set the rect of button "Said" of card 1 of stack "Teller" to 70,42,130,58
+set the script of button "Said" of card 1 of stack "Teller" to "on mouseUp; put the cHow of this stack && (the backColor of button 1 of card 1 of stack " & quote & "Pal" & quote & " is not empty); end mouseUp"
+hide message box
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const tab = (text) => page.click({ selector: '[data-name="Kind"] [role=tab], [data-name="Kind"] button', text });
+  await tab("Gradients");
+  await page.waitFor(`!!document.querySelector('[data-name="gradient 6"]')`, { what: "the gradients" });
+  await page.click('[data-name="gradient 6"]');
+  await tab("Colors");
+  await page.waitFor(`!!document.querySelector('[data-name="swatch 30"]')`, { what: "the colors again" });
+  await page.click('[data-name="Tell"]');
+  // The Tools palette has it; the swatches don't.
+  await waitForMessage(page, "linear//1");
+  // SWL-13: a palette's selected object takes no color; a topLevel stack's does.
+  const chosen = async (how, answer) => {
+    await page.click('[data-name="Pick"]');
+    await waitForMessage(page, how);
+    await page.click('[data-name="swatch 30"]');
+    await page.click('[data-name="Said"]');
+    await waitForMessage(page, answer);
+  };
+  await chosen("palette", "palette false");
+  await chosen("topLevel", "topLevel true");
+});
+
 test("No Color is the first swatch of each list, and the Text Palette's alignment buttons show icons", { skip }, async () => {
   // SWL-11, BTN-24.
   const page = await pageWith(`create stack "Work"

@@ -425,6 +425,17 @@ command swatchesNoneTile pLeft, pTop, pWidth, pHeight
   set the tooltip of tG to "No Color: the object has its owner's"
 end swatchesNoneTile
 
+-- SWL-12: a new graphic takes the Tools palette's fill, line, and border
+-- from the templateGraphic, a gradient chosen here among them: a tile and a
+-- card's gradient start without.
+command swatchesPlain pGraphic
+  set the fillGradient of pGraphic to empty
+  set the strokeGradient of pGraphic to empty
+  set the lineSize of pGraphic to 1
+  set the showBorder of pGraphic to false
+  set the threeD of pGraphic to false
+end swatchesPlain
+
 -- One square a color, as many a row as the list's Columns say, as far as
 -- the palette is wide; the palette grows to hold them.
 command swatchesDraw
@@ -456,6 +467,7 @@ command swatchesDraw
     put 68 + (tN div tPer) * tSize into tY
     create graphic ("swatch " & tN) in group "Grid"
     put it into tG
+    swatchesPlain tG
     set the style of tG to "rectangle"
     set the opaque of tG to true
     set the foreColor of tG to "128,128,128"
@@ -637,6 +649,7 @@ command swatchesDrawGradients
     put 68 + (tN div 4) * 26 into tY
     create graphic ("gradient " & tN) in group "Grid"
     put it into tG
+    swatchesPlain tG
     set the style of tG to "rectangle"
     set the opaque of tG to true
     set the foreColor of tG to "128,128,128"
@@ -698,11 +711,21 @@ command swatchesSetGradient pObj, pLine, pFore
   end if
 end swatchesSetGradient
 
+-- SWL-13: the selected objects that take a color: not those of a palette,
+-- or of another stack that isn't topLevel, as with a drop (IDE-27).
+function swatchesTargets
+  local tObj, tList
+  repeat for each line tObj in the selectedObject
+    if xtTakesParts(tObj) then put tObj & return after tList
+  end repeat
+  return tList
+end swatchesTargets
+
 -- SWL-5: to the selected objects, or to the Tools palette's FILL.
 command swatchesApplyGradient pLine, pFore
   local tObj, tDone
   put false into tDone
-  repeat for each line tObj in the selectedObject
+  repeat for each line tObj in swatchesTargets()
     swatchesSetGradient tObj, pLine, pFore
     put true into tDone
   end repeat
@@ -791,6 +814,7 @@ command swatchesColorCard pStack, pColor, pGradient, pFore
     set the defaultStack to pStack
     create graphic "Card gradient"
     put the long id of it into tFill
+    swatchesPlain tFill
     set the defaultStack to tWas
     set the cCardGradient of tFill to true
     set the style of tFill to "rectangle"
@@ -833,7 +857,7 @@ end swatchesRecolor
 command swatchesApply pColor, pFore
   local tObj, tDone
   put false into tDone
-  repeat for each line tObj in the selectedObject
+  repeat for each line tObj in swatchesTargets()
     swatchesSetColor tObj, pColor, pFore
     put true into tDone
   end repeat
