@@ -405,6 +405,17 @@ impl Interpreter {
             .is_some_and(|o| crate::objects::is_control(o.kind))
     }
 
+    /// DRG-8: does a front script handle this message of a drag that began in
+    /// a stack that isn't being edited?
+    fn front_hears_drag(&self, message: &str) -> bool {
+        let source = self.drag.source.and_then(|id| self.world.stack_of(id));
+        source.is_some_and(|s| !self.is_editing(s))
+            && self.front_scripts.iter().any(|id| {
+                let handler = self.world.get(*id).and_then(|o| o.handlers.get(message));
+                handler.is_some_and(|h| !h.private)
+            })
+    }
+
     /// Is this message from the person held back, because they are editing
     /// its target and not using it (EDM-3)?
     pub(super) fn edit_holds_back(&self, target: ObjId, message: &str) -> bool {
@@ -440,6 +451,11 @@ impl Interpreter {
                     | "enterinfield"
                     | "linkclicked"
             );
+        // DRG-8: a drag from a stack in use, over one being edited: front
+        // scripts hear it, as they watch every stack.
+        if message.starts_with("drag") && self.front_hears_drag(&message) {
+            return false;
+        }
         from_person
             && self
                 .world

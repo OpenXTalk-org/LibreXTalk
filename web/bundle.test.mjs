@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { countPictures, usedPictures } from "./pictures.mjs";
+import { iconSets } from "../tools/bundler.mjs";
 
 const bundler = fileURLToPath(new URL("../tools/bundle.mjs", import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "xt-bundle-"));
@@ -90,4 +91,12 @@ test("a Mac app's signature covers the whole bundle", { skip: process.platform !
   execFileSync(process.execPath, [path("../tools/standalone.mjs"), "--native", path("./tour.xtstack.html"), app], { stdio: "pipe" });
   // It exits with an error, and so throws, if anything isn't covered.
   execFileSync("codesign", ["--verify", "--deep", "--strict", app], { stdio: "pipe" });
+});
+
+test("the native IDE carries the bigger icon sets with their licenses, and the page for browsers doesn't (SVI-6)", async () => {
+  const sets = JSON.parse(await iconSets());
+  for (const name of ["BoxIcons.tsv", "IonIcons.tsv", "MaterialIcons4.tsv", "boxicons-LICENSE.txt", "IonIconsLICENSE.txt", "MaterialIconsLICENSE.txt"]) {
+    assert.ok(sets[`icons/${name}`]?.length > 500, name);
+  }
+  assert.ok(!readFileSync(out, "utf8").includes("const XT_ICON_SETS"));
 });

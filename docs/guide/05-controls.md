@@ -276,6 +276,20 @@ reference image "Logo" from file "logo.png"
 
 In the Environment Viewer (Tools menu), a stack's sounds and movies are under `media`; click one, then Inspect, to see and change its settings.
 
+## Colors from the Color Swatches
+
+Drag a color from **Tools > Color Swatches** onto a control to fill it, or onto an empty place to color the card. With Shift held, it sets the text color instead. A gradient dropped on a card goes into a graphic behind everything else, named "Card gradient"; drop a plain color to take it away again.
+
+## Icons from the icon sets
+
+**Tools > SVG Icon Browser** lists the icons libreXTalk has. Type part of a name to find one, then drag its picture into your stack: the icon stays where you drop it, selected, with the pointer tool chosen so you can move or resize it. The menu under the search field switches sets, loads the larger ones, and opens a file of your own icons.
+
+An icon goes only into a stack you can edit. Palettes, the ones that come with libreXTalk too, take none until you make them ordinary windows with `topLevel stack "Name"`.
+
+## Characters you can't type
+
+**Tools > Unicode Glyph Browser** shows every character of Unicode, a block at a time, in the font you choose. Click a place in one of your fields, then click a character: it is typed there, and copied too, so you can paste it elsewhere.
+
 ## Seeing and changing any setting
 
 Tools > Inspector shows the properties of what is selected, each with a control that suits it. A `…` button opens a window for text of several lines, or chooses a file; shadows, gradients, and custom properties open in the Array Editor. Right-click while editing for the Card Inspector and Stack Inspector.

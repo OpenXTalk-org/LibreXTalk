@@ -3565,6 +3565,151 @@ put mouse() && mouse(1) && mouse(3)");
 }
 
 #[test]
+fn drg_8_front_scripts_hear_a_drag_over_a_stack_being_edited() {
+    // The edited stack's own handlers don't, and nothing does when no front
+    // script asks.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+create stack "From"
+create button "B"
+create button "Front"
+set the script of button "Front" to "on dragMove; put the short name of the target; end dragMove"
+create stack "To"
+set the name of this card to "Page"
+set the script of this card to "on dragMove; put 1; end dragMove; on dragEnter; put 2; end dragEnter"
+palette stack "From"
+go stack "To"
+choose pointer tool
+put the long id of this card
+put the long id of button "B" of stack "From"
+put the long id of button "Front" of stack "From"
+"#,
+            &mut host,
+        )
+        .unwrap();
+    let ids = std::mem::take(&mut host.out);
+    let card = &ids[0];
+    let mut send = |interp: &mut Interpreter, message: &str| -> (bool, Vec<String>) {
+        let heard = interp.heard(card, message);
+        interp.send_event(card, message).unwrap();
+        interp.run(&mut host).unwrap();
+        (heard, std::mem::take(&mut host.out))
+    };
+    interp.press_before_drag(&ids[1]);
+    assert_eq!(send(&mut interp, "dragMove"), (false, vec![]));
+    let mut quiet = Capture::default();
+    let insert = format!("insert script of {} into front", ids[2]);
+    interp.run_source(&insert, &mut quiet).unwrap();
+    assert_eq!(
+        send(&mut interp, "dragMove"),
+        (true, vec!["Page".to_string()])
+    );
+    assert_eq!(send(&mut interp, "dragEnter"), (false, vec![]));
+}
+
+#[test]
+fn ide_27_a_part_is_dropped_only_into_a_stack_that_can_be_edited() {
+    // The IDE's own palettes take none until made topLevel again.
+    let out = run(r#"
+create stack "Bar"
+create button "B"
+create stack "To"
+create button "C"
+choose browse tool
+palette stack "Bar"
+xtPlacePart the long id of button "C" of stack "To", the long id of button "B" of stack "Bar"
+put (the result is empty) && the number of buttons of stack "Bar" && the tool
+set the cantModify of stack "To" to true
+put xtTakesParts(the long id of button "C" of stack "To")
+set the cantModify of stack "To" to false
+topLevel stack "Bar"
+put xtTakesParts(the long id of button "B" of stack "Bar") && xtTakesParts(empty)
+xtPlacePart the long id of button "C" of stack "To", the long id of button "B" of stack "Bar"
+put the result into tNew
+put the short name of tNew && the number of buttons of card 1 of stack "Bar" && the tool
+put the short name of the selectedObject && the mode of stack "Bar""#);
+    assert_eq!(
+        out,
+        [
+            "true 1 browse tool",
+            "false",
+            "true false",
+            "C 2 pointer tool",
+            "C 1"
+        ]
+    );
+}
+
+#[test]
+fn cpy_14_the_clipboards_unicode_is_its_text() {
+    // As the maintainer's Unicode browser copies a glyph.
+    let out = run(r#"
+set the clipboardData["text"] to "予"
+set the clipboardData["unicode"] to textEncode("予a", "utf-16")
+put the clipboardData["text"] && the keys of the clipboardData
+put the number of bytes of the clipboardData["unicode"]
+put textDecode(the clipboardData["unicode"], "utf-16")
+set the dragData["unicode"] to textEncode("é", "utf-16")
+put the dragData["text"]"#);
+    assert_eq!(out, ["予a text", "4", "予a", "é"]);
+}
+
+#[test]
+fn wrn_2_a_fields_scroll_and_html_text_give_no_warning() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create field \"F\"\nset the scroll of field \"F\" to 30\nset the htmlText of field \"F\" to \"<p>a</p>\"\nput the vScroll of field \"F\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["30"]);
+    assert!(host.warnings.is_empty(), "{:?}", host.warnings);
+}
+
+#[test]
+fn enb_1_enable_and_disable_take_any_object() {
+    let out = run(r#"
+create button "B"
+create group "Pager"
+disable group "Pager"
+disable button "B" -- as the maintainer's Unicode browser does
+put the enabled of group "Pager" && the disabled of button "B"
+enable group "Pager"; enable button "B" of this card
+put the enabled of group "Pager" && the disabled of button "B"
+set the script of button "B" to "on go2; disable me; put the enabled of me; end go2"
+send "go2" to button "B"
+on disable pWhat
+  put "mine" && pWhat
+end disable
+disable 5"#);
+    assert_eq!(out, ["false true", "true false", "false", "mine 5"]);
+}
+
+#[test]
+fn cpy_13_a_control_copied_to_a_stack_goes_on_the_card_it_shows() {
+    let out = run(r#"
+create stack "To"
+create card "Two"
+create stack "From"
+create button "B"
+copy button "B" to stack "To"
+put it is the long id of button "B" of card "Two" of stack "To"
+put the number of buttons of card 1 of stack "To" && the number of buttons of stack "From"
+try
+  copy this card to card 1 of stack "To"
+catch tError
+  put tError
+end try"#);
+    assert_eq!(out[..2], ["true", "0 1"]);
+    assert!(out[2].starts_with("Cards can be copied to a stack"));
+}
+
+#[test]
 fn a_drag_from_a_stack_carries_what_its_handler_gave_it() {
     // DRG-3 to DRG-5, as a backend runs one.
     let mut interp = Interpreter::new();

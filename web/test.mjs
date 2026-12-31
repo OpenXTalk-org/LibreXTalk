@@ -807,7 +807,7 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     const item = found && Object.values(h.view().menubar).find((m) => m.ref === found.ref);
     return found ? `${item?.props?.name} ${found.choice}` : null;
   };
-  assert.equal(key("m", { metaKey: true }, true), "Tools 8");
+  assert.equal(key("m", { metaKey: true }, true), "Tools 10");
   assert.equal(key("t", { ctrlKey: true }, false), "Tools 1");
   assert.equal(key("z", { metaKey: true }, true), "Edit 1");
   assert.equal(key("z", { metaKey: true, shiftKey: true }, true), "Edit 2");

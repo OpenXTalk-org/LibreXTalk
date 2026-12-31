@@ -4447,12 +4447,25 @@ impl Interpreter {
                 } else {
                     return Err(XtError::new(format!("the {name} has no keys")));
                 };
-                let v = data.get(&key.to_lowercase()).cloned().unwrap_or_default();
+                // CPY-14: `unicode` is the text, as UTF-16.
+                let v = match (key.to_lowercase().as_str(), data.get("text")) {
+                    ("unicode", Some(text)) => {
+                        Value::from(crate::base64::text_encode(text.text(), "utf-16")?)
+                    }
+                    (key, _) => data.get(key).cloned().unwrap_or_default(),
+                };
                 self.push(v);
             }
             Op::SetTheKey(name) => {
-                let key = self.pop()?;
-                let value = self.pop_value()?;
+                let mut key = self.pop()?;
+                let mut value = self.pop_value()?;
+                if key.eq_ignore_ascii_case("unicode")
+                    && (is_clipboard_data(&name) || is_drag_data(&name))
+                    && !matches!(value, Value::Array(_))
+                {
+                    key = "text".to_string();
+                    value = Value::from(crate::base64::text_decode(&value.bytes(), "utf-16")?);
+                }
                 if name.eq_ignore_ascii_case("clipboarddata") {
                     self.set_clipboard(&key, value, host)?;
                 } else if name.eq_ignore_ascii_case("fullclipboarddata") {
@@ -10791,11 +10804,16 @@ impl Interpreter {
     /// true, so the send itself reports it.
     pub fn heard(&self, reference: &str, message: &str) -> bool {
         let Ok(target) = self.world.lookup_ref(reference) else {
-            return true;
+            // Deleted while the pointer was on it: nothing is left to tell.
+            return !["mouseleave", "mousewithin", "dragleave"]
+                .contains(&message.to_lowercase().as_str());
         };
-        if self.edit_holds_back(target, message)
-            || self.find_handler(target, message, None).is_some()
-        {
+        let held_back = self.edit_holds_back(target, message);
+        // DRG-8: a drag does nothing in a stack being edited.
+        if held_back && message.to_lowercase().starts_with("drag") {
+            return false;
+        }
+        if held_back || self.find_handler(target, message, None).is_some() {
             return true;
         }
         // An item of a stack shown as a menu needs no handler (MNU-28).
@@ -14472,9 +14490,14 @@ impl Interpreter {
         let key = crate::objects::canonical_prop(&name.to_lowercase());
         // An image's are its color table (IMG-14); other objects' eight
         // aren't built yet.
-        let image_colors =
-            key == "colors" && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image);
-        if image_colors
+        let kind = self.world.get(id).map(|o| o.kind);
+        let built_here = match key.as_str() {
+            "colors" => kind == Some(ObjKind::Image),
+            // Forms of a field's text; other objects have none.
+            "htmltext" | "rtftext" | "styledtext" => kind == Some(ObjKind::Field),
+            _ => false,
+        };
+        if built_here
             || !is_unbuilt_standard(&key)
             || !self.world.is_custom_prop(id, &key)
             || self.warned_props.contains(&key)

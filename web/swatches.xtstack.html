@@ -23,7 +23,8 @@
 -- A click on a swatch sets the backColor of the selected objects, or with
 -- Shift their foreColor; with nothing selected it sets the Tools palette's
 -- FILL, or with Shift its STROKE. Dragging a swatch onto an object sets
--- that object's backColor, or with Shift its foreColor.
+-- that object's backColor, or with Shift its foreColor; onto a card, the
+-- card's (SWL-10).
 --
 -- The Gradients tab (SWL-5) does the same with gradients: the
 -- backGradient (a graphic's fillGradient), or with Shift the foreGradient
@@ -624,7 +625,7 @@ command swatchesDrawGradients
   put (tN + 3) div 4 into tRows
   set the top of field "Info" to 72 + tRows * 26
   set the height of this stack to the bottom of field "Info" + 8
-  put "Click: fill. Shift-click: line. Or drag onto an object." into field "Info"
+  put "Click: fill. Shift-click: line. Or drag onto an object or a card." into field "Info"
   unlock messages
   unlock screen
 end swatchesDrawGradients
@@ -699,43 +700,88 @@ on mouseUp
   swatchesApply tColor, the shiftKey is "down"
 end mouseUp
 
--- SWL-4: a swatch dragged onto a control colors it. Nothing on the way
--- needs to accept the drop: where the pointer is when the drag ends says
--- which control. The color goes as private data, so a field the drag
--- passes over doesn't take it as text.
+-- SWL-4, SWL-10: a swatch dragged onto a control or a card colors it.
+-- "Drop watch" is in front during the drag and says which stacks take it
+-- (IDE-27): not a palette, nor one that can't be modified. The color goes
+-- as private data, so a field the drag ends on doesn't take it as text.
 on dragStart
   put the cGradient of the target into sDraggedGradient
+  put the cColor of the target into sDragged
+  if sDraggedGradient is empty and sDragged is empty then pass dragStart
   if sDraggedGradient is not empty then
     set the dragData["private"] to sDraggedGradient
-    exit dragStart
+  else
+    set the dragData["private"] to sDragged
   end if
-  if the cColor of the target is empty then pass dragStart
-  put the cColor of the target into sDragged
-  set the dragData["private"] to sDragged
+  insert script of button "Drop watch" of card 1 of stack "Color Swatches" into front
 end dragStart
 
 on dragEnd
-  local tObj
+  local tObj, tStack, tColor, tGradient
   if sDragged is empty and sDraggedGradient is empty then pass dragEnd
-  -- The control there, in whichever window is there: another stack's
-  -- comes with "of stack"; a swatch dropped back on the palette changes
-  -- nothing.
-  put controlAtScreenLoc(the screenMouseLoc) into tObj
-  if sDraggedGradient is not empty then
-    if tObj contains " of stack " then swatchesSetGradient tObj, sDraggedGradient, the shiftKey is "down"
-    put empty into sDraggedGradient
-    exit dragEnd
-  end if
-  if tObj contains " of stack " then
-    if the shiftKey is "down" then
-      set the foreColor of tObj to sDragged
-    else
-      set the backColor of tObj to sDragged
-    end if
-    put sDragged into field "Info"
-  end if
+  remove script of button "Drop watch" of card 1 of stack "Color Swatches" from front
+  put sDragged into tColor
+  put sDraggedGradient into tGradient
   put empty into sDragged
+  put empty into sDraggedGradient
+  -- "none" when nothing took it, or Escape gave it up.
+  if the dragAction is "none" then exit dragEnd
+  put the long id of xtEnvStackOf(the dragDestination) into tStack
+  -- The control there. In a stack being edited the drag is over its card,
+  -- as its controls aren't in use, so the place says which control.
+  put controlAtScreenLoc(the screenMouseLoc) into tObj
+  if tObj is not empty then put the long id of tObj into tObj
+  if tObj is empty or xtEnvStackOf(tObj) is not tStack or the cCardGradient of tObj is true then
+    swatchesColorCard tStack, tColor, tGradient, the shiftKey is "down"
+  else if tGradient is not empty then
+    swatchesSetGradient tObj, tGradient, the shiftKey is "down"
+  else if the shiftKey is "down" then
+    set the foreColor of tObj to tColor
+  else
+    set the backColor of tObj to tColor
+  end if
+  if tColor is not empty then put tColor into field "Info" of card 1 of stack "Color Swatches"
 end dragEnd
+
+-- SWL-10 (maintainer, 2026-12-31): the card a stack shows gets the color
+-- as its own background. A card has no gradient in OpenXTalk and the
+-- others, so a gradient goes in a graphic that fills the card, behind all
+-- its controls: a stack with one looks the same in them. A color, or
+-- another gradient, takes its place. It keeps its place when it is
+-- pressed (lockLocation), and can be selected and deleted.
+command swatchesColorCard pStack, pColor, pGradient, pFore
+  local tCard, tFill, tWas
+  put the long id of this card of pStack into tCard
+  repeat with i = 1 to the number of graphics of tCard
+    if the cCardGradient of graphic i of tCard is true then put the long id of graphic i of tCard into tFill
+  end repeat
+  if pGradient is empty then
+    if pFore then
+      set the foreColor of tCard to pColor
+    else
+      set the backColor of tCard to pColor
+      if tFill is not empty then delete tFill
+    end if
+    exit swatchesColorCard
+  end if
+  lock screen
+  put the long id of this stack into tWas
+  if tFill is empty then
+    set the defaultStack to pStack
+    create graphic "Card gradient"
+    put the long id of it into tFill
+    set the defaultStack to tWas
+    set the cCardGradient of tFill to true
+    set the style of tFill to "rectangle"
+    set the lineSize of tFill to 0
+    set the layer of tFill to 1
+  end if
+  set the lockLocation of tFill to false
+  set the rect of tFill to the rect of tCard
+  set the lockLocation of tFill to true
+  swatchesSetGradient tFill, pGradient, false
+  unlock screen
+end swatchesColorCard
 
 -- SWL-4: to the selected objects, or to the Tools palette's FILL or STROKE.
 -- SWL-9: the list becomes the selected images' table of colors, each color
@@ -788,8 +834,16 @@ end swatchesApply
     <xt-button id="5" name="Kind" xt-style="menu" menumode="tabbed" text="Colors&#10;Gradients" rect="8,6,224,30"></xt-button>
     <xt-button id="3" name="Lists" xt-style="menu" menumode="option" menulines="20" label="Web Safe" text="Web Safe&#10;Grays&#10;CGA&#10;Primaries&#10;Hues&#10;-&#10;Open GIMP Palette File...&#10;Recolor the Selected Image" rect="8,36,224,60"></xt-button>
     <xt-field id="4" name="Info" locktext="true" leftmargin="0" topmargin="4" rightmargin="0" bottommargin="4" showborder="false" opaque="false" textsize="11" rect="8,260,224,292">
-      <p>Click: background color. Shift-click: foreground. Or drag onto an object.</p>
+      <p>Click: background color. Shift-click: foreground. Or drag onto an object or a card.</p>
     </xt-field>
+    <xt-button id="6" name="Drop watch" rect="0,0,60,20" visible="false">
+<script type="text/x-xtalk">
+-- In front only while a swatch is dragged (DRG-8, IDE-27).
+on dragEnter
+  set the acceptDrop to xtTakesParts(the long id of the target)
+end dragEnter
+</script>
+    </xt-button>
   </xt-card>
 </xt-stack>
 </body>

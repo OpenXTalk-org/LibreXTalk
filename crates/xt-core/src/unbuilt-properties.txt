@@ -312,7 +312,6 @@ scriptexecutionerrors
 scriptonly
 scriptparsingerrors
 scriptstatus
-scroll
 securemode
 securitycategories
 securitypermissions

@@ -1,0 +1,291 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="libreXTalk">
+<meta name="xt-format" content="1">
+<title>SVG Icon Browser</title>
+</head>
+<body>
+<xt-stack id="7901" name="SVG Icon Browser" label="SVG Icon Browser" rect="60,60,360,520" minwidth="260" minheight="300">
+<script type="text/x-xtalk">
+-- The SVG Icon Browser (IDE-26): the maintainer's own stack, for looking
+-- through the icons of the loaded iconFamilies (SVI-1) and dragging one
+-- into a stack. Its drag is written anew for libreXTalk (DRG-8), and a
+-- drop goes through xtPlacePart, which says which stacks take it.
+on preOpenStack
+   if the shiftKey is "down" or the optionKey is "down" then
+      set the style of this stack to "topLevel"
+   else
+      set the style of this stack to "palette"
+   end if
+   pass preOpenStack
+end preOpenStack
+</script>
+  <xt-card id="1002" cantselect="true">
+<script type="text/x-xtalk">
+on openCard
+   gbInk
+   gbLayOut the width of this stack, the height of this stack
+   if the label of button "Family" is not among the lines of iconFamilies() then
+      gbShowFamily getCurrentIconFamily()
+   end if
+end openCard
+
+-- Show a family's names, those the Search field's text is in.
+command gbShowFamily pFamily
+   set the label of button "Family" of me to pFamily
+   gbFilter
+end gbShowFamily
+
+command gbFilter
+   local tNames, tWanted
+   put iconNamesForFamily(the label of button "Family" of me) into tNames
+   put field "Search" of me into tWanted
+   if tWanted is not empty then filter lines of tNames with "*" & tWanted & "*"
+   lock screen
+   put tNames into field "Names" of me
+   put the number of lines of tNames into field "Count" of me
+   if tNames is empty then
+      set the iconPath of widget "Glyph" of me to empty
+   else
+      set the hilitedLine of field "Names" of me to 1
+      gbShowGlyph line 1 of tNames
+   end if
+   unlock screen
+end gbFilter
+
+command gbShowGlyph pName
+   if pName is empty then exit gbShowGlyph
+   set the iconPresetName of widget "Glyph" of me to the label of button "Family" of me & "/" & pName
+   set the tooltip of widget "Glyph" of me to pName & ": drag it into a stack"
+end gbShowGlyph
+
+-- More icons: the sets that come with the IDE, or a file of lines
+-- "name(tab)SVG path" (SVI-2).
+command gbLoadAll
+   set the cursor to watch
+   loadAllIconSets
+   if "MaterialIcons4" is among the lines of iconFamilies() then
+      gbShowFamily "MaterialIcons4"
+   else
+      answer "The other icon sets aren't with this copy of the page. Load a File of Icons... opens a set of your own."
+   end if
+end gbLoadAll
+
+command gbLoadFile
+   local tFile, tFamily, tSaid
+   answer file "Choose a file of icons: a name, a tab, and an SVG path on each line"
+   if it is empty then exit gbLoadFile
+   put it into tFile
+   set the itemDelimiter to "/"
+   put the last item of tFile into tFamily
+   set the itemDelimiter to "."
+   if the number of items of tFamily > 1 then delete the last item of tFamily
+   loadIconSetFromTSVFile tFamily, tFile
+   put the result into tSaid
+   if tFamily is among the lines of iconFamilies() and iconNamesForFamily(tFamily) is not empty then
+      gbShowFamily tFamily
+   else if tSaid is empty then
+      put "No icons were found in that file." into tSaid
+   end if
+   if tSaid is not empty then answer tSaid
+end gbLoadFile
+
+-- An SVG file of a path, cropped to it: without a viewBox, a large icon
+-- opens cut off. The page measures the path. A path may come from any
+-- file, so only one made of a path's own characters goes to the page.
+function gbIconSVG pPath, pFlipped
+   local tBox, tTurn
+   replace return with space in pPath
+   if not matchText(pPath, "^[A-Za-z0-9 .,+-]+$") then return empty
+   do "(() => { const make = (n) => document.createElementNS('http://www.w3.org/2000/svg', n); const s = make('svg'), p = make('path'); p.setAttribute('d', '" & pPath & "'); s.append(p); document.body.append(s); const b = p.getBBox(); s.remove(); return [b.x, b.y, b.width, b.height].join(' '); })()" as javascript
+   put the result into tBox
+   if the number of words of tBox is not 4 or word 3 of tBox is not a number then return empty
+   if pFlipped then put " transform=" & quote & "matrix(1 0 0 -1 0 " & (2 * word 2 of tBox + word 4 of tBox) & ")" & quote into tTurn
+   return "<svg xmlns=" & quote & "http://www.w3.org/2000/svg" & quote & " viewBox=" & quote & tBox & quote & "><path d=" & quote & pPath & quote & tTurn & "/></svg>" & return
+end gbIconSVG
+
+on resizeStack pWidth, pHeight
+   gbLayOut pWidth, pHeight
+   pass resizeStack
+end resizeStack
+
+command gbLayOut pWidth, pHeight
+   local tMiddle
+   put pWidth div 2 into tMiddle
+   lock screen
+   set the loc of widget "Glyph" of me to tMiddle, 60
+   set the rect of field "Hint" of me to tMiddle - 70, 110, tMiddle + 70, 128
+   set the rect of field "Search" of me to 32, 132, pWidth - 32, 156
+   set the rect of button "Family" of me to 32, 162, pWidth - 32, 184
+   set the loc of widget "Flip" of me to pWidth - 17, 30
+   set the loc of widget "Save" of me to pWidth - 17, 64
+   set the loc of widget "Clear" of me to 17, 144
+   set the loc of widget "Find" of me to pWidth - 17, 144
+   set the rect of field "Count" of me to 8, 8, 70, 26
+   set the rect of field "Names" of me to 8, 192, pWidth - 8, pHeight - 8
+   unlock screen
+end gbLayOut
+
+on arrowKey pKey
+   if pKey is among the items of "up,down" then focus on field "Names" of me
+   pass arrowKey
+end arrowKey
+
+-- The icons are drawn in the window's ink, dark or light (THM-4).
+command gbInk
+   local tInk
+   put "40,40,40" into tInk
+   if the effective stackAppearance of this stack is "dark" then put "235,235,235" into tInk
+   lock screen
+   repeat for each item tName in "Glyph,Flip,Save,Clear,Find"
+      set the foregroundColor of widget tName of me to tInk
+   end repeat
+   unlock screen
+end gbInk
+
+on systemAppearanceChanged
+   gbInk
+end systemAppearanceChanged
+</script>
+    <xt-graphic id="1003" xt-part="svgIcon" name="Glyph" linesize="0" maintainaspectratio="true" rect="102,12,198,108">
+<script type="text/x-xtalk">
+-- Dragged into a stack, a copy of this icon is placed there. The private
+-- data starts the drag (DRG-3) and is nothing a field would take as text;
+-- the picture of the icon follows the pointer (DRG-4).
+on mouseDown
+   local tPicture
+   if the iconPath of me is empty then exit mouseDown
+   export snapshot from me to tPicture as PNG
+   set the text of image "Drag picture" to tPicture
+   set the dragImage to the id of image "Drag picture"
+   set the dragData["private"] to the iconPresetName of me
+end mouseDown
+
+on dragStart
+   insert script of button "Drop watch" into front
+end dragStart
+
+on dragEnd
+   local tPlace, tNew
+   remove script of button "Drop watch" from front
+   -- "none" when nothing took the drop, or Escape gave it up.
+   if the dragAction is "none" then exit dragEnd
+   put the dragDestination into tPlace
+   xtPlacePart the long id of me, tPlace
+   put the result into tNew
+   if tNew is empty then exit dragEnd
+   -- A plain icon there, not one that drags: no script, tooltip, or
+   -- palette's ink, and a name that says what it shows.
+   set the itemDelimiter to "/"
+   set the script of tNew to empty
+   set the tooltip of tNew to empty
+   set the foregroundColor of tNew to empty
+   if the last item of the iconPresetName of me is not empty then
+      set the name of tNew to the last item of the iconPresetName of me
+   end if
+end dragEnd
+</script>
+    </xt-graphic>
+    <xt-field id="1004" name="Hint" locktext="true" opaque="false" showborder="false" rect="80,110,220,128" textalign="center" textsize="11"><p>Drag into a stack</p></xt-field>
+    <xt-field id="1005" name="Count" locktext="true" opaque="false" showborder="false" rect="8,8,70,26" textsize="11" tooltip="How many icons are listed"><p></p></xt-field>
+    <xt-graphic id="1006" xt-part="svgIcon" name="Flip" linesize="0" maintainaspectratio="true" rect="273,20,293,40" tooltip="Turn the icon upside down" svgpath="M426.667 503.467h-123.691l0.043 0.384c6.030 28.929 17.181 54.508 32.553 76.969l-0.468-0.724c23.267 33.959 55.122 60.479 92.475 76.73l1.392 0.539c12.885 5.461 26.325 9.643 40.021 12.416 12.942 2.747 27.813 4.32 43.051 4.32s30.108-1.573 44.458-4.566l-1.407 0.245c42.459-8.901 79.159-29.427 107.729-58.065l0.004-0.004 60.416 60.245c-26.537 26.544-58.020 48.142-92.949 63.293l-1.942 0.75c-15.942 6.98-34.71 12.985-54.184 17.071l-1.922 0.337c-18.080 3.846-38.852 6.048-60.139 6.048s-42.059-2.202-62.102-6.391l1.963 0.343c-21.417-4.442-40.199-10.461-58.068-18.189l1.918 0.739c-54.28-23.414-98.895-60.54-130.748-107.089l-0.665-1.029c-20.858-30.48-36.483-66.33-44.628-104.938l-0.343-1.942c-1.195-5.76-1.835-11.648-2.688-17.493h-131.413l170.667-170.667 170.667 170.667zM597.333 418.133h123.691l-0.043-0.341c-11.715-56.098-44.254-103.066-88.984-133.412l-0.744-0.476c-21.734-14.918-47.315-26.071-74.873-31.845l-1.372-0.241c-12.936-2.747-27.799-4.32-43.029-4.32s-30.093 1.573-44.435 4.566l1.406-0.245c-28.929 6.030-54.508 17.181-76.969 32.553l0.724-0.468c-11.802 8.041-22.124 16.601-31.578 26.031l0.005-0.004-60.331-60.331c26.548-26.535 58.046-48.12 92.99-63.251l1.943-0.749c18.091-7.68 36.992-13.525 56.107-17.408 18.073-3.848 38.838-6.051 60.117-6.051s42.044 2.203 62.079 6.394l-1.961-0.343c78.461 16.68 144.155 62.169 186.855 124.623l0.665 1.030c20.837 30.456 36.448 66.277 44.585 104.853l0.343 1.941c1.152 5.76 1.835 11.648 2.688 17.493h131.456l-170.667 170.667-170.667-170.667z">
+<script type="text/x-xtalk">
+-- Some sets are drawn with y going up, as fonts are.
+on mouseUp
+   set the flipped of widget "Glyph" to not the flipped of widget "Glyph"
+end mouseUp
+</script>
+    </xt-graphic>
+    <xt-graphic id="1007" xt-part="svgIcon" name="Save" linesize="0" maintainaspectratio="true" rect="273,54,293,74" tooltip="Save the icon as an SVG file..." svgpath="M6,2C4.89,2 4,2.89 4,4V20A2,2 0 0,0 6,22H10V20.09L12.09,18H6V16H14.09L16.09,14H6V12H18.09L20,10.09V8L14,2H6M13,3.5L18.5,9H13V3.5M20.15,13C20,13 19.86,13.05 19.75,13.16L18.73,14.18L20.82,16.26L21.84,15.25C22.05,15.03 22.05,14.67 21.84,14.46L20.54,13.16C20.43,13.05 20.29,13 20.15,13M18.14,14.77L12,20.92V23H14.08L20.23,16.85L18.14,14.77Z">
+<script type="text/x-xtalk">
+on mouseUp
+   local tName, tSVG
+   if the iconPath of widget "Glyph" is empty then exit mouseUp
+   put gbIconSVG(the iconPath of widget "Glyph", the flipped of widget "Glyph") into tSVG
+   if tSVG is empty then
+      answer "This icon's path couldn't be read."
+      exit mouseUp
+   end if
+   put the hilitedText of field "Names" into tName
+   ask file "Save the icon as an SVG file:" with tName & ".svg"
+   if it is empty then exit mouseUp
+   put it into tName
+   put textEncode(tSVG, "UTF-8") into url ("binfile:" & tName)
+   if the result is not empty then answer "The icon couldn't be saved:" && the result
+end mouseUp
+</script>
+    </xt-graphic>
+    <xt-graphic id="1008" xt-part="svgIcon" name="Clear" linesize="0" maintainaspectratio="true" rect="8,135,26,153" tooltip="Show all of the set's icons" svgpath="M208 358c-44 0 -86 -18 -117 -49s-49 -73 -49 -117s18 -86 49 -117s73 -49 117 -49s86 18 117 49s49 73 49 117s-18 86 -49 117s-73 49 -117 49zM208 400v0c115 0 208 -93 208 -208s-93 -208 -208 -208s-208 93 -208 208s93 208 208 208zM312 117l-29 -29l-75 75l-75 -75l-29 29l75 75l-75 75l29 29l75 -75l75 75l29 -29l-75 -75z">
+<script type="text/x-xtalk">
+on mouseUp
+   put empty into field "Search"
+   gbFilter
+end mouseUp
+</script>
+    </xt-graphic>
+    <xt-field id="1009" name="Search" rect="32,132,268,156" textalign="center" textsize="12" dontwrap="true" tooltip="Part of an icon's name">
+<script type="text/x-xtalk">
+on textChanged
+   gbFilter
+end textChanged
+
+on returnInField
+   gbFilter
+end returnInField
+
+on enterInField
+   gbFilter
+end enterInField
+</script>
+    </xt-field>
+    <xt-graphic id="1010" xt-part="svgIcon" name="Find" linesize="0" maintainaspectratio="true" rect="273,134,293,154" tooltip="Find icons by name" svgpath="M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z">
+<script type="text/x-xtalk">
+on mouseUp
+   focus on field "Search"
+   gbFilter
+end mouseUp
+</script>
+    </xt-graphic>
+    <xt-button id="1011" name="Family" xt-style="menu" menumode="option" rect="32,162,268,184" text="" tooltip="The icon set shown, and more sets to load">
+<script type="text/x-xtalk">
+-- The sets loaded now: another stack may have added one.
+on mouseDown
+   put iconFamilies() & return & "-" & return & "Load the IDE's Icon Sets" & return & "Load a File of Icons..." into me
+end mouseDown
+
+on menuPick pItem, pWas
+   if pItem is "Load the IDE's Icon Sets" then
+      set the label of me to pWas
+      gbLoadAll
+   else if pItem is "Load a File of Icons..." then
+      set the label of me to pWas
+      gbLoadFile
+   else
+      gbShowFamily pItem
+   end if
+end menuPick
+</script>
+    </xt-button>
+    <xt-field id="1012" name="Names" listbehavior="true" locktext="true" dontwrap="true" vscrollbar="true" rect="8,192,292,452" textalign="center" textsize="13">
+<script type="text/x-xtalk">
+on selectionChanged
+   gbShowGlyph the hilitedText of me
+end selectionChanged
+</script>
+    </xt-field>
+    <xt-image id="1013" name="Drag picture" rect="102,12,198,108" visible="false"></xt-image>
+    <xt-button id="1014" name="Drop watch" rect="0,0,60,20" visible="false">
+<script type="text/x-xtalk">
+-- In front only while an icon is dragged (DRG-8): a stack that can take
+-- it does, whatever part of it the pointer is over; the rest refuse it.
+on dragEnter
+   set the acceptDrop to xtTakesParts(the long id of the target)
+end dragEnter
+</script>
+    </xt-button>
+  </xt-card>
+</xt-stack>
+</body>
+</html>

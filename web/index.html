@@ -118,7 +118,8 @@ let ideStacks = {};
 const MENUBAR = "menubar.xtstack.html";
 let menubarText = null;
 // The single-file build carries the small OpenXTalk SVG icon set as
-// XT_ICONS_OXT (SVI-3); the bigger sets are fetched beside the page.
+// XT_ICONS_OXT (SVI-3); the bigger sets are fetched beside the page, or
+// carried by the native IDE as XT_ICON_SETS (SVI-6).
 const ICONS_OXT = "icons/OpenXtalkSVGIcons.tsv";
 // MetaCard's icons, patterns, and cursors (PIC-1), carried as XT_PICTURES.
 const PICTURES = "pictures/metacard.tsv";
@@ -625,6 +626,11 @@ try {
   menubarText = await loadStack(MENUBAR, typeof XT_MENUBAR_TEXT === "string" ? XT_MENUBAR_TEXT : null);
   ideStacks = await loadIdeStacks();
   if (typeof XT_ICONS_OXT === "string") library.addPicked(ICONS_OXT, XT_ICONS_OXT);
+  // SVI-6: the native IDE carries the bigger sets too; each is read into a
+  // family only when a script asks for it.
+  if (typeof XT_ICON_SETS === "string") {
+    for (const [path, text] of Object.entries(JSON.parse(XT_ICON_SETS))) library.addPicked(path, text);
+  }
   // SWL-7: the bundle carries the palettes folder; served, it is beside the page.
   if (typeof XT_PALETTES === "string") {
     for (const [path, text] of Object.entries(JSON.parse(XT_PALETTES))) library.addPicked(path, text);

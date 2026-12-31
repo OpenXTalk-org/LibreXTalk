@@ -2798,6 +2798,23 @@ impl Parser {
                     }
                 }
             }
+            // `disable button "OK"`, `enable group "Pager"` (ENB-1), only
+            // before an object; menus and their items are above (MNU-7).
+            "enable" | "disable" if !self.is_line_end_at(1) => {
+                let start = self.pos;
+                self.pos += 1;
+                match self.try_parse_object()? {
+                    Some(target) if self.is_line_end() => Ok(StmtKind::SetObjProp {
+                        prop: "enabled".to_string(),
+                        target,
+                        value: Expr::Var((word == "enable").to_string()),
+                    }),
+                    _ => {
+                        self.pos = start;
+                        self.parse_call_or_eval()
+                    }
+                }
+            }
             // `hilite button "OK"` and its opposites (BTN-17), only before an
             // object, so handlers with these names still work.
             "hilite" | "highlight" | "unhilite" | "unhighlight" | "dehilite" | "dehighlight"
