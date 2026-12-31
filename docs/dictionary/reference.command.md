@@ -5,7 +5,7 @@ layer: core syntax, standard library
 status: built
 synonyms:
 helpers: xtReference
-rules: MED-8, MED-9
+rules: MED-8, MED-9, MED-10
 compat: libreXTalk
 platforms: all
 ---
@@ -23,6 +23,8 @@ reference <object> from file <path>
 ## Description
 
 The path, or a web address, becomes the object's [`filename`](filename.property.md), and what was embedded is removed, so the stack is smaller but needs the file. The file must be there already: it is read and checked first, and never written or changed. A file that can't be read, or that the object can't show or play, is an error, and nothing is removed. PBM, PGM, and PPM pictures, which no browser draws, can only be embedded.
+
+An image's relative path is looked for from the defaultFolder, then from the folder its stack is saved in.
 
 What is embedded isn't saved anywhere, so to keep a copy, write it to a file first: [`export`](export.command.md) an image, or put a clip's `text` into a `binfile` url.
 

@@ -441,12 +441,14 @@ function describePart(part, originLeft, originTop) {
       // the PNG the engine makes of it (IMG-22).
       if (!part.src && /\.(pict|pct)$/i.test(String(props.filename ?? ""))) {
         d.pictFile = String(props.filename);
+        d.filePaths = part.filePaths;
         src = "";
         d.tag = "img";
       } else {
         d.tag = src ? "img" : "div";
       }
       if (src) d.src = src;
+      if (src && !part.src && part.filePaths) d.filePaths = part.filePaths;
       // Its own way of being drawn at another size (IMG-16); until a script
       // says, the browser's, which is smooth.
       if (props.resizequality === "normal") d.style.imageRendering = "pixelated";
@@ -613,7 +615,7 @@ function describePart(part, originLeft, originTop) {
       // A player or a browser (PRT-11): a placeholder here; the element
       // itself lives in a layer redraws leave alone (syncEmbeds).
       // A webVideo (PLY-9) is a video site's own player in a frame.
-      if (["player", "browser", "webvideo"].includes(part.part)) d.embed = { kind: part.part, props: { ...props } };
+      if (["player", "browser", "webvideo"].includes(part.part)) d.embed = { kind: part.part, props: { ...props }, filePaths: part.filePaths };
       // The Gradient Ramp Editor's stand-in (GRE-4): its stops and the
       // chosen one, drawn here.
       if (String(part.part).toLowerCase() === "gradientrampeditor") {
@@ -7282,10 +7284,10 @@ function build(doc, d, events) {
       break;
     case "image":
       if (d.src) {
-        showPicture(el, d.src, events);
+        showPicture(el, d.src, events, d.filePaths);
         el.alt = d.name;
       }
-      if (d.pictFile && events.picturePng) showPictFile(el, d.pictFile, events);
+      if (d.pictFile && events.picturePng) showPictFile(el, d.pictFile, events, d.filePaths);
       // Drawn with everything else, not a moment later: the card doesn't
       // flicker when it is drawn again (TL-8).
       el.decoding = "sync";
@@ -8317,8 +8319,8 @@ const readyUrls = new WeakMap();
  * file an image is linked to, found as a player's is: a file a script wrote
  * or the person picked, a file on the disk in a native app, else an address.
  */
-function showPicture(el, src, events) {
-  const url = events.mediaUrl ? events.mediaUrl(src) : src;
+function showPicture(el, src, events, filePaths) {
+  const url = events.mediaUrl ? events.mediaUrl(src, filePaths) : src;
   if (typeof url === "string") {
     el.src = url;
     return;
@@ -8344,12 +8346,14 @@ function showPicture(el, src, events) {
 const pictFiles = new Map();
 
 /** Show a .pict file in an image: fetched once, made PNG by the engine. */
-async function showPictFile(el, file, events) {
+async function showPictFile(el, file, events, filePaths) {
   el.alt = file;
-  if (!pictFiles.has(file)) {
+  // The same relative path is another file beside another stack (MED-10).
+  const key = `${file}\n${filePaths ?? ""}`;
+  if (!pictFiles.has(key)) {
     pictFiles.set(
-      file,
-      Promise.resolve(events.mediaUrl ? events.mediaUrl(file) : file)
+      key,
+      Promise.resolve(events.mediaUrl ? events.mediaUrl(file, filePaths) : file)
         .then((url) => fetch(url))
         .then((r) => (r.ok ? r.arrayBuffer() : null))
         .then((b) => (b ? events.picturePng(new Uint8Array(b)) : null))
@@ -8357,7 +8361,7 @@ async function showPictFile(el, file, events) {
         .catch(() => ""),
     );
   }
-  const url = await pictFiles.get(file);
+  const url = await pictFiles.get(key);
   if (url) el.src = url;
 }
 
@@ -8444,7 +8448,7 @@ export function syncEmbeds(container, events) {
       live.set(ref, item);
       container.append(item.el);
     }
-    updateEmbed(item, spec.props ?? {}, events);
+    updateEmbed(item, spec.props ?? {}, events, spec.filePaths);
     const r = slot.getBoundingClientRect();
     Object.assign(item.el.style, {
       left: `${r.left - base.left + container.scrollLeft}px`,
@@ -8634,7 +8638,7 @@ function makeEmbed(doc, ref, kind, events) {
   return item;
 }
 
-function updateEmbed(item, props, events) {
+function updateEmbed(item, props, events, filePaths) {
   const el = item.el;
   const st = item.state;
   const changed = (key, value) => {
@@ -8647,7 +8651,7 @@ function updateEmbed(item, props, events) {
     const file = String(props.filename ?? "");
     const newFile = changed("filename", file);
     if (newFile) {
-      const src = events.mediaUrl ? events.mediaUrl(file) : file;
+      const src = events.mediaUrl ? events.mediaUrl(file, filePaths) : file;
       // A native app reads the file first (STA-5), then it plays.
       st.loading = file !== "" && typeof src !== "string";
       if (file && !st.loading) video.src = src;

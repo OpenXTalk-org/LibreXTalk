@@ -18,6 +18,28 @@ import { mediaBlob } from "./library.mjs";
 /** Where the page's own file store is in a native app (VFS-2). */
 export const VFS_MOUNT = "/xtVFS";
 
+/**
+ * The address of the file an image shows or a player plays (MED-9), at once
+ * or, for a file a native app reads, as a promise. `paths` are the full
+ * paths a relative name may mean, one a line, the likeliest first (MED-10).
+ */
+export function linkedUrl(native, library, name, paths) {
+  if (native?.has(name)) return native.mediaUrl(name);
+  const stored = (path) => native?.inStore(path) ?? path;
+  const plain = () => library.mediaUrl(stored(name));
+  const inPage = (path) => {
+    const url = library.mediaUrl(stored(path));
+    return url === stored(path) ? null : url;
+  };
+  const list = paths ? String(paths).split("\n") : [];
+  for (const [i, path] of list.entries()) {
+    if (native?.has(path)) return native.firstMediaUrl(list.slice(i), inPage, plain);
+    const url = inPage(path);
+    if (url) return url;
+  }
+  return plain();
+}
+
 export class NativeApp {
   /**
    * The app this page runs in, or null in a browser. The program leaves a
@@ -37,6 +59,7 @@ export class NativeApp {
   #waiting = new Map();
   #shown = "";
   #media = new Map();
+  #found = new Map();
 
   constructor({ key, menus, alerts = false, windows = false, popups = false, clipboard = false, shell = false, folders = {}, music = {}, environment = {} }, page) {
     this.#key = key;
@@ -258,6 +281,7 @@ export class NativeApp {
   write(path, bytes, append) {
     // `mediaUrl` made an address for the old contents.
     this.#media.delete(path);
+    this.#found.clear();
     return this.#ask("write", { path, append, data: bytesToBase64(bytes) });
   }
 
@@ -285,6 +309,29 @@ export class NativeApp {
       this.#media.set(path, url);
     }
     return this.#media.get(path);
+  }
+
+  /**
+   * MED-10: the address of the first of these paths that can be read. Kept,
+   * so that a card drawn again has it at once. `inPage` gives the address
+   * of a path that is in the page's own store, and `otherwise` one for when
+   * no path is there, which isn't kept: the file may be there the next time.
+   */
+  firstMediaUrl(paths, inPage, otherwise) {
+    const key = paths.join("\n");
+    if (!this.#found.has(key)) this.#found.set(key, this.#firstOf(key, paths, inPage, otherwise));
+    return this.#found.get(key);
+  }
+
+  async #firstOf(key, paths, inPage, otherwise) {
+    for (const path of paths) {
+      const url = this.has(path) ? await this.mediaUrl(path).catch(() => null) : inPage(path);
+      if (url) return url;
+    }
+    // Not before the caller above has put this promise in the map.
+    await null;
+    this.#found.delete(key);
+    return otherwise();
   }
 
   /** What is on the system's clipboard (CPY-5), a line for each kind. */

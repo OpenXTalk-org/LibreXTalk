@@ -15,7 +15,7 @@ import { StackLibrary } from "./library.mjs";
 import { APART_FROM, PictureUrls } from "./picture-urls.mjs";
 import { acceptFor, playableWav, wavSamples } from "./ui.mjs";
 import { fontStack, setPseudoFonts } from "./fonts.mjs";
-import { NativeApp, systemMenus } from "./native.mjs";
+import { linkedUrl, NativeApp, systemMenus } from "./native.mjs";
 import { databaseText } from "../tools/database.mjs";
 import { BankMusic, PageMusic, readMidi, usesInstruments, usesSoundBanks } from "./music.mjs";
 import { PageSpeech } from "./speech.mjs";
@@ -1295,6 +1295,34 @@ open stack "/docs/Saved.xtstack.html"
     key: "k", id: 1, op: "dialog", form: "answer file", prompt: "Which?", default: "", types: ["txt"],
   });
   await assert.rejects(h.run('get url "file:/docs/none.txt"\nput the result\nopen stack "/docs/none.txt"'), /Can't read/);
+});
+
+test("a relative path is found in the default folder, then the stack's, on the disk or in the page (MED-10)", async () => {
+  const disk = new Map([["/stacks/logo.png", btoa("beside")]]);
+  const page = fakeProgram({ read: (r) => disk.get(r.path), write: (r) => (disk.set(r.path, r.data), null) });
+  const app = NativeApp.find(page);
+  const { h } = await host();
+  const library = h.library;
+  const bytes = async (url) => (await fetch(await url)).text();
+  const both = "/work/logo.png\n/stacks/logo.png";
+  // Not in the default folder, so the one beside the stack; asked once.
+  const found = linkedUrl(app, library, "logo.png", both);
+  assert.equal(await bytes(found), "beside");
+  assert.equal(linkedUrl(app, library, "logo.png", both), found);
+  // Written in the default folder, that one is first.
+  await app.write("/work/logo.png", new TextEncoder().encode("work"), false);
+  assert.equal(await bytes(linkedUrl(app, library, "logo.png", both)), "work");
+  // Nowhere on the disk: the page's own store, else the name as it is, and
+  // looked for again the next time.
+  assert.equal(await linkedUrl(app, library, "new.png", "/work/new.png"), "new.png");
+  disk.set("/work/new.png", btoa("new"));
+  assert.equal(await bytes(linkedUrl(app, library, "new.png", "/work/new.png")), "new");
+  library.writeFile("/mine.png", new TextEncoder().encode("mine"), false);
+  assert.equal(await bytes(linkedUrl(app, library, "mine.png", "/xtVFS/mine.png\n/stacks/mine.png")), "mine");
+  // In a browser there is no disk; a web address is never looked for.
+  assert.equal(await bytes(linkedUrl(null, library, "mine.png", "/none/mine.png")), "mine");
+  assert.equal(linkedUrl(app, library, "https://example.com/a.png"), "https://example.com/a.png");
+  assert.equal(await bytes(linkedUrl(app, library, "/stacks/logo.png")), "beside");
 });
 
 test("in a native app, shell commands run in the app while allowed (SHL-1, SHL-2)", async () => {

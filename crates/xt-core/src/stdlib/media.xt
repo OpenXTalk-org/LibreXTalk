@@ -123,7 +123,7 @@ on embed pObject
   if xtIsEmbedded(tObject) then return empty
   put the filename of tObject into tFile
   if tFile is empty then throw "embed:" && tObject && "isn't linked to a file"
-  xtReplaceClip tObject, tFile, "embed"
+  xtReplaceClip tObject, xtLinkedPath(tObject, tFile), "embed"
   return empty
 end embed
 
@@ -131,7 +131,7 @@ end embed
 -- or clip has, linked or embedded.
 on xtEmbedFrom pObject, pFile
   if not xtHoldsMedia(pObject) then throw "embed:" && pObject && "isn't an image, an audioClip, or a videoClip"
-  xtReplaceClip pObject, pFile, "embed"
+  xtReplaceClip pObject, xtLinkedPath(pObject, pFile), "embed"
   return empty
 end xtEmbedFrom
 
@@ -142,7 +142,7 @@ end xtEmbedFrom
 on xtReference pObject, pFile
   local tData, tKind, tNeeds
   if not xtHoldsMedia(pObject) then throw "reference:" && pObject && "isn't an image, an audioClip, or a videoClip"
-  put xtReadMedia(pFile) into tData
+  put xtReadMedia(xtLinkedPath(pObject, pFile)) into tData
   if the result is not empty then throw "reference: can't open file" && quote & pFile & quote & "; to link to it unchecked, set the filename"
   if word 1 of pObject is "image" then
     if not xtIsSVG(tData) then
@@ -165,6 +165,21 @@ on xtReference pObject, pFile
   set the filename of pObject to pFile
   return empty
 end xtReference
+
+-- MED-10: the file an image shows for a relative path: from the default
+-- folder, else from the folder its stack is saved in. A clip's is played
+-- from the default folder only (MED-5).
+private function xtLinkedPath pObject, pFile
+  local tStack, tPath
+  if word 1 of pObject is not "image" or ":" is in pFile or char 1 of pFile is among the chars of "/~\" then return pFile
+  if there is a file pFile then return pFile
+  put the effective filename of pObject into tStack
+  set the itemDelimiter to "/"
+  if the number of items of tStack < 2 then return pFile
+  put item 1 to -2 of tStack & "/" & pFile into tPath
+  if there is a file tPath then return tPath
+  return pFile
+end xtLinkedPath
 
 private function xtHoldsMedia pObject
   return word 1 of pObject is among the items of "image,audioClip,videoClip"

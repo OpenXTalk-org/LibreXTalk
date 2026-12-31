@@ -3252,6 +3252,74 @@ put the filename of tImage & the filename of tSound & the filename of tMovie is 
 }
 
 #[test]
+fn med_10_a_relative_path_is_from_the_default_folder_or_the_stacks() {
+    // MED-10: `embed` and `reference` look where an image does: in the
+    // default folder, then beside the stack.
+    let mut disk = disk6();
+    disk.files
+        .insert("/stacks/art/logo.gif".into(), GIF.to_vec());
+    disk.files.insert("/work/a.txt".into(), b"x".to_vec());
+    run_with_pictures(
+        &mut disk,
+        r#"
+set the filename of this stack to "/stacks/S.xtstack.html"
+set the defaultFolder to "/work"
+create image "Logo"
+reference image "Logo" from file "art/logo.gif"
+put the filename of image "Logo"
+embed image "Logo"
+put the text of image "Logo" is url "binfile:/stacks/art/logo.gif"
+try
+  reference image "Logo" from file "none.gif"
+catch tError
+  put tError
+end try
+"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out[..2], ["art/logo.gif", "true"]);
+    assert!(disk.out[2].contains("can't open file \"none.gif\""));
+}
+
+#[test]
+fn med_10_the_view_gives_the_paths_a_relative_filename_may_mean() {
+    let mut disk = disk6();
+    disk.files.insert("/work/a.txt".into(), b"x".to_vec());
+    let mut interp = Interpreter::new();
+    let mut paths = |script: &str| -> Vec<String> {
+        interp.run_source(script, &mut disk).unwrap();
+        let view = interp.view().unwrap();
+        let Value::Array(view) = &view else { panic!() };
+        let Some(Value::Array(parts)) = view.get("parts") else {
+            panic!()
+        };
+        let Some(Value::Array(part)) = parts.get("1") else {
+            panic!()
+        };
+        let paths = part.get("filePaths").map(|v| v.text().to_string());
+        paths
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    };
+    // No folder is known, as in a web page.
+    assert!(paths("create image \"I\"\nset the filename of image 1 to \"a.png\"").is_empty());
+    assert_eq!(
+        paths("set the filename of this stack to \"/stacks/S.xtstack.html\""),
+        ["/stacks/a.png"]
+    );
+    assert_eq!(
+        paths("set the defaultFolder to \"/work\""),
+        ["/work/a.png", "/stacks/a.png"]
+    );
+    for full in ["/b/a.png", "C:/a.png", "https://example.com/a.png", ""] {
+        let script = format!("set the filename of image 1 to \"{full}\"");
+        assert!(paths(&script).is_empty(), "{full}");
+    }
+}
+
+#[test]
 fn med_7_med_8_handlers_named_embed_and_reference_still_work() {
     let mut disk = disk6();
     run_with_pictures(
