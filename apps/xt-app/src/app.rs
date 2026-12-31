@@ -23,8 +23,8 @@ use xt_speech::Speech;
 
 use crate::json::{field, js_array, js_string, list};
 use crate::toolkit::{
-    Alert, Dialog, DialogKind, Events, Page, Placed, StackWindow, Toolkit, WindowKind, ALERTS,
-    CLIPBOARD, MENUS, POPUPS, WINDOWS,
+    Alert, Dialog, DialogKind, DragImage, Events, Page, Placed, StackWindow, Toolkit, WindowKind,
+    ALERTS, CLIPBOARD, DRAG_IMAGES, MENUS, POPUPS, WINDOWS,
 };
 use crate::{files, fonts, menu, settings, system};
 
@@ -51,7 +51,7 @@ pub fn give_key(page: &str, key: &str, shell: bool) -> String {
     // SHL-2: whether shell commands start allowed, for the page to tell
     // its engine; the app still checks every one.
     let script = format!(
-        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS},popups:{POPUPS},clipboard:{CLIPBOARD},shell:{shell},folders:{folders},music:{music},environment:{environment}}};</script>",
+        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS},popups:{POPUPS},clipboard:{CLIPBOARD},dragImages:{DRAG_IMAGES},shell:{shell},folders:{folders},music:{music},environment:{environment}}};</script>",
         folders = files::special_folders(),
         environment = environment(shell)
     );
@@ -218,6 +218,26 @@ fn read_stack_window(request: &Value) -> Option<StackWindow> {
     })
 }
 
+/// What the page says about what is dragged (DRG-10).
+fn read_drag_image(request: &Value) -> Option<DragImage> {
+    match field(request, "phase") {
+        "show" => {
+            let png = xt_core::base64::decode(field(request, "png")).ok()?;
+            let size = ["width", "height"].map(|n| field(request, n).parse().unwrap_or(0.0));
+            // A page's part is never so large; a window must be some size.
+            let fits = |n: f64| (1.0..=2000.0).contains(&n);
+            size.into_iter()
+                .all(fits)
+                .then_some(DragImage::Show { png, size })
+        }
+        "follow" => Some(DragImage::Follow {
+            cursor: field(request, "cursor").to_string(),
+        }),
+        "end" => Some(DragImage::End),
+        _ => None,
+    }
+}
+
 /// The page's value for an answered alert: the button's number for
 /// `answer`, the text for `ask`, or null when it was cancelled.
 fn js_answered(alert_had_field: bool, answered: crate::toolkit::Answered) -> String {
@@ -324,6 +344,11 @@ impl App {
             "stackWindow" => {
                 if let Some(window) = read_stack_window(&request) {
                     toolkit.stack_window(window);
+                }
+            }
+            "dragImage" => {
+                if let Some(what) = read_drag_image(&request) {
+                    toolkit.drag_image(what);
                 }
             }
             "closeStackWindow" => {
@@ -575,6 +600,9 @@ mod tests {
                 "window {} {:?} {} {:?} resizable {} {:?} {:?}",
                 w.seq, w.kind, w.title, w.content, w.resizable, w.min, w.max
             ));
+        }
+        fn drag_image(&mut self, what: DragImage) {
+            self.0.push(format!("drag {what:?}"));
         }
         fn close_stack_window(&mut self, seq: u64) {
             self.0.push(format!("close {seq}"));
@@ -872,6 +900,30 @@ mod tests {
         assert!(got.contains("{ok:true,value:\"e"), "{got}");
         let got = ask(r#"{"key":"k","id":4,"op":"foreign","library":"nope","name":"x","args":""}"#);
         assert!(got.contains("{ok:false"), "{got}");
+    }
+
+    #[test]
+    fn what_is_dragged_is_shown_followed_and_hidden() {
+        // DRG-10; a size no window can have shows nothing.
+        let read = |json: &str| read_drag_image(&xt_core::json::from_json(json).unwrap());
+        assert_eq!(
+            read(r#"{"phase":"show","png":"aGk=","width":40,"height":20.5}"#),
+            Some(DragImage::Show {
+                png: b"hi".to_vec(),
+                size: [40.0, 20.5]
+            })
+        );
+        assert_eq!(
+            read(r#"{"phase":"follow","cursor":"copy"}"#),
+            Some(DragImage::Follow {
+                cursor: "copy".into()
+            })
+        );
+        assert_eq!(read(r#"{"phase":"end"}"#), Some(DragImage::End));
+        assert_eq!(
+            read(r#"{"phase":"show","png":"aGk=","width":"NaN","height":9}"#),
+            None
+        );
     }
 
     #[test]

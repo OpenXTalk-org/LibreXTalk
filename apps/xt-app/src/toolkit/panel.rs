@@ -12,7 +12,7 @@
 //! window already made is the usual trick, but it crashes when the window
 //! closes: AppKit has by then noted what it watches under the first class.)
 //!
-//! This is the app's one file with `unsafe`: Rust can't check that the
+//! This file is `unsafe` where it matters: Rust can't check that the
 //! object given is what `tao` takes it for. `ready` checks what can be
 //! checked, and otherwise palettes keep the ordinary title bar. **Look at
 //! this file again when `tao` is updated** (it is pinned in `Cargo.toml`).

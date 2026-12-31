@@ -859,6 +859,10 @@ impl Engine {
                 let (accept, action) = self.interp.drag_state();
                 let offered = self.interp.drag_offered();
                 let (text, image) = self.interp.drag_looks();
+                // DRG-11: null unless a script set one.
+                let cursor = self.interp.drag_cursor().map_or("null".to_string(), |c| {
+                    xt_core::json::to_json(&c, xt_core::json::Layout::Minified, None)
+                });
                 self.answer(
                     "drag",
                     Some((
@@ -869,6 +873,7 @@ impl Engine {
                             ("offered", Json::Raw(offered.to_string())),
                             ("text", Json::from(text.as_str())),
                             ("image", Json::from(image.as_str())),
+                            ("cursor", Json::Raw(cursor)),
                             ("delta", Json::Raw(self.interp.drag_delta().to_string())),
                         ]),
                     )),

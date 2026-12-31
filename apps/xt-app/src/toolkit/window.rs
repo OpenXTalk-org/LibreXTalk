@@ -28,6 +28,9 @@ struct Desktop {
     /// The stacks' own windows, where the app makes them (STA-17).
     #[cfg(target_os = "macos")]
     children: super::children::Children,
+    /// What follows the pointer in a drag (DRG-10).
+    #[cfg(target_os = "macos")]
+    drag: super::drag::DragWindow,
     /// The page asked to end the program.
     quit: bool,
     /// The engine's own window is to print (PRN-7): only `run` has its web
@@ -168,6 +171,15 @@ impl Toolkit for Desktop {
     fn close_stack_window(&mut self, seq: u64) {
         super::children::close(&self.children, seq);
     }
+
+    #[cfg(target_os = "macos")]
+    fn drag_image(&mut self, what: super::DragImage) {
+        self.drag.update(what);
+    }
+
+    /// The stacks' windows show it (`DRAG_IMAGES`).
+    #[cfg(not(target_os = "macos"))]
+    fn drag_image(&mut self, _: super::DragImage) {}
 
     /// `wry` makes the windows here, and the page sets them itself.
     #[cfg(not(target_os = "macos"))]
@@ -360,6 +372,8 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
         menus: Default::default(),
         #[cfg(target_os = "macos")]
         children,
+        #[cfg(target_os = "macos")]
+        drag: Default::default(),
         quit: false,
         print: false,
         close_hides: false,

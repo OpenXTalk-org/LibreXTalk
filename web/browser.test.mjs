@@ -3922,6 +3922,151 @@ put "set up"`);
   assert.deepEqual(errors, []);
 });
 
+test("what is dragged shows outside the window it started in, with the drop's action as the cursor", { skip }, async () => {
+  // DRG-10, DRG-11: in the app's own window for it, or, where there is none,
+  // in each stack's window at the same place on the screen.
+  for (const app of [false, true]) {
+    const url = autorunPage(`create stack "Work"
+set the rect of stack "Work" to 500,200,900,500
+create button "Move" in card 1 of stack "Work"
+set the rect of button "Move" of card 1 of stack "Work" to 20,200,120,230
+set the script of button "Move" of card 1 of stack "Work" to "on dragEnter; set the dragAction to move; end dragEnter"
+create button "Own" in card 1 of stack "Work"
+set the rect of button "Own" of card 1 of stack "Work" to 20,250,120,280
+set the script of button "Own" of card 1 of stack "Work" to "on dragEnter; set the acceptDrop to true; set the cursor to watch; end dragEnter"
+open stack "swatches.xtstack.html"
+palette stack "Color Swatches"
+set the topLeft of stack "Color Swatches" to 960,60
+create button "Carry" in card 1 of stack "Color Swatches"
+set the rect of button "Carry" of card 1 of stack "Color Swatches" to 100,4,160,24
+set the script of button "Carry" of card 1 of stack "Color Swatches" to "on dragStart; set the dragData[private] to 1; end dragStart"
+go stack "Work"
+choose browse tool
+put "set up"`);
+    const file = fileURLToPath(url.replace(/#.*/, ""));
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8").replace(
+        "<head>",
+        `<head><script>
+      window.xtNativeApp = { key: "k", menus: "", windows: true, dragImages: ${app} };
+      window.drags = [];
+      window.ipc = { postMessage(text) {
+        let req;
+        try { req = JSON.parse(text); } catch { return; }
+        if (req.op === "dragImage") drags.push(req);
+        if (req.op === "window") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: {
+          x: 0, y: 0, frame: "0,0,0,0", screens: [{ rect: "0,0,1600,1000", working: "0,25,1600,960", scale: 2 }],
+        } }));
+      } };
+      window.opened = [];
+      const open = window.open.bind(window);
+      window.open = (...args) => { const w = open(...args); opened.push(w); return w; };
+    </script>`,
+      ),
+    );
+    const page = await browser.open(url);
+    await waitForMessage(page, "set up");
+    const win = (title) => `opened.find((w) => !w.closed && w.document.title === ${JSON.stringify(title)})`;
+    await page.waitFor(`!!${win("Color Swatches")}?.document.querySelector('[data-name="swatch 30"]')`, { what: "the swatches" });
+    await page.waitFor(`!!${win("Work")}?.document.querySelector('[data-name="Own"]')`, { what: "Work's window" });
+    await page.eval(`(() => { for (const [w, width, height] of [[${win("Work")}, 400, 300], [${win("Color Swatches")}, 240, 400]]) {
+      Object.defineProperty(w, "innerWidth", { value: width });
+      Object.defineProperty(w, "innerHeight", { value: height });
+    } })()`);
+    const seen = JSON.parse(
+      await page.eval(`(async () => {
+        const w = ${win("Color Swatches")}, work = ${win("Work")};
+        const seen = [];
+        const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+        for (const name of ["Carry", "swatch none"]) {
+          const r = w.document.querySelector('[data-name="' + name + '"]').getBoundingClientRect();
+          const go = (type, x, y, buttons, on = w) => on.dispatchEvent(new w.PointerEvent(type, { bubbles: true, cancelable: true, view: w, clientX: x, clientY: y, button: type === "pointermove" ? -1 : 0, buttons, pointerId: 1, isPrimary: true }));
+          go("pointerdown", r.left + 4, r.top + 4, 1, w.document.querySelector('[data-name="' + name + '"]'));
+          await wait(60);
+          go("pointermove", r.left + 20, r.top + 4, 1);
+          await wait(150);
+          // Places on the screen: off every window, a card's button, another.
+          for (const [x, y] of [[300, 900], [560, 415], [560, 465]]) {
+            go("pointermove", x - 960, y - 60, 1);
+            await wait(150);
+            const ghost = work.document.querySelector(".xt-drag-ghost");
+            seen.push([ghost.style.left, ghost.style.top, ghost.style.visibility, !!ghost.querySelector("img"), ...[w, work].map((o) => o.getComputedStyle(o.document.body).cursor)].join(" "));
+          }
+          go("pointerup", 560 - 960, 465 - 60, 0);
+          await wait(200);
+          seen.push([w, work].map((o) => o.document.querySelectorAll(".xt-drag-ghost, [data-drag-cursor]").length).join(" "));
+        }
+        return JSON.stringify(seen);
+      })()`),
+    );
+    const hidden = app ? "hidden" : "";
+    // A swatch's own front script says what takes it, and sets no cursor.
+    const expected = (picture, there, own) => [
+      `-190px 710px ${hidden} ${picture} not-allowed not-allowed`,
+      `70px 225px ${hidden} ${picture} ${there} ${there}`,
+      `70px 275px ${hidden} ${picture} ${own} ${own}`,
+      "0 0",
+    ];
+    assert.deepEqual(seen, [...expected(false, "grabbing", "wait"), ...expected(true, "copy", "copy")]);
+    const drags = JSON.parse(await page.eval("JSON.stringify(drags)"));
+    if (app) {
+      const shows = drags.filter((d) => d.phase === "show");
+      assert.equal(shows.length, 2);
+      for (const { png, width, height } of shows) {
+        assert.ok(width >= 10 && height >= 10, `${width} by ${height}`);
+        assert.equal(Buffer.from(png, "base64").toString("latin1", 1, 4), "PNG");
+      }
+      assert.deepEqual([...new Set(drags.filter((d) => d.cursor).map((d) => d.cursor))].sort(), ["copy", "grabbing", "not-allowed", "wait"]);
+      assert.equal(drags.at(-1).phase, "end");
+    } else assert.equal(drags.length, 0);
+    const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
+    assert.deepEqual(errors, []);
+  }
+});
+
+test("No Color is the first swatch of each list, and the Text Palette's alignment buttons show icons", { skip }, async () => {
+  // SWL-11, BTN-24.
+  const page = await pageWith(`create stack "Work"
+set the rect of stack "Work" to 60,300,400,460
+create button "B" in card 1 of stack "Work"
+set the rect of button "B" of card 1 of stack "Work" to 20,20,160,60
+set the backColor of button "B" of card 1 of stack "Work" to "10,20,30"
+xtShowPalette "text", "TextPalette"
+set the topLeft of stack "TextPalette" to 10,40
+open stack "swatches.xtstack.html"
+palette stack "Color Swatches"
+set the topLeft of stack "Color Swatches" to 460,190
+select button "B" of card 1 of stack "Work"
+hide message box
+put "ready"`);
+  await waitForMessage(page, "ready");
+  await page.waitFor(`document.querySelector('[data-name="tpGravMenu"]')`, { what: "the icon's place" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-text-swatches.png`, Buffer.from(data, "base64"));
+  }
+  assert.equal(await page.eval(`["tpAlignL", "tpAlignC", "tpAlignR", "tpStrike"].map((n) => document.querySelector('[data-name="' + n + '"]').textContent.trim()).join("")`), "");
+  await page.click('[data-name="tpIcoAlignR"]');
+  await page.waitFor(`getComputedStyle(document.querySelector('[data-name="B"]')).textAlign === "right"`, { what: "the button's text at the right" });
+  const first = (prefix) =>
+    page.eval(`(() => {
+      const all = [...document.querySelectorAll('[data-name^="${prefix} "], [data-name="swatch none"]')].map((e) => ({ name: e.dataset.name, r: e.getBoundingClientRect() }));
+      all.sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left);
+      return all[0].name + (all[0].r.width === all[1].r.width && all[0].r.top === all[1].r.top && all[0].r.right <= all[1].r.left);
+    })()`);
+  assert.equal(await first("swatch"), "swatch nonetrue");
+  await page.click('[data-name="swatch none"]');
+  await page.waitFor(`getComputedStyle(document.querySelector('[data-name="B"]')).backgroundColor !== "rgb(10, 20, 30)"`, { what: "the color gone" });
+  await page.click({ selector: '[data-name="Kind"] [role=tab], [data-name="Kind"] button', text: "Gradients" });
+  await page.waitFor(`!!document.querySelector('[data-name="gradient 1"]')`, { what: "the gradients" });
+  assert.equal(await first("gradient"), "swatch nonetrue");
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-gradients.png`, Buffer.from(data, "base64"));
+  }
+});
+
 test("the Unicode Glyph Browser turns pages, and a click on a character copies it and types it", { skip }, async () => {
   // IDE-28: it goes where the insertion point was, in another stack.
   const page = await pageWith(`create field "F"
@@ -6876,6 +7021,44 @@ send "edit" to this card in 700 milliseconds`);
   await page.waitFor(`window.edits.at(-1) === false`, { what: "the system's Edit menu" });
   await page.eval(`document.getElementById("typing").blur()`);
   await page.waitFor(`window.edits.at(-1) === true`, { what: "the Edit menu for objects again" });
+});
+
+test("in a native app, the Windows menu lists the windows, and the View menu checks the look chosen (MNU-52)", { skip }, async () => {
+  // The system's menu bar sends no mouseDown, which fills them in the page.
+  const file = join(dir, "windows-menu.html");
+  writeFileSync(
+    file,
+    pageHtml.replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "screen" };
+    window.menus = [];
+    window.sent = 0;
+    window.ipc = { postMessage(text) {
+      let req;
+      try { req = JSON.parse(text); } catch { return; }
+      if (req.op === "menubar") { window.menus = req.menus; window.sent++; }
+      if (req.id) queueMicrotask(() => xtNative.reply(req.id, { ok: false, error: "no" }));
+    } };
+    window.listed = (title) => (window.menus.find((m) => m.title === title)?.items ?? []).map((i) => (i.separator ? "-" : (i.checked === true || i.checked === "true" ? "*" : "") + i.label));
+  </script>`,
+    ),
+  );
+  const page = await browser.open(pathToFileURL(file).href);
+  const pick = (title, label) =>
+    page.eval(`(() => { const m = menus.find((m) => m.title === ${JSON.stringify(title)}); const i = m.items.find((i) => i.label === ${JSON.stringify(label)}); xtNative.menu(m.ref, String(i.line)); return 0; })()`);
+  await page.waitFor(`listed("Windows").includes("*Tour")`, { what: "the Tour in the Windows menu", timeout: 10000 });
+  await pick("File", "New Stack");
+  await page.waitFor(`listed("Windows").includes("*Untitled 1") && listed("Windows").includes("Tour")`, { what: "the new stack in front, and the Tour" });
+  assert.equal(await page.eval(`listed("Windows")[0]`), "Gather All Windows");
+  // Nothing goes on sending them.
+  const sent = await page.eval("sent");
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(await page.eval("sent"), sent);
+  await pick("View", "Dark Appearance");
+  await page.waitFor(`listed("View").includes("*Dark Appearance")`, { what: "the look checked" });
+  await pick("Windows", "Tour");
+  await page.waitFor(`listed("Windows").includes("*Tour")`, { what: "the Tour in front again" });
 });
 
 test("graphic effects draw around and over a part's own pixels", { skip }, async () => {
