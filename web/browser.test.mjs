@@ -3922,6 +3922,279 @@ put "set up"`);
   assert.deepEqual(errors, []);
 });
 
+test("what is dragged shows outside the window it started in, with the drop's action as the cursor", { skip }, async () => {
+  // DRG-10, DRG-11: in the app's own window for it, or, where there is none,
+  // in each stack's window at the same place on the screen.
+  for (const app of [false, true]) {
+    const url = autorunPage(`create stack "Work"
+set the rect of stack "Work" to 500,200,900,500
+create button "Move" in card 1 of stack "Work"
+set the rect of button "Move" of card 1 of stack "Work" to 20,200,120,230
+set the script of button "Move" of card 1 of stack "Work" to "on dragEnter; set the dragAction to move; end dragEnter"
+create button "Own" in card 1 of stack "Work"
+set the rect of button "Own" of card 1 of stack "Work" to 20,250,120,280
+set the script of button "Own" of card 1 of stack "Work" to "on dragEnter; set the acceptDrop to true; set the cursor to watch; end dragEnter"
+open stack "swatches.xtstack.html"
+palette stack "Color Swatches"
+set the topLeft of stack "Color Swatches" to 960,60
+create button "Carry" in card 1 of stack "Color Swatches"
+set the rect of button "Carry" of card 1 of stack "Color Swatches" to 100,4,160,24
+set the script of button "Carry" of card 1 of stack "Color Swatches" to "on dragStart; set the dragData[private] to 1; end dragStart"
+go stack "Work"
+choose browse tool
+put "set up"`);
+    const file = fileURLToPath(url.replace(/#.*/, ""));
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8").replace(
+        "<head>",
+        `<head><script>
+      window.xtNativeApp = { key: "k", menus: "", windows: true, dragImages: ${app} };
+      window.drags = [];
+      window.ipc = { postMessage(text) {
+        let req;
+        try { req = JSON.parse(text); } catch { return; }
+        if (req.op === "dragImage") drags.push(req);
+        if (req.op === "window") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: {
+          x: 0, y: 0, frame: "0,0,0,0", screens: [{ rect: "0,0,1600,1000", working: "0,25,1600,960", scale: 2 }],
+        } }));
+      } };
+      window.opened = [];
+      const open = window.open.bind(window);
+      window.open = (...args) => { const w = open(...args); opened.push(w); return w; };
+    </script>`,
+      ),
+    );
+    const page = await browser.open(url);
+    await waitForMessage(page, "set up");
+    const win = (title) => `opened.find((w) => !w.closed && w.document.title === ${JSON.stringify(title)})`;
+    await page.waitFor(`!!${win("Color Swatches")}?.document.querySelector('[data-name="swatch 30"]')`, { what: "the swatches" });
+    await page.waitFor(`!!${win("Work")}?.document.querySelector('[data-name="Own"]')`, { what: "Work's window" });
+    await page.eval(`(() => { for (const [w, width, height] of [[${win("Work")}, 400, 300], [${win("Color Swatches")}, 240, 400]]) {
+      Object.defineProperty(w, "innerWidth", { value: width });
+      Object.defineProperty(w, "innerHeight", { value: height });
+    } })()`);
+    const seen = JSON.parse(
+      await page.eval(`(async () => {
+        const w = ${win("Color Swatches")}, work = ${win("Work")};
+        const seen = [];
+        const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+        for (const name of ["Carry", "swatch none"]) {
+          const r = w.document.querySelector('[data-name="' + name + '"]').getBoundingClientRect();
+          const go = (type, x, y, buttons, on = w) => on.dispatchEvent(new w.PointerEvent(type, { bubbles: true, cancelable: true, view: w, clientX: x, clientY: y, button: type === "pointermove" ? -1 : 0, buttons, pointerId: 1, isPrimary: true }));
+          go("pointerdown", r.left + 4, r.top + 4, 1, w.document.querySelector('[data-name="' + name + '"]'));
+          await wait(60);
+          go("pointermove", r.left + 20, r.top + 4, 1);
+          await wait(150);
+          // Places on the screen: off every window, a card's button, another.
+          for (const [x, y] of [[300, 900], [560, 415], [560, 465]]) {
+            go("pointermove", x - 960, y - 60, 1);
+            await wait(150);
+            const ghost = work.document.querySelector(".xt-drag-ghost");
+            seen.push([ghost.style.left, ghost.style.top, ghost.style.visibility, !!ghost.querySelector("img"), ...[w, work].map((o) => o.getComputedStyle(o.document.body).cursor)].join(" "));
+          }
+          go("pointerup", 560 - 960, 465 - 60, 0);
+          await wait(200);
+          seen.push([w, work].map((o) => o.document.querySelectorAll(".xt-drag-ghost, [data-drag-cursor]").length).join(" "));
+        }
+        return JSON.stringify(seen);
+      })()`),
+    );
+    const hidden = app ? "hidden" : "";
+    // A swatch's own front script says what takes it, and sets no cursor.
+    const expected = (picture, there, own) => [
+      `-190px 710px ${hidden} ${picture} not-allowed not-allowed`,
+      `70px 225px ${hidden} ${picture} ${there} ${there}`,
+      `70px 275px ${hidden} ${picture} ${own} ${own}`,
+      "0 0",
+    ];
+    assert.deepEqual(seen, [...expected(false, "grabbing", "wait"), ...expected(true, "copy", "copy")]);
+    const drags = JSON.parse(await page.eval("JSON.stringify(drags)"));
+    if (app) {
+      const shows = drags.filter((d) => d.phase === "show");
+      assert.equal(shows.length, 2);
+      for (const { png, width, height } of shows) {
+        assert.ok(width >= 10 && height >= 10, `${width} by ${height}`);
+        assert.equal(Buffer.from(png, "base64").toString("latin1", 1, 4), "PNG");
+      }
+      assert.deepEqual([...new Set(drags.filter((d) => d.cursor).map((d) => d.cursor))].sort(), ["copy", "grabbing", "not-allowed", "wait"]);
+      assert.equal(drags.at(-1).phase, "end");
+    } else assert.equal(drags.length, 0);
+    const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
+    assert.deepEqual(errors, []);
+  }
+});
+
+test("the color swatches keep their colors after a gradient was chosen for the Tools palette", { skip }, async () => {
+  // SWL-12: the gradient reached them through the templateGraphic.
+  const page = await pageWith(`open stack "tools.xtstack.html"
+palette stack "Tools"
+set the topLeft of stack "Tools" to 10,440
+set the lineSize of the templateGraphic to 6
+open stack "swatches.xtstack.html"
+palette stack "Color Swatches"
+set the topLeft of stack "Color Swatches" to 460,60
+create stack "Pal"
+set the rect of stack "Pal" to 20,60,240,200
+create button "Mine" in card 1 of stack "Pal"
+palette stack "Pal"
+create stack "Teller"
+set the rect of stack "Teller" to 300,60,440,120
+create button "Tell" in card 1 of stack "Teller"
+set the rect of button "Tell" of card 1 of stack "Teller" to 10,10,100,40
+set the script of button "Tell" of card 1 of stack "Teller" to "on mouseUp; put (the fillGradient[type] of the templateGraphic) & slash & (the fillGradient[type] of graphic 1 of stack " & quote & "Color Swatches" & quote & ") & slash & (the lineSize of graphic 1 of stack " & quote & "Color Swatches" & quote & "); end mouseUp"
+create button "Pick" in card 1 of stack "Teller"
+set the rect of button "Pick" of card 1 of stack "Teller" to 10,42,60,58
+set the script of button "Pick" of card 1 of stack "Teller" to "on mouseUp; if the cHow of this stack is empty then set the cHow of this stack to " & quote & "palette" & quote & return & "if the cAgain of this stack is true then" & return & "topLevel stack " & quote & "Pal" & quote & return & "set the cHow of this stack to " & quote & "topLevel" & quote & return & "end if" & return & "set the cAgain of this stack to true" & return & "select button 1 of card 1 of stack " & quote & "Pal" & quote & return & "put the cHow of this stack" & return & "end mouseUp"
+create button "Said" in card 1 of stack "Teller"
+set the rect of button "Said" of card 1 of stack "Teller" to 70,42,130,58
+set the script of button "Said" of card 1 of stack "Teller" to "on mouseUp; put the cHow of this stack && (the backColor of button 1 of card 1 of stack " & quote & "Pal" & quote & " is not empty); end mouseUp"
+hide message box
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const tab = (text) => page.click({ selector: '[data-name="Kind"] [role=tab], [data-name="Kind"] button', text });
+  await tab("Gradients");
+  await page.waitFor(`!!document.querySelector('[data-name="gradient 6"]')`, { what: "the gradients" });
+  await page.click('[data-name="gradient 6"]');
+  await tab("Colors");
+  await page.waitFor(`!!document.querySelector('[data-name="swatch 30"]')`, { what: "the colors again" });
+  await page.click('[data-name="Tell"]');
+  // The Tools palette has it; the swatches don't.
+  await waitForMessage(page, "linear//1");
+  // SWL-13: a palette's selected object takes no color; a topLevel stack's does.
+  const chosen = async (how, answer) => {
+    await page.click('[data-name="Pick"]');
+    await waitForMessage(page, how);
+    await page.click('[data-name="swatch 30"]');
+    await page.click('[data-name="Said"]');
+    await waitForMessage(page, answer);
+  };
+  await chosen("palette", "palette false");
+  await chosen("topLevel", "topLevel true");
+});
+
+test("No Color is the first swatch of each list, and the Text Palette's alignment buttons show icons", { skip }, async () => {
+  // SWL-11, BTN-24.
+  const page = await pageWith(`create stack "Work"
+set the rect of stack "Work" to 60,300,400,460
+create button "B" in card 1 of stack "Work"
+set the rect of button "B" of card 1 of stack "Work" to 20,20,160,60
+set the backColor of button "B" of card 1 of stack "Work" to "10,20,30"
+xtShowPalette "text", "TextPalette"
+set the topLeft of stack "TextPalette" to 10,40
+open stack "swatches.xtstack.html"
+palette stack "Color Swatches"
+set the topLeft of stack "Color Swatches" to 460,190
+select button "B" of card 1 of stack "Work"
+hide message box
+put "ready"`);
+  await waitForMessage(page, "ready");
+  await page.waitFor(`document.querySelector('[data-name="tpGravMenu"]')`, { what: "the icon's place" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-text-swatches.png`, Buffer.from(data, "base64"));
+  }
+  assert.equal(await page.eval(`["tpAlignL", "tpAlignC", "tpAlignR", "tpStrike"].map((n) => document.querySelector('[data-name="' + n + '"]').textContent.trim()).join("")`), "");
+  await page.click('[data-name="tpIcoAlignR"]');
+  await page.waitFor(`getComputedStyle(document.querySelector('[data-name="B"]')).textAlign === "right"`, { what: "the button's text at the right" });
+  const first = (prefix) =>
+    page.eval(`(() => {
+      const all = [...document.querySelectorAll('[data-name^="${prefix} "], [data-name="swatch none"]')].map((e) => ({ name: e.dataset.name, r: e.getBoundingClientRect() }));
+      all.sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left);
+      return all[0].name + (all[0].r.width === all[1].r.width && all[0].r.top === all[1].r.top && all[0].r.right <= all[1].r.left);
+    })()`);
+  assert.equal(await first("swatch"), "swatch nonetrue");
+  await page.click('[data-name="swatch none"]');
+  await page.waitFor(`getComputedStyle(document.querySelector('[data-name="B"]')).backgroundColor !== "rgb(10, 20, 30)"`, { what: "the color gone" });
+  await page.click({ selector: '[data-name="Kind"] [role=tab], [data-name="Kind"] button', text: "Gradients" });
+  await page.waitFor(`!!document.querySelector('[data-name="gradient 1"]')`, { what: "the gradients" });
+  assert.equal(await first("gradient"), "swatch nonetrue");
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-gradients.png`, Buffer.from(data, "base64"));
+  }
+});
+
+test("the arrow keys in a palette's list stay in the palette", { skip }, async () => {
+  // LFD-7: the front stack heard them too, and turned its cards.
+  const page = await pageWith(`create stack "Front"
+set the rect of stack "Front" to 420,60,700,260
+create card in stack "Front"
+set the script of stack "Front" to "on arrowKey k; global gHeard; put k & space after gHeard; end arrowKey" & return & "on rawKeyDown k; global gHeard; put raw & space after gHeard; pass rawKeyDown; end rawKeyDown" & return & "on keyDown k; global gHeard; put k & space after gHeard; end keyDown"
+create stack "Lists"
+set the rect of stack "Lists" to 40,60,300,260
+create field "L" in card 1 of stack "Lists"
+set the rect of field "L" of card 1 of stack "Lists" to 10,10,200,150
+put "one" & return & "two" & return & "three" & return & "four" into field "L" of card 1 of stack "Lists"
+set the listBehavior of field "L" of card 1 of stack "Lists" to true
+set the script of stack "Lists" to "on arrowKey k; global gOwn; put k & space after gOwn; if the hilitedLine of field 1 of card 1 of stack id" && the id of stack "Lists" && "is not 3 then pass arrowKey; end arrowKey" & return & "on keyDown k; global gOwn; put k & space after gOwn; end keyDown"
+palette stack "Lists"
+go stack "Front"
+create button "Tell" in card 1 of stack "Lists"
+set the rect of button "Tell" of card 1 of stack "Lists" to 10,160,100,190
+set the script of button "Tell" of card 1 of stack "Lists" to "on mouseUp; global gHeard, gOwn; put the hilitedLine of field 1 of the owner of me && gOwn & slash & gHeard; end mouseUp"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  await page.click({ selector: '[data-name="L"] .xt-list-row', text: "one" });
+  const line = (n) => page.waitFor(`document.querySelector('[data-name="L"] .xt-hilited')?.dataset.line === "${n}"`, { what: `line ${n} chosen` });
+  await line(1);
+  await page.key("ArrowDown");
+  await line(2);
+  await page.key("ArrowDown");
+  await line(3);
+  // Its own handler keeps this one, and the choice stays.
+  await page.key("ArrowDown");
+  await page.key("ArrowRight");
+  await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "x", code: "KeyX", text: "x", windowsVirtualKeyCode: 88 });
+  await page.click('[data-name="Tell"]');
+  await waitForMessage(page, "3 down down down right x /");
+});
+
+test("a key goes to the control with the focus and up its path, unless its traversalOn is false", { skip }, async () => {
+  // KEY-15, FOC-1.
+  const page = await pageWith(`create stack "Front"
+set the rect of stack "Front" to 420,60,700,260
+set the script of stack "Front" to "on arrowKey k; put front && k; end arrowKey"
+create stack "Pal"
+set the rect of stack "Pal" to 40,60,300,330
+create scrollbar "S" in card 1 of stack "Pal"
+set the rect of scrollbar "S" of card 1 of stack "Pal" to 10,10,200,30
+create field "Locked" in card 1 of stack "Pal"
+set the rect of field "Locked" of card 1 of stack "Pal" to 10,40,200,80
+put "some words" into field "Locked" of card 1 of stack "Pal"
+set the lockText of field "Locked" of card 1 of stack "Pal" to true
+create button "B" in card 1 of stack "Pal"
+set the rect of button "B" of card 1 of stack "Pal" to 10,90,100,115
+create field "List" in card 1 of stack "Pal"
+set the rect of field "List" of card 1 of stack "Pal" to 10,120,200,200
+put "one" & return & "two" into field "List" of card 1 of stack "Pal"
+set the listBehavior of field "List" of card 1 of stack "Pal" to true
+set the traversalOn of field "List" of card 1 of stack "Pal" to false
+set the script of scrollbar "S" of card 1 of stack "Pal" to "on arrowKey k; put own && k; end arrowKey"
+set the script of stack "Pal" to "on arrowKey k; put the short name of the target && k; end arrowKey"
+palette stack "Pal"
+go stack "Front"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const focus = (name) => page.eval(`(() => { const p = document.querySelector('[data-name="${name}"]'); (p.matches("input, textarea, button, [tabindex]") ? p : p.querySelector("input, textarea, button")).focus({ focusVisible: true }); return 0; })()`);
+  await focus("S");
+  await page.key("ArrowRight");
+  await waitForMessage(page, "own right");
+  await focus("Locked");
+  await page.key("ArrowDown");
+  await waitForMessage(page, "Locked down");
+  await focus("B");
+  await page.key("ArrowUp");
+  await waitForMessage(page, "B up");
+  await page.click({ selector: '[data-name="List"] .xt-list-row', text: "one" });
+  await page.key("ArrowLeft");
+  await waitForMessage(page, "front left");
+  // A button pressed with the mouse doesn't take the keys, as on a Mac.
+  await page.click('[data-name="B"]');
+  await page.key("ArrowRight");
+  await waitForMessage(page, "front right");
+});
+
 test("the Unicode Glyph Browser turns pages, and a click on a character copies it and types it", { skip }, async () => {
   // IDE-28: it goes where the insertion point was, in another stack.
   const page = await pageWith(`create field "F"
@@ -6878,6 +7151,44 @@ send "edit" to this card in 700 milliseconds`);
   await page.waitFor(`window.edits.at(-1) === true`, { what: "the Edit menu for objects again" });
 });
 
+test("in a native app, the Windows menu lists the windows, and the View menu checks the look chosen (MNU-52)", { skip }, async () => {
+  // The system's menu bar sends no mouseDown, which fills them in the page.
+  const file = join(dir, "windows-menu.html");
+  writeFileSync(
+    file,
+    pageHtml.replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "screen" };
+    window.menus = [];
+    window.sent = 0;
+    window.ipc = { postMessage(text) {
+      let req;
+      try { req = JSON.parse(text); } catch { return; }
+      if (req.op === "menubar") { window.menus = req.menus; window.sent++; }
+      if (req.id) queueMicrotask(() => xtNative.reply(req.id, { ok: false, error: "no" }));
+    } };
+    window.listed = (title) => (window.menus.find((m) => m.title === title)?.items ?? []).map((i) => (i.separator ? "-" : (i.checked === true || i.checked === "true" ? "*" : "") + i.label));
+  </script>`,
+    ),
+  );
+  const page = await browser.open(pathToFileURL(file).href);
+  const pick = (title, label) =>
+    page.eval(`(() => { const m = menus.find((m) => m.title === ${JSON.stringify(title)}); const i = m.items.find((i) => i.label === ${JSON.stringify(label)}); xtNative.menu(m.ref, String(i.line)); return 0; })()`);
+  await page.waitFor(`listed("Windows").includes("*Tour")`, { what: "the Tour in the Windows menu", timeout: 10000 });
+  await pick("File", "New Stack");
+  await page.waitFor(`listed("Windows").includes("*Untitled 1") && listed("Windows").includes("Tour")`, { what: "the new stack in front, and the Tour" });
+  assert.equal(await page.eval(`listed("Windows")[0]`), "Gather All Windows");
+  // Nothing goes on sending them.
+  const sent = await page.eval("sent");
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(await page.eval("sent"), sent);
+  await pick("View", "Dark Appearance");
+  await page.waitFor(`listed("View").includes("*Dark Appearance")`, { what: "the look checked" });
+  await pick("Windows", "Tour");
+  await page.waitFor(`listed("Windows").includes("*Tour")`, { what: "the Tour in front again" });
+});
+
 test("graphic effects draw around and over a part's own pixels", { skip }, async () => {
   // FX-4: a drop shadow at angle 0 lies to the right (OXT-Beyond,
   // 2026-12-17); a color overlay covers the part; a glow follows an oval's
@@ -8508,16 +8819,58 @@ hide message box`);
   await page.waitFor(`(window.xtUi?.puts ?? []).filter((m) => m === "button").length === 2`, { what: "the button again" });
 });
 
+test("the Color Swatches palette has horizontal and vertical gradients, which run edge to edge on any object", { skip }, async () => {
+  // SWL-14.
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+create button "Btn"
+set the rect of button "Btn" to 40,20,140,60
+create graphic "Box"
+set the rect of graphic "Box" to 40,80,240,140
+create graphic "Slant"
+set the rect of graphic "Slant" to 260,80,360,130
+set the fillGradient["ramp"] of graphic "Slant" to "0,255,0,0,255" & return & "1,0,0,255,255"
+set the fillGradient["from"] of graphic "Slant" to "260,80"
+set the fillGradient["to"] of graphic "Slant" to "360,130"
+put the long id of graphic "Slant" into tSlant
+put the long id of button "Btn" into tBtn
+put the long id of graphic "Box" into tBox
+open stack "tools.xtstack.html"
+palette stack "Tools"
+open stack "swatches.xtstack.html"
+palette stack "Color Swatches"
+put "Color Swatches" into tPal
+dispatch "swatchesShowKind" to stack tPal with "Gradients"
+put the cGradient of graphic "gradient 15" of stack tPal into tAcross
+put the cGradient of graphic "gradient 25" of stack tPal into tDown
+dispatch "swatchesSetGradient" to stack tPal with tBtn, tAcross, false
+dispatch "swatchesSetGradient" to stack tPal with tBox, tDown, false
+put the tooltip of graphic "gradient 15" of stack tPal & slash & the tooltip of graphic "gradient 34" of stack tPal into tSaid
+put slash & the backGradient["from"] of tBtn && the backGradient["to"] of tBtn after tSaid
+put slash & the fillGradient["from"] of tBox && the fillGradient["to"] of tBox after tSaid
+dispatch "toolsSwatchSet" to stack "Tools" with "gfill", tDown
+put slash & the fillGradient["from"] of the templateGraphic && the fillGradient["to"] of the templateGraphic && the rect of the templateGraphic after tSaid
+select tSlant
+dispatch "swatchesAddGradient" to stack tPal
+put slash & the cGradients of stack tPal after tSaid
+put tSaid
+`);
+  await waitForMessage(page, "Gray horizontal/Copper vertical/40,40 140,40/140,80 140,140/50,0 50,100 0,0,100,100/Added|linear|0.00000,255,0,0,255;1.00000,0,0,255,255|0,0,1,1,0.5,0.88");
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-runs.png`, Buffer.from(data, "base64"));
+  }
+});
+
 test("the Color Swatches palette reads GIMP gradient files from the palettes folder", { skip }, async () => {
   // SWL-8: the folder's librextalk-dawn.ggr is a tile after the built-in
   // gradients; each segment gives stops at its ends and its middle.
   const page = await pageWith(`set the topLeft of this stack to 560,160
 open stack "swatches.xtstack.html"
 dispatch "swatchesShowKind" to stack "Color Swatches" with "Gradients"
-put the cGradient of graphic "gradient 15" of stack "Color Swatches"
+put the cGradient of graphic "gradient 35" of stack "Color Swatches"
 `);
   await waitForMessage(page, "Dawn|linear|0,26,26,77,255;0.4,128,64,77,255;0.6,230,102,77,255;0.8,243,166,115,255;1,255,230,153,255");
-  assert.equal(await page.eval(`document.querySelector('[data-name="gradient 15"]')?.title`), "Dawn");
+  assert.equal(await page.eval(`document.querySelector('[data-name="gradient 35"]')?.title`), "Dawn");
 });
 
 test("a part gone from under the mouse is left before the next is entered", { skip }, async () => {

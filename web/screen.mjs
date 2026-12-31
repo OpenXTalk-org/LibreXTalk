@@ -14,7 +14,7 @@ import { PictureUrls } from "./picture-urls.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { VFS_MOUNT } from "./native.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts, applyTextZoom } from "./fonts.mjs";
-import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, fullscreenRect, isNamedKey, shortcutKey, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, printPages, printPdf, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, modifierMessage, typeInto, QUIET_KEYS } from "./backend.mjs";
+import { changeText, cssColor, describeMenus, describeWindows, findAccelButton, findShortcut, forgetScrolls, fullscreenRect, isNamedKey, shortcutKey, insertSnippet, isMenuMode, keyTarget, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, printPages, printPdf, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, modifierMessage, typeInto, QUIET_KEYS } from "./backend.mjs";
 import { linkedUrl, NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -210,7 +210,11 @@ export class Screen {
         const [ref] = bySeq(seq) ?? [];
         if (ref) this.events.close(ref);
       };
-      this.native.onMenu = (ref, line) => this.events.pick(ref, { line });
+      this.native.onMenu = (ref, line) => {
+        this.events.pick(ref, { line });
+        // What was chosen may be checked now.
+        this.enqueue(() => this.#fillMenus());
+      };
       this.native.onPlace = (place) => {
         this.place = place;
         this.reportScreen();
@@ -424,6 +428,26 @@ export class Screen {
     if (ms != null) this.timer = after(Math.max(0, ms), () => this.enqueue(() => this.host.tick()));
   }
 
+  /**
+   * MNU-52: the system's menu bar opens without telling the page, so its
+   * menus can't be filled by their mouseDown (MNU-23). Those that handle
+   * `xtFillMenu` get it when the windows change: which are open, in what
+   * order, and what they are called.
+   */
+  #fillMenusForWindows(view) {
+    if (!this.native?.menus) return;
+    const windows = JSON.stringify(describeWindows(view).map(({ ref, title, iconic, top }) => [ref, title, !!iconic, !!top]));
+    if (windows === this.menusFilledFor) return;
+    this.menusFilledFor = windows;
+    this.enqueue(() => this.#fillMenus());
+  }
+
+  async #fillMenus() {
+    for (const { ref } of describeMenus(this.menuView?.menubar)) {
+      if (this.host.heard(ref, "xtFillMenu")) await this.host.sendEvent(ref, "xtFillMenu");
+    }
+  }
+
   /** The system's menus for the last view, and for what has the keyboard
    *  (MNU-34). */
   #showSystemMenus() {
@@ -453,6 +477,7 @@ export class Screen {
       if (this.#waitsForPictures(waiting)) return;
       this.menuView = full;
       this.#showSystemMenus();
+      this.#fillMenusForWindows(full);
       // The page's own screen isn't needed while every stack has a system
       // window (the development page hides it), and a standalone shows
       // nothing until its stack is open.
@@ -1386,6 +1411,16 @@ export class Screen {
         const to = all.filter(holds).sort((a, b) => (b.depth ?? 0) - (a.depth ?? 0))[0] ?? from;
         return { doc: to.container.ownerDocument, x: sx - to.corner.left, y: sy - to.corner.top };
       },
+      // The windows what is dragged shows in, and how far each one's corner
+      // is from the pressed one's (DRG-10).
+      dragWindows: (doc) => {
+        const all = [...this.systemWindows.values()].filter((s) => !s.win.closed && !s.closing);
+        const from = all.find((s) => s.container.ownerDocument === doc);
+        if (!from) return [{ doc, dx: 0, dy: 0 }];
+        return all.map(({ container, corner }) => ({ doc: container.ownerDocument, dx: from.corner.left - corner.left, dy: from.corner.top - corner.top }));
+      },
+      // An app's window for what is dragged.
+      dragImage: this.native?.dragImages ? (op, about) => this.native.dragImage(op, about) : undefined,
       // What was dropped: files go into the page's file list (as if
       // picked, so url "file:..." reads them), text and HTML as they are.
       dropData: async (transfer) => {
@@ -1598,7 +1633,20 @@ export class Screen {
         // The engine isn't ready yet.
       }
     };
-    doc.addEventListener("focusin", (e) => tell(e.target));
+    // KEY-15: which control got the focus from a press. A redraw focuses it
+    // again, as a new element with the same reference; Tab gives it anew.
+    let pressing = false;
+    doc.addEventListener("pointerdown", () => (pressing = true), true);
+    for (const name of ["pointerup", "pointercancel"]) doc.addEventListener(name, () => setTimeout(() => (pressing = false)), true);
+    doc.addEventListener("keydown", (e) => {
+      pressing = false;
+      if (e.key === "Tab") this.clickedRef = null;
+    }, true);
+    doc.addEventListener("focusin", (e) => {
+      const ref = e.target.closest?.("[data-ref]")?.dataset.ref ?? null;
+      if (pressing || ref !== this.clickedRef) this.clickedRef = pressing ? ref : null;
+      tell(e.target);
+    });
     doc.addEventListener("focusout", (e) => {
       if (!e.relatedTarget) tell(null);
     });
@@ -1619,7 +1667,7 @@ export class Screen {
     const typing = e.target.closest?.("textarea, input, select, dialog, [contenteditable]");
     const field = typing?.closest(".xt-card") ? typing.closest("[data-ref]") : null;
     if (typing && !field) return;
-    const ref = field?.dataset.ref ?? this.#frontCardRef();
+    const ref = field?.dataset.ref ?? keyTarget(e, this.clickedRef)?.ref ?? this.#frontCardRef();
     const [message, key] = own;
     if (!ref || !this.events.heard(ref, message)) return;
     const editing = field && message === "commandKeyDown" && "acvxz".includes(key.toLowerCase());
@@ -1633,6 +1681,7 @@ export class Screen {
 
   #keyOutsideFields(e) {
     if (!this.host || e.metaKey || e.ctrlKey || e.isComposing) return;
+    if (this.#noticeKey(e, "down")) return;
     if (e.target.closest?.("textarea, input, select, dialog, [contenteditable]")) return;
     // MNU-42: a named key a menu item has is the item's, not the card's.
     const named = shortcutKey(e);
@@ -1643,20 +1692,40 @@ export class Screen {
         // The engine isn't ready yet.
       }
     }
+    // KEY-15: a control with the keyboard gets the key, not the front card.
+    const focused = keyTarget(e, this.clickedRef);
+    if (focused?.own) return;
     const own = keyMessage(e, false);
     // Option-typed characters stay out of keyDown, as before.
-    this.#keyToFrontCard(e, own && !(e.altKey && own[0] === "keyDown") ? own : null);
+    this.#keyToFrontCard(e, own && !(e.altKey && own[0] === "keyDown") ? own : null, focused?.ref);
   }
 
   /**
-   * A key's messages to the front card: rawKeyDown with its key code
+   * KEY-15: a slider or a locked field with the keyboard hears its keys too.
+   * The browser moves or scrolls it at once, so for it they are only a
+   * notice, as the arrows are in a field (KEY-6). Whether it was one's.
+   */
+  #noticeKey(e, way) {
+    if (!e.target.matches?.('input[type=range], textarea[readonly], .xt-styled[contenteditable="false"]')) return false;
+    const ref = keyTarget(e, this.clickedRef)?.ref;
+    if (!ref) return false;
+    const code = keyCode(e);
+    const own = keyMessage(e, false);
+    const down = [...(code > 0 ? [["rawKeyDown", [String(code)]]] : []), ...(own ? [own] : [])];
+    for (const [message, args] of way === "up" ? keyUpMessages(e) : down) {
+      if (this.events.heard(ref, message)) this.#enqueueEvent(this.#keyKind(message), () => this.host.sendEvent(ref, message, args));
+    }
+    return true;
+  }
+
+  /**
+   * A key's messages to the front card, or to `card`: rawKeyDown with its key code
    * first, if something hears it (KEY-6); then, unless a handler took
    * rawKeyDown, the key's own message. Messages added for FN-4 are sent
    * only to a card whose message path handles them (EVT-12), so a key
    * with nothing listening keeps doing what the browser does.
    */
-  #keyToFrontCard(e, own) {
-    const card = this.#frontCardRef();
+  #keyToFrontCard(e, own, card = this.#frontCardRef()) {
     if (!card) return;
     const heard = (m) => {
       try {
@@ -1722,8 +1791,9 @@ export class Screen {
   /** Letting go of a key: rawKeyUp, then keyUp for a character (KEY-7). */
   #keyUpOutsideFields(e) {
     if (!this.host || e.metaKey || e.ctrlKey || e.isComposing) return;
+    if (this.#noticeKey(e, "up")) return;
     if (e.target.closest?.("textarea, input, select, dialog, [contenteditable]")) return;
-    const card = this.#frontCardRef();
+    const card = keyTarget(e, this.clickedRef)?.ref ?? this.#frontCardRef();
     if (!card) return;
     for (const [message, args] of keyUpMessages(e)) {
       let heard = true;

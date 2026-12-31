@@ -190,6 +190,8 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-drag-ghost { position: fixed; z-index: 2000; pointer-events: none; max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   padding: 2px 8px; border-radius: 5px; background: var(--panel); color: var(--text); border: 1px solid var(--win-border); font: calc(12px * var(--xt-text-scale, 1)) system-ui, -apple-system, "Segoe UI", sans-serif; opacity: .85; }
 .xt-drag-ghost img { position: static; display: block; max-width: 240px; }
+/* A picture is shown as it is, with no box around it (DRG-10). */
+.xt-drag-ghost.xt-drag-picture { padding: 0; border: 0; border-radius: 0; background: none; }
 .xt-menu > * { flex-shrink: 0; }
 .xt-menu-scrolls { scrollbar-width: none; scroll-padding-block: 22px; }
 .xt-menu-scrolls::-webkit-scrollbar { display: none; }
@@ -500,6 +502,8 @@ dialog .actions.stacked.default-last { flex-direction: column-reverse; }
 /* The cursor a script set, over everything, and the defaultCursor, over cards
    (CUR-1). */
 .xt-cursor, .xt-cursor * { cursor: var(--xt-cursor) !important; }
+/* What a drop would do, while something is dragged (DRG-11). */
+html[data-drag-cursor], html[data-drag-cursor] :is(*, .xt-cursor *) { cursor: var(--xt-drag-cursor) !important; }
 .xt-default-cursor .xt-card:not(.xt-editing, .xt-creating) { cursor: var(--xt-default-cursor); }
 /* The brush, eraser, or spray itself, over a card it paints on (PNT-23). */
 .xt-tool-cursor:not(.xt-cursor) :is(.xt-painting, .xt-painting *) { cursor: var(--xt-tool-cursor) !important; }

@@ -796,14 +796,6 @@ end toolsLineSizeIcon
 -- gradient is a line: a name, a type, and its stops,
 -- offset,red,green,blue,alpha, separated by semicolons.
 
--- A gradient line's stops as the ramp a fillGradient takes.
-function toolsGradientRamp pStops
-   local tRamp
-   put pStops into tRamp
-   replace ";" with return in tRamp
-   return tRamp
-end toolsGradientRamp
-
 -- No color and, for FILL, no gradient either.
 function toolsSwatchIsNone pKey
    if pKey is "fill" then return toolsColor("fill") is "none" and toolsColor("gfill") is "none"
@@ -853,9 +845,7 @@ command toolsRefreshSwatches
          put toolsColor("gfill") into tC
          set the fillGradient of graphic "sw color fill" of group "sw fill" of group ("swgrp " & tA[2]) of this card to empty
          if tC is not "none" then
-            split tC by "|"
-            set the fillGradient["type"] of graphic "sw color fill" of group "sw fill" of group ("swgrp " & tA[2]) of this card to tC[2]
-            set the fillGradient["ramp"] of graphic "sw color fill" of group "sw fill" of group ("swgrp " & tA[2]) of this card to toolsGradientRamp(tC[3])
+            set the fillGradient of graphic "sw color fill" of group "sw fill" of group ("swgrp " & tA[2]) of this card to xtGradientFrom(tC, the rect of graphic "sw color fill" of group "sw fill" of group ("swgrp " & tA[2]) of this card)
          else
             put toolsColor("fill") into tC
             if tC is "none" then put "255,255,255" into tC
@@ -928,10 +918,8 @@ command toolsApplyColors
    put toolsColor("gfill") into tC
    set the fillGradient of the templateGraphic to empty
    if tC is not "none" then
-      split tC by "|"
       set the opaque of the templateGraphic to true
-      set the fillGradient["type"] of the templateGraphic to tC[2]
-      set the fillGradient["ramp"] of the templateGraphic to toolsGradientRamp(tC[3])
+      set the fillGradient of the templateGraphic to xtGradientFrom(tC, the rect of the templateGraphic)
    end if
    put toolsColor("brush") into tC
    if tC is not "none" then

@@ -4,14 +4,14 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules:
+rules: BTN-24
 compat: HyperCard, LiveCode
 platforms: all
 ---
 
 # showName
 
-Whether a button shows its name. Applies to: buttons.
+Whether a button shows its label, or its name if it has none. An option menu and a combo box show the choice either way. Applies to: buttons.
 
 ## Syntax
 

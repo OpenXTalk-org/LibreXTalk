@@ -1425,6 +1425,11 @@ struct Drag {
     allowed: String,
     /// Where in a field's text the drop is (DRG-5), in characters.
     drop_at: Option<usize>,
+    /// The cursor a script set for this drag (DRG-11): before it was over
+    /// anything, which holds for all of it, and over the object it is over
+    /// now, which is forgotten when it leaves that.
+    cursor: Option<String>,
+    cursor_here: Option<String>,
 }
 
 impl Drag {
@@ -3707,6 +3712,17 @@ impl Interpreter {
                     // CUR-2: each time, the ball turns a little.
                     if name == "cursor" && value.text().trim().eq_ignore_ascii_case("busy") {
                         self.busy_turn = (self.busy_turn + 1) % 8;
+                    }
+                    // DRG-11: during a drag it stays, though the handler
+                    // that set it ends. Empty: the action's cursor again.
+                    if name == "cursor" {
+                        let set = Some(value.text().trim().to_string());
+                        let set = set.filter(|c| !c.is_empty());
+                        if self.drag.destination.is_some() {
+                            self.drag.cursor_here = set;
+                        } else if self.drag.source.is_some() {
+                            self.drag.cursor = set;
+                        }
                     }
                     self.hints
                         .insert(name.clone(), value.text().trim().to_string());
@@ -10949,6 +10965,9 @@ impl Interpreter {
         let new_drag = self.drag.destination.is_none() && self.drag.source.is_none();
         let dest = destination.and_then(|r| self.world.lookup_ref(r).ok());
         let same_place = !new_drag && dest == self.drag.destination;
+        if !same_place {
+            self.drag.cursor_here = None;
+        }
         self.drag.destination = dest;
         self.drag.source = source.and_then(|r| self.world.lookup_ref(r).ok());
         self.drag.data = data;
@@ -11003,6 +11022,7 @@ impl Interpreter {
             return;
         }
         self.drag.destination = dest;
+        self.drag.cursor_here = None;
         // An unlocked field takes text unless a handler says otherwise.
         let takes = dest.is_some_and(|id| {
             self.world.get(id).is_some_and(|o| o.kind == ObjKind::Field)
@@ -11030,6 +11050,23 @@ impl Interpreter {
             self.drag.action.clone()
         };
         (self.drag.accept, action)
+    }
+
+    /// The cursor to show instead of the drag action's (DRG-11), as the
+    /// view's `cursor`: one a script set for this drag, or one it keeps with
+    /// the `lockCursor`.
+    pub fn drag_cursor(&self) -> Option<Value> {
+        let locked = self.hints.get("lockcursor");
+        let locked = locked.is_some_and(|v| v.eq_ignore_ascii_case("true"));
+        let kept = self.hints.get("cursor").filter(|_| locked);
+        let drag = &self.drag;
+        let cursor = drag
+            .cursor_here
+            .as_ref()
+            .or(drag.cursor.as_ref())
+            .or(kept)?;
+        let stack = self.world.stack_of(drag.source.or(drag.destination)?)?;
+        self.cursor_view(self.world.shown_card(stack)?, cursor)
     }
 
     /// The drag is over: forget it (DRG-2).

@@ -44,7 +44,8 @@ muda = { version = "=0.21.2", default-features = false, features = ["gtk3"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "=0.6.5"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
-  "std", "NSScreen", "NSAlert", "NSApplication", "NSButton", "NSControl",
+  "std", "NSScreen", "NSAlert", "NSApplication", "NSButton", "NSColor", "NSControl",
+  "NSCursor", "NSEvent", "NSGraphics", "NSImage", "NSImageView",
   "NSMenu", "NSMenuItem", "NSPanel", "NSPasteboard", "NSPasteboardItem",
   "NSResponder", "NSTextField", "NSView", "NSWindow",
 ] }

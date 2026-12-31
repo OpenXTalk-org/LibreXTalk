@@ -278,7 +278,7 @@ In the Environment Viewer (Tools menu), a stack's sounds and movies are under `m
 
 ## Colors from the Color Swatches
 
-Drag a color from **Tools > Color Swatches** onto a control to fill it, or onto an empty place to color the card. With Shift held, it sets the text color instead. **No Color** takes the color away, so the object has its owner's again. A gradient dropped on a card goes into a graphic behind everything else, named "Card gradient"; drop a plain color to take it away again.
+Drag a color from **Tools > Color Swatches** onto a control to fill it, or onto an empty place to color the card. With Shift held, it sets the text color instead. The first swatch, white with a red slash, takes the color away, so the object has its owner's again. A gradient dropped on a card goes into a graphic behind everything else, named "Card gradient"; drop a plain color to take it away again.
 
 ## Icons from the icon sets
 

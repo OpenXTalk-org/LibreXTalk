@@ -61,7 +61,7 @@ export class NativeApp {
   #media = new Map();
   #found = new Map();
 
-  constructor({ key, menus, alerts = false, windows = false, popups = false, clipboard = false, shell = false, folders = {}, music = {}, environment = {} }, page) {
+  constructor({ key, menus, alerts = false, windows = false, popups = false, clipboard = false, dragImages = false, shell = false, folders = {}, music = {}, environment = {} }, page) {
     this.#key = key;
     /** The system's folders by `specialFolderPath` name (VFS-3). */
     this.folders = folders && typeof folders === "object" ? folders : {};
@@ -84,6 +84,8 @@ export class NativeApp {
     this.popups = popups === true;
     /** Whether the app reads and writes the system's clipboard (CPY-5). */
     this.clipboard = clipboard === true;
+    /** Whether the app shows what is dragged in a window of its own (DRG-10). */
+    this.dragImages = dragImages === true;
     // SHL-2: whether the app runs shell commands; it checks each one too.
     this.shellAllowed = shell === true;
     /** Called when the person moved or resized a stack's window, with the
@@ -229,6 +231,13 @@ export class NativeApp {
    *  palette's slim title bar (STA-30). */
   nextWindowIsPanel() {
     globalThis.ipc?.postMessage("panel");
+  }
+
+  /** The window of its own that follows the pointer in a drag (DRG-10):
+   *  "show" a `png` of `width` by `height`, "follow" the pointer with a
+   *  `cursor` (its CSS name), or "end". */
+  dragImage(op, about = {}) {
+    this.#send({ op: "dragImage", phase: op, ...about });
   }
 
   closeStackWindow(seq) {

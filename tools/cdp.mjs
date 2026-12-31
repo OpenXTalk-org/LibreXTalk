@@ -185,7 +185,9 @@ export class Browser {
       // Already closing.
     }
     this.ws.close();
-    await new Promise((r) => (this.proc.exitCode !== null ? r() : this.proc.on("exit", r)));
+    // Ended by a signal it has no exit code: waiting for the exit then, which
+    // has come already, hung a run whose tests had all passed.
+    await new Promise((r) => (this.proc.exitCode !== null || this.proc.signalCode !== null ? r() : this.proc.on("exit", r)));
     rmSync(this.profile, { recursive: true, force: true });
   }
 }

@@ -3710,6 +3710,47 @@ end try"#);
 }
 
 #[test]
+fn drg_11_a_cursor_a_script_sets_for_a_drag_stays_while_it_lasts() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let mut run = |interp: &mut Interpreter, script: &str| {
+        host.out.clear();
+        interp.run_source(script, &mut host).unwrap();
+        host.out.pop().unwrap_or_default()
+    };
+    run(&mut interp, "create button \"B\"\ncreate button \"C\"");
+    let [b, c] = ["B", "C"].map(|n| {
+        let ask = format!(
+            "put \"button id\" && the id of button \"{n}\" && \"of stack id\" && the id of this stack"
+        );
+        run(&mut interp, &ask)
+    });
+    let shown = |interp: &Interpreter| interp.drag_cursor().map(|v| v.text().to_string());
+    // Set in dragStart: for the whole drag.
+    interp.press_before_drag(&b);
+    assert_eq!(shown(&interp), None);
+    run(&mut interp, "set the cursor to watch");
+    assert_eq!(shown(&interp).as_deref(), Some("watch"));
+    // Over a control: only there.
+    interp.drag_over(Some(&c), None);
+    run(&mut interp, "set the cursor to hand");
+    assert_eq!(shown(&interp).as_deref(), Some("hand"));
+    interp.drag_over(Some(&c), Some(1));
+    assert_eq!(shown(&interp).as_deref(), Some("hand"), "still over it");
+    interp.drag_over(None, None);
+    assert_eq!(shown(&interp).as_deref(), Some("watch"));
+    // The next drag starts with none, but one a script keeps is shown.
+    interp.press_before_drag(&b);
+    assert_eq!(shown(&interp), None);
+    run(
+        &mut interp,
+        "set the cursor to cross\nset the lockCursor to true",
+    );
+    interp.press_before_drag(&b);
+    assert_eq!(shown(&interp).as_deref(), Some("cross"));
+}
+
+#[test]
 fn a_drag_from_a_stack_carries_what_its_handler_gave_it() {
     // DRG-3 to DRG-5, as a backend runs one.
     let mut interp = Interpreter::new();

@@ -131,9 +131,16 @@ on menuPick pItem
   end switch
 end menuPick
 
--- A menu gets mouseDown just before it opens (MNU-23): the Windows menu
--- lists the windows open now (WIN-35).
+-- A menu gets mouseDown just before it opens (MNU-23). The system's own
+-- menu bar, in the native app, tells nobody: there the page sends each menu
+-- xtFillMenu when the windows change or an item was chosen (MNU-52).
 on mouseDown
+  send "xtFillMenu" to the target
+  pass mouseDown
+end mouseDown
+
+-- The Windows menu lists the windows open now (WIN-35).
+on xtFillMenu
   if the short name of the target is "Windows" then set the text of the target to xtWindowMenu()
   -- The front stack's look is marked (MNU-37).
   if the short name of the target is "View" then
@@ -163,8 +170,7 @@ on mouseDown
     put tShell into the last line of tItems
     set the text of the target to tItems
   end if
-  pass mouseDown
-end mouseDown
+end xtFillMenu
 
 -- A new, empty stack in a window of its own, named as LiveCode names them:
 -- "Untitled 1", or the next number no open stack has (MNU-22).

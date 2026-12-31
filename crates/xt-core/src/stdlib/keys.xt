@@ -16,6 +16,8 @@ on arrowKey pWhich
     if messageBoxRecall(the long id of the target, pWhich) then exit arrowKey
     pass arrowKey
   end if
+  -- A slider's arrows move the slider (KEY-15).
+  if word 1 of the name of the target is "scrollbar" then pass arrowKey
   if pWhich is "right" then
     go next card
   else if pWhich is "left" then

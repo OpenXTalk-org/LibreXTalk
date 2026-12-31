@@ -403,24 +403,38 @@ command swatchesFillMenu
   set the text of button "Lists" to tMenu
 end swatchesFillMenu
 
--- SWL-11 (maintainer, 2026-12-31): the last tile takes a color away, so
--- the object has its owner's again. "none" stands for it until it is set.
-command swatchesNoneTile pTop
-  local tG
-  create graphic "swatch none" in group "Grid"
+-- SWL-11 (maintainer, 2026-12-31): the first tile of every list takes a
+-- color away, so the object has its owner's again: white with a red slash,
+-- as the Tools and Text palettes show no color. A picture, so that it is
+-- one part to press and to drag. "none" stands for it until it is set.
+command swatchesNoneTile pLeft, pTop, pWidth, pHeight
+  local tG, tSvg
+  create image "swatch none" in group "Grid"
   put it into tG
-  set the style of tG to "rectangle"
-  set the opaque of tG to true
-  set the backColor of tG to "255,255,255"
-  set the foreColor of tG to "128,128,128"
-  set the textColor of tG to "40,40,40"
-  set the textSize of tG to 11
-  set the label of tG to "No Color"
-  set the showName of tG to true
-  set the rect of tG to 8, pTop, 78, pTop + 18
+  put "<svg xmlns='http://www.w3.org/2000/svg' width='W' height='H'><rect x='.5' y='.5' width='w' height='h' fill='#fff' stroke='#808080'/><path d='M1.5 b L r 1.5' stroke='#dc1e1e' stroke-width='2'/></svg>" into tSvg
+  set the caseSensitive to true
+  replace "'W'" with "'" & pWidth & "'" in tSvg
+  replace "'H'" with "'" & pHeight & "'" in tSvg
+  replace "'w'" with "'" & (pWidth - 1) & "'" in tSvg
+  replace "'h'" with "'" & (pHeight - 1) & "'" in tSvg
+  replace " b L r " with " " & (pHeight - 1.5) & " L " & (pWidth - 1.5) & " " in tSvg
+  set the caseSensitive to false
+  set the text of tG to tSvg
+  set the rect of tG to pLeft, pTop, pLeft + pWidth, pTop + pHeight
   set the cColor of tG to "none"
-  set the tooltip of tG to "Take the color away: the object has its owner's"
+  set the tooltip of tG to "No Color: the object has its owner's"
 end swatchesNoneTile
+
+-- SWL-12: a new graphic takes the Tools palette's fill, line, and border
+-- from the templateGraphic, a gradient chosen here among them: a tile and a
+-- card's gradient start without.
+command swatchesPlain pGraphic
+  set the fillGradient of pGraphic to empty
+  set the strokeGradient of pGraphic to empty
+  set the lineSize of pGraphic to 1
+  set the showBorder of pGraphic to false
+  set the threeD of pGraphic to false
+end swatchesPlain
 
 -- One square a color, as many a row as the list's Columns say, as far as
 -- the palette is wide; the palette grows to hold them.
@@ -441,16 +455,19 @@ command swatchesDraw
   put min(max(tSize, 12), 28) into tSize
   -- A long list (SWL-7): smaller swatches, more to a row, down to 10
   -- pixels, so the palette stays shorter than a screen.
-  repeat while tSize > 10 and ((the number of lines of sColors + tPer - 1) div tPer) * tSize > 360
+  repeat while tSize > 10 and ((the number of lines of sColors + tPer) div tPer) * tSize > 360
     add 1 to tPer
     put max(10, min(28, (the width of this stack - 16) div tPer)) into tSize
   end repeat
-  put 0 into tN
+  -- The first place is No Color's (SWL-11).
+  swatchesNoneTile 8, 68, tSize - 2, tSize - 2
+  put 1 into tN
   repeat for each line tLine in sColors
     put 8 + (tN mod tPer) * tSize into tX
     put 68 + (tN div tPer) * tSize into tY
-    create graphic ("swatch " & (tN + 1)) in group "Grid"
+    create graphic ("swatch " & tN) in group "Grid"
     put it into tG
+    swatchesPlain tG
     set the style of tG to "rectangle"
     set the opaque of tG to true
     set the foreColor of tG to "128,128,128"
@@ -466,18 +483,18 @@ command swatchesDraw
     add 1 to tN
   end repeat
   put (tN + tPer - 1) div tPer into tRows
-  swatchesNoneTile 70 + tRows * tSize
-  set the top of field "Info" to 92 + tRows * tSize
+  set the top of field "Info" to 72 + tRows * tSize
   set the height of this stack to the bottom of field "Info" + 8
   unlock messages
   unlock screen
 end swatchesDraw
 
 -- SWL-5: the gradients, each a name, a type, and its stops (offset,red,
--- green,blue,alpha) separated by semicolons. These are libreXTalk's own;
+-- green,blue,alpha) separated by semicolons, and maybe where it runs
+-- (SWL-14, xtGradientFrom). These are libreXTalk's own;
 -- the ones added follow (cGradients of this stack, the same lines).
 function swatchesGradients
-  local tG
+  local tG, tLinear, tLine
   put "Gray|linear|0,0,0,0,255;1,255,255,255,255" & return after tG
   put "Fade|linear|0,0,0,0,255;1,0,0,0,0" & return after tG
   put "Sky|linear|0,30,80,170,255;1,170,215,255,255" & return after tG
@@ -492,6 +509,15 @@ function swatchesGradients
   put "Sun|radial|0,255,250,200,255;0.5,255,190,40,255;1,230,80,0,255" & return after tG
   put "Ball|radial|0,255,255,255,255;0.3,120,160,255,255;1,10,30,90,255" & return after tG
   put "Cone|conical|0,255,0,0,255;0.33,0,255,0,255;0.67,0,0,255,255;1,255,0,0,255" after tG
+  -- SWL-14: each linear one from edge to edge, across and then down.
+  put tG into tLinear
+  filter tLinear with "*|linear|*"
+  repeat for each line tLine in tLinear
+    put return & swatchesNamed(tLine, "horizontal") & "|0,0.5,1,0.5,0,1" after tG
+  end repeat
+  repeat for each line tLine in tLinear
+    put return & swatchesNamed(tLine, "vertical") & "|0.5,0,0.5,1,1,0" after tG
+  end repeat
   -- SWL-8: GIMP gradient files from the palettes folder, then opened ones.
   repeat for each line tLine in swatchesFolderGradients()
     put return & tLine after tG
@@ -499,6 +525,13 @@ function swatchesGradients
   if the cGradients of this stack is not empty then put return & the cGradients of this stack after tG
   return tG
 end swatchesGradients
+
+-- A gradient line with a word added to its name.
+function swatchesNamed pLine, pWord
+  set the itemDelimiter to "|"
+  put " " & pWord after item 1 of pLine
+  return pLine
+end swatchesNamed
 
 -- SWL-8: a GIMP gradient file (.ggr, GIMP's own format; nothing to do with
 -- the GPL license) as a gradient line: its name, "linear", and its stops.
@@ -608,12 +641,6 @@ command swatchesOpenGradientFile
   swatchesDrawGradients
 end swatchesOpenGradientFile
 
--- A gradient line's stops as a ramp: one stop a line.
-function swatchesRamp pStops
-  replace ";" with return in pStops
-  return pStops
-end swatchesRamp
-
 -- Four tiles a row, each showing its gradient.
 command swatchesDrawGradients
   local tLine, tN, tW, tX, tY, tG, tA, tRows
@@ -623,28 +650,28 @@ command swatchesDrawGradients
   create group "Grid"
   set the lockLocation of group "Grid" to true
   put (the width of this stack - 16) div 4 into tW
-  put 0 into tN
+  swatchesNoneTile 8, 68, tW - 4, 22
+  put 1 into tN
   repeat for each line tLine in swatchesGradients()
     if tLine is empty then next repeat
     put tLine into tA
     split tA by "|"
     put 8 + (tN mod 4) * tW into tX
     put 68 + (tN div 4) * 26 into tY
-    create graphic ("gradient " & (tN + 1)) in group "Grid"
+    create graphic ("gradient " & tN) in group "Grid"
     put it into tG
+    swatchesPlain tG
     set the style of tG to "rectangle"
     set the opaque of tG to true
     set the foreColor of tG to "128,128,128"
     set the rect of tG to tX & "," & tY & "," & (tX + tW - 4) & "," & (tY + 22)
-    set the fillGradient["type"] of tG to tA[2]
-    set the fillGradient["ramp"] of tG to swatchesRamp(tA[3])
+    set the fillGradient of tG to xtGradientFrom(tLine, the rect of tG)
     set the tooltip of tG to tA[1]
     set the cGradient of tG to tLine
     add 1 to tN
   end repeat
   put (tN + 3) div 4 into tRows
-  swatchesNoneTile 70 + tRows * 26
-  set the top of field "Info" to 92 + tRows * 26
+  set the top of field "Info" to 72 + tRows * 26
   set the height of this stack to the bottom of field "Info" + 8
   put "Click: fill. Shift-click: line. Or drag onto an object or a card." into field "Info"
   unlock messages
@@ -653,12 +680,14 @@ end swatchesDrawGradients
 
 -- The selected graphic's fill gradient as a new tile.
 command swatchesAddGradient
-  local tObj, tRamp, tLine
+  local tObj, tRamp, tLine, tRuns
   repeat for each line tObj in the selectedObject
     if word 1 of tObj is "graphic" and the fillGradient["ramp"] of tObj is not empty then
       put the fillGradient["ramp"] of tObj into tRamp
       replace return with ";" in tRamp
       put "Added|" & the fillGradient["type"] of tObj & "|" & tRamp into tLine
+      put xtGradientRuns(the fillGradient of tObj, the rect of tObj) into tRuns
+      if tRuns is not empty then put "|" & tRuns after tLine
       exit repeat
     end if
   end repeat
@@ -679,26 +708,29 @@ end swatchesAddGradient
 -- Set a gradient line on an object: its backGradient (a graphic's fill),
 -- or its foreGradient (a graphic's line).
 command swatchesSetGradient pObj, pLine, pFore
-  local tA
-  put pLine into tA
-  split tA by "|"
   if pFore then
-    set the foreGradient of pObj to empty
-    set the foreGradient["type"] of pObj to tA[2]
-    set the foreGradient["ramp"] of pObj to swatchesRamp(tA[3])
+    set the foreGradient of pObj to xtGradientFrom(pLine, the rect of pObj)
   else
-    set the backGradient of pObj to empty
-    set the backGradient["type"] of pObj to tA[2]
-    set the backGradient["ramp"] of pObj to swatchesRamp(tA[3])
+    set the backGradient of pObj to xtGradientFrom(pLine, the rect of pObj)
     set the opaque of pObj to true
   end if
 end swatchesSetGradient
+
+-- SWL-13: the selected objects that take a color: not those of a palette,
+-- or of another stack that isn't topLevel, as with a drop (IDE-27).
+function swatchesTargets
+  local tObj, tList
+  repeat for each line tObj in the selectedObject
+    if xtTakesParts(tObj) then put tObj & return after tList
+  end repeat
+  return tList
+end swatchesTargets
 
 -- SWL-5: to the selected objects, or to the Tools palette's FILL.
 command swatchesApplyGradient pLine, pFore
   local tObj, tDone
   put false into tDone
-  repeat for each line tObj in the selectedObject
+  repeat for each line tObj in swatchesTargets()
     swatchesSetGradient tObj, pLine, pFore
     put true into tDone
   end repeat
@@ -787,6 +819,7 @@ command swatchesColorCard pStack, pColor, pGradient, pFore
     set the defaultStack to pStack
     create graphic "Card gradient"
     put the long id of it into tFill
+    swatchesPlain tFill
     set the defaultStack to tWas
     set the cCardGradient of tFill to true
     set the style of tFill to "rectangle"
@@ -829,7 +862,7 @@ end swatchesRecolor
 command swatchesApply pColor, pFore
   local tObj, tDone
   put false into tDone
-  repeat for each line tObj in the selectedObject
+  repeat for each line tObj in swatchesTargets()
     swatchesSetColor tObj, pColor, pFore
     put true into tDone
   end repeat

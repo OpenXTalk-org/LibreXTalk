@@ -15,6 +15,8 @@ mod alerts;
 #[cfg(target_os = "macos")]
 mod children;
 mod dialogs;
+#[cfg(target_os = "macos")]
+mod drag;
 #[cfg(not(target_os = "windows"))]
 mod menus;
 #[cfg(target_os = "macos")]
@@ -50,6 +52,25 @@ pub const POPUPS: bool = cfg!(target_os = "macos");
 /// Whether the toolkit reads and writes the system's clipboard (CPY-5): on
 /// macOS. Elsewhere the web view does, as a browser.
 pub const CLIPBOARD: bool = cfg!(target_os = "macos");
+
+/// Whether the toolkit shows what is dragged in a window of its own
+/// (DRG-10): on macOS. Elsewhere the stacks' windows show it.
+pub const DRAG_IMAGES: bool = cfg!(target_os = "macos");
+
+/// What to do with the window that follows the pointer in a drag.
+#[derive(Debug, PartialEq)]
+pub enum DragImage {
+    /// Show this picture, of this width and height, beside the pointer.
+    Show {
+        png: Vec<u8>,
+        size: [f64; 2],
+    },
+    /// The pointer moved; the cursor to show, by its CSS name.
+    Follow {
+        cursor: String,
+    },
+    End,
+}
 
 /// Kinds of data on the clipboard: each one's name and its bytes.
 pub type Kinds = Vec<(String, Vec<u8>)>;
@@ -204,6 +225,8 @@ pub trait Toolkit {
     /// Set one of the stacks' system windows as the page says (STA-17).
     /// Only where the app makes them (macOS); elsewhere the page does.
     fn stack_window(&mut self, window: StackWindow);
+    /// Show, move, or hide what is dragged (DRG-10).
+    fn drag_image(&mut self, what: DragImage);
     /// Close one of the stacks' system windows.
     fn close_stack_window(&mut self, seq: u64);
     /// Show or hide the engine's own window: a standalone whose stacks all

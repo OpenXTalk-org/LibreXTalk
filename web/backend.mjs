@@ -199,7 +199,9 @@ function describePart(part, originLeft, originTop) {
     case "button": {
       const style = String(props.style ?? "standard").toLowerCase();
       const showName = props.showname === undefined ? true : isTrue(props.showname);
-      d.label = props.label || (showName ? d.name : "");
+      // BTN-24: showName hides the label too, as in OpenXTalk; an option
+      // menu's or a combo box's is the choice it shows, not a name.
+      d.label = showName || style === "menu" ? props.label || (showName ? d.name : "") : "";
       // BTN-16: where the label sits, once set; leftMargin makes room, as
       // for a picture at the left.
       const align = String(props.textalign ?? "").toLowerCase();
@@ -4310,6 +4312,138 @@ function cardPoint(el, e) {
  * may only see what kinds of data are coming (files, text, html), so the
  * data's contents arrive with the drop.
  */
+/** What follows the pointer in a drag (DRG-4, DRG-6), not yet on a page. */
+function dragGhost(doc, source, text, image) {
+  const ghost = doc.createElement("div");
+  ghost.className = "xt-drag-ghost";
+  const part = doc.querySelector(`[data-ref="${CSS.escape(source)}"]`);
+  // DRG-4: the dragImage, if it is shown somewhere to copy it from. An image
+  // dragged with neither that nor text shows itself.
+  const shown = image && [...doc.querySelectorAll("img.xt-part")].find((i) => i.dataset.ref?.startsWith(`image id ${image} `));
+  const picture = shown || (!text && part?.tagName === "IMG" ? part : null);
+  if (picture) {
+    const copy = picture.cloneNode();
+    // Not the part itself: nothing is to find it as that.
+    for (const { name } of [...copy.attributes]) if (name.startsWith("data-") || name === "id") copy.removeAttribute(name);
+    ghost.classList.add("xt-drag-picture");
+    ghost.append(copy);
+  } else if (text) ghost.textContent = text.split("\n")[0].slice(0, 40);
+  else if (part) {
+    // DRG-6: no text and no dragImage, such as a swatch's private data: a
+    // small copy of how the part looks, its colors and gradient, follows
+    // the pointer instead of an ellipsis.
+    const look = doc.defaultView.getComputedStyle(part);
+    ghost.classList.add("xt-drag-swatch");
+    Object.assign(ghost.style, {
+      width: `${Math.min(part.offsetWidth, 48)}px`,
+      height: `${Math.min(part.offsetHeight, 32)}px`,
+      background: look.background,
+      borderRadius: look.borderRadius,
+    });
+  } else ghost.textContent = "\u2026";
+  return ghost;
+}
+
+/** The cursors that say what a drop would do (DRG-11). */
+const DRAG_CURSORS = { copy: "copy", move: "grabbing", link: "alias", none: "not-allowed" };
+
+/**
+ * DRG-10 (maintainer, 2026-12-31): what is dragged belongs to no window. A
+ * native app shows it in a small window of its own, over everything. Where
+ * there is none, each stack's system window shows its part of it, at the
+ * same place on the screen, so it goes on from one to the next.
+ */
+function dragGhosts(doc, ghost, events) {
+  // Every window, and how far its corner is from the pressed one's.
+  const windows = events.dragWindows?.(doc) ?? [{ doc, dx: 0, dy: 0 }];
+  const app = events.dragImage;
+  const shown = windows.map((w) => {
+    const el = w.doc === doc ? ghost : w.doc.importNode(ghost, true);
+    if (app) el.style.visibility = "hidden";
+    w.doc.body.append(el);
+    return { ...w, el };
+  });
+  let css = "";
+  let ended = false;
+  if (app) {
+    ghostPicture(ghost).then(
+      (picture) => ended || app("show", picture),
+      // One that can't be read, from elsewhere: the windows show it.
+      () => shown.forEach(({ el }) => (el.style.visibility = "")),
+    );
+  }
+  return {
+    follow(e) {
+      for (const { el, dx, dy } of shown) Object.assign(el.style, { left: `${e.clientX + dx + 10}px`, top: `${e.clientY + dy + 10}px` });
+      if (app && !ended) app("follow", { cursor: css.startsWith("url(") ? "" : css });
+    },
+    /** DRG-11: what a drop would do here, unless a script set a cursor. */
+    cursor(state) {
+      if (ended) return;
+      const now = cursorCss(state.cursor) || DRAG_CURSORS[state.accept ? state.action : "none"] || "default";
+      if (now === css) return;
+      css = now;
+      for (const { doc: d } of shown) {
+        // Not a class: a window's are the page's, copied at each redraw.
+        d.documentElement.dataset.dragCursor = "";
+        d.documentElement.style.setProperty("--xt-drag-cursor", css);
+      }
+      app?.("follow", { cursor: css.startsWith("url(") ? "" : css });
+    },
+    end() {
+      ended = true;
+      for (const { doc: d, el } of shown) {
+        el.remove();
+        delete d.documentElement.dataset.dragCursor;
+      }
+      app?.("end");
+    },
+  };
+}
+
+/** What follows the pointer as a PNG, for the app's window (DRG-10), and
+ *  its size in the page's pixels. */
+async function ghostPicture(ghost) {
+  const doc = ghost.ownerDocument;
+  const view = doc.defaultView;
+  const { width, height } = ghost.getBoundingClientRect();
+  if (!width || !height) throw new Error("nothing to show");
+  const sharp = Math.max(2, view.devicePixelRatio || 1);
+  const canvas = doc.createElement("canvas");
+  Object.assign(canvas, { width: Math.ceil(width * sharp), height: Math.ceil(height * sharp) });
+  const g = canvas.getContext("2d");
+  g.scale(sharp, sharp);
+  const load = async (src) => {
+    const picture = new view.Image();
+    picture.src = src;
+    await picture.decode();
+    return picture;
+  };
+  const img = ghost.querySelector("img");
+  if (img) g.drawImage(await load(img.src), 0, 0, width, height);
+  else {
+    const look = view.getComputedStyle(ghost);
+    const box = new view.Path2D();
+    box.roundRect(0.5, 0.5, width - 1, height - 1, Number.parseFloat(look.borderRadius) || 0);
+    g.fillStyle = look.backgroundColor;
+    g.fill(box);
+    // A gradient is a picture in the background (GRD-5), the first in front.
+    g.save();
+    g.clip(box);
+    for (const [, src] of [...look.backgroundImage.matchAll(/url\("([^"]+)"\)/g)].reverse()) g.drawImage(await load(src), 0, 0, width, height);
+    g.restore();
+    g.strokeStyle = look.borderTopColor;
+    g.stroke(box);
+    if (ghost.textContent) {
+      g.font = look.font;
+      g.fillStyle = look.color;
+      g.textBaseline = "middle";
+      g.fillText(ghost.textContent, Number.parseFloat(look.paddingLeft) + 1, height / 2, width - 10);
+    }
+  }
+  return { png: canvas.toDataURL("image/png").replace(/^.*,/, ""), width, height };
+}
+
 /**
  * A drag that starts in a stack (DRG-3): the page follows the pointer
  * itself, as a browser's own drag must have its data before a script could
@@ -4318,29 +4452,7 @@ function cardPoint(el, e) {
  */
 function dragFrom(source, text, image, start, events, from) {
   const doc = start.target?.ownerDocument ?? start.view.document;
-  const ghost = doc.createElement("div");
-  ghost.className = "xt-drag-ghost";
-  // DRG-4: the dragImage, if it is shown somewhere to copy it from.
-  const picture = image && [...doc.querySelectorAll("img.xt-part")].find((i) => i.dataset.ref?.startsWith(`image id ${image} `));
-  if (picture) ghost.append(picture.cloneNode());
-  else if (text) ghost.textContent = text.split("\n")[0].slice(0, 40);
-  else {
-    // DRG-6: no text and no dragImage, such as a swatch's private data: a
-    // small copy of how the part looks, its colors and gradient, follows
-    // the pointer instead of an ellipsis.
-    const part = doc.querySelector(`[data-ref="${CSS.escape(source)}"]`);
-    const look = part && doc.defaultView.getComputedStyle(part);
-    if (look) {
-      ghost.classList.add("xt-drag-swatch");
-      Object.assign(ghost.style, {
-        width: `${Math.min(part.offsetWidth, 48)}px`,
-        height: `${Math.min(part.offsetHeight, 32)}px`,
-        background: look.background,
-        borderRadius: look.borderRadius,
-      });
-    } else ghost.textContent = "\u2026";
-  }
-  doc.body.append(ghost);
+  const ghosts = dragGhosts(doc, dragGhost(doc, source, text, image), events);
   let over = "";
   let place = null;
   let queue = Promise.resolve();
@@ -4356,7 +4468,7 @@ function dragFrom(source, text, image, start, events, from) {
   };
   const follow = (e, down = true) => {
     tellPointer(from, e, down, events);
-    Object.assign(ghost.style, { left: `${e.clientX + 10}px`, top: `${e.clientY + 10}px` });
+    ghosts.follow(e);
     place = under(e);
     const ref = place?.ref ?? "";
     if (ref !== over) {
@@ -4366,10 +4478,14 @@ function dragFrom(source, text, image, start, events, from) {
         if (left) await tell(left, "dragLeave");
         events.drag(ref, "over");
         if (ref) await tell(ref, "dragEnter");
+        ghosts.cursor(events.drag(ref, "state"));
       });
     } else if (ref && idle) {
       idle = false;
-      then(() => tell(ref, "dragMove")).then(() => (idle = true));
+      then(async () => {
+        await tell(ref, "dragMove");
+        ghosts.cursor(events.drag(ref, "state"));
+      }).then(() => (idle = true));
     }
   };
   follow(start);
@@ -4377,7 +4493,7 @@ function dragFrom(source, text, image, start, events, from) {
     follow,
     /** The button came up, or (`dropped` false) the drag was given up. */
     async end(e, dropped) {
-      ghost.remove();
+      ghosts.end();
       if (dropped) follow(e, false);
       await queue;
       const to = place;
@@ -4434,25 +4550,28 @@ function dropMessages(el, ref, events) {
     if (types.includes("text/html")) data.html = "";
     return data;
   };
+  let action = "copy";
+  const decided = () => ({ accept: accepting, action } = events.drag(ref, "state"));
   el.addEventListener("dragenter", (e) => {
     e.stopPropagation();
     if (el.contains(e.relatedTarget)) return; // moving between its own parts
     e.preventDefault();
     accepting = events.drag(ref, "begin", kinds(e.dataTransfer)).accept;
-    Promise.resolve(events.send(ref, "dragEnter")).then(() => {
-      accepting = events.drag(ref, "state").accept;
-    });
+    Promise.resolve(events.send(ref, "dragEnter")).then(decided);
   });
   el.addEventListener("dragover", (e) => {
     e.stopPropagation();
     if (accepting) {
       e.preventDefault();
-      e.dataTransfer.dropEffect = "copy";
+      // DRG-11: the system shows the action's cursor. One the program
+      // dragged from doesn't allow would refuse the drop.
+      const { effectAllowed: may } = e.dataTransfer;
+      e.dataTransfer.dropEffect = ["all", "uninitialized"].includes(may) || may?.toLowerCase().includes(action) ? action : "copy";
     }
     const now = Date.now();
     if (now - lastMove > 100) {
       lastMove = now;
-      events.send(ref, "dragMove");
+      Promise.resolve(events.send(ref, "dragMove")).then(decided);
     }
   });
   el.addEventListener("dragleave", (e) => {
@@ -4870,18 +4989,53 @@ function listField(doc, el, d, events) {
     const pressed = pressedList;
     pressedList = null;
     if (e.button !== 0 || !pressed || pressed.ref !== d.ref) return;
+    // The press drew the list again, so the browser couldn't give this new
+    // one the keyboard (LFD-7).
+    if (doc.activeElement !== el && d.traversal !== false) el.focus({ preventScroll: true });
     if (await pressed.taken) events.send(d.ref, pressed.line === 0 ? "mouseRelease" : "mouseUp");
     else events.send(d.ref, "mouseUp");
   });
-  el.addEventListener("keydown", (e) => {
+  // LFD-7: the arrows go to the list, which has the keyboard, and move the
+  // choice unless a handler takes them. The page's own key listeners leave
+  // them alone (`keyTarget`), so no other stack hears them.
+  el.addEventListener("keydown", async (e) => {
     const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-    if (!step || !events.listClick) return;
+    if (!isListKey(e) || !events.listClick || d.traversal === false) return;
     e.preventDefault();
-    const chosen = d.list.flatMap((l, i) => (l.hilited ? [i + 1] : []));
-    const from = step < 0 ? (chosen[0] ?? d.list.length + 1) : (chosen.at(-1) ?? 0);
-    const to = Math.min(d.list.length, Math.max(1, from + step));
-    events.listClick(d.ref, to, false, false);
+    if (events.key) {
+      if (events.heard?.(d.ref, "rawKeyDown") && !(await events.key(d.ref, "rawKeyDown", [String(keyCode(e))]))) return;
+      if (!(await events.key(d.ref, ...keyMessage(e, false)))) return;
+    }
+    if (!step) return;
+    // The list as it is now: a handler, or the key before, may have
+    // changed it and drawn it again.
+    const now = doc.querySelector(`[data-ref="${CSS.escape(d.ref)}"]`) ?? el;
+    const rows = [...now.querySelectorAll(".xt-list-row[data-line]")];
+    const chosen = rows.filter((r) => r.classList.contains("xt-hilited")).map((r) => Number(r.dataset.line));
+    const from = step < 0 ? (chosen[0] ?? rows.length + 1) : (chosen.at(-1) ?? 0);
+    events.listClick(d.ref, Math.min(rows.length, Math.max(1, from + step)), false, false);
   });
+}
+
+/** Whether a key is one a list with the keyboard takes itself (LFD-7). */
+function isListKey(e) {
+  return /^Arrow(Up|Down|Left|Right)$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing;
+}
+
+/**
+ * KEY-15 (maintainer, 2026-12-31): the control that has the keyboard, by
+ * reference: it gets the keys pressed there, on its own message path, and
+ * no other stack does. Null where that is the front card: nothing has the
+ * keyboard, its `traversalOn` is false (FOC-1), its card is being edited, or
+ * it is the button `clicked`, which only has it from a click, as a Mac's
+ * buttons don't. `own`: a list, which sends the
+ * arrows' messages itself (LFD-7).
+ */
+export function keyTarget(e, clicked = null) {
+  const part = e.target?.closest?.("[data-ref]");
+  if (!part || part.matches(".xt-card, [data-no-keys]") || part.closest(".xt-editing")) return null;
+  if (part.tagName === "BUTTON" && part.dataset.ref === clicked) return null;
+  return { ref: part.dataset.ref, own: !!e.target.closest(".xt-list[role=listbox]") && isListKey(e) };
 }
 
 /**
@@ -7366,6 +7520,7 @@ function build(doc, d, events) {
   }
   // FOC-1: Tab passes it by; FOC-2: no ring while it has the focus.
   if (d.traversal === false) {
+    el.dataset.noKeys = "";
     for (const f of [el, ...el.querySelectorAll("input, textarea, button, [tabindex]")]) f.tabIndex = -1;
   }
   if (!d.focusRing) el.classList.add("xt-no-focus-ring");
