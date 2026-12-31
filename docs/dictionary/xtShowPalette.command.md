@@ -4,8 +4,8 @@ type: command
 layer: standard library
 category: ide
 status: built
-synonyms: xtPaletteNames, xtShowAbout, xtShowBrushSettings, xtTakesParts, xtPlacePart, xtPictureAsIcon, xtOfferFile
-rules: IDE-20, IDE-21, IDE-26, IDE-27, IDE-28, IDE-29, IDE-30, TL-24
+synonyms: xtPaletteNames, xtShowAbout, xtShowBrushSettings, xtTakesParts, xtPlacePart, xtPictureAsIcon, xtOfferFile, xtGradientFrom, xtGradientRuns
+rules: IDE-20, IDE-21, IDE-26, IDE-27, IDE-28, IDE-29, IDE-30, SWL-14, TL-24
 compat:
 platforms: all
 ---
@@ -25,6 +25,8 @@ xtTakesParts(<object>)
 xtPlacePart <part>, <object dropped on> [, "center"]
 xtPictureAsIcon <image>, <button> [, <id wanted>]
 xtOfferFile <path>
+xtGradientFrom(<gradient line>, <rect>)
+xtGradientRuns(<gradient array>, <rect>)
 ```
 
 ## Description
@@ -43,6 +45,8 @@ A palette that places parts, as the SVG Icon Browser does, asks `xtTakesParts` w
 
 `xtOfferFile` offers a file a script has just saved as a download, on a web page (STA-29); a native app has written it where the person chose, so there it does nothing. The result is empty, or says why it couldn't.
 
+`xtGradientFrom` turns one of the Color Swatches palette's gradients into an array for an object's [`backGradient`](backGradient.property.md) or [`fillGradient`](fillGradient.property.md) (SWL-14). The line is a name, a type, the stops separated by `;`, and maybe where it runs, separated by `|`; where it runs is the x and y of its from, to, and via points as parts of the rect, from 0 to 1. `xtGradientRuns` gives that last part for a gradient an object has, or empty for the points a new gradient gets.
+
 `xtShowAbout` shows the About box from the same folder, as a window of its own: the version (`the version`), the license, the logo, and libreXTalk's mascot, an axolotl. Help > About libreXTalk calls it.
 
 ## Examples
@@ -50,11 +54,14 @@ A palette that places parts, as the SVG Icon Browser does, asks `xtTakesParts` w
 ```xtalk
 put "Window Manager" is among the lines of xtPaletteNames()
 put "Brush Settings" is among the lines of xtPaletteNames()
+put xtGradientFrom("Up|linear|0,0,0,0;1,255,255,255|0.5,1,0.5,0,1,1", "10,20,110,60") into tGradient
+put tGradient["from"] && tGradient["to"]
 ```
 
 ```output
 true
 true
+60,60 60,20
 ```
 
 ## Related
