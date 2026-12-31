@@ -4067,6 +4067,86 @@ put "ready"`);
   }
 });
 
+test("the arrow keys in a palette's list stay in the palette", { skip }, async () => {
+  // LFD-7: the front stack heard them too, and turned its cards.
+  const page = await pageWith(`create stack "Front"
+set the rect of stack "Front" to 420,60,700,260
+create card in stack "Front"
+set the script of stack "Front" to "on arrowKey k; global gHeard; put k & space after gHeard; end arrowKey" & return & "on rawKeyDown k; global gHeard; put raw & space after gHeard; pass rawKeyDown; end rawKeyDown" & return & "on keyDown k; global gHeard; put k & space after gHeard; end keyDown"
+create stack "Lists"
+set the rect of stack "Lists" to 40,60,300,260
+create field "L" in card 1 of stack "Lists"
+set the rect of field "L" of card 1 of stack "Lists" to 10,10,200,150
+put "one" & return & "two" & return & "three" & return & "four" into field "L" of card 1 of stack "Lists"
+set the listBehavior of field "L" of card 1 of stack "Lists" to true
+set the script of stack "Lists" to "on arrowKey k; global gOwn; put k & space after gOwn; if the hilitedLine of field 1 of card 1 of stack id" && the id of stack "Lists" && "is not 3 then pass arrowKey; end arrowKey" & return & "on keyDown k; global gOwn; put k & space after gOwn; end keyDown"
+palette stack "Lists"
+go stack "Front"
+create button "Tell" in card 1 of stack "Lists"
+set the rect of button "Tell" of card 1 of stack "Lists" to 10,160,100,190
+set the script of button "Tell" of card 1 of stack "Lists" to "on mouseUp; global gHeard, gOwn; put the hilitedLine of field 1 of the owner of me && gOwn & slash & gHeard; end mouseUp"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  await page.click({ selector: '[data-name="L"] .xt-list-row', text: "one" });
+  const line = (n) => page.waitFor(`document.querySelector('[data-name="L"] .xt-hilited')?.dataset.line === "${n}"`, { what: `line ${n} chosen` });
+  await line(1);
+  await page.key("ArrowDown");
+  await line(2);
+  await page.key("ArrowDown");
+  await line(3);
+  // Its own handler keeps this one, and the choice stays.
+  await page.key("ArrowDown");
+  await page.key("ArrowRight");
+  await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "x", code: "KeyX", text: "x", windowsVirtualKeyCode: 88 });
+  await page.click('[data-name="Tell"]');
+  await waitForMessage(page, "3 down down down right x /");
+});
+
+test("a key goes to the control with the focus and up its path, unless its traversalOn is false", { skip }, async () => {
+  // KEY-15, FOC-1.
+  const page = await pageWith(`create stack "Front"
+set the rect of stack "Front" to 420,60,700,260
+set the script of stack "Front" to "on arrowKey k; put front && k; end arrowKey"
+create stack "Pal"
+set the rect of stack "Pal" to 40,60,300,330
+create scrollbar "S" in card 1 of stack "Pal"
+set the rect of scrollbar "S" of card 1 of stack "Pal" to 10,10,200,30
+create field "Locked" in card 1 of stack "Pal"
+set the rect of field "Locked" of card 1 of stack "Pal" to 10,40,200,80
+put "some words" into field "Locked" of card 1 of stack "Pal"
+set the lockText of field "Locked" of card 1 of stack "Pal" to true
+create button "B" in card 1 of stack "Pal"
+set the rect of button "B" of card 1 of stack "Pal" to 10,90,100,115
+create field "List" in card 1 of stack "Pal"
+set the rect of field "List" of card 1 of stack "Pal" to 10,120,200,200
+put "one" & return & "two" into field "List" of card 1 of stack "Pal"
+set the listBehavior of field "List" of card 1 of stack "Pal" to true
+set the traversalOn of field "List" of card 1 of stack "Pal" to false
+set the script of scrollbar "S" of card 1 of stack "Pal" to "on arrowKey k; put own && k; end arrowKey"
+set the script of stack "Pal" to "on arrowKey k; put the short name of the target && k; end arrowKey"
+palette stack "Pal"
+go stack "Front"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const focus = (name) => page.eval(`(() => { const p = document.querySelector('[data-name="${name}"]'); (p.matches("input, textarea, button, [tabindex]") ? p : p.querySelector("input, textarea, button")).focus({ focusVisible: true }); return 0; })()`);
+  await focus("S");
+  await page.key("ArrowRight");
+  await waitForMessage(page, "own right");
+  await focus("Locked");
+  await page.key("ArrowDown");
+  await waitForMessage(page, "Locked down");
+  await focus("B");
+  await page.key("ArrowUp");
+  await waitForMessage(page, "B up");
+  await page.click({ selector: '[data-name="List"] .xt-list-row', text: "one" });
+  await page.key("ArrowLeft");
+  await waitForMessage(page, "front left");
+  // A button pressed with the mouse doesn't take the keys, as on a Mac.
+  await page.click('[data-name="B"]');
+  await page.key("ArrowRight");
+  await waitForMessage(page, "front right");
+});
+
 test("the Unicode Glyph Browser turns pages, and a click on a character copies it and types it", { skip }, async () => {
   // IDE-28: it goes where the insertion point was, in another stack.
   const page = await pageWith(`create field "F"

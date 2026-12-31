@@ -4989,18 +4989,53 @@ function listField(doc, el, d, events) {
     const pressed = pressedList;
     pressedList = null;
     if (e.button !== 0 || !pressed || pressed.ref !== d.ref) return;
+    // The press drew the list again, so the browser couldn't give this new
+    // one the keyboard (LFD-7).
+    if (doc.activeElement !== el && d.traversal !== false) el.focus({ preventScroll: true });
     if (await pressed.taken) events.send(d.ref, pressed.line === 0 ? "mouseRelease" : "mouseUp");
     else events.send(d.ref, "mouseUp");
   });
-  el.addEventListener("keydown", (e) => {
+  // LFD-7: the arrows go to the list, which has the keyboard, and move the
+  // choice unless a handler takes them. The page's own key listeners leave
+  // them alone (`keyTarget`), so no other stack hears them.
+  el.addEventListener("keydown", async (e) => {
     const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-    if (!step || !events.listClick) return;
+    if (!isListKey(e) || !events.listClick || d.traversal === false) return;
     e.preventDefault();
-    const chosen = d.list.flatMap((l, i) => (l.hilited ? [i + 1] : []));
-    const from = step < 0 ? (chosen[0] ?? d.list.length + 1) : (chosen.at(-1) ?? 0);
-    const to = Math.min(d.list.length, Math.max(1, from + step));
-    events.listClick(d.ref, to, false, false);
+    if (events.key) {
+      if (events.heard?.(d.ref, "rawKeyDown") && !(await events.key(d.ref, "rawKeyDown", [String(keyCode(e))]))) return;
+      if (!(await events.key(d.ref, ...keyMessage(e, false)))) return;
+    }
+    if (!step) return;
+    // The list as it is now: a handler, or the key before, may have
+    // changed it and drawn it again.
+    const now = doc.querySelector(`[data-ref="${CSS.escape(d.ref)}"]`) ?? el;
+    const rows = [...now.querySelectorAll(".xt-list-row[data-line]")];
+    const chosen = rows.filter((r) => r.classList.contains("xt-hilited")).map((r) => Number(r.dataset.line));
+    const from = step < 0 ? (chosen[0] ?? rows.length + 1) : (chosen.at(-1) ?? 0);
+    events.listClick(d.ref, Math.min(rows.length, Math.max(1, from + step)), false, false);
   });
+}
+
+/** Whether a key is one a list with the keyboard takes itself (LFD-7). */
+function isListKey(e) {
+  return /^Arrow(Up|Down|Left|Right)$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing;
+}
+
+/**
+ * KEY-15 (maintainer, 2026-12-31): the control that has the keyboard, by
+ * reference: it gets the keys pressed there, on its own message path, and
+ * no other stack does. Null where that is the front card: nothing has the
+ * keyboard, its `traversalOn` is false (FOC-1), its card is being edited, or
+ * it is the button `clicked`, which only has it from a click, as a Mac's
+ * buttons don't. `own`: a list, which sends the
+ * arrows' messages itself (LFD-7).
+ */
+export function keyTarget(e, clicked = null) {
+  const part = e.target?.closest?.("[data-ref]");
+  if (!part || part.matches(".xt-card, [data-no-keys]") || part.closest(".xt-editing")) return null;
+  if (part.tagName === "BUTTON" && part.dataset.ref === clicked) return null;
+  return { ref: part.dataset.ref, own: !!e.target.closest(".xt-list[role=listbox]") && isListKey(e) };
 }
 
 /**
@@ -7485,6 +7520,7 @@ function build(doc, d, events) {
   }
   // FOC-1: Tab passes it by; FOC-2: no ring while it has the focus.
   if (d.traversal === false) {
+    el.dataset.noKeys = "";
     for (const f of [el, ...el.querySelectorAll("input, textarea, button, [tabindex]")]) f.tabIndex = -1;
   }
   if (!d.focusRing) el.classList.add("xt-no-focus-ring");
