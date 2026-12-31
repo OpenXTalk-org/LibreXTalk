@@ -377,29 +377,41 @@ fn take_mnemonic(text: &str) -> (String, Option<char>) {
     (out, mnemonic)
 }
 
-/// Find the item a choice names: a line number (`3`), a path
-/// (`File|Recent|a.txt`), or a top-level label (`Copy`), ignoring case.
+/// Find the item a choice names: a path (`File|Recent|a.txt`), a top-level
+/// label (`Copy`), ignoring case, or a line number (`3`). A name goes first
+/// (MNU-51): in a menu of sizes, `9` is the item 9, not the ninth.
 /// Separators and disabled items can't be chosen.
 pub fn find_item<'a>(items: &'a [MenuItem], choice: &str) -> Option<&'a MenuItem> {
     let choice = choice.trim();
-    let found = if let Ok(n) = choice.parse::<usize>() {
-        items.iter().find(|i| i.line == n)
-    } else {
-        items
-            .iter()
-            .find(|i| i.path.eq_ignore_ascii_case(choice))
-            .or_else(|| {
-                items
-                    .iter()
-                    .find(|i| i.depth == 0 && i.label.eq_ignore_ascii_case(choice))
-            })
-    };
+    let found = items
+        .iter()
+        .find(|i| !i.separator && i.path.eq_ignore_ascii_case(choice))
+        .or_else(|| {
+            items
+                .iter()
+                .find(|i| i.depth == 0 && !i.separator && i.label.eq_ignore_ascii_case(choice))
+        })
+        .or_else(|| {
+            let n = choice.parse::<usize>().ok()?;
+            items.iter().find(|i| i.line == n)
+        });
     found.filter(|i| i.enabled && !i.separator)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mnu_51_an_items_name_goes_before_a_line_number() {
+        let sizes = parse_menu("8\n9\n(10\n12\n24");
+        let line = |choice| find_item(&sizes, choice).map(|i| i.line);
+        assert_eq!(line("9"), Some(2));
+        assert_eq!(line("24"), Some(5));
+        // No item is called 4: the fourth. 10 is disabled, not the tenth.
+        assert_eq!(line("4"), Some(4));
+        assert_eq!(line("10"), None);
+    }
 
     #[test]
     fn mnu_42_named_keys() {

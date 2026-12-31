@@ -71,7 +71,7 @@ command ilFillMenu
       put return & ilMenuName(tStack) after tText
       put return & tStack after sMenuSets
       repeat with i = 1 to the number of lines of the substacks of tStack
-         put return & "   " & ilMenuName(stack (line i of the substacks of tStack) of tStack) after tText
+         put return & ilMenuName(tStack) & ":" && ilMenuName(stack (line i of the substacks of tStack) of tStack) after tText
          put return & the long id of stack (line i of the substacks of tStack) of tStack after sMenuSets
       end repeat
    end repeat
@@ -467,6 +467,25 @@ command ilAddSelected
    end if
 end ilAddSelected
 
+-- The size an SVG drawing states, "width,height": its width and height, or
+-- its viewBox's; empty if it says neither in plain numbers.
+function ilSVGSize pSVG
+   local tTag, tMark, tWide, tHigh, tBox
+   put char (offset("<svg", pSVG)) to -1 of pSVG into tTag
+   put char 1 to (offset(">", tTag)) of tTag into tTag
+   replace return with space in tTag
+   replace tab with space in tTag
+   put "[" & quote & "']" into tMark
+   if matchText(tTag, " width=" & tMark & "([0-9.]+)(px)?" & tMark, tWide) and matchText(tTag, " height=" & tMark & "([0-9.]+)(px)?" & tMark, tHigh) then
+      return max(1, round(tWide)) & "," & max(1, round(tHigh))
+   end if
+   if matchText(tTag, " viewBox=" & tMark & "([-0-9., ]+)" & tMark, tBox) then
+      replace "," with space in tBox
+      if word 3 of tBox is a number and word 4 of tBox is a number then return max(1, round(word 3 of tBox)) & "," & max(1, round(word 4 of tBox))
+   end if
+   return empty
+end ilSVGSize
+
 -- A picture just put in the library: at its own size, unless one is given,
 -- in the corner, with an id from 200001, the numbers OpenXTalk leaves to
 -- applications.
@@ -474,8 +493,13 @@ command ilSettle pImage, pWide, pHigh
    if pWide is empty then
       put the width of pImage into pWide
       put the height of pImage into pHigh
-      -- An SVG drawing has the size it was given when it was read.
-      if the svgXML of pImage is empty and the text of pImage is not empty then
+      if the svgXML of pImage is not empty then
+         get ilSVGSize(the svgXML of pImage)
+         if it is not empty then
+            put item 1 of it into pWide
+            put item 2 of it into pHigh
+         end if
+      else if the text of pImage is not empty then
          put item 2 of xtPictureInfo(the text of pImage) into pWide
          put item 3 of xtPictureInfo(the text of pImage) into pHigh
       end if

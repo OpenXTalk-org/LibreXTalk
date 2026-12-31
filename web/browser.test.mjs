@@ -3667,7 +3667,7 @@ hide message box
 go stack "To"
 choose browse tool`);
   const middle = (name) => page.eval(`(() => { const r = document.querySelector('[data-name="${name}"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-  await page.waitFor(`!!document.querySelector('[data-name="cell 4"]')`, { what: "the pictures" }).catch(async (e) => { throw new Error(e.message + JSON.stringify(await consoleLines(page))); });
+  await page.waitFor(`!!document.querySelector('[data-name="cell 4"]')`, { what: "the pictures" });
   const drag = async (from, [x, y]) => {
     const [sx, sy] = await middle(from);
     await page.mouse("mousePressed", sx, sy);
@@ -3684,11 +3684,7 @@ choose browse tool`);
   const tell = async (expected) => {
     await page.eval("xtUi.puts.length = 0");
     await page.click('[data-name="Tell"]');
-    await waitForMessage(page, expected).catch(async (e) => {
-      const { data } = await page.send("Page.captureScreenshot", { format: "png" });
-      writeFileSync(`${process.env.XT_SHOT}-dbg.png`, Buffer.from(data, "base64"));
-      throw new Error(e.message + JSON.stringify([await consoleLines(page), await page.eval("xtUi.puts")]));
-    });
+    await waitForMessage(page, expected);
   };
   const btn = await middle("Btn");
   await drag("cell 2", btn);
@@ -3744,6 +3740,75 @@ choose browse tool`);
   // A picture of the library keeps its number as an icon, if it is free.
   await drag("cell 1", btn);
   await tell("200003 1 Resources 3");
+  const errors = (await consoleLines(page)).filter((line) => /error|warning/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
+test("the Image Library opens a library saved in OpenXTalk's format, and adds picture files to it", { skip }, async () => {
+  // IDE-29. The library is saved by one page and opened by another, which
+  // hasn't its stack in memory.
+  const saver = await pageWith(`create stack "Kept Pictures"
+set the defaultStack to "Kept Pictures"
+create image "dot"
+set the svgXML of image "dot" to "<svg xmlns='http://www.w3.org/2000/svg' width='20' height='30'><path d='M0 0L9 9'/></svg>"
+set the id of image "dot" to 231001
+set the script of this stack to "on openStack; put 1 into url " & quote & "file:ran.txt" & quote & "; end openStack"
+save stack "Kept Pictures" as "kept.oxtstack"
+put "saved" & the result`);
+  await waitForMessage(saver, "saved");
+  const kept = await saver.eval(`(async () => {
+    let href;
+    HTMLAnchorElement.prototype.click = function () { href = this.href; };
+    xtDownloadStack("kept.oxtstack", false);
+    const bytes = new Uint8Array(await (await fetch(href)).arrayBuffer());
+    return btoa(String.fromCharCode(...bytes));
+  })()`);
+  const page = await pageWith(`xtShowPalette "images", "Image Library"
+set the rect of stack "Image Library" to "20,24,340,300"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const library = async (item) => {
+    const [x, y] = await page.eval(`(() => { const r = document.querySelector('[data-name="Library"]').getBoundingClientRect(); return [r.right - 6, r.top + r.height / 2]; })()`);
+    await page.mouse("mousePressed", x, y);
+    await page.mouse("mouseReleased", x, y);
+    await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the Library menu" });
+    await page.click({ selector: ".xt-menu-item", text: item });
+    await page.waitFor(`document.querySelector("dialog[open]")`, { what: `the dialog of ${item}` });
+  };
+  // What the browser's own file picker does once a file is chosen.
+  const choose = (name, base64) => page.eval(`(() => {
+    const input = document.querySelector('dialog[open] input[type="file"]');
+    const chosen = new DataTransfer();
+    chosen.items.add(new File([Uint8Array.from(atob("${base64}"), (c) => c.charCodeAt(0))], "${name}"));
+    input.files = chosen.files;
+    input.dispatchEvent(new Event("change"));
+  })()`);
+  const range = (text) => page.waitFor(`document.querySelector('[data-name="Range"]').value.trim() === "${text}"`, { what: text });
+  const info = () => page.eval(`document.querySelector('[data-name="Info"]').value.trim()`);
+  // Adding needs a library.
+  await library("Add Picture Files...");
+  assert.match(await page.eval(`document.querySelector("dialog[open]").textContent`), /Make or open a library first/);
+  await page.click("dialog[open] button");
+  await library("Open Library...");
+  await choose("kept.oxtstack", kept);
+  await range("1 - 1 of 1");
+  assert.equal(await page.eval(`[...document.querySelectorAll(".xt-title")].some((t) => t.textContent === "Kept Pictures")`), false, "no window of its own");
+  assert.equal(await page.eval(`Object.keys(localStorage).some((k) => k.endsWith("ran.txt"))`), false, "its scripts didn't run");
+  const png = Buffer.from(readFileSync(new URL("./pictures/metacard.tsv", import.meta.url), "utf8").split("\n").find((l) => l.startsWith("icon\t302\t")).split("\t")[3], "base64").toString("base64");
+  await library("Add Picture Files...");
+  await choose("hand.png", png);
+  await range("1 - 2 of 2");
+  assert.equal(await info(), "hand.png   32 x 32   id 231002");
+  await library("Add Picture Files...");
+  await choose("wide.svg", Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="20"><rect width="60" height="20"/></svg>').toString("base64"));
+  await range("1 - 3 of 3");
+  assert.equal(await info(), "wide.svg   60 x 20   id 231003");
+  // Not a picture: said, and nothing is added.
+  await library("Add Picture Files...");
+  await choose("notes.txt", Buffer.from("just words").toString("base64"));
+  await page.waitFor(`/couldn't be read as pictures/.test(document.querySelector("dialog[open]")?.textContent)`, { what: "what couldn't be read" });
+  await page.click("dialog[open] button");
+  await range("1 - 3 of 3");
   const errors = (await consoleLines(page)).filter((line) => /error|warning/i.test(line));
   assert.deepEqual(errors, []);
 });
@@ -7010,6 +7075,38 @@ put "ready"
   }
   const look = await page.eval(`[...document.querySelectorAll('[data-name="F"] span')].map((s) => { const c = getComputedStyle(s); return [s.textContent, c.fontWeight, c.fontStyle, c.textDecorationLine, c.fontSize].join(" "); })`);
   assert.deepEqual(look, ["hello 700 italic none 24px", " world 400 normal underline 24px"]);
+});
+
+test("the Text Palette's size menu sets the size picked, shows it, and opens there", { skip }, async () => {
+  // MNU-51: 9 chose the ninth size, 20, and 24 none at all.
+  const page = await pageWith(`
+create stack "Work"
+set the rect of stack "Work" to 60,220,400,420
+create field "F" in card 1 of stack "Work"
+set the rect of field "F" of card 1 of stack "Work" to 20,20,240,90
+put "hello world" into field "F" of card 1 of stack "Work"
+xtShowPalette "text", "TextPalette"
+set the topLeft of stack "TextPalette" to 30,40
+select char 1 to 5 of field "F" of card 1 of stack "Work"
+put "ready"
+`);
+  await waitForMessage(page, "ready");
+  const button = '[data-name="tpSize"]';
+  await page.waitFor(`/chars 1 to 5/.test(document.querySelector('[data-name="tpSelInfo"]')?.value)`, { what: "the selection" });
+  for (const size of ["24", "9", "36"]) {
+    await page.click(button);
+    await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the menu" });
+    // The size is out of sight: scrolled to, as by hand.
+    await page.eval(`[...document.querySelectorAll(".xt-menu-item")].find((i) => i.textContent === "${size}").scrollIntoView({ block: "center" })`);
+    await page.click({ selector: ".xt-menu-item", text: size });
+    await page.waitFor(`document.querySelector('${button}').textContent === "${size}"`, { what: `the button at ${size}` });
+    await page.waitFor(`[...document.querySelectorAll('[data-name="F"] span')].some((s) => s.textContent === "hello" && getComputedStyle(s).fontSize === "${size}px")`, { what: `text of size ${size}` });
+    await page.click(button);
+    await page.waitFor(`document.activeElement?.textContent === "${size}" && document.activeElement.matches(".xt-menu-item")`, { what: `the menu open at ${size}` });
+    await page.key("Escape");
+    await page.waitFor(`!document.querySelector(".xt-menu-item")`, { what: "the menu closed" });
+  }
+  assert.deepEqual(await consoleLines(page), []);
 });
 
 test("the Window Manager's screens and stand-ins keep a thin flat edge, whatever the template says", { skip }, async () => {

@@ -4,15 +4,15 @@ type: command
 layer: standard library
 category: ide
 status: built
-synonyms: xtPaletteNames, xtShowAbout, xtShowBrushSettings, xtTakesParts, xtPlacePart
-rules: IDE-20, IDE-21, IDE-26, IDE-27, IDE-28, TL-24
+synonyms: xtPaletteNames, xtShowAbout, xtShowBrushSettings, xtTakesParts, xtPlacePart, xtPictureAsIcon, xtOfferFile
+rules: IDE-20, IDE-21, IDE-26, IDE-27, IDE-28, IDE-29, IDE-30, TL-24
 compat:
 platforms: all
 ---
 
 # xtShowPalette
 
-Shows one of the IDE's palettes from its `ide` folder: Align & Distribute, the Text palette, the Window Manager, Brush Settings, the SVG Icon Browser, or the Unicode Glyph Browser.
+Shows one of the IDE's palettes from its `ide` folder: Align & Distribute, the Text palette, the Window Manager, Brush Settings, the SVG Icon Browser, the Image Library, or the Unicode Glyph Browser.
 
 ## Syntax
 
@@ -23,6 +23,8 @@ xtShowAbout
 xtShowBrushSettings
 xtTakesParts(<object>)
 xtPlacePart <part>, <object dropped on>
+xtPictureAsIcon <image>, <button> [, <id wanted>]
+xtOfferFile <path>
 ```
 
 ## Description
@@ -36,6 +38,10 @@ The Tools menu's Align & Distribute, Text Palette, SVG Icon Browser, Image Libra
 A palette that places parts, as the SVG Icon Browser does, asks `xtTakesParts` whether an object's stack may be given one (IDE-27): only a stack open in a window of its own that can be edited (its [`mode`](mode.property.md) is 1). Palettes, the IDE's own among them, dialogs, and stacks whose `cantModify` is true take none until they are made `topLevel`, and modifiable, again. Scripts may still create objects anywhere.
 
 `xtPlacePart` goes in the palette's `dragEnd`: it copies the part to the card shown where it was dropped, centers it under the pointer, chooses the pointer tool, and selects it. The result is the new part's long id, or empty where the stack takes none.
+
+`xtPictureAsIcon` makes an image a button's icon (IDE-30), as the Image Library does when a picture is dropped on a button: a copy is kept in a substack of the button's file named "Resources", made if there is none, and a picture already there is used again. The copy keeps the image's id, or takes the id wanted, if that is above 1000 and free in the file; else it gets one from 200001. The result is the icon's id, or empty where the stack takes no changes.
+
+`xtOfferFile` offers a file a script has just saved as a download, on a web page (STA-29); a native app has written it where the person chose, so there it does nothing. The result is empty, or says why it couldn't.
 
 `xtShowAbout` shows the About box from the same folder, as a window of its own: the version (`the version`), the license, the logo, and libreXTalk's mascot, an axolotl. Help > About libreXTalk calls it.
 

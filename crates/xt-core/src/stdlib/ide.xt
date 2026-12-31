@@ -480,7 +480,7 @@ command xtOfferFile pPath
 end xtOfferFile
 
 -- Would an icon's number be taken for another image of the file?
-function xtImageIdUsed pId, pMain
+private function xtImageIdUsed pId, pMain
   if there is an image id pId of pMain then return true
   repeat with i = 1 to the number of lines of the substacks of pMain
     if there is an image id pId of stack (line i of the substacks of pMain) of pMain then return true
