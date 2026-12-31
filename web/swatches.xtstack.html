@@ -403,6 +403,25 @@ command swatchesFillMenu
   set the text of button "Lists" to tMenu
 end swatchesFillMenu
 
+-- SWL-11 (maintainer, 2026-12-31): the last tile takes a color away, so
+-- the object has its owner's again. "none" stands for it until it is set.
+command swatchesNoneTile pTop
+  local tG
+  create graphic "swatch none" in group "Grid"
+  put it into tG
+  set the style of tG to "rectangle"
+  set the opaque of tG to true
+  set the backColor of tG to "255,255,255"
+  set the foreColor of tG to "128,128,128"
+  set the textColor of tG to "40,40,40"
+  set the textSize of tG to 11
+  set the label of tG to "No Color"
+  set the showName of tG to true
+  set the rect of tG to 8, pTop, 78, pTop + 18
+  set the cColor of tG to "none"
+  set the tooltip of tG to "Take the color away: the object has its owner's"
+end swatchesNoneTile
+
 -- One square a color, as many a row as the list's Columns say, as far as
 -- the palette is wide; the palette grows to hold them.
 command swatchesDraw
@@ -447,7 +466,8 @@ command swatchesDraw
     add 1 to tN
   end repeat
   put (tN + tPer - 1) div tPer into tRows
-  set the top of field "Info" to 72 + tRows * tSize
+  swatchesNoneTile 70 + tRows * tSize
+  set the top of field "Info" to 92 + tRows * tSize
   set the height of this stack to the bottom of field "Info" + 8
   unlock messages
   unlock screen
@@ -623,7 +643,8 @@ command swatchesDrawGradients
     add 1 to tN
   end repeat
   put (tN + 3) div 4 into tRows
-  set the top of field "Info" to 72 + tRows * 26
+  swatchesNoneTile 70 + tRows * 26
+  set the top of field "Info" to 92 + tRows * 26
   set the height of this stack to the bottom of field "Info" + 8
   put "Click: fill. Shift-click: line. Or drag onto an object or a card." into field "Info"
   unlock messages
@@ -735,12 +756,10 @@ on dragEnd
     swatchesColorCard tStack, tColor, tGradient, the shiftKey is "down"
   else if tGradient is not empty then
     swatchesSetGradient tObj, tGradient, the shiftKey is "down"
-  else if the shiftKey is "down" then
-    set the foreColor of tObj to tColor
   else
-    set the backColor of tObj to tColor
+    swatchesSetColor tObj, tColor, the shiftKey is "down"
   end if
-  if tColor is not empty then put tColor into field "Info" of card 1 of stack "Color Swatches"
+  if tColor is not empty then put swatchesSaid(tColor) into field "Info" of card 1 of stack "Color Swatches"
 end dragEnd
 
 -- SWL-10 (maintainer, 2026-12-31): the card a stack shows gets the color
@@ -756,10 +775,8 @@ command swatchesColorCard pStack, pColor, pGradient, pFore
     if the cCardGradient of graphic i of tCard is true then put the long id of graphic i of tCard into tFill
   end repeat
   if pGradient is empty then
-    if pFore then
-      set the foreColor of tCard to pColor
-    else
-      set the backColor of tCard to pColor
+    swatchesSetColor tCard, pColor, pFore
+    if not pFore then
       if tFill is not empty then delete tFill
     end if
     exit swatchesColorCard
@@ -813,22 +830,40 @@ command swatchesApply pColor, pFore
   local tObj, tDone
   put false into tDone
   repeat for each line tObj in the selectedObject
-    if pFore then
-      set the foreColor of tObj to pColor
-    else
-      set the backColor of tObj to pColor
-    end if
+    swatchesSetColor tObj, pColor, pFore
     put true into tDone
   end repeat
   if not tDone and there is a stack "Tools" then
     if pFore then
       dispatch "toolsSwatchSet" to stack "Tools" with "stroke", pColor
     else
+      if pColor is "none" then dispatch "toolsSwatchSet" to stack "Tools" with "gfill", "none"
       dispatch "toolsSwatchSet" to stack "Tools" with "fill", pColor
     end if
   end if
-  put pColor into field "Info"
+  put swatchesSaid(pColor) into field "Info"
 end swatchesApply
+
+-- "none" takes the color away, and with it a gradient in its place.
+command swatchesSetColor pObj, pColor, pFore
+  if pColor is "none" then put empty into pColor
+  if pFore then
+    set the foreColor of pObj to pColor
+    if pColor is empty and word 1 of pObj is "graphic" then
+      set the foreGradient of pObj to empty
+    end if
+  else
+    set the backColor of pObj to pColor
+    if pColor is empty and word 1 of pObj is "graphic" then
+      set the backGradient of pObj to empty
+    end if
+  end if
+end swatchesSetColor
+
+function swatchesSaid pColor
+  if pColor is "none" then return "No color of its own"
+  return pColor
+end swatchesSaid
 </script>
   <xt-card id="2" name="Swatches">
     <xt-button id="5" name="Kind" xt-style="menu" menumode="tabbed" text="Colors&#10;Gradients" rect="8,6,224,30"></xt-button>

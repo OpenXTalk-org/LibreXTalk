@@ -238,7 +238,7 @@ command ilMark
       if ilIsLibrary() and sSet is among the lines of sChanged then
          put "Changed: Library > Save Library As... keeps it" into field "Info" of me
       else
-         put "Drag a picture into a stack, or onto a button" into field "Info" of me
+         put "Drag or double-click to place; onto a button for its icon" into field "Info" of me
       end if
    else if word 1 of sPicked is "image" then
       put the short name of sPicked && "  " & the width of sPicked && "x" && the height of sPicked && "  id" && the short id of sPicked into field "Info" of me
@@ -263,11 +263,46 @@ on mouseDown
    put tItem into sPicked
    put tItem into sDragging
    ilMark
-   export snapshot from the target to tPicture as PNG
-   set the text of image "Drag picture" of me to tPicture
-   set the dragImage to the id of image "Drag picture" of me
+   -- The data first: it is what makes this a drag. The picture that
+   -- follows the pointer is the thumbnail's own, already here.
    set the dragData["private"] to ilName(tItem)
+   ilFill the long id of image "Drag picture" of me, tItem, kCell - 10
+   set the dragImage to the id of image "Drag picture" of me
 end mouseDown
+
+-- A double-click places the picture in the middle of the front stack's card.
+on mouseDoubleUp
+   local tItem, tSource, tNew
+   put the cItem of the target into tItem
+   if tItem is empty then pass mouseDoubleUp
+   put empty into sDragging
+   if the topStack is empty or not xtTakesParts(the long id of the topStack) then
+      put "Open a stack that can be edited first" into field "Info" of me
+      exit mouseDoubleUp
+   end if
+   put ilSource(tItem) into tSource
+   if tSource is empty then exit mouseDoubleUp
+   xtPlacePart tSource, the long id of the topStack, "center"
+   put the result into tNew
+   if tNew is not empty then set the visible of tNew to true
+   ilSourceDone tItem, tSource
+end mouseDoubleUp
+
+-- The image to copy for an item: a stack's own, or the Carrier filled with
+-- a picture that is in no stack, by its name until ilSourceDone.
+function ilSource pItem
+   if word 1 of pItem is "image" then
+      if there is a pItem then return pItem
+      return empty
+   end if
+   ilFill the long id of image "Carrier" of me, pItem
+   set the name of image "Carrier" of me to ilName(pItem)
+   return the long id of image (ilName(pItem)) of me
+end ilSource
+
+command ilSourceDone pItem, pSource
+   if word 1 of pItem is not "image" then set the name of pSource to "Carrier"
+end ilSourceDone
 
 on dragStart
    if sDragging is empty then pass dragStart
@@ -283,14 +318,8 @@ on dragEnd
    -- "none" when nothing took the drop, or Escape gave it up.
    if the dragAction is "none" then exit dragEnd
    put the dragDestination into tPlace
-   if word 1 of tItem is "image" then
-      if there is no tItem then exit dragEnd
-      put tItem into tSource
-   else
-      ilFill the long id of image "Carrier" of me, tItem
-      set the name of image "Carrier" of me to ilName(tItem)
-      put the long id of image (ilName(tItem)) of me into tSource
-   end if
+   put ilSource(tItem) into tSource
+   if tSource is empty then exit dragEnd
    -- On a button, it is the button's icon (IDE-30). In a stack being
    -- edited the drag is over its card, so the place says which control.
    put controlAtScreenLoc(the screenMouseLoc) into tControl
@@ -311,9 +340,7 @@ on dragEnd
       put the result into tNew
       if tNew is not empty then set the visible of tNew to true
    end if
-   if word 1 of tItem is not "image" then
-      set the name of tSource to "Carrier"
-   end if
+   ilSourceDone tItem, tSource
 end dragEnd
 
 -- The maintainer's libraries (IDE-30): stacks with images on their cards,
@@ -374,7 +401,7 @@ end ilNew
 -- closed at once.
 command ilOpen
    local tFile, tStack, tWas, tSaid, tBefore
-   answer file "Choose an image library: a stack with pictures in it" of type "stack"
+   answer file "Choose an image library: a stack with pictures in it"
    if it is empty then exit ilOpen
    put it into tFile
    put the long id of the defaultStack into tWas

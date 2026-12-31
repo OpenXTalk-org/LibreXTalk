@@ -157,25 +157,34 @@ end systemAppearanceChanged
 on mouseDown
    local tPicture
    if the iconPath of me is empty then exit mouseDown
+   set the dragData["private"] to the iconPresetName of me
    export snapshot from me to tPicture as PNG
    set the text of image "Drag picture" to tPicture
    set the dragImage to the id of image "Drag picture"
-   set the dragData["private"] to the iconPresetName of me
 end mouseDown
+
+-- A double-click places it in the middle of the front stack's card.
+on mouseDoubleUp
+   if the iconPath of me is empty or the topStack is empty then exit mouseDoubleUp
+   gbPlace the long id of the topStack, "center"
+end mouseDoubleUp
 
 on dragStart
    insert script of button "Drop watch" into front
 end dragStart
 
 on dragEnd
-   local tPlace, tNew
    remove script of button "Drop watch" from front
    -- "none" when nothing took the drop, or Escape gave it up.
    if the dragAction is "none" then exit dragEnd
-   put the dragDestination into tPlace
-   xtPlacePart the long id of me, tPlace
+   gbPlace the dragDestination
+end dragEnd
+
+command gbPlace pPlace, pWhere
+   local tNew
+   xtPlacePart the long id of me, pPlace, pWhere
    put the result into tNew
-   if tNew is empty then exit dragEnd
+   if tNew is empty then exit gbPlace
    -- A plain icon there, not one that drags: no script, tooltip, or
    -- palette's ink, and a name that says what it shows.
    set the itemDelimiter to "/"
@@ -185,7 +194,7 @@ on dragEnd
    if the last item of the iconPresetName of me is not empty then
       set the name of tNew to the last item of the iconPresetName of me
    end if
-end dragEnd
+end gbPlace
 </script>
     </xt-graphic>
     <xt-field id="1004" name="Hint" locktext="true" opaque="false" showborder="false" rect="80,110,220,128" textalign="center" textsize="11"><p>Drag into a stack</p></xt-field>

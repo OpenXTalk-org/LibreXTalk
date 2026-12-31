@@ -1438,6 +1438,13 @@ impl Engine {
     pub fn menu(&mut self, request: &str) -> String {
         let result = parse_request(request).and_then(|r| {
             let reference = field(&r, "ref")?;
+            // A system's own menu gives the item's line (MNU-51).
+            if let Ok(line) = field(&r, "line") {
+                let line = line
+                    .parse()
+                    .map_err(|_| XtError::new("A menu item's line is a number"))?;
+                return self.interp.choose_menu_line(&reference, line);
+            }
             let item = field(&r, "item")?;
             self.interp.choose_menu_item(&reference, &item)
         });

@@ -623,6 +623,22 @@ copy button "Mine"`);
   assert.deepEqual(await count(), [work + 1, tools]);
 });
 
+test("a system menu's pick goes by its line, though the items are numbers", async () => {
+  // MNU-51: line 4 of the sizes is 12, and there is also an item called 9.
+  const { h, ui } = await host({});
+  await h.run(`create button "Size"
+set the style of button "Size" to "menu"
+set the text of button "Size" to "9" & return & "10" & return & "11" & return & "12" & return & "14" & return & "16" & return & "18" & return & "20" & return & "24"
+set the script of button "Size" to "on menuPick p; put p; end menuPick"
+put the long id of button "Size"`);
+  const menu = ui.out.pop();
+  await h.chooseMenuItem(menu, { line: 9 });
+  assert.equal(ui.out.pop(), "24");
+  await h.chooseMenuItem(menu, "9");
+  assert.equal(ui.out.pop(), "9");
+  await assert.rejects(h.chooseMenuItem(menu, { line: 12 }), /no item/);
+});
+
 test("the Tools palette's width icons, numbers, and labels follow light and dark", async () => {
   // TL-12: dark ink on a light window, light ink on a dark one.
   const { h, ui, library } = await host({});

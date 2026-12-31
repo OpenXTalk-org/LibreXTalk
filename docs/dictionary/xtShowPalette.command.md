@@ -22,7 +22,7 @@ xtPaletteNames()
 xtShowAbout
 xtShowBrushSettings
 xtTakesParts(<object>)
-xtPlacePart <part>, <object dropped on>
+xtPlacePart <part>, <object dropped on> [, "center"]
 xtPictureAsIcon <image>, <button> [, <id wanted>]
 xtOfferFile <path>
 ```
@@ -37,7 +37,7 @@ The Tools menu's Align & Distribute, Text Palette, SVG Icon Browser, Image Libra
 
 A palette that places parts, as the SVG Icon Browser does, asks `xtTakesParts` whether an object's stack may be given one (IDE-27): only a stack open in a window of its own that can be edited (its [`mode`](mode.property.md) is 1). Palettes, the IDE's own among them, dialogs, and stacks whose `cantModify` is true take none until they are made `topLevel`, and modifiable, again. Scripts may still create objects anywhere.
 
-`xtPlacePart` goes in the palette's `dragEnd`: it copies the part to the card shown where it was dropped, centers it under the pointer, chooses the pointer tool, and selects it. The result is the new part's long id, or empty where the stack takes none.
+`xtPlacePart` goes in the palette's `dragEnd`: it copies the part to the card shown where it was dropped, centers it under the pointer, chooses the pointer tool, and selects it. With `"center"` it goes in the middle of the card instead, as for a double-click. The result is the new part's long id, or empty where the stack takes none.
 
 `xtPictureAsIcon` makes an image a button's icon (IDE-30), as the Image Library does when a picture is dropped on a button: a copy is kept in a substack of the button's file named "Resources", made if there is none, and a picture already there is used again. The copy keeps the image's id, or takes the id wanted, if that is above 1000 and free in the file; else it gets one from 200001. The result is the icon's id, or empty where the stack takes no changes.
 

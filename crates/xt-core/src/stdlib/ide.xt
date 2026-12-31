@@ -400,15 +400,20 @@ end xtTakesParts
 -- IDE-27: a part dragged from a palette was dropped on this object: a copy
 -- of it goes on the card shown there, centered under the pointer, and is
 -- selected with the pointer tool, ready to move or resize. The result is
--- the copy's long id, or empty where nothing may be dropped.
-command xtPlacePart pPart, pObject
+-- the copy's long id, or empty where nothing may be dropped. With "center"
+-- as pWhere, for a double-click, it goes in the middle of the card.
+command xtPlacePart pPart, pObject, pWhere
   local tStack, tNew
   if not xtTakesParts(pObject) then return empty
   put xtEnvStackOf(pObject) into tStack
   copy pPart to tStack
   put it into tNew
   set the defaultStack to tStack
-  set the loc of tNew to the mouseLoc
+  if pWhere is "center" then
+    set the loc of tNew to the width of this card div 2, the height of this card div 2
+  else
+    set the loc of tNew to the mouseLoc
+  end if
   choose pointer tool
   select tNew
   return tNew

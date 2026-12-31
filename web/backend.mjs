@@ -4349,7 +4349,7 @@ function dragFrom(source, text, image, start, events, from) {
   const tell = (ref, message) => (events.heard?.(ref, message) === false ? null : events.send(ref, message));
   const under = (e) => {
     const at = events.dropPlace?.(doc, e.clientX, e.clientY) ?? { doc, x: e.clientX, y: e.clientY };
-    const el = at.doc.elementFromPoint(at.x, at.y)?.closest("[data-ref]");
+    const el = partAt(at);
     // DRG-8: a stack being edited hears it as its card, as its controls
     // aren't in use; only front scripts get those messages.
     return el ? { el, ref: el.dataset.ref, at: textPlace(el, at.x, at.y) } : null;
@@ -4487,6 +4487,19 @@ function screenPoint(el, e) {
 }
 
 /**
+ * The part or card at a point of a window, looking through what the page
+ * itself draws on top, as the handles of what is selected: a drop on them
+ * is one on the card (DRG-9).
+ */
+function partAt({ doc, x, y }) {
+  for (const el of doc.elementsFromPoint(x, y)) {
+    const part = el.closest("[data-ref]");
+    if (part) return part;
+  }
+  return null;
+}
+
+/**
  * Tell the engine where the pointer is, and over what, from an event of the
  * window that was pressed in: a drag or a release may be over another stack,
  * in another system window (DRG-8, EVT-27). Without it `the mouseStack` and
@@ -4495,7 +4508,7 @@ function screenPoint(el, e) {
 function tellPointer(el, e, down, events) {
   const doc = el.ownerDocument;
   const at = events.dropPlace?.(doc, e.clientX, e.clientY) ?? { doc, x: e.clientX, y: e.clientY };
-  const over = at.doc.elementFromPoint(at.x, at.y)?.closest("[data-ref]");
+  const over = partAt(at);
   const [x, y] = over ? cardPoint(over, { clientX: at.x, clientY: at.y }) : cardPoint(el, e);
   events.pointer(x, y, down, false, { ...screenPoint(el, e), over: over?.dataset.ref ?? "", held: down ? 1 : 0 });
 }
@@ -4599,6 +4612,7 @@ function mouseMessages(el, ref, events) {
     let drag = null; // "asking", then the drag, or "none"
     let dragged = false;
     let over = false;
+    let letGoAt = null; // where a drag being asked about was let go (DRG-9)
     const giveUp = (k) => {
       if (k.key !== "Escape" || !drag?.end) return;
       k.preventDefault();
@@ -4611,6 +4625,12 @@ function mouseMessages(el, ref, events) {
       drag = "asking";
       if (events.heard?.(ref, "dragStart")) await events.send(ref, "dragStart");
       const { offered, text, image } = events.drag(ref, "state");
+      // DRG-9: let go while the scripts were still getting it ready, as in a
+      // quick drag: it ends where the button came up.
+      if (offered && letGoAt) {
+        dragFrom(ref, text, image, m, events, shownNow()).end(letGoAt, true);
+        return (drag = "none");
+      }
       if (!offered || over) return (drag = "none");
       clearInterval(timer);
       el.ownerDocument.addEventListener("keydown", giveUp, true);
@@ -4681,6 +4701,7 @@ function mouseMessages(el, ref, events) {
         events.set(ref, "topLeft", `${left},${top}`, true);
       }
       pressing = null;
+      if (drag === "asking" && up.type === "pointerup") letGoAt = up;
       el.ownerDocument.removeEventListener("keydown", giveUp, true);
       letGo(up);
       // A handler that changed what is shown (a `put` showing in the

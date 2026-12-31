@@ -3696,6 +3696,14 @@ choose browse tool`);
   await tell("200002 0 Resources 2");
   await drag("cell 4", [btn[0], btn[1] + 120]);
   await tell("200002 1 Resources 2");
+  // A double-click places one in the middle of the card.
+  const [cx, cy] = await middle("cell 5");
+  for (const clickCount of [1, 2]) {
+    await page.mouse("mousePressed", cx, cy, { clickCount });
+    await page.mouse("mouseReleased", cx, cy, { clickCount });
+  }
+  await new Promise((r) => setTimeout(r, 300));
+  await tell("200002 2 Resources 2");
   await page.click('[data-name="Next"]');
   await page.waitFor(`/^(?!1 -).* of 507/.test(document.querySelector('[data-name="Range"]').value.trim())`, { what: "the next page" });
   if (process.env.XT_SHOT) {
@@ -3736,10 +3744,10 @@ choose browse tool`);
   assert.doesNotMatch(await page.eval("xtUnsavedStacks()"), /My Images|Image Library/);
   await library("Save the Picture As...");
   await press("OK");
-  await page.waitFor(`offered[1] === "MetaCard icon 304.png"`, { what: "the saved picture" });
+  await page.waitFor(`offered[1] === "MetaCard icon 305.png"`, { what: "the saved picture" });
   // A picture of the library keeps its number as an icon, if it is free.
   await drag("cell 1", btn);
-  await tell("200003 1 Resources 3");
+  await tell("200003 2 Resources 3");
   const errors = (await consoleLines(page)).filter((line) => /error|warning/i.test(line));
   assert.deepEqual(errors, []);
 });
@@ -3810,6 +3818,107 @@ put "ready"`);
   await page.click("dialog[open] button");
   await range("1 - 3 of 3");
   const errors = (await consoleLines(page)).filter((line) => /error|warning/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
+test("in a native app, a palette's drag lands in the front window under it, quick or slow", { skip }, async () => {
+  // DRG-9. Work is behind New, made later, where the drop is. The pointer's
+  // events are made here, as WebKit sends them to the window pressed in.
+  const url = autorunPage(`create stack "Work"
+set the rect of stack "Work" to 500,200,900,500
+create stack "New"
+set the rect of stack "New" to 520,220,920,520
+xtShowPalette "images", "Image Library"
+set the rect of stack "Image Library" to 40,60,360,460
+xtShowPalette "icons", "SVG Icon Browser"
+set the topLeft of stack "SVG Icon Browser" to 40,500
+open stack "swatches.xtstack.html"
+palette stack "Color Swatches"
+set the topLeft of stack "Color Swatches" to 960,60
+go stack "New"
+create stack "Teller"
+set the rect of stack "Teller" to 1300,600,1500,700
+create button "Tell"
+set the script of it to "on mouseUp; put the number of controls of card 1 of stack " & quote & "Work" & quote & " && the number of controls of card 1 of stack " & quote & "New" & quote & " && the backColor of card 1 of stack " & quote & "New" & quote & "; end mouseUp"
+create field "F" in card 1 of stack "New"
+set the rect of field "F" of card 1 of stack "New" to 10,200,200,240
+put "some words" into field "F" of card 1 of stack "New"
+palette stack "Teller"
+go stack "New"
+put "set up"`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "", windows: true };
+    window.ipc = { postMessage(text) {
+      let req;
+      try { req = JSON.parse(text); } catch { return; }
+      if (req.op === "window") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: {
+        x: 0, y: 0, frame: "0,0,0,0", screens: [{ rect: "0,0,1600,1000", working: "0,25,1600,960", scale: 2 }],
+      } }));
+    } };
+    window.opened = [];
+    const open = window.open.bind(window);
+    window.open = (...args) => { const w = open(...args); opened.push(w); return w; };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(url);
+  await waitForMessage(page, "set up");
+  const win = (title) => `opened.find((w) => !w.closed && w.document.title === ${JSON.stringify(title)})`;
+  for (const [title, part] of [["Image Library", "cell 3"], ["Color Swatches", "swatch 30"], ["SVG Icon Browser", "Glyph"], ["Teller", "Tell"]]) {
+    await page.waitFor(`!!${win(title)}?.document.querySelector('[data-name="${part}"]')`, { what: `${title}'s window` });
+  }
+  // Headless Chrome makes every window one size; the app makes each as
+  // large as its stack.
+  await page.eval(`(() => { for (const [title, w, h] of [["Work", 400, 300], ["New", 400, 300], ["Image Library", 320, 400], ["SVG Icon Browser", 300, 460], ["Color Swatches", 240, 400], ["Teller", 200, 100], ["Untitled", 1, 1], ["Message Box", 1, 1]]) {
+    const win = opened.find((x) => !x.closed && x.document.title === title);
+    Object.defineProperty(win, "innerWidth", { value: w });
+    Object.defineProperty(win, "innerHeight", { value: h });
+  } })()`);
+  const at = { "Image Library": [40, 60], "Color Swatches": [960, 60], "SVG Icon Browser": [40, 500] };
+  const send = (title, part, steps) =>
+    page.eval(`(async () => {
+      const w = ${win(title)};
+      const el = w.document.querySelector('[data-name="${part}"]');
+      const r = el.getBoundingClientRect();
+      const [cx, cy] = [r.left + r.width / 2, r.top + r.height / 2];
+      const go = (type, x, y, buttons, detail = 1) => (el.isConnected && type !== "pointermove" && type !== "pointerup" ? el : w).dispatchEvent(new w[type === "click" ? "MouseEvent" : "PointerEvent"](type, { bubbles: true, cancelable: true, view: w, clientX: x, clientY: y, screenX: x, screenY: y, button: type === "pointermove" ? -1 : 0, buttons, detail, pointerId: 1, isPrimary: true }));
+      const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+      ${steps}
+      await wait(400);
+    })()`);
+  const dragTo = (title, part, [x, y], pause) => {
+    const [left, top] = at[title];
+    return send(title, part, `const [tx, ty] = [${x - left}, ${y - top}];
+      go("pointerdown", cx, cy, 1); await wait(${pause});
+      for (const f of [0.1, 0.5, 0.9, 1]) { go("pointermove", cx + (tx - cx) * f, cy + (ty - cy) * f, 1); await wait(${pause}); }
+      go("pointerup", tx, ty, 0);`);
+  };
+  const tell = async (expected) => {
+    await page.eval("xtUi.puts.length = 0");
+    await page.eval(`${win("Teller")}.document.querySelector('[data-name="Tell"]').click()`);
+    await waitForMessage(page, expected);
+  };
+  const spot = [700, 350]; // over both stacks
+  await dragTo("Image Library", "cell 3", spot, 60);
+  await tell("0 2 ");
+  // Quick: let go before the scripts have made it a drag.
+  await dragTo("Image Library", "cell 4", spot, 0);
+  await tell("0 3 ");
+  await dragTo("SVG Icon Browser", "Glyph", spot, 60);
+  await tell("0 4 ");
+  await dragTo("SVG Icon Browser", "Glyph", spot, 0);
+  await tell("0 5 ");
+  await dragTo("Color Swatches", "swatch 30", [560, 260], 0);
+  const color = (await page.eval(`${win("Color Swatches")}.document.querySelector('[data-name="swatch 30"]').title`)).match(/\d+,\d+,\d+/)[0];
+  await tell(`0 5 ${color}`);
+  await dragTo("Color Swatches", "swatch none", [560, 260], 60);
+  await tell("0 5 ");
+  const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
   assert.deepEqual(errors, []);
 });
 
@@ -7960,6 +8069,9 @@ choose ${tool} tool`);
   await drag("swatch 30", await middle("Btn"));
   assert.equal(await page.eval(`getComputedStyle(document.querySelector('[data-name="Btn"]')).backgroundColor`), `rgb(${first.replaceAll(",", ", ")})`);
   await tell(`[${second}] 0  true`);
+  // SWL-11: No Color takes the card's away again.
+  await drag("swatch none", place);
+  await tell("[] 0  true");
   const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
   assert.deepEqual(errors, []);
 });
@@ -8168,7 +8280,7 @@ put ready
   await pick("Grays");
   await pick("CSS2 Web Colors");
   await page.waitFor(`${tip(17)} === "orange (255,165,0)"`, { what: "the CSS2 colors" });
-  assert.equal(await page.eval(`document.querySelectorAll('[data-name^="swatch "]').length`), 17);
+  assert.equal(await page.eval(`document.querySelectorAll('[data-name^="swatch "]:not([data-name="swatch none"])').length`), 17);
   await pick("libreXTalk Colors");
   await page.waitFor(`document.querySelectorAll('[data-name^="swatch "]').length > 500`, { what: "the engine's colors" });
   assert.equal(await page.eval(tip(1)), "black (0,0,0)");

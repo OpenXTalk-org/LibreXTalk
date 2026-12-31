@@ -300,6 +300,7 @@ In the page, `files()` of a folder under `/preferences` or `/support` now lists 
   IDE-27 (maintainer, 2026-12-31): a part dragged from a palette is taken only by a stack whose mode is 1 (`xtTakesParts`), so the IDE's own stacks take none until made topLevel again; a drop while browsing chooses the pointer tool and selects the part (`xtPlacePart`). Scripts may create objects in any tool.
   Not yet: `undo` doesn't take back a dropped part (nor a pasted one); Delete removes it, as it is selected.
 **The Image Library (IDE-29, maintainer, 2026-12-31):** Tools > Image Library shows `web/ide/images.xtstack.html`, libreXTalk's answer to OpenXTalk's image library, written from the maintainer's description and a library file of theirs, never from the IDE's stacks.
+A double-click on a picture, or on an icon in the SVG Icon Browser, places it in the middle of the front stack's card (`xtPlacePart ..., "center"`), if that stack can be edited.
   Its sets are the picture pack's (PIC-1, read with `xtPackNumbers` and `xtPackPicture`, PIC-3), libraries, and any open stack with its substacks; HyperCard replacement icons join when the maintainer's are ready.
   A library is a stack with images on its cards, as OpenXTalk's are (one card, no scripts, ids from 231001 in the maintainer's): the Library menu makes, opens, fills, empties, and saves one, as `.oxtstack` by default, so both use the same file.
   A library is opened with messages locked and its window closed; saving always asks where; a picture may hold pixels, `svgXML`, or both.

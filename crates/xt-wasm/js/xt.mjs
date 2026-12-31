@@ -179,7 +179,10 @@ export class XtEngine {
   /** Choose a menu item (a line number, `parent|child` path, or label) and
    *  run the `menuPick` it sends. */
   async chooseMenuItem(ref, item, handlers = {}) {
-    this.#check(this.#call("xt_menu", JSON.stringify({ ref, item: String(item) })), handlers);
+    // `{ line }` is the item's line, as a system's own menu says it: its
+    // name could be a number too (MNU-51).
+    const choice = typeof item === "object" ? { line: String(item.line) } : { item: String(item) };
+    this.#check(this.#call("xt_menu", JSON.stringify({ ref, ...choice })), handlers);
     await this.#runLoaded(handlers);
   }
 

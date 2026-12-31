@@ -11614,6 +11614,25 @@ impl Interpreter {
     /// menu to the item, then sends `menuPick` with the item's path to the
     /// button; the handler runs on the next `run`.
     pub fn choose_menu_item(&mut self, reference: &str, choice: &str) -> Result<(), XtError> {
+        self.choose_from_menu(reference, choice, |items| menus::find_item(items, choice))
+    }
+
+    /// The same by the item's line alone, as a system's own menu reports it
+    /// (MNU-51): in a menu of sizes, line 9 isn't the item called 9.
+    pub fn choose_menu_line(&mut self, reference: &str, line: usize) -> Result<(), XtError> {
+        self.choose_from_menu(reference, &line.to_string(), |items| {
+            items
+                .iter()
+                .find(|i| i.line == line && i.enabled && !i.separator)
+        })
+    }
+
+    fn choose_from_menu(
+        &mut self,
+        reference: &str,
+        choice: &str,
+        find: impl Fn(&[menus::MenuItem]) -> Option<&menus::MenuItem>,
+    ) -> Result<(), XtError> {
         if !self.can_take_events() {
             return Err(XtError::new("A script is still running"));
         }
@@ -11622,7 +11641,7 @@ impl Interpreter {
             return Err(XtError::new(format!("{reference} is not a menu button")));
         }
         let items = menus::parse_menu(&self.world.get_prop(button, "text")?);
-        let item = menus::find_item(&items, choice)
+        let item = find(&items)
             .ok_or_else(|| XtError::new(format!("The menu has no item \"{choice}\" to choose")))?
             .clone();
         // It acts on the stack the person works in, as an event does
