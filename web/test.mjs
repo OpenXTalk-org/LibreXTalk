@@ -1325,6 +1325,35 @@ test("a relative path is found in the default folder, then the stack's, on the d
   assert.equal(await bytes(linkedUrl(app, library, "/stacks/logo.png")), "beside");
 });
 
+test("in a native app, a linked clip beside its stack plays (MED-10)", async () => {
+  // Each read is a wait: the default folder first, then the stack's.
+  const page = fakeProgram({
+    exists: (r) => r.path === "/work",
+    read: (r) => (r.path === "/stacks/ding.mp3" ? btoa("ID3 ding") : undefined),
+  });
+  const { h, ui } = await host();
+  const heard = [];
+  ui.play = (sound) => heard.push(sound.name);
+  h.native = NativeApp.find(page);
+  await h.run(`
+set the filename of this stack to "/stacks/S.xtstack.html"
+set the defaultFolder to "/work"
+create audioClip "Ding"
+set the filename of audioClip "Ding" to "ding.mp3"
+play audioClip "Ding"
+put "[" & the result & "]"
+set the filename of audioClip "Ding" to "gone.mp3"
+play audioClip "Ding"
+put the result`);
+  assert.deepEqual(heard, ["Ding"]);
+  assert.equal(ui.out[0], "[]");
+  assert.match(ui.out[1], /Can't read/);
+  assert.deepEqual(
+    page.asked.filter((r) => r.op === "read").map((r) => r.path),
+    ["/work/ding.mp3", "/stacks/ding.mp3", "/work/gone.mp3", "/stacks/gone.mp3"],
+  );
+});
+
 test("in a native app, shell commands run in the app while allowed (SHL-1, SHL-2)", async () => {
   const page = fakeProgram({
     shell: (r) => `0\nran ${r.command}\n`,

@@ -1266,6 +1266,8 @@ enum Waiting {
         looping: bool,
         /// MED-5: for a linked clip, what `play` said of it.
         clip: Option<ClipPlay>,
+        /// MED-10: where else that clip's file may be, if it isn't there.
+        others: Vec<String>,
     },
     /// Reading a part file for `start using file` (PRT-7).
     UsingFile {
@@ -10011,9 +10013,14 @@ impl Interpreter {
                     name,
                     looping,
                     clip,
+                    others,
                 },
                 HostReply::Read(read),
             ) => match (read, clip) {
+                (Err(_), Some(clip)) if !others.is_empty() => {
+                    let flow = self.read_clip(name, clip, others, host)?;
+                    return Ok(flow.unwrap_or(Flow::Continue));
+                }
                 (Ok(data), Some(clip)) => self.play_clip(name, data, clip, host)?,
                 (Ok(data), None) => self.start_sound(
                     Sound {
@@ -14874,34 +14881,22 @@ impl Interpreter {
                 self.result = Value::from(format!("{k} \"{what}\" has no sound yet"));
                 return Ok(None);
             }
-            let url = match url_parts(link) {
-                Ok((scheme @ ("http" | "https"), _)) => {
-                    self.require_url(scheme, link, host)?;
-                    link.to_string()
-                }
+            let urls = match url_parts(link) {
+                Ok(("http" | "https", _)) => vec![link.to_string()],
                 // A file url, or a plain path, which is no url.
                 other => {
                     let path = other.map_or(link, |(_, path)| path);
-                    let path = self.resolve_path(path, host);
-                    self.require_url("file", &path, host)?;
-                    format!("binfile:{path}")
+                    let mut paths = vec![self.resolve_path(path, host)];
+                    // MED-10: a relative path may be beside the stack, too.
+                    for more in self.linked_paths(id, link) {
+                        if !paths.contains(&more) {
+                            paths.push(more);
+                        }
+                    }
+                    paths.iter().map(|p| format!("binfile:{p}")).collect()
                 }
             };
-            return match host.read_url(&url) {
-                Pending::Ready(Ok(data)) => {
-                    self.play_clip(what, data, play, host)?;
-                    Ok(None)
-                }
-                Pending::Ready(Err(e)) => {
-                    self.result = Value::from(e.message);
-                    Ok(None)
-                }
-                Pending::Later => Ok(Some(self.wait_for(Waiting::PlayFile {
-                    name: what,
-                    looping,
-                    clip: Some(play),
-                }))),
-            };
+            return self.read_clip(what, play, urls, host);
         }
         if kind != ClipKind::Any {
             let k = if kind == ClipKind::Video {
@@ -14955,8 +14950,48 @@ impl Interpreter {
                 name: what,
                 looping,
                 clip: None,
+                others: Vec::new(),
             }))),
         }
+    }
+
+    /// Read a linked clip's file and play it (MED-5): the first of these
+    /// urls that can be read (MED-10), each with its own permission. When
+    /// none can, the result says why.
+    fn read_clip(
+        &mut self,
+        name: String,
+        play: ClipPlay,
+        urls: Vec<String>,
+        host: &mut dyn Host,
+    ) -> Result<Option<Flow>, XtError> {
+        let mut urls = urls.into_iter();
+        let mut problem = String::new();
+        while let Some(url) = urls.next() {
+            let (scheme, path) = url_parts(&url)?;
+            match scheme {
+                "http" | "https" => self.require_url(scheme, &url, host)?,
+                _ => self.require_url("file", path, host)?,
+            }
+            match host.read_url(&url) {
+                Pending::Ready(Ok(data)) => {
+                    self.play_clip(name, data, play, host)?;
+                    return Ok(None);
+                }
+                Pending::Ready(Err(e)) => problem = e.message,
+                Pending::Later => {
+                    return Ok(Some(self.wait_for(Waiting::PlayFile {
+                        name,
+                        looping: play.looping,
+                        clip: Some(play),
+                        others: urls.collect(),
+                    })))
+                }
+            }
+        }
+        // Only now: one found in the second place is no problem.
+        self.result = Value::from(problem);
+        Ok(None)
     }
 
     /// Play a clip's file, kept in the stack or just read (MED-5).
@@ -15029,8 +15064,8 @@ impl Interpreter {
         path_from(&folder, path)
     }
 
-    /// MED-10: the full paths a relative `filename` of an image or a player
-    /// may mean, the first that is there: from the default folder, then from
+    /// MED-10: the full paths a relative `filename` of an image, a clip,
+    /// or a player may mean, the first that is there: from the default folder, then from
     /// the folder the object's stack is saved in, as OpenXTalk's dictionary
     /// says. None for a full path or an address, or when neither folder is
     /// known, as in a web page.

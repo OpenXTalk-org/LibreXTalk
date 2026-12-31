@@ -3282,6 +3282,44 @@ end try
 }
 
 #[test]
+fn med_10_a_clip_plays_from_the_default_folder_or_beside_its_stack() {
+    let mut disk = disk6();
+    disk.files.insert("/stacks/snd/a.wav".into(), wav8(&[1; 4]));
+    disk.files.insert("/stacks/b.wav".into(), wav8(&[2; 4]));
+    disk.files.insert("/work/b.wav".into(), wav8(&[3; 4]));
+    disk.files
+        .insert("/stacks/c.mp4".into(), b"\0\0\0\x20ftypisom-movie".to_vec());
+    run_disk(
+        &mut disk,
+        r#"
+set the filename of this stack to "/stacks/S.xtstack.html"
+set the defaultFolder to "/work"
+create audioClip "A"
+reference audioClip "A" from file "snd/a.wav"
+play audioClip "A"
+put the result & the filename of audioClip "A"
+create audioClip "B"
+set the filename of audioClip "B" to "b.wav"
+play "B"
+create videoClip "C"
+reference videoClip "C" from file "c.mp4"
+play videoClip "C"
+put the movie
+set the filename of audioClip "B" to "gone.wav"
+play "B"
+put the result is not empty
+embed audioClip "A"
+put the text of audioClip "A" is url "binfile:/stacks/snd/a.wav"
+"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, ["snd/a.wav", "C", "true", "true"]);
+    // Beside the stack; in both, so the default folder's; a movie.
+    let last: Vec<_> = disk.sounds.iter().map(|s| s.data.last()).collect();
+    assert_eq!(last, [Some(&1), Some(&3), Some(&b'e')]);
+}
+
+#[test]
 fn med_10_the_view_gives_the_paths_a_relative_filename_may_mean() {
     let mut disk = disk6();
     disk.files.insert("/work/a.txt".into(), b"x".to_vec());

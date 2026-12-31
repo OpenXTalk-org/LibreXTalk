@@ -166,12 +166,11 @@ on xtReference pObject, pFile
   return empty
 end xtReference
 
--- MED-10: the file an image shows for a relative path: from the default
--- folder, else from the folder its stack is saved in. A clip's is played
--- from the default folder only (MED-5).
+-- MED-10: the file an image shows, or a clip plays, for a relative path:
+-- from the default folder, else from the folder its stack is saved in.
 private function xtLinkedPath pObject, pFile
   local tStack, tPath
-  if word 1 of pObject is not "image" or ":" is in pFile or char 1 of pFile is among the chars of "/~\" then return pFile
+  if ":" is in pFile or char 1 of pFile is among the chars of "/~\" then return pFile
   if there is a file pFile then return pFile
   put the effective filename of pObject into tStack
   set the itemDelimiter to "/"
