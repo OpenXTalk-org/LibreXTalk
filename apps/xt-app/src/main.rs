@@ -72,6 +72,7 @@ fn main() {
             databases: Default::default(),
             speech: Default::default(),
             recorder: Default::default(),
+            midi: Default::default(),
             music: Default::default(),
             loads: Default::default(),
             key: key.clone(),

@@ -17,6 +17,7 @@ xt-core = { path = "../../crates/xt-core" }
 xt-database = { path = "../../crates/xt-database" }
 # Speech where the web view has none (TTS-1), as on Linux.
 xt-record = { path = "../../crates/xt-record" }
+xt-midi-ports = { path = "../../crates/xt-midi-ports", features = ["alsa"] }
 xt-speech = { path = "../../crates/xt-speech" }
 xt-midi = { path = "../../crates/xt-midi" }
 # Web addresses, by the system's curl (URL-12).

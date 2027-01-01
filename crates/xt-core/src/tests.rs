@@ -19,6 +19,7 @@ mod functions;
 mod gaps_objects;
 mod language;
 mod locks;
+mod midi;
 mod objects;
 mod paint;
 mod paragraphs;

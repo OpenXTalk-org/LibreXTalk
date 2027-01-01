@@ -9,7 +9,7 @@ The sections are in the order suggested for building: first what stacks are like
 
 ## 1. Under way or already agreed
 
-- **MIDI ports**, in and out, with midixt's names (`midiOutputPorts`, `midiOpenInput`, `midiNoteOn`, ...).
+- **MIDI ports** are built (MID-1 to MID-8); left: `xt` on Linux, and trying them on Windows and Linux.
 - **Debugger:** a Debug button on errors (`traceError`), arrays as a tree, breakpoints kept between sessions.
 - **Internet library:** `libURLSetFTPMode`, `libURLSetSSLVerification`, `libURLMultipartFormData`, and the other settings; `httpProxy`, `ftpProxy`.
 - **Standalone App Settings** (STA-27): choosing what a standalone carries.

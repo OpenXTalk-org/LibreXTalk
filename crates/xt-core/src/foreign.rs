@@ -74,6 +74,11 @@ impl<T> Handles<T> {
         self.last
     }
 
+    /// The number the next one will have.
+    pub fn next(&self) -> u64 {
+        self.last + 1
+    }
+
     pub fn get(&self, number: u64) -> Option<&T> {
         self.open.get(&number)
     }

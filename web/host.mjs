@@ -31,6 +31,7 @@
 
 import { databaseModuleBytes, databaseModuleText, databaseTextOf, PageDatabases } from "./database.mjs";
 import { bankModuleText, BankMusic, PageMusic } from "./music.mjs";
+import { PageMidi } from "./midi.mjs";
 import { PageRecorder } from "./recording.mjs";
 import { PageSpeech } from "./speech.mjs";
 import { webLoad, webRequest } from "./fetch.mjs";
@@ -110,6 +111,16 @@ export class BrowserHost {
     });
     this.#loads.delete(id);
     tell({ reply });
+  }
+
+  /** MID-6: a message that came in is an event for the engine. */
+  #midi() {
+    const arrived = (event) => {
+      if (this.engine.stopped) return;
+      this.engine.hostEvent(event);
+      this.onNews?.();
+    };
+    return new PageMidi({ native: this.native, arrived });
   }
 
   /** Stop every load: this engine is done. */
@@ -417,6 +428,8 @@ export class BrowserHost {
           if (!this.native) return (this.recorder ??= new PageRecorder()).call(req.name, req.args);
           if (req.name === "startRecording" && !(await this.#microphoneAllowed())) return `t${btoa("The microphone isn't allowed")}`;
         }
+        // MID-3: the browser's ports, or the app's.
+        if (req.library === "midiPorts") return (this.midi ??= this.#midi()).call(req.name, req.args);
         // SBK-1, SBK-14: the app's system plays MIDI, or the page does.
         if (req.library === "music") return this.#music(req);
         // URL-12: the app's curl, or the browser's fetch.

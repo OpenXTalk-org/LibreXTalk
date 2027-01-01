@@ -625,6 +625,12 @@ pub trait Host {
         false
     }
 
+    /// How long to wait before asking again for an event the host expects.
+    /// Shorter for what people hear: a note 20 ms late sounds late (MID-6).
+    fn event_pause(&self) -> Duration {
+        Duration::from_millis(20)
+    }
+
     /// Should the engine send `idle` while nothing runs (IDL-1)? Only a
     /// host that keeps running after scripts end (the web page, the native
     /// app) says yes; for `xt run` an `on idle` handler would keep the run
@@ -2466,7 +2472,7 @@ impl Interpreter {
                     }
                     // The host still expects events (SCK-2): look again soon.
                     if host.expects_events() {
-                        return Ok(Status::Idle(Duration::from_millis(20)));
+                        return Ok(Status::Idle(host.event_pause()));
                     }
                     // An effect no card change used is dropped.
                     self.unlock_clipboard(host);
@@ -7261,18 +7267,26 @@ impl Interpreter {
     fn take_host_events(&mut self, host: &mut dyn Host) {
         self.take_web_news(host);
         for event in host.poll_events() {
-            if let Ok(target) = self.world.lookup_ref(&event.target) {
-                let id = self.next_timer;
-                self.next_timer += 1;
-                self.timers.push(Timer {
-                    id,
-                    due: Duration::ZERO,
-                    target,
-                    message: event.message,
-                    args: event.args,
-                    text: None,
-                });
-            }
+            self.host_event(event);
+        }
+    }
+
+    /// An event from a host that is told of it, as a page is, rather than
+    /// asked with `poll_events` (SCK-2, MID-6). It is sent by a later `run`,
+    /// when nothing else runs, in the order they came. One for an object
+    /// that is gone is dropped.
+    pub fn host_event(&mut self, event: HostEvent) {
+        if let Ok(target) = self.world.lookup_ref(&event.target) {
+            let id = self.next_timer;
+            self.next_timer += 1;
+            self.timers.push(Timer {
+                id,
+                due: Duration::ZERO,
+                target,
+                message: event.message,
+                args: event.args,
+                text: None,
+            });
         }
     }
 
@@ -7283,7 +7297,7 @@ impl Interpreter {
         self.take_host_events(host);
         // The host still expects some: look again soon, as when idle.
         let longest = match host.expects_events() {
-            true => Duration::from_millis(20),
+            true => host.event_pause(),
             false => Duration::from_secs(3600),
         };
         let Some(i) = self.earliest_timer() else {

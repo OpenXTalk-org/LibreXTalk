@@ -12,6 +12,7 @@ xt-image = { path = "../xt-image" }
 xt-xml = { path = "../xt-xml" }
 xt-midi = { path = "../xt-midi" }
 xt-record = { path = "../xt-record", default-features = false }
+xt-midi-ports = { path = "../xt-midi-ports", default-features = false }
 xt-speech = { path = "../xt-speech", default-features = false }
 xt-outline = { path = "../xt-outline" }
 

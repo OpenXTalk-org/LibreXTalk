@@ -21,6 +21,7 @@ xt-midi = { path = "../xt-midi", default-features = false }
 xt-database = { path = "../xt-database", default-features = false }
 # The same for speech (TTS-1): the page or the app speaks.
 xt-record = { path = "../xt-record", default-features = false }
+xt-midi-ports = { path = "../xt-midi-ports", default-features = false }
 xt-speech = { path = "../xt-speech", default-features = false }
 # Optional (OUT-5): text outlines bring the font reader skrifa, about
 # 120 KB gzipped in the web engine; build with --no-default-features to

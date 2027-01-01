@@ -1,0 +1,30 @@
+[package]
+name = "xt-midi-ports"
+description = "Live MIDI in and out for libreXTalk, by each system's own ports"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+xt-core = { path = "../xt-core" }
+
+# Without `system` there is only the list of functions, for an engine whose
+# host has the ports some other way, as a web page does.
+[features]
+default = ["system"]
+system = []
+# Linux's ports are reached through ALSA's library, and a program linked with
+# it won't start where that isn't installed. So a program for Linux asks for
+# it (the native app does); without it, opening a port says why it can't.
+alsa = ["system", "dep:midir"]
+
+# MIT, with parts from RtMidi (MIT).
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+midir = "0.11.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+midir = { version = "0.11.2", optional = true }
+
+# Hearing of ports that come and go (MID-2). MIT OR Apache-2.0; midir has it.
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10.1"

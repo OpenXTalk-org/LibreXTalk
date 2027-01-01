@@ -294,6 +294,8 @@ pub struct App {
     pub speech: Arc<Mutex<Speech>>,
     /// Recording sound (REC-6).
     pub recorder: Arc<Mutex<xt_record::Recorder>>,
+    /// The MIDI ports open (MID-3).
+    pub midi: Arc<Mutex<xt_midi_ports::Ports>>,
     pub music: Arc<Mutex<xt_midi::Music>>,
     /// URL-17: what is loading in the background, by its request's id.
     pub loads: Arc<Mutex<HashMap<String, xt_web::Running>>>,
@@ -496,6 +498,7 @@ impl App {
                 let databases = self.databases.clone();
                 let (speech, music) = (self.speech.clone(), self.music.clone());
                 let recorder = self.recorder.clone();
+                let midi = self.midi.clone();
                 thread::spawn(move || {
                     // A lock is "poisoned" when a thread failed while it had
                     // it; what it guards is still good to use.
@@ -515,6 +518,12 @@ impl App {
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .call_by_wire(&name, &args),
+                        xt_midi_ports::LIBRARY => {
+                            let mut midi = midi.lock().unwrap_or_else(PoisonError::into_inner);
+                            let tell = page.clone();
+                            midi.listen(move |arrival| tell(midi_news(&arrival)));
+                            midi.call_by_wire(&name, &args)
+                        }
                         xt_speech::LIBRARY => speech
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
@@ -545,6 +554,18 @@ impl App {
             op => page(reply(id, Err(format!("This app can't do \"{op}\"")))),
         }
     }
+}
+
+/// MID-6: a MIDI message that came in, for the page to hand the engine.
+fn midi_news(arrival: &xt_midi_ports::Arrival) -> String {
+    format!(
+        "window.xtNative?.midi({},{},{},{},{})",
+        js_string(&arrival.target),
+        js_string(&arrival.callback),
+        arrival.port,
+        arrival.delta,
+        js_string(&xt_core::base64::encode(&arrival.bytes)),
+    )
 }
 
 impl Events for App {
@@ -706,6 +727,7 @@ mod tests {
             databases: Default::default(),
             speech: Default::default(),
             recorder: Default::default(),
+            midi: Default::default(),
             music: Default::default(),
             loads: Default::default(),
         }
@@ -915,6 +937,61 @@ mod tests {
         assert_eq!(scripts, ["window.xtNative?.reply(6,{ok:true,value:false})"]);
     }
 
+    /// MID-6: between two ports of our own, so nothing plugged in is heard.
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn a_midi_message_reaches_the_page() {
+        use xt_core::foreign::to_wire;
+        let page_got = Arc::new(Mutex::new(Vec::new()));
+        let seen = page_got.clone();
+        let page: Page = Arc::new(move |s| seen.lock().unwrap().push(s));
+        let mut app = App {
+            key: "k".into(),
+            shell: Arc::new(AtomicBool::new(false)),
+            databases: Default::default(),
+            speech: Default::default(),
+            recorder: Default::default(),
+            midi: Default::default(),
+            music: Default::default(),
+            loads: Default::default(),
+        };
+        let mut ask = |id: u32, name: &str, args: &[xt_core::Value], want: &str| {
+            let args = to_wire(args);
+            let body = format!(
+                r#"{{"key":"k","id":{id},"op":"foreign","library":"midiPorts","name":"{name}","args":"{args}"}}"#
+            );
+            app.message(&body, &mut Fake::default(), &page);
+            for _ in 0..500 {
+                if page_got.lock().unwrap().iter().any(|s| s.contains(want)) {
+                    return;
+                }
+                thread::sleep(std::time::Duration::from_millis(10));
+            }
+            panic!("no {want} in {:?}", page_got.lock().unwrap());
+        };
+        let name = format!("xt app test {}", std::process::id());
+        let open = |kind: &str| [kind, &name, "card id 1", "got"].map(xt_core::Value::from);
+        ask(
+            1,
+            "xtMidiOpen",
+            &open("virtualIn"),
+            r#"reply(1,{ok:true,value:"tMQ=="})"#,
+        );
+        ask(
+            2,
+            "xtMidiOpen",
+            &open("out"),
+            r#"reply(2,{ok:true,value:"tMg=="})"#,
+        );
+        let note = [xt_core::Value::from("2"), vec![0x90, 60, 64].into()];
+        ask(
+            3,
+            "xtMidiSend",
+            &note,
+            r#"midi("card id 1","got",1,0,"kDxA")"#,
+        );
+    }
+
     #[test]
     fn databases_answer_the_page() {
         // FGN-1: the answer comes from another thread. The arguments are
@@ -928,6 +1005,7 @@ mod tests {
             databases: Default::default(),
             speech: Default::default(),
             recorder: Default::default(),
+            midi: Default::default(),
             music: Default::default(),
             loads: Default::default(),
         };

@@ -306,6 +306,7 @@ export class Screen {
     this.host?.pictureUrls?.close();
     this.host?.stopLoads();
     this.host?.recorder?.stop();
+    this.host?.midi?.stop();
     this.host = new BrowserHost(engine, this.ui, this.library);
     this.host.pictureUrls = new PictureUrls(engine, () => this.#documents());
     this.host.browserParts = runInBrowserPart;

@@ -18,6 +18,7 @@ import { fontStack, setPseudoFonts } from "./fonts.mjs";
 import { linkedUrl, NativeApp, systemMenus } from "./native.mjs";
 import { databaseText } from "../tools/database.mjs";
 import { BankMusic, PageMusic, readMidi, usesInstruments, usesSoundBanks } from "./music.mjs";
+import { PageMidi } from "./midi.mjs";
 import { PageRecorder, wavFile } from "./recording.mjs";
 import { PageSpeech } from "./speech.mjs";
 import { describeWindows, findShortcut } from "./backend.mjs";
@@ -2639,4 +2640,79 @@ test("REC-6: a WAV file of two channels", () => {
   const view = new DataView(file.buffer);
   assert.equal(file.length, 52);
   assert.deepEqual([44, 46, 48, 50].map((at) => view.getInt16(at, true)), [0, -32768, 32767, 0]);
+});
+
+/** A page with one MIDI port each way, joined: what goes out comes in. */
+function midiPage({ refuse = false } = {}) {
+  const seen = { asked: 0, closed: 0, sent: [] };
+  const input = Object.assign(new EventTarget(), { type: "input", name: "Keys", open: async () => {}, close: () => seen.closed++ });
+  const arrive = (data, timeStamp = 0) => input.dispatchEvent(Object.assign(new Event("midimessage"), { data: Uint8Array.from(data), at: timeStamp }));
+  const output = { type: "output", name: "Synth", open: async () => {}, close: () => seen.closed++, send: (data) => (seen.sent.push([...data]), arrive(data)) };
+  const requestMIDIAccess = async () => {
+    seen.asked++;
+    if (refuse) throw new Error("no");
+    return { inputs: new Map([["a", input]]), outputs: new Map([["b", output]]) };
+  };
+  return { seen, arrive, page: { navigator: { requestMIDIAccess } } };
+}
+
+test("MID-2 to MID-5, MID-7: MIDI in the page", async () => {
+  const { h, ui } = await host({});
+  const { seen, page } = midiPage();
+  h.midi = new PageMidi({ page });
+  await h.run(`put midiInputPorts() into tIns
+put tIns[1] && the number of elements of tIns
+put midiOpenInput(0) && midiOpenOutput("synth") && midiOpenOutput(5) && midiLastError()
+midiNoteOn 2, 1, 60, 64
+midiSend 2, numToByte(248)
+put midiPoll(1) into tEvents
+put the number of elements of tEvents && tEvents[1]["kind"] && tEvents[1]["data1"]
+put midiOpenVirtualInput("Me") && midiLastError()
+midiIgnoreTypes 1, true, false, true
+midiSend 2, numToByte(248)
+put midiPoll(1) into tEvents
+put tEvents[1]["kind"]
+midiClose 1
+midiClose 2
+get midiPoll(1)
+put midiLastError()`);
+  assert.deepEqual(ui.out, [
+    "Keys 1",
+    "1 2 0 There is no MIDI port 5",
+    "1 noteOn 60",
+    "0 A web page can't make virtual MIDI ports",
+    "system",
+    "There is no open MIDI port 1",
+  ]);
+  assert.deepEqual(seen.sent, [[144, 60, 64], [248], [248]]);
+  assert.equal(seen.asked, 1);
+  assert.equal(seen.closed, 2);
+});
+
+test("MID-6: a message that comes to the page is sent to the callback", async () => {
+  const { h, ui } = await host({});
+  const { arrive, page } = midiPage();
+  const midi = new PageMidi({ page, arrived: (event) => h.engine.hostEvent(event) });
+  h.midi = midi;
+  await h.run(`create button "Player"
+set the script of button "Player" to "on mouseUp; get midiOpenInput(0, " & quote & "gotMIDI" & quote & "); end mouseUp; on gotMIDI pPort, pEvent; put the short name of me && pPort && pEvent[" & quote & "data1" & quote & "]; end gotMIDI"
+send "mouseUp" to button "Player"`);
+  arrive([0x90, 60, 64]);
+  arrive([0x90, 62, 64]);
+  await h.tick();
+  assert.deepEqual(ui.out, ["Player 1 60", "Player 1 62"]);
+  midi.stop();
+  arrive([0x90, 64, 64]);
+  await h.tick();
+  assert.equal(ui.out.length, 2);
+});
+
+test("MID-3: MIDI that isn't allowed, or isn't there, says so", async () => {
+  for (const [page, want] of [[midiPage({ refuse: true }).page, /isn't allowed/], [{ navigator: {} }, /has no MIDI/]]) {
+    const { h, ui } = await host({});
+    h.midi = new PageMidi({ page });
+    await h.run("put midiOpenOutput(0)\nput midiLastError()");
+    assert.equal(ui.out[0], "0");
+    assert.match(ui.out[1], want);
+  }
 });

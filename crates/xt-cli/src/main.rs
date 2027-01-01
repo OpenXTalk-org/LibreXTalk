@@ -30,6 +30,8 @@ use xt_core::{
 struct StdoutHost {
     /// Recording sound (REC-6).
     recorder: xt_record::Recorder,
+    /// The MIDI ports open (MID-3).
+    midi: xt_midi_ports::Ports,
     /// Text to speech (TTS-1).
     speech: xt_speech::Speech,
     /// Web addresses, by the system's curl (URL-12).
@@ -468,6 +470,7 @@ impl Host for StdoutHost {
             xt_database::LIBRARY => self.databases.call(call),
             xt_midi::LIBRARY => self.music.call(call),
             xt_web::LIBRARY => self.web.call(call),
+            xt_midi_ports::LIBRARY => self.midi.call(call),
             xt_record::LIBRARY => {
                 if call.name == "startRecording" && !microphone_allowed() {
                     return Pending::Ready(Ok("The microphone isn't allowed".into()));
@@ -546,6 +549,7 @@ impl Host for StdoutHost {
     fn poll_events(&mut self) -> Vec<xt_core::HostEvent> {
         let mut events = self.sockets.poll();
         events.extend(self.processes.poll());
+        events.extend(self.midi.poll());
         events
     }
 
@@ -567,7 +571,14 @@ impl Host for StdoutHost {
     }
 
     fn expects_events(&self) -> bool {
-        self.sockets.expects_events() || self.processes.expects_events() || self.loads.is_busy()
+        self.sockets.expects_events()
+            || self.processes.expects_events()
+            || self.loads.is_busy()
+            || self.midi.expects_events()
+    }
+
+    fn event_pause(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(if self.midi.expects_events() { 2 } else { 20 })
     }
 
     /// Processes, `launch`, and standard input and output (STR-3 to
@@ -975,6 +986,7 @@ fn run_file(path: &str, arguments: Vec<String>, allow_shell: bool, warnings: boo
     let mut host = StdoutHost {
         speech: Default::default(),
         recorder: Default::default(),
+        midi: Default::default(),
         web: Default::default(),
         loads: Default::default(),
         music: Default::default(),
@@ -1091,6 +1103,7 @@ fn repl(max_level: u8) {
     let mut host = StdoutHost {
         speech: Default::default(),
         recorder: Default::default(),
+        midi: Default::default(),
         web: Default::default(),
         loads: Default::default(),
         music: Default::default(),
@@ -1331,6 +1344,7 @@ fn register_modules(interp: &mut Interpreter) {
     xt_midi::register(interp);
     xt_speech::register(interp);
     xt_record::register(interp);
+    xt_midi_ports::register(interp);
     #[cfg(feature = "databases")]
     xt_database::register(interp);
     // OUT-5: text outlines are an add-in a build may leave out (the
@@ -1447,6 +1461,7 @@ put url (tSite & "/behind") && the URLStatus of (tSite & "/behind") into tLoaded
         StdoutHost {
             speech: Default::default(),
             recorder: Default::default(),
+            midi: Default::default(),
             web: Default::default(),
             loads: Default::default(),
             music: Default::default(),
