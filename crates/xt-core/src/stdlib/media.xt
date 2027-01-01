@@ -343,6 +343,52 @@ on AVMIDIPlayerLoadURLs pFile, pBank
   AVMIDIPlayerLoad xtPathOfURL(pFile), xtPathOfURL(pBank)
 end AVMIDIPlayerLoadURLs
 
+on AVMIDIPlayerPlay
+  global gXtMusicStopTarget, gXtWatchingMusic
+  get xtStartMIDI()
+  if gXtMusicStopTarget is empty or gXtWatchingMusic is true then exit AVMIDIPlayerPlay
+  -- Only where the system has this player.
+  if the loadedExtensions contains "avmidiplay" then
+    put true into gXtWatchingMusic
+    send "xtWatchMusic" to gXtMusicStopTarget in 100 milliseconds
+  end if
+end AVMIDIPlayerPlay
+
+-- PLY-18: after AVMIDIPlayerInitCallback, this stack gets
+-- AVMIDIPlayerStopped when the music ends or is stopped.
+on AVMIDIPlayerInitCallback
+  global gXtMusicStopTarget, gXtWatchingMusic
+  -- A stack that was closed while its music played ended the watching.
+  if gXtMusicStopTarget is not empty and not exists(gXtMusicStopTarget) then
+    put empty into gXtMusicStopTarget
+    put false into gXtWatchingMusic
+  end if
+  if gXtMusicStopTarget is empty then put the long id of this stack into gXtMusicStopTarget
+end AVMIDIPlayerInitCallback
+
+on AVMIDIPlayerRemoveCallback
+  global gXtMusicStopTarget
+  put empty into gXtMusicStopTarget
+end AVMIDIPlayerRemoveCallback
+
+-- The extension's older name for both.
+on AVMIDIPlayerPlayWithCallback
+  AVMIDIPlayerInitCallback
+  AVMIDIPlayerPlay
+end AVMIDIPlayerPlayWithCallback
+
+-- The player doesn't tell when it ends, so it is asked ten times a second,
+-- only while it plays and only for a stack that wants to know.
+on xtWatchMusic
+  global gXtMusicStopTarget, gXtWatchingMusic
+  if gXtMusicStopTarget is not empty and AVMIDIPlayerIsPlaying() is true then
+    send "xtWatchMusic" to gXtMusicStopTarget in 100 milliseconds
+    exit xtWatchMusic
+  end if
+  put false into gXtWatchingMusic
+  if gXtMusicStopTarget is not empty and exists(gXtMusicStopTarget) then dispatch "AVMIDIPlayerStopped" to gXtMusicStopTarget
+end xtWatchMusic
+
 private function xtPathOfURL pURL
   if pURL begins with "file://" then return urlDecode(char 8 to -1 of pURL)
   return pURL

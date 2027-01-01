@@ -208,11 +208,33 @@ AVMIDIPlayerStop"#,
         band.asked,
         [
             "AVMIDIPlayerSetRate 1.0",
-            "AVMIDIPlayerPlay",
+            "xtStartMIDI",
             "AVMIDIPlayerDuration",
             "AVMIDIPlayerStop"
         ]
     );
+}
+
+#[test]
+fn ply_18_the_avmidiplayer_extensions_callback() {
+    // The stand-in player is never playing, so the music has ended at once.
+    let band = run(
+        true,
+        r#"on AVMIDIPlayerStopped
+  put "stopped"
+end AVMIDIPlayerStopped
+AVMIDIPlayerPlay
+wait 300 milliseconds with messages
+put "asked"
+AVMIDIPlayerPlayWithCallback
+AVMIDIPlayerPlay
+wait 300 milliseconds with messages
+AVMIDIPlayerRemoveCallback
+AVMIDIPlayerPlay
+wait 300 milliseconds with messages
+put "done""#,
+    );
+    assert_eq!(band.said, ["asked", "stopped", "done"]);
 }
 
 /// Scripts keep `playPMD` as it is written, and a library's own handlers
