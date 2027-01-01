@@ -1869,10 +1869,10 @@ put the short name of this stack && the number of lines of the openStacks",
     assert_eq!(
         out,
         [
-            "Edit Script\nEdit Card Script\nEdit Stack Script\nInspector\nCard Inspector\nStack Inspector\n-\nCut\nCopy\nPaste\nDuplicate\nClear\n-\nBring to Front\nSend to Back\nSay Names",
+            "Edit Script\nEdit Card Script\nEdit Stack Script\nInspector\nCard Inspector\nStack Inspector\n-\nCut\nCopy\nPaste\nDuplicate\nClear\n-\nBring to Front\nSend to Back\n-\n(Edit Points\n(Edit Fill Gradient\n(Edit Line Gradient\n(No Editing Handles\nSay Names",
             "button \"Go\"",
             "2",
-            "Send to Back",
+            "(No Editing Handles",
             "2",
             "Edit Script\nEdit Stack Script\nInspector\nCard Inspector\nStack Inspector",
             "Untitled 2"
@@ -2177,6 +2177,150 @@ put line 2 of the text of button \"View\" of stack \"Script Editor\""
             "false 178",
             "Line Numbers",
             "!cLine Numbers"
+        ]
+    );
+}
+
+#[test]
+fn edt_3_only_the_edited_group_is_shown_and_selected() {
+    // G, with a button in it, and buttons A and B on the card.
+    let inside = [(press(20.0, 110.0), false)];
+    let over_a = [(press(20.0, 20.0), false)];
+    assert_eq!(edit("start editing group \"G\"", &inside).0, vec!["In"]);
+    assert!(!edit("start editing group \"G\"", &over_a)
+        .0
+        .contains(&"A".to_string()));
+    let after = "start editing group \"G\"\nstop editing";
+    assert_eq!(edit(after, &inside).0, vec!["G"]);
+
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let setup = r#"create group "Long"
+set the rect of group "Long" to 10,10,110,60
+set the lockLoc of group "Long" to true
+set the vScrollbar of group "Long" to true
+create button "Far" in group "Long"
+set the rect of button "Far" to 20,300,80,320
+set the vScroll of group "Long" to 40
+create button "Out"
+select button "Out"
+start editing group "Long"
+put the number of lines of the selectedObjects"#;
+    interp.run_source(setup, &mut host).unwrap();
+    // What was selected outside the group isn't any more.
+    assert_eq!(host.out, ["0"]);
+    let shown = |interp: &Interpreter| {
+        let view = interp.view().unwrap();
+        let window = view.as_array().unwrap().get("windows").unwrap().clone();
+        let window = window.as_array().unwrap().get("1").unwrap().clone();
+        let window = window.as_array().unwrap();
+        let names: Vec<String> = window
+            .get("parts")
+            .and_then(|p| p.as_array())
+            .map(|parts| {
+                parts
+                    .iter()
+                    .filter_map(|(_, p)| {
+                        let props = p.as_array()?.get("props")?.as_array()?;
+                        Some(props.get("name")?.text().to_string())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let rect = window.get("editRect").map(|r| r.text().to_string());
+        (names, rect)
+    };
+    // On the card itself, so nothing clips or scrolls it.
+    assert_eq!(
+        shown(&interp),
+        (vec!["Far".to_string()], Some("10,10,110,60".to_string()))
+    );
+    interp.run_source("stop editing", &mut host).unwrap();
+    assert_eq!(
+        shown(&interp),
+        (vec!["Long".to_string(), "Out".to_string()], None)
+    );
+    // Another card, without the group, is whole.
+    let more = "start editing group \"Long\"\ncreate card\ncreate button \"New\"";
+    interp.run_source(more, &mut host).unwrap();
+    assert_eq!(shown(&interp), (vec!["New".to_string()], None));
+}
+
+#[test]
+fn edt_4_the_objects_menu_edits_a_group() {
+    let out = run(r#"create group "G"
+create button "In" in group "G"
+choose pointer tool
+select group "G"
+xtObjectMenu
+put ("Edit Group" is among the lines of the text of button "Items" of stack "Object Menu") && line 1 of the text of button "Items" of stack "Object Menu"
+xtPickObjectMenu "Edit Group"
+put the editBackground of this stack && (the selectedObjects is empty)
+select button "In"
+xtObjectMenu
+put ("Edit Group" is among the lines of the text of button "Items" of stack "Object Menu") && line 1 of the text of button "Items" of stack "Object Menu"
+xtPickObjectMenu "Stop Editing Group"
+put the editBackground of this stack
+xtObjectMenu
+put ("Edit Group" is among the lines of the text of button "Items" of stack "Object Menu") && line 1 of the text of button "Items" of stack "Object Menu""#);
+    assert_eq!(
+        out,
+        [
+            "true Edit Script",
+            "true true",
+            "false Stop Editing Group",
+            "false",
+            "false Edit Script",
+        ]
+    );
+}
+
+#[test]
+fn grc_33_the_objects_menu_sets_the_edit_mode_of_graphics() {
+    let out = run(r#"create graphic "P"
+set the style of graphic "P" to "polygon"
+set the points of graphic "P" to "10,10" & return & "60,10" & return & "40,50"
+create graphic "R"
+set the style of graphic "R" to "rectangle"
+set the fillGradient["type"] of graphic "R" to "linear"
+create button "B"
+choose pointer tool
+select graphic "P"
+show4
+xtPickObjectMenu "Edit Points"
+put the editMode of graphic "P"
+show4
+xtPickObjectMenu "Edit Points"
+put the editMode of graphic "P"
+select graphic "P" and graphic "R"
+show4
+xtPickObjectMenu "Edit Fill Gradient"
+put the editMode of graphic "P" && the editMode of graphic "R"
+xtPickObjectMenu "No Editing Handles"
+put the editMode of graphic "P" && the editMode of graphic "R"
+select graphic "P" and button "B"
+show4
+on show4
+  xtObjectMenu
+  get the text of button "Items" of stack "Object Menu"
+  replace return with "/" in it
+  put char (offset("Send to Back", it) + 15) to -1 of it
+end show4"#);
+    let menu = |points: &str, fill: &str, none: &str| {
+        format!("{points}Edit Points/{fill}Edit Fill Gradient/(Edit Line Gradient/{none}No Editing Handles")
+    };
+    assert_eq!(
+        out,
+        [
+            menu("!n", "(", "!c").as_str(),
+            "polygon",
+            menu("!c", "(", "!n").as_str(),
+            "none",
+            menu("!n", "!n", "!c").as_str(),
+            "none fillGradient",
+            "none none",
+            // Gray with anything else selected.
+            menu("(", "(", "(").as_str(),
         ]
     );
 }

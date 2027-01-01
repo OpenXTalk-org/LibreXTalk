@@ -490,7 +490,6 @@ answer folder "Where?"
 answer color with "red"
 answer colour
 answer effect
-answer record
 "#;
     let host = run_choosing(script, vec![]);
     assert_eq!(
@@ -502,7 +501,6 @@ answer record
             "AnswerColor||red|",
             "AnswerColor|||",
             "AnswerEffect|||",
-            "AnswerRecord|||",
         ]
     );
 }

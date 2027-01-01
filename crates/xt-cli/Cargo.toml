@@ -15,6 +15,8 @@ xt-compress = { path = "../xt-compress" }
 xt-image = { path = "../xt-image" }
 xt-xml = { path = "../xt-xml" }
 xt-midi = { path = "../xt-midi" }
+xt-record = { path = "../xt-record" }
+xt-midi-ports = { path = "../xt-midi-ports", default-features = false, features = ["system"] }
 xt-speech = { path = "../xt-speech" }
 xt-web = { path = "../xt-web" }
 # Optional (DB-1): SQLite is C, so this needs a C compiler; build with
@@ -28,6 +30,8 @@ rustyline = "18"
 
 # Add-in modules a build may leave out (OUT-5). On by default.
 [features]
-default = ["outlines", "databases"]
+default = ["outlines", "databases", "midi"]
 outlines = ["dep:xt-outline"]
 databases = ["dep:xt-database"]
+# Live MIDI (MID-10).
+midi = ["xt-midi-ports/ports"]

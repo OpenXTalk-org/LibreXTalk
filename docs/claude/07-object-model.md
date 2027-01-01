@@ -110,7 +110,9 @@
   DYN-1 (2026-12-31, from the New Features stack and OpenXTalk's Dictionary): in a stack whose `dynamicPaths` is true, a handler that has gone to another card also finds that card's, its backgrounds', and its stack's handlers, after its own path and before the libraries.
   Only for what a handler calls: messages the engine sends are not affected, and `pass` goes along it only from a handler found there.
   EDT-2 (maintainer, 2026-12-31, from OpenXTalk's Dictionary): `the editBackground` is each stack's (with none named, the current one's), never saved; while true, parts made or pasted with no owner named go on the card's first background, or its first group, or the card when it has neither.
-  EDT-1, now built: `start editing <group>` chooses that group, on cards that have it; `stop editing` ends it. Not yet: hiding the card's own parts meanwhile.
+  EDT-1, now built: `start editing <group>` chooses that group, on cards that have it; `stop editing` ends it.
+  EDT-3 (maintainer, 2027-01-01: isolated editing, for scrolling groups too): meanwhile the view gives the group's parts as the card's own, so nothing clips or scrolls them, and only they can be selected; what was selected outside is let go, and the page outlines the group's rect (`editRect`); `export snapshot` still draws the whole card; the group's fonts and colors stay, unlike OXT's.
+  EDT-4: the objects' menu has Edit Group and, first of all while one is edited, Stop Editing Group.
   EVT-26 (2026-12-26): `the mouseColor` is a snapshot of the one pixel under the pointer on the current card; empty off the card.
   TXT-9 (2026-12-26, from LiveCode's Dictionary): a field's `formattedText` has a return at each row's end and two for a real one, laid out by the page (`measurelines`); setting it unwraps. Not yet: a chunk's, and list bullets.
 - **Drag and drop (built 2026-11-29, DRG-1, DRG-2), names as remembered from LiveCode:**
@@ -411,6 +413,7 @@ A click's hilite (checkbox, radio button, family) is set through the page's queu
   GRC-31 (2026-12-20): `dashes`, `capStyle` (and `roundEnds`, derived from it), `joinStyle`, and `miterLimit` of a graphic, from OpenXTalk's Dictionary; defaults and odd values (a miterLimit below 1 is 1, dashes of 0 are none) observed in OXT-Beyond. A dashed rectangle, roundRect, or oval is drawn as SVG, as a browser's dashed border picks its own lengths. All of them, and the markers, are read from and written to OXT stack files. Not yet: the paint tools' global `dashes` and `roundEnds`.
   GRC-16 (2026-12-18): a graphic's `filled` (synonym `showFill`) is its `opaque`, false for a new graphic, as in OpenXTalk's dictionary; the global `the filled` stays the paint tools' setting; graphics are still drawn filled from their backColor alone, not yet from `opaque`.
   GRC-17 (maintainer, 2026-12-25: "the arrows line endings on ours looks much bigger than in OXT"; measured in OXT-Beyond 9.7.1 from the rects of 132 lines and seven pictures): an arrowhead's tip is `arrowSize + 2 + lineSize * (1 + arrowSize / 8)` pixels past the line's end, rounded down, and its two back corners are 0.707 of that, rounded down, behind the end and to each side; a line of size 0 has none.
+  GRC-33 (maintainer, 2027-01-01): the objects' menu (IDE-12) has Edit Points, Edit Fill Gradient, Edit Line Gradient, and No Editing Handles for their editMode: checked when all have it, off again when chosen then, and gray when anything but graphics is selected or none of them has anything for it to show.
   Before, it was ten fifths of the arrowSize times the lineSize, so at lineSize 5 it was twice as big as OXT's.
   A scrollbar has its own `numberFormat` (MetaCard).
 

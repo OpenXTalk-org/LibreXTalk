@@ -234,6 +234,10 @@ put the short name of button 1
 Stop
 ```
 
+## Working inside a group
+
+Right-click a group with the Pointer tool and choose Edit Group. Only what is in the group shows, each part can be moved by itself, and new controls go in the group. Parts of a scrolling group that were out of sight are all there, and a dashed outline shows the group's edges. Choose Stop Editing Group when you are done. In a script, use [`start editing`](../dictionary/start-editing.command.md) and `stop editing`.
+
 ## Showing, hiding, and deleting
 
 [`hide`](../dictionary/hide.command.md) and [`show`](../dictionary/show.command.md) set a control's [`visible`](../dictionary/visible.property.md); [`delete`](../dictionary/delete.command.md) takes it away for good.

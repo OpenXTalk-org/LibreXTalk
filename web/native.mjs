@@ -102,10 +102,13 @@ export class NativeApp {
     this.onMenu = () => {};
     /** Called when the real window moved, with its place (STA-9). */
     this.onPlace = () => {};
+    /** Called with a MIDI message that came in for a callback (MID-6). */
+    this.onMidi = () => {};
     page.xtNative = {
       reply: (id, answer) => this.#reply(id, answer),
       webProgress: (id, got, total) => this.#loads.get(id)?.(got, total),
       placed: (place) => this.onPlace(place),
+      midi: (...news) => this.onMidi(...news),
       windowMoved: (seq, content) => this.onWindowMoved(seq, content),
       windowFocused: (seq) => this.onWindowFocused(seq),
       windowCloseAsked: (seq) => this.onWindowCloseAsked(seq),

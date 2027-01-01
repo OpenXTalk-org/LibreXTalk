@@ -305,6 +305,8 @@ export class Screen {
     // The last engine's pictures go once the page no longer shows them.
     this.host?.pictureUrls?.close();
     this.host?.stopLoads();
+    this.host?.recorder?.stop();
+    this.host?.midi?.stop();
     this.host = new BrowserHost(engine, this.ui, this.library);
     this.host.pictureUrls = new PictureUrls(engine, () => this.#documents());
     this.host.browserParts = runInBrowserPart;

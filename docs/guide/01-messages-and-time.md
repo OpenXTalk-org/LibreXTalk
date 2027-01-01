@@ -193,6 +193,52 @@ Electric Grand Piano
 
 To hear them from a sound bank of your own, add `from soundBank "/path/to/Bank.sf2"`, or set [`the defaultSoundBank`](../dictionary/defaultSoundBank.property.md) once.
 
+## Recording sound
+
+[`record sound`](../dictionary/record-sound.command.md) listens to the microphone until [`stop recording`](../dictionary/stop-recording.command.md), and keeps the sound in the stack as an audioClip with the name you give. The person is asked first; if they say no, `the result` says so.
+
+```xtalk norun
+on mouseUp
+  if the recording then
+    stop recording
+    play audioClip "Take 1"
+  else
+    record sound "Take 1"
+    if the result is not empty then answer the result
+  end if
+end mouseUp
+```
+
+For music, `set the recordRate to 44.1` and `set the recordSampleSize to 16` first, or let the person choose with [`answer record`](../dictionary/answer-record.command.md). To get a file instead, write `record sound file "take.wav"`.
+
+## MIDI instruments
+
+A stack can play a synthesizer and hear a keyboard. [`midiOutputPorts`](../dictionary/midiOutputPorts.function.md) lists what is connected, and the first is port 0:
+
+```xtalk norun
+on mouseUp
+  put midiOpenOutput(0) into tPort
+  midiNoteOn tPort, 1, 60, 100
+  wait 500 milliseconds
+  midiNoteOff tPort, 1, 60, 64
+  midiClose tPort
+end mouseUp
+```
+
+To hear one, name a handler when you open the port; it is sent each message as it comes:
+
+```xtalk norun
+on openCard
+  get midiOpenInput(0, "gotMIDI")
+end openCard
+
+on gotMIDI pPort, pEvent
+  if pEvent["kind"] is "noteOn" then put pEvent["data1"] into field "Note"
+end gotMIDI
+```
+
+If a port can't be opened, the answer is 0 and [`midiLastError()`](../dictionary/midiLastError.function.md) says why. On a web page the browser asks the person first, and Safari has no MIDI.
+
 ## Speaking
 
 [`speak`](../dictionary/speak.command.md) reads text aloud with the voices your system or browser has. The script goes on while it speaks:

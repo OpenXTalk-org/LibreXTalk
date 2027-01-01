@@ -443,6 +443,15 @@ export class XtEngine {
   }
 
   /**
+   * A message from outside for an object, such as MIDI that came in
+   * (MID-6): `{target, message, args}`, the values as FGN-4 writes them.
+   * Call `tick` then, which sends it.
+   */
+  hostEvent(event) {
+    return this.#call("xt_host_event", JSON.stringify(event));
+  }
+
+  /**
    * The keys held down (KEY-4): `{shift, option, command, control,
    * capsLock}` as booleans and `keys`, an array of key codes.
    */

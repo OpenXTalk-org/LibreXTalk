@@ -272,16 +272,20 @@ Provisional rule IDs: DLG-1 (the forms), DLG-2 (`it` and `the result`), DLG-3 (c
 | `answer folder [prompt] [with folder]` | choose a folder | the path in `it` |
 | `answer color` / `answer colour` `[with "default"]` | color picker | the color in `it` |
 | `answer effect` | preview transition effects and pick one | the chosen visual-effect setting in `it` |
-| `answer record` | sound-recording settings | sets the recording parameters used to record the next `audioClip` (see below); today the host's reply goes in `it` |
+| `answer record` | sound-recording settings | sets how `record sound` records (REC-7, below) |
 
 Cancelling puts empty in `it` and `Cancel` in `the result`.
 The words are not reserved: `answer file` is the dialog only when the end of the line, `with`, `of`, or a prompt follows, so `answer file & "!"` still shows a variable named `file`.
-**Recording (maintainer's direction, 2026-11-27; not built):**
-`answer record` sets the parameters for recording sound, and a recording produces an `audioClip` built from them.
-Proposed shape: the dialog's choices are kept as global properties (`the recordFormat`, `the recordRate`, `the recordChannels`, `the recordSampleSize`), which scripts may also set; a recording command (for example `record sound "name"` ... `stop recording`) records through the `Host`, behind a microphone permission like shell access, and creates an `audioClip` in the current stack holding the sample data, format, channels, sample size, and rate.
-Those are the fields an OXT audio clip stores, so a recorded clip exports without loss.
-A headless host cannot record and reports an error.
-Needs binary values (clip data) and the generic `the NAME` resolution (5.3) first.
+**Recording (maintainer's direction, 2026-11-27; built 2027-01-01, REC-1 to REC-7):** `stdlib/recording.xt`, and a library outside the engine (FGN-1), `crates/xt-record`; `web/recording.mjs` in a page.
+REC-1: `record sound file <path>`, OpenXTalk's; the host keeps what the recording is for, so the engine holds nothing.
+REC-2: `the recordRate` (kHz, 22.05), `recordSampleSize` (8), `recordChannels` (1), `recordFormat` (`wave`), `recordCompression` (`raw `), and `recordInput` (`dflt`), with OXT's Dictionary's defaults; only WAV is written, and another format is a warning.
+REC-3: `record sound <name>`, ours, makes an audioClip; `stop recording` or `set the recording to false` ends it; a new recording ends, and keeps, the one before.
+REC-4: the person is asked for the microphone (maintainer, 2026-12-31: on all platforms): by macOS (`NSMicrophoneUsageDescription` in the app's Info.plist), by the browser, by the page in the app on other systems, and by `xt` at the terminal; no is an outcome in `the result`, not an error.
+REC-5: `the recordLoudness`, 0 to 100, is the loudest sample just now.
+REC-6: what records: `AVAudioRecorder` on macOS, else `arecord`, `parecord`, `pw-record`; the page takes the samples themselves, with the browser's telephone filters off; the WAV file is made plain again (`tidy_wav`), as a stopped program may not finish its sizes.
+Tried on the maintainer's Mac (macOS 15.8.5, 2027-01-01, with their permission): 3.16 seconds at 44.1 kHz and 16 bits, with a loudness, and nothing left in the temporary folder.
+REC-7: `answer record` is an ordinary `answer` with Voice, Music, and Stereo, in the standard library, so every host has it.
+Not built: Windows.
 
 **Visual effects (maintainer's direction, 2026-11-27; not built):**
 `answer effect` shows the available card-transition effects, lets the person preview them, and returns the chosen setting in `it` (empty and `Cancel` if cancelled).

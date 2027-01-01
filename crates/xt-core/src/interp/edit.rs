@@ -1398,7 +1398,9 @@ impl Interpreter {
         let mut out = Vec::new();
         if any || !self.is_on(card, "cantSelect") {
             let menubar = self.menubar_of(stack, card);
-            self.add_selectable(card, menubar, any, &mut out);
+            // EDT-3: only what is shown, the group's own parts.
+            let holder = self.edited_group_on(stack, card).unwrap_or(card);
+            self.add_selectable(holder, menubar, any, &mut out);
         }
         out
     }

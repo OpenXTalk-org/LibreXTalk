@@ -8,6 +8,7 @@ The IDE gets a stack for this, "Standalone App Settings" (STA-27), kept with the
 ## What is decided
 
 - **Add-in modules are Cargo features** (OUT-5, 2026-12-22): the first is `outlines` (text outlines, with the font reader `skrifa`, about 150 KB gzipped in the web engine).
+- Live MIDI (`midi`, MID-10, 2027-01-01) is the next, for desktop apps: a page uses the browser's own ports.
   A build without one still runs; a script that calls it gets an error naming what is missing, never a silent empty.
 - **One stack for both kinds of standalone** (maintainer, 2026-12-22): the same choices for a web page and a desktop app.
 

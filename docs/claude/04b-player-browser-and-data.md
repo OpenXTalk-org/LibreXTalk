@@ -347,6 +347,18 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   Later: standalone settings to choose each such module (automatic, always, never) and the banks to include.
 - **PLY-16:** `playPMD`, `PerformMusicData`, and each `playPMD_*` keep their names over `play`, last in the message path, so a loaded General Music library comes first; imports don't change scripts that use them.
 - **PLY-17:** the AVMIDIPlayer extension's commands are ours on macOS, and `the loadedExtensions` has its id there, so that library plays unchanged.
+- **Live MIDI (maintainer, 2026-12-31: midixt's names; built 2027-01-01, MID-1 to MID-8):** `stdlib/midi.xt`, and a library outside the engine (FGN-1), `crates/xt-midi-ports`; `web/midi.mjs` in a page.
+  MID-1: the library (`midiPorts`) carries raw messages only, with the crate `midir` 0.11.2 (MIT, from RtMidi's design); decoding and sending are xTalk, the same everywhere.
+  MID-2: `midiInputPorts` and `midiOutputPorts` give arrays from 1, ports count from 0; ours also opens one by name. On a Mac a thread of our own waits for news of ports, or the list would stay as it was at the start (seen on macOS 15).
+  MID-3: a failure gives 0 and `midiLastError`, never a script error.
+  MID-4: the senders hold values to what fits.
+  MID-5: the elements and kinds are those midixt 2's `midiDecode` gave in OXT-Beyond, run 2027-01-01.
+  MID-6 (ours): `midiOpenInput(port, callback)` sends `<callback> pPort, pEvent` to the object that opened it, by the callback standard. `xt` looks every 2 ms while such a port is open (a round trip took 2.9 ms on the maintainer's Mac); the app and pages are told at once, by `xt_host_event`.
+  MID-7: SysEx, time, and sensing are ignored until `midiIgnoreTypes` says otherwise, as in RtMidi.
+  MID-8: `midiVersion` is 2, and `midiLoadNativeLib` answers 1 and loads nothing.
+  MID-9 (maintainer, 2027-01-01: report a missing library when a port is asked for, rather than not start): on Linux `linux.rs` loads ALSA's library (`libasound.so.2`) with `dlopen` at the first use, and talks to its sequencer itself, as `midir` links it; virtual ports work there too.
+  MID-10 (maintainer, 2027-01-01: not every stack needs MIDI): the ports are the `midi` Cargo feature of `xt-cli` and `xt-app`, on by default; built without it, the handlers give 0 and `midiLastError` says so. Nothing is loaded, opened, or asked until a script uses one.
+  Not tried yet: Windows, Linux, real instruments, and the app's window on a Mac.
 - **revXML built (2026-12-26, XML-1 to XML-10), in the crate `xt-xml`** (native functions, LIB-6; its parser is hand-written, no dependency; the web engine grew by about 90 KB). Matched from the Dictionary and from OXT-Beyond 9.7.1's results.
   XML-1: `revXMLCreateTree`, `...WithNamespaces`, and both `...FromFile` (in `stdlib/xml.xt`, as native functions can't read files); UTF-8, UTF-16 by its byte order mark, and ISO-8859-1 by its first line.
   XML-2: spaces between elements are dropped until the element has had other text; `xml:space="preserve"` keeps them.

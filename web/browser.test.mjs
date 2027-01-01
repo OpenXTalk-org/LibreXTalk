@@ -72,6 +72,75 @@ async function waitForMessage(page, text, timeout = 5000) {
   );
 }
 
+test("a right click on a graphic shows and hides its editing handles (GRC-33)", { skip }, async () => {
+  const page = await pageWith(`hide message box
+create graphic "Tri"
+set the style of graphic "Tri" to "polygon"
+set the points of graphic "Tri" to "60,40" & return & "160,40" & return & "110,120"
+set the filled of graphic "Tri" to true
+choose pointer tool
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const pick = async (label) => {
+    const { x, y } = await page.eval(`(() => { const r = document.querySelector('[data-name="Tri"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 20 }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x, y, button: "right", clickCount: 1 });
+    await page.waitFor(`[...document.querySelectorAll(".xt-menu-label")].some((i) => i.textContent === "${label}")`, { what: "the menu" });
+    await page.click({ selector: ".xt-menu-item", text: label });
+  };
+  const handles = `document.querySelectorAll(".xt-point").length`;
+  await pick("Edit Points");
+  await page.waitFor(`${handles} === 3`, { what: "a handle at each point" });
+  await pick("Edit Points");
+  await page.waitFor(`${handles} === 0`, { what: "no handles" });
+});
+
+test("only the group being edited is shown, whole, and its parts can be moved (EDT-3, EDT-4)", { skip }, async () => {
+  const page = await pageWith(`hide message box
+create stack "Work"
+set the rect of stack "Work" to 40,60,440,260
+create button "Out"
+set the rect of button "Out" to 200,20,300,50
+create group "Long"
+set the rect of group "Long" to 20,20,150,70
+set the lockLoc of group "Long" to true
+set the vScrollbar of group "Long" to true
+create button "Far" in group "Long"
+set the rect of button "Far" to 30,130,110,160
+start editing group "Long"
+choose pointer tool
+put "ready"`);
+  await waitForMessage(page, "ready");
+  // On the card itself, so nothing cuts it off below the group's rect.
+  assert.equal(await page.eval(`document.querySelector('[data-name="Far"]').parentElement.classList.contains("xt-card")`), true);
+  assert.equal(await page.eval(`!!document.querySelector('[data-name="Out"]')`), false);
+  assert.equal(await page.eval(`document.querySelector(".xt-edit-rect").style.height`), "50px");
+  const before = await page.eval(`document.querySelector('[data-name="Far"]').getBoundingClientRect().left`);
+  await page.drag('[data-name="Far"]', 40, 0);
+  await page.waitFor(`document.querySelector('[data-name="Far"]').getBoundingClientRect().left > ${before} + 20`, { what: "the button moved" });
+  const { x, y } = await page.eval(`(() => { const r = document.querySelector('[data-name="Far"]').getBoundingClientRect(); return { x: r.left + 20, y: r.top + 10 }; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x, y, button: "right", clickCount: 1 });
+  await page.waitFor(`[...document.querySelectorAll(".xt-menu-label")].some((i) => i.textContent === "Stop Editing Group")`, { what: "the menu" });
+  await page.click({ selector: ".xt-menu-item", text: "Stop Editing Group" });
+  await page.waitFor(`!!document.querySelector('[data-name="Out"]') && !document.querySelector(".xt-edit-rect")`, { what: "the whole card" });
+});
+
+test("sound is recorded from Chrome's beeping stand-in for a microphone (REC-6)", { skip }, async () => {
+  const page = await pageWith(`set the recordRate to 16
+set the recordSampleSize to 16
+record sound "Beeps"
+put "started:" & the result
+put 0 into tLoudest
+repeat 15 times
+  wait 100 milliseconds
+  put max(tLoudest, the recordLoudness) into tLoudest
+end repeat
+stop recording
+put the text of audioClip "Beeps" into tSound
+put "heard:" && (tLoudest > 0) && byte 1 to 4 of tSound && (length(tSound) > 30000) && (length(tSound) < 80000)`);
+  await waitForMessage(page, "started:");
+  await waitForMessage(page, "heard: true RIFF true true");
+});
+
 test("a script pauses at a breakpoint, and the Debugger's buttons carry it on (DBG-16)", { skip }, async () => {
   const page = await pageWith(`
 create stack "Work"
@@ -5021,7 +5090,7 @@ put "set up"`);
   await waitForMessage(page, 'button "Go"');
   // The field has no such item; Edit Script opens its script.
   await rightClick('[data-name="Note"]');
-  await page.waitFor(`${items}.endsWith("Send to Back")`, { what: "the field's menu" });
+  await page.waitFor(`${items}.endsWith("No Editing Handles")`, { what: "the field's menu" });
   await page.click({ selector: ".xt-menu-item", text: "Edit Script" });
   await page.waitFor(`document.querySelector('[data-name="Tabs"]')?.textContent.includes('field "Note"')`, { what: "its script" });
   // IDE-14: the editor is for typing in, though the Pointer tool is chosen.

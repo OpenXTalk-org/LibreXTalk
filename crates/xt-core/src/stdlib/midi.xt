@@ -1,0 +1,200 @@
+-- Live MIDI (MID-1 to MID-8): messages to and from the keyboards,
+-- synthesizers, and programs on this computer. The handlers are those of
+-- Seth Morrow's midixt for OpenXTalk, from its documentation. The ports are
+-- the host's: its library "midiPorts" (crates/xt-midi-ports, web/midi.mjs)
+-- carries raw messages only, so what they mean is said once, here.
+
+-- MID-2: the names by number, from 1, as a list from a LiveCode Builder
+-- library is. Port 0 is the first.
+function midiInputPorts
+  return xtMidiList("in")
+end midiInputPorts
+
+function midiOutputPorts
+  return xtMidiList("out")
+end midiOutputPorts
+
+private function xtMidiList pKind
+  local tNames, tList
+  put xtMidiPorts(pKind) into tNames
+  put empty into tList
+  if tNames is empty then return tList
+  repeat with i = 1 to the number of lines of tNames
+    put line i of tNames into tList[i]
+  end repeat
+  return tList
+end xtMidiList
+
+-- MID-3: a port's number, or 0, and then midiLastError says why.
+function midiOpenOutput pIndex
+  return xtMidiOpen("out", pIndex, empty, empty)
+end midiOpenOutput
+
+function midiOpenVirtualOutput pName
+  if pName is empty then put "libreXTalk Out" into pName
+  return xtMidiOpen("virtualOut", pName, empty, empty)
+end midiOpenVirtualOutput
+
+-- MID-6: with a callback, which midixt doesn't have, each message is sent
+-- to the object that opened the port and nobody need poll.
+function midiOpenInput pIndex, pCallback
+  return xtMidiOpen("in", pIndex, xtMidiCaller(the executionContexts), pCallback)
+end midiOpenInput
+
+function midiOpenVirtualInput pName, pCallback
+  if pName is empty then put "libreXTalk In" into pName
+  return xtMidiOpen("virtualIn", pName, xtMidiCaller(the executionContexts), pCallback)
+end midiOpenVirtualInput
+
+-- The object whose script is running: the last context's, without its
+-- handler and line. A plain script has none, so the card hears.
+private function xtMidiCaller pContexts
+  local tObject
+  put the last line of pContexts into tObject
+  if tObject is empty then return the long id of this card
+  delete item -2 to -1 of tObject
+  if there is no tObject then return the long id of this card
+  return the long id of tObject
+end xtMidiCaller
+
+command midiClose pHandle
+  get xtMidiClose(pHandle)
+end midiClose
+
+-- MID-4. Channels are 1 to 16, and values past what fits are held to it,
+-- as a stray bit there would make another message of it.
+command midiSend pHandle, pBytes
+  get xtMidiSend(pHandle, pBytes)
+end midiSend
+
+command midiNoteOn pHandle, pChannel, pNote, pVelocity
+  get xtMidiSend(pHandle, xtMidiBytes(144, pChannel, pNote, pVelocity))
+end midiNoteOn
+
+command midiNoteOff pHandle, pChannel, pNote, pVelocity
+  get xtMidiSend(pHandle, xtMidiBytes(128, pChannel, pNote, pVelocity))
+end midiNoteOff
+
+command midiControlChange pHandle, pChannel, pController, pValue
+  get xtMidiSend(pHandle, xtMidiBytes(176, pChannel, pController, pValue))
+end midiControlChange
+
+command midiProgramChange pHandle, pChannel, pProgram
+  get xtMidiSend(pHandle, xtMidiBytes(192, pChannel, pProgram))
+end midiProgramChange
+
+command midiChannelPressure pHandle, pChannel, pValue
+  get xtMidiSend(pHandle, xtMidiBytes(208, pChannel, pValue))
+end midiChannelPressure
+
+command midiPitchBend pHandle, pChannel, pValue14bit
+  local tBend
+  put xtMidiWithin(pValue14bit, 0, 16383) into tBend
+  get xtMidiSend(pHandle, xtMidiBytes(224, pChannel, tBend mod 128, tBend div 128))
+end midiPitchBend
+
+private function xtMidiWithin pValue, pLow, pHigh
+  if pValue is not a number then return pLow
+  return max(pLow, min(pHigh, round(pValue)))
+end xtMidiWithin
+
+private function xtMidiBytes pKind, pChannel, pData1, pData2
+  local tBytes
+  put numToByte(pKind + xtMidiWithin(pChannel, 1, 16) - 1) & numToByte(xtMidiWithin(pData1, 0, 127)) into tBytes
+  if the paramCount > 3 then put numToByte(xtMidiWithin(pData2, 0, 127)) after tBytes
+  return tBytes
+end xtMidiBytes
+
+-- MID-5: what came in since the last time, oldest first, by number from 1.
+function midiPoll pHandle
+  local tLines, tEvents, tCount
+  put xtMidiWaiting(pHandle) into tLines
+  put empty into tEvents
+  put 0 into tCount
+  repeat for each line tLine in tLines
+    add 1 to tCount
+    put xtMidiEvent(base64Decode(word 2 of tLine), word 1 of tLine) into tEvents[tCount]
+  end repeat
+  return tEvents
+end midiPoll
+
+function midiDecode pBytes
+  return xtMidiEvent(pBytes, 0)
+end midiDecode
+
+-- The elements and words of midixt 2's midiDecode, seen in OXT-Beyond
+-- (2027-01-01): a note on with no velocity is a note off, and everything
+-- from F1 up is "system".
+private function xtMidiEvent pBytes, pDelta
+  local tStatus, tEvent
+  put 0 into tStatus
+  if pBytes is not empty then put byteToNum(byte 1 of pBytes) into tStatus
+  put 0 into tEvent["data1"]
+  put 0 into tEvent["data2"]
+  if the number of bytes of pBytes > 1 then put byteToNum(byte 2 of pBytes) into tEvent["data1"]
+  if the number of bytes of pBytes > 2 then put byteToNum(byte 3 of pBytes) into tEvent["data2"]
+  put tStatus mod 16 + 1 into tEvent["channel"]
+  switch tStatus div 16
+    case 8
+      put "noteOff" into tEvent["kind"]
+      break
+    case 9
+      if tEvent["data2"] is 0 then put "noteOff" into tEvent["kind"]
+      else put "noteOn" into tEvent["kind"]
+      break
+    case 10
+      put "polyAftertouch" into tEvent["kind"]
+      break
+    case 11
+      put "controlChange" into tEvent["kind"]
+      break
+    case 12
+      put "programChange" into tEvent["kind"]
+      break
+    case 13
+      put "channelPressure" into tEvent["kind"]
+      break
+    case 14
+      put "pitchBend" into tEvent["kind"]
+      put tEvent["data1"] + 128 * tEvent["data2"] into tEvent["value14"]
+      break
+    case 15
+      if tStatus is 240 then put "sysex" into tEvent["kind"]
+      else put "system" into tEvent["kind"]
+      put 0 into tEvent["channel"]
+      break
+    default
+      put "other" into tEvent["kind"]
+  end switch
+  put pBytes into tEvent["bytes"]
+  put pDelta into tEvent["delta"]
+  return tEvent
+end xtMidiEvent
+
+-- The host's word that a message came (MID-6).
+on xtMidiArrived pCallback, pHandle, pDelta, pBytes
+  dispatch pCallback to the target with pHandle, xtMidiEvent(base64Decode(pBytes), pDelta)
+end xtMidiArrived
+
+-- MID-7: all three are ignored until this says otherwise.
+command midiIgnoreTypes pHandle, pSysex, pTime, pSense
+  get xtMidiIgnore(pHandle, pSysex is true, pTime is true, pSense is true)
+end midiIgnoreTypes
+
+function midiLastError
+  return xtMidiError()
+end midiLastError
+
+-- MID-8: midixt's own library isn't needed, so there is nothing to load and
+-- nothing to go wrong. Its version is the one these handlers are like.
+function midiVersion
+  return 2
+end midiVersion
+
+function midiLoadNativeLib pPath
+  return 1
+end midiLoadNativeLib
+
+function midiLoadNativeLibError
+  return empty
+end midiLoadNativeLibError

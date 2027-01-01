@@ -32,6 +32,9 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `the movie`, `the movies` | MetaCard / LiveCode 1.0 | The videoClip `play` is playing, or `done` | built | PLY-12 |
 | `play pause`, `play resume`, `play step forward`, `play step back` | MetaCard / LiveCode 1.0 | Pause, resume, or step a videoClip `play` started | planned (with videoClips shown as pictures) | PLY-3 |
 | `looping`, `playRate`, `playLoudness`, `showController`, `callbacks`, `currentTime`, `duration` | MetaCard / LiveCode 1.0 (player) | How a player plays, and where it is | built | PLY-1, PLY-4 |
+| `record sound file`, `stop recording`, `the recording`, `recordLoudness` | MetaCard / LiveCode 1.1 (OXT Dictionary) | Record from the microphone | built, not on Windows | REC-1, REC-3, REC-5 |
+| `answer record`, `recordRate`, `recordSampleSize`, `recordChannels`, `recordFormat`, `recordCompression`, `recordInput` | LiveCode 2.0 (OXT Dictionary) | How sound is recorded | built; only WAV, without compression | REC-2, REC-7 |
+| `record sound <name>` | libreXTalk | Record into a new audioClip | built | REC-3 |
 | `tracks`, `enabledTracks` | MetaCard / LiveCode 1.0 (player) | A QuickTime movie's tracks, and which play | not planned yet (browsers don't list tracks the same way) | PLY-3 |
 | `pan`, `tilt`, `zoom`, `nodes`, `currentNode`, `hotSpots`, `constraints`, `hotSpotClicked` | MetaCard / LiveCode 1.0 (player) | QuickTime VR panoramas | not planned (QuickTime VR is gone) | PLY-3 |
 | `playDestination`, `dontRefresh`, `movieControllerID`, `alwaysBuffer` of a player | MetaCard / LiveCode 1.0 | Where sound goes, redrawing, the QuickTime controller, an offscreen buffer | not planned (QuickTime-specific or no effect in a browser) | PLY-3 |
@@ -184,6 +187,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `play ... with instrument ... from soundBank ... on channel ...`, `the defaultSoundBank`, `soundBanks`, `gsInstrumentNumber` | libreXTalk (the maintainer, 2026-12-27) | Notes with a General MIDI instrument, a bank, and a channel | built (macOS and web pages; elsewhere our own voices) | PLY-15, SBK-7 |
 | `playPMD`, `PerformMusicData`, `playPMD_*`, `gsInstrumentNames`, `gsPatchNumToName`, `midiNoteNumToName`, `midiNoteNameToNum` | UDI's PlayPMD; the maintainer's General Music library | Notes with an instrument, a tempo, and a bank in any order; instrument and note names | built | PLY-15, PLY-16 |
 | `AVMIDIPlayerLoad`, `AVMIDIPlayerPlay`, ... | The maintainer's AVMIDIPlayer extension for OpenXTalk | macOS's MIDI player | built (macOS; no callbacks) | PLY-17 |
+| `midiOutputPorts`, `midiOpenOutput`, `midiNoteOn`, `midiPoll`, `midiDecode`, ... | Seth Morrow's midixt 2 (`org.openxtalk.library.midi`), in OXT-Beyond | Live MIDI in and out | built; the callback of `midiOpenInput` is ours | MID-1 to MID-8 |
 | `fillGradient`, `strokeGradient` | LC, OXT | A graphic's gradients: arrays of settings, drawn by the page (GRD-1 to GRD-5) | built | |
 | `foreGradient`, `backGradient`, `hiliteGradient`, `borderGradient`, `topGradient`, `bottomGradient`, `shadowGradient`, `focusGradient` | libreXTalk | A gradient for each color slot, where a pattern could go (GRD-1) | built (backGradient drawn; foreGradient fills field and button text) | GRD-9 |
 | `dropShadow`, `innerShadow`, `outerGlow`, `innerGlow`, `colorOverlay` | LC, OXT | Graphic effects: arrays of settings, drawn as SVG filters (FX-1 to FX-5) | built | |

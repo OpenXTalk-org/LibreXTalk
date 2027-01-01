@@ -357,7 +357,6 @@ impl Host for WebHost {
             DialogForm::AnswerProgram => "answer program",
             DialogForm::AnswerColor => "answer color",
             DialogForm::AnswerEffect => "answer effect",
-            DialogForm::AnswerRecord => "answer record",
         };
         self.later(Json::object([
             ("kind", Json::from("dialog")),
@@ -616,6 +615,8 @@ impl Default for Engine {
         xt_midi::register(&mut interp);
         xt_database::register(&mut interp);
         xt_speech::register(&mut interp);
+        xt_record::register(&mut interp);
+        xt_midi_ports::register(&mut interp);
         // OUT-5: text outlines are an add-in a build may leave out (the
         // `outlines` feature); without it, `textOutlines` says so.
         #[cfg(feature = "outlines")]
@@ -1354,6 +1355,25 @@ impl Engine {
         }
     }
 
+    /// A message from outside (MID-6): `{"target", "message", "args"}`, the
+    /// values as `foreign::to_wire` writes them. The page then calls `run`.
+    pub fn host_event(&mut self, request: &str) -> String {
+        let event = parse_request(request).and_then(|r| {
+            Ok(xt_core::HostEvent {
+                target: field(&r, "target")?,
+                message: field(&r, "message")?,
+                args: foreign::from_wire(&field(&r, "args")?)?,
+            })
+        });
+        match event {
+            Ok(event) => {
+                self.interp.host_event(event);
+                self.answer("set", None)
+            }
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// The page's sound ended (SND-2): the input is its name. A sound
     /// started since then keeps playing.
     pub fn sound_done(&mut self, name: &str) -> String {
@@ -1913,6 +1933,12 @@ pub extern "C" fn xt_debugging() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_web_news() -> i32 {
     call(|engine, text| engine.web_news(text))
+}
+
+/// A message from outside for an object (MID-6).
+#[no_mangle]
+pub extern "C" fn xt_host_event() -> i32 {
+    call(|engine, text| engine.host_event(text))
 }
 
 /// A sound the page played has ended: the input is its name (SND-2).

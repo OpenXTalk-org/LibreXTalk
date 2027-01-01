@@ -1254,6 +1254,23 @@ function buildCard(doc, card, parts, events, editing = false, creating = "", pai
     const url = gradientUrl(doc, card.gradient, { left: 0, top: 0, width: card.width, height: card.height });
     if (url) cardEl.style.background = `url("${url}") 0 0 / 100% 100% no-repeat, ${card.background || "transparent"}`;
   }
+  // EDT-3: where the group being edited is, as its parts aren't cut off there.
+  if (card.editRect) {
+    const [left, top, right, bottom] = card.editRect.split(",").map(Number);
+    const outline = doc.createElement("div");
+    outline.className = "xt-edit-rect";
+    Object.assign(outline.style, {
+      position: "absolute",
+      boxSizing: "border-box",
+      left: `${left}px`,
+      top: `${top}px`,
+      width: `${right - left}px`,
+      height: `${bottom - top}px`,
+      border: "1px dashed #8888",
+      pointerEvents: "none",
+    });
+    cardEl.append(outline);
+  }
   if (card.color) cardEl.style.color = card.color;
   if (card.appearance) cardEl.style.colorScheme = card.appearance;
   // Before edit mode's Option-press (EDM-13), which a double one replaces.
@@ -2827,6 +2844,7 @@ export function describeWindows(view) {
           width: content.width,
           height: content.height,
           name: w.card?.props?.name ?? "",
+          ...(w.editRect ? { editRect: w.editRect } : {}),
           // Drawn at both scales; a card with its own sits in a viewport
           // the size of the window's content (WIN-32, WIN-33).
           ...(scale * cardScale !== 1 ? { scale: scale * cardScale } : {}),

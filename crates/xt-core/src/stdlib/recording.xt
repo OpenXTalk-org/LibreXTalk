@@ -1,0 +1,81 @@
+-- Recording sound (REC-1 to REC-6): `record sound file "x.wav"`, which is
+-- OpenXTalk's, `record sound "name"`, which makes an audioClip, and `stop
+-- recording`. The microphone is the host's: its library "recording"
+-- (crates/xt-record, web/recording.mjs) records, keeps what the recording is
+-- for, and gives the sound back as a WAV file's bytes.
+
+-- pKind is "file" or "clip". The host asks the person for the microphone
+-- and the script waits for the answer; a refusal is an outcome, not an
+-- error, so it goes in the result (REC-4).
+on xtRecordSound pKind, pName
+  local tProblem, tFile, tClip
+  if pName is empty then throw "record sound: it needs a name"
+  -- One at a time: a new one ends, and keeps, the one before.
+  if the recording then stop recording
+  if word 1 of the recordFormat is not among the items of "wave,wav" then xtWarn "record sound: this is recorded as wave, as libreXTalk doesn't write" && the recordFormat
+  if pKind is "file" then put pName into tFile
+  else put pName into tClip
+  put startRecording(tFile, tClip, round(the recordRate * 1000), the recordChannels, the recordSampleSize, the recordInput) into tProblem
+  return tProblem
+end xtRecordSound
+
+-- REC-3: nothing to stop is no error, as with `play stop`.
+on xtStopRecording
+  local tFor, tData, tClip
+  put recordingTarget() into tFor
+  if tFor is empty then return empty
+  put stopRecording() into tData
+  if tData is empty then return "nothing was recorded"
+  if line 1 of tFor is "file" then
+    put tData into url ("binfile:" & line 2 to -1 of tFor)
+    return the result
+  end if
+  create audioClip (line 2 to -1 of tFor)
+  put it into tClip
+  set the text of tClip to tData
+  return empty
+end xtStopRecording
+
+function recording
+  return recordingTarget() is not empty
+end recording
+
+-- REC-3: `set the recording to false` stops it; true can't say what to
+-- record, so it is only right while something is being recorded.
+on xtSetRecording pOn
+  if pOn is not true and pOn is not false then throw "The recording is true or false, not" && quote & pOn & quote
+  if pOn is false then
+    stop recording
+  else if not the recording then
+    throw "set the recording: use record sound to start one"
+  end if
+end xtSetRecording
+
+-- REC-7: `answer record`. Cancelled, it changes nothing.
+on xtAnswerRecord
+  answer "How should sound be recorded?" & return & "Voice: 22.05 kHz, 8-bit, mono" & return & "Music: 44.1 kHz, 16-bit, mono" & return & "Stereo: 44.1 kHz, 16-bit, stereo" with "Cancel" or "Voice" or "Music" or "Stereo"
+  if it is "Cancel" or it is empty then return "Cancel"
+  set the recordRate to item 1 of xtRecordAs(it)
+  set the recordSampleSize to item 2 of xtRecordAs(it)
+  set the recordChannels to item 3 of xtRecordAs(it)
+  return empty
+end xtAnswerRecord
+
+private function xtRecordAs pChoice
+  switch pChoice
+    case "Voice"
+      return "22.05,8,1"
+    case "Music"
+      return "44.1,16,1"
+    default
+      return "44.1,16,2"
+  end switch
+end xtRecordAs
+
+function recordFormats
+  return "wave"
+end recordFormats
+
+function recordCompressionTypes
+  return "raw "
+end recordCompressionTypes

@@ -428,8 +428,6 @@ pub enum DialogForm {
     AnswerColor,
     /// `answer effect`: choose a visual effect.
     AnswerEffect,
-    /// `answer record`: choose sound-recording settings.
-    AnswerRecord,
 }
 
 /// How to pick one object of a kind.
