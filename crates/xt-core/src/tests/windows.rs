@@ -4284,6 +4284,29 @@ hypercard\t8538\tMagnify\t<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\"
 hypercard\t2002\tBill\t<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\" viewBox=\"0 0 32 32\"><path d=\"M0 0h3v3z\"/></svg>";
 
 #[test]
+fn ide_30_an_icon_numbered_below_0_is_renumbered_only_outside_hypercard_stacks() {
+    // IMG-25: an ordinary stack can't hold the number, so its button gets
+    // the one the copy has.
+    let out = run("create stack \"Jam\"\n\
+         set the HCAddressing of stack \"Jam\" to true\n\
+         create button \"B\"\n\
+         create image \"P\"\n\
+         set the svgXML of image \"P\" to \"<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/>\"\n\
+         set the id of image \"P\" to -3970\n\
+         put the long id of image \"P\" into p\n\
+         create stack \"New\"\n\
+         create button \"B\"\n\
+         create stack \"Old\"\n\
+         set the HCAddressing of stack \"Old\" to true\n\
+         create button \"B\"\n\
+         repeat for each item s in \"New,Old\"\n\
+         xtPictureAsIcon p, the long id of button \"B\" of stack s\n\
+         put the icon of button \"B\" of stack s && the id of image 1 of card 1 of stack \"Resources\" of stack s\n\
+         end repeat");
+    assert_eq!(out, ["200001 200001", "-3970 -3970"]);
+}
+
+#[test]
 fn hci_4_metacards_pictures_stand_in_for_the_alert_icons() {
     let node = |kind: &str, id: i64, props: &[(&str, &str)]| crate::PartNode {
         kind: kind.to_string(),

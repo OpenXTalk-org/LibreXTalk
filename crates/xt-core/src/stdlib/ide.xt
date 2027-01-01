@@ -503,7 +503,8 @@ command xtPictureAsIcon pPicture, pButton, pId
   if tId is empty then
     put pId into tId
     if tId is empty then put the short id of pPicture into tId
-    if tId is not an integer or (tId >= 0 and tId <= 1000) or xtImageIdUsed(tId, tMain) then
+    -- Only a stack from HyperCard holds a number below 0 (IMG-25).
+    if tId is not an integer or (tId <= 1000 and not (tId < 0 and the HCAddressing of tMain)) or xtImageIdUsed(tId, tMain) then
       put 200001 into tId
       repeat while xtImageIdUsed(tId, tMain)
         add 1 to tId

@@ -101,13 +101,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (existsSync(join(folder, "names.tsv"))) {
     for (const line of readFileSync(join(folder, "names.tsv"), "utf8").split(/\r?\n/)) {
       const [number, name] = line.split("\t");
-      if (name && /^\d+$/.test(number)) names.set(Number(number), name.trim());
+      if (name && /^-?\d+$/.test(number)) names.set(Number(number), name.trim());
     }
   }
   const rows = [];
   for (const file of readdirSync(folder)) {
     if (!file.endsWith(".svg") || leave.includes(file)) continue;
-    const m = /^(\d+)(?:\s+-\s*(.*?))?\s*\.svg$/.exec(file);
+    // The Mac system's own are below 0: "-3970 - Font Suitcase.svg".
+    const m = /^(-?\d+)(?:\s+-\s*(.*?))?\s*\.svg$/.exec(file);
     if (!m) throw new Error(`${file}: its name doesn't start with a number`);
     rows.push([Number(m[1]), names.get(Number(m[1])) ?? (m[2] ?? "").replace(/\s+/g, " "), readFileSync(join(folder, file), "utf8")]);
   }
