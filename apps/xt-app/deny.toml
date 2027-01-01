@@ -382,8 +382,8 @@ allow = [
     "socket2@0.6.7",
     "subtle@2.6.1",
     "untrusted@0.9.0",
-    "xt-sockets@26.0.0-beta.4",
-    "xt-tls@26.0.0-beta.4",
+    "xt-sockets",
+    "xt-tls",
     "zeroize@1.9.2",
 ]
 
