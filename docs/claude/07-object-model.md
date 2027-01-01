@@ -105,7 +105,10 @@
   SEL-21 (2026-12-26, from LiveCode's Dictionary): `the selectedLoc` and `the foundLoc` are the top left of the first character, in the card's coordinates; the page measures it (`measurechar` in the `measure` request), and without one it is estimated.
   SEL-22 (2026-12-31, from Apple's New Features stack): an empty line number, `select line empty of field 1`, selects nothing, and a list field lets go of its line.
   SEL-23 (2026-12-31, same stack): `select line n of <menu button>`, `select last line of` it: sets its menuHistory (and an option menu's label) without a `menuPick`; 0 and empty choose no line.
+  `select line n of` a list field sets its hilitedLine, as a click does.
   SEL-24 (2026-12-31, same stack): `the selectedButton of family 1 of <card>`; on another card, the answer names it.
+  DYN-1 (2026-12-31, from the New Features stack and OpenXTalk's Dictionary): in a stack whose `dynamicPaths` is true, a handler that has gone to another card also finds that card's, its backgrounds', and its stack's handlers, after its own path and before the libraries.
+  Only for what a handler calls: messages the engine sends are not affected, and `pass` goes along it only from a handler found there.
   EVT-26 (2026-12-26): `the mouseColor` is a snapshot of the one pixel under the pointer on the current card; empty off the card.
   TXT-9 (2026-12-26, from LiveCode's Dictionary): a field's `formattedText` has a return at each row's end and two for a real one, laid out by the page (`measurelines`); setting it unwraps. Not yet: a chunk's, and list bullets.
 - **Drag and drop (built 2026-11-29, DRG-1, DRG-2), names as remembered from LiveCode:**

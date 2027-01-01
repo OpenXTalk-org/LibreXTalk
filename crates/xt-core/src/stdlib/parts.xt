@@ -35,6 +35,7 @@ part stack plural stacks, windows synonyms window, wd
   -- HyperCard's way to refer to controls (OBJ-31): `field 1` is on the
   -- background, and `button 1` on the card.
   property HCAddressing default false type boolean
+  property dynamicPaths default false type boolean
   -- The person can't change it with the mouse (EDM-2).
   property cantModify default false type boolean
   property cantDelete default false type boolean

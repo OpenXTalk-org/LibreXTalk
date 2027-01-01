@@ -131,6 +131,7 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   CUR-1: `the cursor` is in the view while a handler runs or `the lockCursor` is true; the page sets it apart from the drawing, so a cursor never redraws a card; `the defaultCursor` is for cards.
   CUR-2: names are the system's cursors, `busy` turns at each set, and a number is an image of the card's stack, then MetaCard's, then other stacks'.
   CUR-3: an image's `hotSpot`, kept in OXT files (two u16 after its picture).
+  CUR-4 (2026-12-31, maintainer reported a cursor that kept spinning): a script that stops with an error lets go of the cursor and the locks at once, as one that ends does; before, they stayed until another script ran.
   MetaCard's patterns: 137 to 240 are in its IDE too, in the Patterns stack, so that license covers those (corrected 2026-12-20; PAT-5); its Brushes stack has 101 to 136. The rest, up to 300, are only in the engine, and not ours.
   Icon ids that name no image in the stack (often LiveCode's own icon set) are kept and listed in the notes.
   **Substacks (2026-12-02, SUB-1 to SUB-3):** a substack is a stack whose parent is its mainstack (not one of its children, so cards and controls are found and counted as before): messages go on from it to the mainstack; `the mainStack` (settable, by name) and `the substacks`; saving one saves its mainstack's file, where it is a nested `<xt-stack>` after the mainstack's own objects; opening loads it without opening it; deleting the mainstack deletes it; no substacks of substacks.
@@ -162,6 +163,7 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   MHC-29 (2026-12-24): each `snd` header's base note and loop go into its WAV's `smpl` chunk (MED-3); the maintainer's Monty Python Sounds stacks mark their speech as note 72 with no loop.
   MHC-30 (2026-12-31, from Apple's New Features stack): `show groups` and `hide groups` call the stand-ins `xtShowGroups` and `xtHideGroups` (`stdlib/externals.xt`), which do nothing: the gray line under grouped text isn't drawn.
   MHC-31 (2026-12-31, same stack): `the heapSpace` is always 2147483647; stacks only ask whether there is enough.
+  Imported stacks have `dynamicPaths` true (DYN-1), as in OpenXTalk.
   Pictures (2026-12-23, MHC-19): `PICT` resources become images in a "Pictures" substack, a card each; `xt_image::decode_pict` reads QuickDraw pictures (versions 1 and 2, bitmaps, pixel maps, QuickTime JPEG, shapes); text isn't drawn and is noted.
   HyperCard 1.x stacks (2026-12-24, MHC-21) and HyperCard IIGS stacks (2026-12-24, MHC-26: the Mac's blocks little-endian; cards, parts, texts, and scripts; MHC-28: their 640-mode pictures in their color sets), the latter also straight from a ProDOS disk image (`.po`, `.2mg`, MAF-21).
   Not yet: styled text, palettes (`PLTE`) and other resources, IIGS parts' colors and resources, and some HyperTalk forms their scripts use.

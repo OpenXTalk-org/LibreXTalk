@@ -94,7 +94,6 @@ dragimage
 dragimageoffset
 dragspeed
 duration
-dynamicpaths
 editbackground
 editbg
 editbkgnd

@@ -2138,6 +2138,11 @@ impl Interpreter {
         if outcome.is_err() {
             self.abort();
             self.unlock_clipboard(host);
+            // No handler is running now either: the locks and the cursor
+            // end here (CUR-4), or a script that failed after `set the
+            // cursor to watch` left it spinning until another script ran.
+            self.drop_locks();
+            self.free_cursor();
         }
         outcome
     }
@@ -2352,10 +2357,7 @@ impl Interpreter {
                     }
                     // CUR-1: with no handler running, the cursor is what
                     // the pointer is over again, unless it is locked.
-                    let locked = self.hints.get("lockcursor");
-                    if !locked.is_some_and(|v| v.eq_ignore_ascii_case("true")) {
-                        self.hints.remove("cursor");
-                    }
+                    self.free_cursor();
                     // Events the host has for us (SCK-2) are due at once.
                     for event in host.poll_events() {
                         if let Ok(target) = self.world.lookup_ref(&event.target) {
@@ -6567,6 +6569,12 @@ impl Interpreter {
                             return Ok(Flow::Continue);
                         }
                         let from = to_index(&from)?;
+                        // A list shows its line by its hilitedLine, as a
+                        // click sets it (LFD-4).
+                        if one_line && from > 0 && self.is_list_field(field) {
+                            self.world
+                                .set_prop(field, "hilitedline", &from.to_string())?;
+                        }
                         let to = match to {
                             Some(t) => to_index(&t)?,
                             None => from,
@@ -7365,10 +7373,13 @@ impl Interpreter {
         // statements it starts at the current card, like the message box does.
         let me = self.frames.last().and_then(|f| f.me);
         let base = me.or(self.world.current_card);
+        let dynamic = me.map(|me| self.dynamic_path(me)).unwrap_or_default();
         // A function call finds only functions, and a command only commands
         // (HND-21).
         let find = |key: &str| match base {
-            Some(start) => self.find_handler(start, key, None),
+            Some(start) => self
+                .find_handler_from(start, key, None, &dynamic)
+                .map(|(owner, handler, _)| (owner, handler)),
             None => self.loose_or_library(key),
         };
         let key = if wants_value {
@@ -7902,8 +7913,31 @@ impl Interpreter {
         name: &str,
         after: Option<ObjId>,
     ) -> Option<(Option<ObjId>, Rc<Handler>)> {
-        self.find_handler_from(start, name, after.map(|a| (a, usize::MAX, None)))
+        self.find_handler_from(start, name, after.map(|a| (a, usize::MAX, None)), &[])
             .map(|(owner, handler, _)| (owner, handler))
+    }
+
+    /// DYN-1: in a stack whose dynamicPaths is true, as one imported from
+    /// HyperCard, a handler that went to another card also finds the
+    /// handlers of the card it is on now: that card, its backgrounds, and
+    /// its stack come after the objects of its own path. What is on both
+    /// is only on the first, so `pass` never goes round.
+    fn dynamic_path(&self, start: ObjId) -> Vec<ObjId> {
+        let on = self.world.stack_of(start).is_some_and(|s| {
+            self.world
+                .get_prop(s, "dynamicpaths")
+                .is_ok_and(|v| v == "true")
+        });
+        let Some(card) = self.world.current_card.filter(|_| on) else {
+            return Vec::new();
+        };
+        let own = self.world.path(start);
+        if own.contains(&card) {
+            return Vec::new();
+        }
+        let mut path = self.world.path(card);
+        path.retain(|o| !own.contains(o));
+        path
     }
 
     /// The message path with part definitions (PRT-5): at each object, its
@@ -7918,12 +7952,14 @@ impl Interpreter {
         start: ObjId,
         name: &str,
         after: Option<(ObjId, usize, Option<Zone>)>,
+        dynamic: &[ObjId],
     ) -> Option<(Option<ObjId>, Rc<Handler>, Option<Zone>)> {
-        self.find_handler_named(start, name, after).or_else(|| {
-            // A LiveCode name with no handler of its own goes to ours (LCN-1).
-            let ours = compat_name(name)?;
-            self.find_handler_named(start, ours, after)
-        })
+        self.find_handler_named(start, name, after, dynamic)
+            .or_else(|| {
+                // A LiveCode name with no handler of its own goes to ours (LCN-1).
+                let ours = compat_name(name)?;
+                self.find_handler_named(start, ours, after, dynamic)
+            })
     }
 
     fn find_handler_named(
@@ -7931,6 +7967,7 @@ impl Interpreter {
         start: ObjId,
         name: &str,
         after: Option<(ObjId, usize, Option<Zone>)>,
+        dynamic: &[ObjId],
     ) -> Option<(Option<ObjId>, Rc<Handler>, Option<Zone>)> {
         let lname = name.to_lowercase();
         // The handler in one table, unless it is private.
@@ -7941,6 +7978,7 @@ impl Interpreter {
         let path: Vec<(Zone, ObjId)> = [
             (Zone::Front, latest_first(&self.front_scripts)),
             (Zone::Objects, self.world.path(start)),
+            (Zone::Objects, dynamic.to_vec()),
             (Zone::Libraries, latest_first(&self.using)),
             (Zone::Back, latest_first(&self.back_scripts)),
         ]
@@ -9095,8 +9133,13 @@ impl Interpreter {
             // Go on from the stop after this handler: an instance's own
             // script passes to its part definition (PRT-5).
             let stop = self.stop_after(owner, &key, &passing);
+            // DYN-1: a handler found on the dynamic path passes along it.
+            let mut dynamic = self.dynamic_path(target);
+            if !dynamic.contains(&owner) {
+                dynamic.clear();
+            }
             if let Some((new_owner, handler, zone)) =
-                self.find_handler_from(target, &key, Some((owner, stop, zone)))
+                self.find_handler_from(target, &key, Some((owner, stop, zone)), &dynamic)
             {
                 let depth = self.frames.len();
                 self.push_handler_frame(handler, args, new_owner, Some(target), wants_value)?;
@@ -15747,6 +15790,19 @@ impl Interpreter {
     /// OpenXTalk (LCK-4), and the moves held start. True when that gave
     /// something to run.
     fn end_locks(&mut self) -> Result<bool, XtError> {
+        self.drop_locks();
+        self.start_held_moves()
+    }
+
+    /// CUR-1: the cursor is what the pointer is over again, unless locked.
+    fn free_cursor(&mut self) {
+        let locked = self.hints.get("lockcursor");
+        if !locked.is_some_and(|v| v.eq_ignore_ascii_case("true")) {
+            self.hints.remove("cursor");
+        }
+    }
+
+    fn drop_locks(&mut self) {
         self.lock_screen = false;
         self.lock_messages = false;
         for lock in ["lockmoves", "lockrecent", "lockmenus", "lockerrordialogs"] {
@@ -15754,7 +15810,6 @@ impl Interpreter {
         }
         self.held_menus.clear();
         self.error_locker = None;
-        self.start_held_moves()
     }
 
     /// Start the moves made while moves were locked (LCK-5). The standard

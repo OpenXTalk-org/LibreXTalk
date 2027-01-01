@@ -60,6 +60,9 @@ pub fn stack(stak: Stak, floor: i64) -> PartNode {
     };
     // HyperCard's addressing: `field 1` is a card field (OBJ-30).
     set(&mut node, "hcaddressing", "true");
+    // And its message path: a handler that goes to another card finds that
+    // card's handlers too (DYN-1).
+    set(&mut node, "dynamicpaths", "true");
     // VER-6: `the version of this stack`, HyperCard's five items; the fifth,
     // when it was last changed, isn't in the file, so it is left empty.
     let versions: Vec<String> = stak.versions.iter().map(|v| format!("{v:08X}")).collect();

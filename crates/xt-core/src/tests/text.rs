@@ -1798,11 +1798,12 @@ put the selectedText
 select line empty of field "F"
 put "[" & the selectedText & "]"
 set the listBehavior of field "F" to true
-set the hilitedLine of field "F" to 2
+select line 2 of field "F"
+put the hilitedLine of field "F"
 select line empty of field "F"
 put "[" & the hilitedLine of field "F" & "]"
 "#;
-    assert_eq!(run(script), ["b", "[]", "[]"]);
+    assert_eq!(run(script), ["b", "[]", "2", "[]"]);
 }
 
 // SEL-23: a menu button's line, which shows without a menuPick.
