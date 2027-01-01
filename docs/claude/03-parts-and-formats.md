@@ -170,6 +170,7 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   HCI-3: the Image Library has them as "HyperCard Icons", searched by name too (`xtPackName`); one dropped on a button keeps its number.
   HCI-4 (maintainer, 2027-01-01): buttons with icon 1 or 2, the Mac system's note and caution alerts, get MetaCard's pictures 997 and 995 under those numbers, in color; one drawn for the number in the HyperCard set wins.
   Only a button's own icon asks for them, not a number in a script, where 1 and 2 are mostly button numbers.
+  OXT-Beyond 9.7.1 (observed 2027-01-01) lets an image have the ids 1, 2, and 766, which its Dictionary reserves, and a button's icon with that number shows the image; so they need no new numbers when saved for it.
   The palette's hidden image is found by its id (2027-01-01): 13 of the icons have no name but their number, and placing one failed halfway and left the palette stuck ("There is no image Carrier").
   Sounds (2026-12-23, MHC-18): `snd ` resources become the stack's audioClips (WAV: 8- and 16-bit, mu-law; MACE and IMA noted, not decoded).
   MHC-29 (2026-12-24): each `snd` header's base note and loop go into its WAV's `smpl` chunk (MED-3); the maintainer's Monty Python Sounds stacks mark their speech as note 72 with no loop.
