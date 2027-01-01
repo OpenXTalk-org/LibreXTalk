@@ -40,6 +40,14 @@ function pureColors(svg) {
   });
 }
 
+/**
+ * 14.700000000000001 is a sum's rounding: three decimals are far finer than
+ * a pixel. One stays after the point, as what follows can begin with ".5".
+ */
+function shortNumbers(svg) {
+  return svg.replace(/\d*\.\d{7,}/g, (n) => Number(n).toFixed(3).replace(/(\.\d+?)0+$/, "$1"));
+}
+
 /** Only the drawing, 32 by 32 as HyperCard's icons are. */
 export function cleaned(svg) {
   let s = svg
@@ -57,7 +65,7 @@ export function cleaned(svg) {
     before = s;
     s = s.replace(/<(g|defs)\b[^>]*>\s*<\/\1>|<(?:g|defs)\b[^>]*\/>/g, "");
   }
-  s = pureColors(s);
+  s = shortNumbers(pureColors(s));
   const root = /^<svg\b[^>]*>/.exec(s)?.[0];
   const box = root && /viewBox="([^"]+)"/.exec(root)?.[1];
   if (!box) throw new Error("it isn't an SVG file with a viewBox");
