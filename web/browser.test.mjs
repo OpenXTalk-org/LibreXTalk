@@ -3995,7 +3995,7 @@ put tSaid`);
   await waitForMessage(page, "181 HyperCard Icons 125 Bill's Rolo");
   await page.click('[data-name="Search"] textarea, textarea[data-name="Search"], input[data-name="Search"]');
   await page.send("Input.insertText", { text: "white home" });
-  await page.waitFor(`document.querySelector('[data-name="cell 1"]')?.title === "20098 White Home"`, { what: "the icons found by name" });
+  await page.waitFor(`document.querySelector('[data-name="cell 1"]')?.dataset.toolTip === "20098 White Home"`, { what: "the icons found by name" });
   if (process.env.XT_SHOT) {
     const { data } = await page.send("Page.captureScreenshot", { format: "png" });
     writeFileSync(`${process.env.XT_SHOT}-hci.png`, Buffer.from(data, "base64"));
@@ -4179,7 +4179,7 @@ put "set up"`);
   await dragTo("SVG Icon Browser", "Glyph", spot, 0);
   await tell("0 5 ");
   await dragTo("Color Swatches", "swatch 30", [560, 260], 0);
-  const color = (await page.eval(`${win("Color Swatches")}.document.querySelector('[data-name="swatch 30"]').title`)).match(/\d+,\d+,\d+/)[0];
+  const color = (await page.eval(`${win("Color Swatches")}.document.querySelector('[data-name="swatch 30"]').dataset.toolTip`)).match(/\d+,\d+,\d+/)[0];
   await tell(`0 5 ${color}`);
   await dragTo("Color Swatches", "swatch none", [560, 260], 60);
   await tell("0 5 ");
@@ -6114,7 +6114,7 @@ test("in the native IDE, the Tour's window replaces the first stack's, which sta
     ),
   );
   const page = await browser.open(pathToFileURL(file).href);
-  const windows = `sent.filter((m) => m.op === "stackWindow" || m.op === "closeStackWindow").map((m) => m.op + " " + (m.title ?? m.seq))`;
+  const windows = `sent.filter((m) => m.op === "stackWindow" || m.op === "closeStackWindow").map((m) => m.op + " " + (m.dataset.toolTip ?? m.seq))`;
   await page.waitFor(`${windows}.includes("stackWindow Tour")`, { what: "the Tour's window" });
   // Long enough for a late focus to have done its harm.
   await new Promise((r) => setTimeout(r, 1500));
@@ -6201,7 +6201,7 @@ put "set up"`);
   );
   const page = await browser.open(url);
   await waitForMessage(page, "set up");
-  const told = (title) => `sent.findLast((m) => m.op === "stackWindow" && m.title === ${JSON.stringify(title)})`;
+  const told = (title) => `sent.findLast((m) => m.op === "stackWindow" && m.dataset.toolTip === ${JSON.stringify(title)})`;
   await page.waitFor(`${told("Tools")} && ${told("Main")}`, { what: "the app to hear of the windows" });
   assert.equal(await page.eval(`${told("Tools")}.kind`), "palette");
   assert.equal(await page.eval(`${told("Main")}.kind`), "normal");
@@ -6227,7 +6227,7 @@ put "set up"`);
   await page.waitFor(`${told("Main")}.content === "130,150,340,200"`, { what: "Main to take the last size" });
   // The app sends each size as a script of its own, faster than a stack may
   // answer them: those that wait are skipped, not worked out in turn.
-  const sizes = `sent.filter((m) => m.op === "stackWindow" && m.title === "Main").length`;
+  const sizes = `sent.filter((m) => m.op === "stackWindow" && m.dataset.toolTip === "Main").length`;
   const sizesBefore = await page.eval(sizes);
   await page.eval(`(() => { const { port1, port2 } = new MessageChannel(); port1.onmessage = ({ data: w }) => xtNative.windowMoved(${await page.eval(seq("Main"))}, "130,150," + w + ",200"); for (let w = 341; w <= 380; w++) port2.postMessage(w); })()`);
   await page.waitFor(`${told("Main")}.content === "130,150,380,200"`, { what: "Main to take the last of many sizes" });
@@ -6236,7 +6236,7 @@ put "set up"`);
   // A stack that puts its size back on a resize (the Tools palette fitting
   // itself to its tools) tells the app again, though it told it that size
   // before.
-  const toolsSent = `sent.filter((m) => m.op === "stackWindow" && m.title === "Tools").length`;
+  const toolsSent = `sent.filter((m) => m.op === "stackWindow" && m.dataset.toolTip === "Tools").length`;
   const before = await page.eval(toolsSent);
   await page.eval(`xtNative.windowMoved(${await page.eval(seq("Tools"))}, "500,120,260,180")`);
   await page.waitFor(`${toolsSent} > ${before} && ${told("Tools")}.content === "500,120,200,100"`, { what: "Tools to put its size back" });
@@ -6288,7 +6288,7 @@ put the rect of stack "Show"`);
   const page = await browser.open(url);
   await waitForMessage(page, "1400,0,2400,800");
   assert.ok((await messages(page)).includes("1000,800"), "resizeStack has the second screen's size");
-  const told = `sent.findLast((m) => m.op === "stackWindow" && m.title === "Show")`;
+  const told = `sent.findLast((m) => m.op === "stackWindow" && m.dataset.toolTip === "Show")`;
   await page.waitFor(`${told}.kind === "fullscreen"`, { what: "the app to be asked" });
   assert.equal(await page.eval(`${told}.content`), "1400,0,1000,800");
   // A place the app reports on the way doesn't move the stack.
@@ -6347,7 +6347,7 @@ put "done"`);
   // the Message Box's, which `put` shows.
   const palettes = await page.eval(`new Set(sent.filter((m) => m.op === "stackWindow" && m.kind === "palette").map((m) => m.seq)).size`);
   assert.equal(await page.eval("panels"), palettes);
-  const windows = JSON.parse(await page.eval(`JSON.stringify(sent.filter((m) => m.op === "stackWindow" && m.title === "Later").map((m) => [m.seq, m.kind]))`));
+  const windows = JSON.parse(await page.eval(`JSON.stringify(sent.filter((m) => m.op === "stackWindow" && m.dataset.toolTip === "Later").map((m) => [m.seq, m.kind]))`));
   const [first, last] = [windows[0][0], windows.at(-1)[0]];
   assert.deepEqual(windows[0], [first, "normal"]);
   assert.notEqual(last, first);
@@ -6410,7 +6410,7 @@ put "set up"`);
   );
   const page = await browser.open(url);
   await waitForMessage(page, "set up");
-  const told = (title) => `sent.findLast((m) => m.op === "stackWindow" && m.title === ${JSON.stringify(title)})`;
+  const told = (title) => `sent.findLast((m) => m.op === "stackWindow" && m.dataset.toolTip === ${JSON.stringify(title)})`;
   await page.waitFor(told("Main"), { what: "Main's window" });
   const count = `sent.filter((m) => m.op === "closeStackWindow").length`;
   const shown = async () => {
@@ -7399,7 +7399,7 @@ send "edit" to this card in 700 milliseconds`);
     window.ipc = { postMessage(text) {
       let req;
       try { req = JSON.parse(text); } catch { return; }
-      if (req.op === "menubar") window.edits.push(req.menus.find((m) => m.title === "Edit")?.objects === true);
+      if (req.op === "menubar") window.edits.push(req.menus.find((m) => m.dataset.toolTip === "Edit")?.objects === true);
       if (req.id) queueMicrotask(() => xtNative.reply(req.id, { ok: false, error: "no" }));
     } };
   </script>`,
@@ -7433,13 +7433,13 @@ test("in a native app, the Windows menu lists the windows, and the View menu che
       if (req.op === "menubar") { window.menus = req.menus; window.sent++; }
       if (req.id) queueMicrotask(() => xtNative.reply(req.id, { ok: false, error: "no" }));
     } };
-    window.listed = (title) => (window.menus.find((m) => m.title === title)?.items ?? []).map((i) => (i.separator ? "-" : (i.checked === true || i.checked === "true" ? "*" : "") + i.label));
+    window.listed = (title) => (window.menus.find((m) => m.dataset.toolTip === title)?.items ?? []).map((i) => (i.separator ? "-" : (i.checked === true || i.checked === "true" ? "*" : "") + i.label));
   </script>`,
     ),
   );
   const page = await browser.open(pathToFileURL(file).href);
   const pick = (title, label) =>
-    page.eval(`(() => { const m = menus.find((m) => m.title === ${JSON.stringify(title)}); const i = m.items.find((i) => i.label === ${JSON.stringify(label)}); xtNative.menu(m.ref, String(i.line)); return 0; })()`);
+    page.eval(`(() => { const m = menus.find((m) => m.dataset.toolTip === ${JSON.stringify(title)}); const i = m.items.find((i) => i.label === ${JSON.stringify(label)}); xtNative.menu(m.ref, String(i.line)); return 0; })()`);
   await page.waitFor(`listed("Windows").includes("*Tour")`, { what: "the Tour in the Windows menu", timeout: 10000 });
   await pick("File", "New Stack");
   await page.waitFor(`listed("Windows").includes("*Untitled 1") && listed("Windows").includes("Tour")`, { what: "the new stack in front, and the Tour" });
@@ -8557,8 +8557,8 @@ put ready
   await waitForMessage(page, "ready");
   await page.click('[aria-label="Close Message Box"]');
   // SWL-6: a swatch's tooltip names its color when the engine knows a name.
-  assert.equal(await page.eval(`document.querySelector('[data-name="swatch 1"]').title`), "black (0,0,0)");
-  assert.equal(await page.eval(`document.querySelector('[data-name="swatch 2"]').title`), "0,0,51");
+  assert.equal(await page.eval(`document.querySelector('[data-name="swatch 1"]').dataset.toolTip`), "black (0,0,0)");
+  assert.equal(await page.eval(`document.querySelector('[data-name="swatch 2"]').dataset.toolTip`), "0,0,51");
   const box = (name) => page.eval(`(() => { const r = document.querySelector('[data-name="${name}"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
   const bg = (name) => `getComputedStyle(document.querySelector('[data-name="${name}"]')).backgroundColor`;
   // A Web Safe swatch; the color it shows is the one it gives.
@@ -8612,7 +8612,7 @@ choose ${tool} tool`);
     await page.mouse("mouseReleased", x, y);
     await new Promise((r) => setTimeout(r, 300));
   };
-  const rgb = async (swatch) => (await page.eval(`document.querySelector('[data-name="${swatch}"]').title`)).match(/\d+,\d+,\d+/)[0];
+  const rgb = async (swatch) => (await page.eval(`document.querySelector('[data-name="${swatch}"]').dataset.toolTip`)).match(/\d+,\d+,\d+/)[0];
   const tell = async (expected) => {
     await page.eval("xtUi.puts.length = 0");
     await page.click('[data-name="Tell"]');
@@ -8790,7 +8790,7 @@ put ready
   const menu = `document.querySelector(".xt-stack-menu")`;
   await page.click('[data-name="sw shape brushshape"]');
   await page.waitFor(`${menu}?.querySelectorAll('[data-name^="picture "]').length === 48`, { what: "MetaCard's 36 and the tonal 12" });
-  assert.equal(await page.eval(`${menu}.querySelector('[data-name="shape 210003"]').title`), "bristle fan");
+  assert.equal(await page.eval(`${menu}.querySelector('[data-name="shape 210003"]').dataset.toolTip`), "bristle fan");
   if (process.env.XT_SHOT) {
     const { data } = await page.send("Page.captureScreenshot", { format: "png" });
     writeFileSync(`${process.env.XT_SHOT}-brush-menu-${look}.png`, Buffer.from(data, "base64"));
@@ -8807,7 +8807,7 @@ test("the Tour's Brushes card paints with a tonal brush clicked there, partly co
   await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
   await page.click(`.xt-top [data-link="Brushes"]`);
   await page.waitFor(`document.querySelector('[data-name="tonal 210012"]')?.src?.startsWith("data:")`, { what: "the Brushes card" });
-  assert.equal(await page.eval(`document.querySelector('[data-name="tonal 210002"]').title`), "charcoal (210002)");
+  assert.equal(await page.eval(`document.querySelector('[data-name="tonal 210002"]').dataset.toolTip`), "charcoal (210002)");
   await page.click('[data-name="tonal 210002"]');
   await new Promise((r) => setTimeout(r, 300));
   const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector('[data-name="Canvas"]').getBoundingClientRect())`));
@@ -8851,7 +8851,7 @@ put ready
     await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the Lists menu" });
     await page.click({ selector: ".xt-menu-item", text: item });
   };
-  const tip = (n) => `document.querySelector('[data-name="swatch ${n}"]')?.title`;
+  const tip = (n) => `document.querySelector('[data-name="swatch ${n}"]')?.dataset.toolTip`;
   // After a short list the menu still shows every list (BTN-13's menuLines).
   await pick("Grays");
   await pick("CSS2 Web Colors");
@@ -9174,7 +9174,7 @@ dispatch "swatchesShowKind" to stack "Color Swatches" with "Gradients"
 put the cGradient of graphic "gradient 35" of stack "Color Swatches"
 `);
   await waitForMessage(page, "Dawn|linear|0,26,26,77,255;0.4,128,64,77,255;0.6,230,102,77,255;0.8,243,166,115,255;1,255,230,153,255");
-  assert.equal(await page.eval(`document.querySelector('[data-name="gradient 35"]')?.title`), "Dawn");
+  assert.equal(await page.eval(`document.querySelector('[data-name="gradient 35"]')?.dataset.toolTip`), "Dawn");
 });
 
 test("a part gone from under the mouse is left before the next is entered", { skip }, async () => {
