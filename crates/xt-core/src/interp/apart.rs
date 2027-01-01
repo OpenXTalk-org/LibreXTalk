@@ -32,6 +32,8 @@ pub(super) struct Apart {
     /// The view being made, or the last one made. Holding a picture here
     /// copies nothing: it is the image's own data, shared.
     now: Vec<(u64, Rc<Bytes>)>,
+    /// Those given since `start_log`, for a description that is kept.
+    log: Vec<(u64, Rc<Bytes>)>,
 }
 
 impl Apart {
@@ -58,7 +60,33 @@ impl Apart {
         if !self.now.iter().any(|(n, _)| *n == number) {
             self.now.push((number, bytes.clone()));
         }
+        self.log.push((number, bytes.clone()));
         Some(format!("{ADDRESS}{number}"))
+    }
+
+    pub(super) fn from(&self) -> Option<usize> {
+        self.from
+    }
+
+    pub(super) fn is_giving(&self) -> bool {
+        self.giving
+    }
+
+    pub(super) fn start_log(&mut self) {
+        self.log.clear();
+    }
+
+    pub(super) fn take_log(&mut self) -> Vec<(u64, Rc<Bytes>)> {
+        std::mem::take(&mut self.log)
+    }
+
+    /// Give the pictures of a kept description (BKD-6) by their numbers.
+    pub(super) fn give_again(&mut self, pictures: &[(u64, Rc<Bytes>)]) {
+        for (number, bytes) in pictures {
+            if !self.now.iter().any(|(n, _)| n == number) {
+                self.now.push((*number, bytes.clone()));
+            }
+        }
     }
 }
 

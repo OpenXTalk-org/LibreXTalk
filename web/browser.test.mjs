@@ -144,7 +144,7 @@ ${make("Rough", false, 20)}${make("Smooth", true, 120)}put "ready"`);
 test("Alt and a button's mnemonic click it, but not on a Mac (BTN-24)", { skip }, async () => {
   const page = await pageWith(`create button "Save it"
 set the mnemonic of button "Save it" to 3
-set the script of button "Save it" to "on mouseUp" & return & "global gTimes" & return & "add 1 to gTimes" & return & "put gTimes" & return & "end mouseUp"
+set the script of button "Save it" to "on mouseUp" & return & "global gTimes" & return & "add 1 to gTimes" & return & "set the label of me to" && quote & "Save it" & quote && "& gTimes" & return & "put gTimes" & return & "end mouseUp"
 create field "F"
 set the rect of field "F" to 10,100,200,160
 put "ready"`);
@@ -157,7 +157,7 @@ put "ready"`);
   await press();
   assert.deepEqual(await messages(page), ["ready"]);
   await on("Win32");
-  // Any change draws the button again.
+  // A change to the button draws it again (BKD-8).
   await page.click('[data-name="Save it"]');
   await waitForMessage(page, "1");
   await page.waitFor(`${letter} === "v"`, { what: "the underlined letter" });
@@ -181,6 +181,44 @@ put "ready"`);
   assert.equal(await page.eval(shown), 0);
   await page.eval(`window.dispatchEvent(new Event("focus")); 0`);
   assert.equal(await page.eval(shown), before);
+});
+
+test("a control that changes in a group is drawn again alone (BKD-8)", { skip }, async () => {
+  const page = await pageWith(`create group "Outer"
+create group "Inner" in group "Outer"
+create button "One" in group "Inner"
+set the rect of button "One" to 20,80,120,104
+create button "Two" in group "Inner"
+set the rect of button "Two" to 20,120,120,144
+create button "Go"
+set the rect of button "Go" to 200,80,260,104
+set the script of button "Go" to "on mouseUp" & return & "send change to me in 400 milliseconds" & return & "end mouseUp" & return & "on change" & return & "set the label of button 1 of group 1 of group 1 to 42" & return & "end change"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const at = (name) => page.eval(`(({ x, y, width }) => [x, y, width])(document.querySelector('[data-name="${name}"]').getBoundingClientRect())`);
+  const place = await at("One");
+  await page.click('[data-name="Go"]');
+  // After the click's own drawing.
+  await new Promise((r) => setTimeout(r, 150));
+  await page.eval(`window.kept = ["Two", "Inner", "Go"].map((n) => document.querySelector('[data-name="' + n + '"]')); window.first = document.querySelector('[data-name="One"]'); 0`);
+  await page.waitFor(`document.querySelector('[data-name="One"]').textContent.includes("42")`, { what: "the new label" });
+  assert.deepEqual(await at("One"), place);
+  assert.equal(await page.eval(`document.querySelector('[data-name="One"]') === window.first`), false);
+  assert.ok(await page.eval(`window.kept.every((el) => el.isConnected)`), "only the button was drawn");
+});
+
+test("the card isn't left when the button under the pointer is drawn again (BKD-8)", { skip }, async () => {
+  const page = await pageWith(`create button "B"
+set the rect of button "B" to 20,80,220,140
+set the script of this card to "on mouseMove x" & return & "set the label of button 1 to x" & return & "end mouseMove" & return & "on mouseLeave" & return & "if the target contains" && quote & "card id 2 of stack" & quote && "and word 1 of the target is not" && quote & "button" & quote && "then put" && quote & "left" & quote & return & "end mouseLeave"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector('[data-name="B"]').getBoundingClientRect())`));
+  await page.eval(`window.first = document.querySelector('[data-name="B"]'); 0`);
+  for (let i = 0; i < 20; i++) await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.x + 20 + 5 * i, y: r.y + 30, button: "none", buttons: 0 });
+  await new Promise((done) => setTimeout(done, 200));
+  assert.equal(await page.eval(`window.first.isConnected`), false, "the button was drawn again");
+  assert.deepEqual(await messages(page), ["ready"]);
 });
 
 test("only the group being edited is shown, whole, and its parts can be moved (EDT-3, EDT-4)", { skip }, async () => {

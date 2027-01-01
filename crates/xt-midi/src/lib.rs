@@ -68,7 +68,7 @@ pub const FUNCTIONS: &[ForeignFn] = &[
     with_bank("xtPlayMIDIWith"),
     with_bank("xtLoadMIDI"),
     function("xtStopMIDI", "xtStopMIDI"),
-    function("AVMIDIPlayerPlay", "AVMIDIPlayerPlay"),
+    function("xtStartMIDI", "xtStartMIDI"),
     function("AVMIDIPlayerStop", "AVMIDIPlayerStop"),
     function("AVMIDIPlayerIsPlaying", "AVMIDIPlayerIsPlaying"),
     function("AVMIDIPlayerSetRate", "AVMIDIPlayerSetRate"),

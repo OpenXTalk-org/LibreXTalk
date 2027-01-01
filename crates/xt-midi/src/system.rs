@@ -189,7 +189,7 @@ impl Music {
                     ))
                 };
                 let seconds = match name {
-                    "AVMIDIPlayerPlay" => {
+                    "xtStartMIDI" => {
                         player.start(false);
                         return Ok(Value::default());
                     }

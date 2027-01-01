@@ -347,6 +347,7 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   Later: standalone settings to choose each such module (automatic, always, never) and the banks to include.
 - **PLY-16:** `playPMD`, `PerformMusicData`, and each `playPMD_*` keep their names over `play`, last in the message path, so a loaded General Music library comes first; imports don't change scripts that use them.
 - **PLY-17:** the AVMIDIPlayer extension's commands are ours on macOS, and `the loadedExtensions` has its id there, so that library plays unchanged.
+- **PLY-18 (2027-01-01, from the maintainer's own AVMIDIPlayer.lcb):** `AVMIDIPlayerInitCallback` has this stack sent `AVMIDIPlayerStopped` when the music ends or is stopped; `AVMIDIPlayerPlayWithCallback`, the extension's older name, does that and plays. The library asks the player ten times a second, only while it plays and only for a stack that asked.
 - **Live MIDI (maintainer, 2026-12-31: midixt's names; built 2027-01-01, MID-1 to MID-8):** `stdlib/midi.xt`, and a library outside the engine (FGN-1), `crates/xt-midi-ports`; `web/midi.mjs` in a page.
   MID-1: the library (`midiPorts`) carries raw messages only, with the crate `midir` 0.11.2 (MIT, from RtMidi's design); decoding and sending are xTalk, the same everywhere.
   MID-2: `midiInputPorts` and `midiOutputPorts` give arrays from 1, ports count from 0; ours also opens one by name. On a Mac a thread of our own waits for news of ports, or the list would stay as it was at the start (seen on macOS 15).

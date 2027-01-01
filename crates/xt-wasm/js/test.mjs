@@ -329,3 +329,48 @@ test("a running script is stopped from outside, unless it may not be", async () 
   await e.runScript('set the allowInterrupts to false\nrepeat until the interrupt\nend repeat\nput "told"', handlers);
   assert.deepEqual(out.splice(0), [false, "told"]);
 });
+
+test("the front card's parts are sent once, and are in the view and its window (BKD-5)", async () => {
+  const { e, message } = await engine();
+  await e.runScript('create button "A"\ncreate field "B"', { message });
+  const view = e.view();
+  const names = (parts) => Object.values(parts).map((p) => p.props.name);
+  assert.deepEqual(names(view.parts), ["A", "B"]);
+  const front = Object.values(view.windows).find((w) => w.top === true || w.top === "true");
+  assert.equal(front.parts, view.parts);
+  assert.equal(view.partsOf, undefined);
+  // A window draws a menubar group apart, so the two differ.
+  await e.runScript('create group "Bar"\nset the menubar of this stack to "Bar"', { message });
+  const barred = e.view();
+  assert.deepEqual(names(barred.parts), ["A", "B", "Bar"]);
+  assert.deepEqual(names(Object.values(barred.windows).find((w) => w.ref === front.ref).parts), ["A", "B"]);
+});
+
+test("only the controls that changed are sent, and the view is whole (BKD-7)", async () => {
+  const { e, message } = await engine();
+  const handlers = { message };
+  const names = (view) => Object.values(view.parts).map((p) => p.props.name);
+  await e.runScript('create button "A"\ncreate button "B"\ncreate group "G"\ncreate button "C" in group "G"', handlers);
+  const first = e.view();
+  await e.runScript('set the label of button "C" to "new"\nset the same of button "A" to "card id 1002"', handlers);
+  const second = e.view();
+  const [a1, b1, g1] = Object.values(first.parts);
+  const [a2, b2, g2] = Object.values(second.parts);
+  assert.notEqual(a1, a2);
+  assert.equal(b1, b2);
+  assert.equal(Object.values(g1.parts)[0].props.label, "");
+  assert.equal(Object.values(g2.parts)[0].props.label, "new");
+  // Nothing changed: every control is the same object again.
+  assert.deepEqual(Object.values(e.view().parts).slice(0, 2), [a2, b2]);
+  // As an engine gives it that has sent nothing yet.
+  const kept = JSON.stringify(e.view());
+  e.shown = null;
+  assert.equal(JSON.stringify(e.view()), kept);
+  await e.runScript('delete button "A"', handlers);
+  assert.deepEqual(names(e.view()), ["B", "G"]);
+  // Shown again after a view without it.
+  await e.runScript('create card', handlers);
+  assert.deepEqual(names(e.view()), []);
+  await e.runScript("go first card", handlers);
+  assert.deepEqual(names(e.view()), ["B", "G"]);
+});
