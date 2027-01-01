@@ -119,9 +119,9 @@ pub struct Alert {
     pub buttons: Vec<String>,
     /// For `ask`: the text the field starts with.
     pub field: Option<String>,
-    /// Something is wrong (`answer error`, `answer warning`), so the system
-    /// shows it its own way (DLG-5).
-    pub trouble: bool,
+    /// `error`, `warning`, `information`, `question`, or nothing (DLG-5):
+    /// the system shows its own picture for it.
+    pub kind: String,
 }
 
 /// What the person did in an alert: the button pressed, counted from 0, and

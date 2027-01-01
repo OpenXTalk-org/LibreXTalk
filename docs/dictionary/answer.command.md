@@ -35,7 +35,7 @@ answer record
 
 `titled <title>` and `as sheet` are read and set aside: the host shows the dialog its own way (DLG-7, DLG-8).
 
-`error`, `warning`, `information`, and `question` before the prompt show a picture beside it (DLG-5): MetaCard's 996, 995, 997, and 998, the same that OpenXTalk has under those numbers. The page shows them in its own dialogs. The native app on macOS shows the system's alert with the system's own look: a caution sign for `error` and `warning`. The terminal shows none.
+`error`, `warning`, `information`, and `question` before the prompt show a picture beside it (DLG-5): MetaCard's 996, 995, 997, and 998, the same that OpenXTalk has under those numbers. The page shows them in its own dialogs. The native app on macOS shows the system's alert with the system's own pictures: a stop sign, a caution sign, a note, and a question mark. The terminal shows none.
 
 Each is a host call, so it can finish later: the script waits without blocking the host. Cancelling a dialog leaves `it` empty and sets `the result` to Cancel. A host with no dialogs picks the first button and cancels the choosing dialogs.
 
