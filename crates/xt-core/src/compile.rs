@@ -544,6 +544,12 @@ pub enum Op {
     UsingStack {
         start: bool,
     },
+    /// Start or stop putting new parts in a group (EDT-1); with
+    /// `has_target`, the group is on the stack.
+    EditGroup {
+        has_target: bool,
+        start: bool,
+    },
     /// Set the tool (TL-1).
     Choose(String),
     /// Pops a tool's name, with or without `tool` (TL-2), and chooses it.
@@ -1669,6 +1675,15 @@ impl Compiler {
             StmtKind::UsingStack { target, start } => {
                 self.obj_spec(target);
                 self.emit(Op::UsingStack { start: *start });
+            }
+            StmtKind::EditGroup { target, start } => {
+                if let Some(target) = target {
+                    self.obj_spec(target);
+                }
+                self.emit(Op::EditGroup {
+                    has_target: target.is_some(),
+                    start: *start,
+                });
             }
             StmtKind::ChooseValue(name) => {
                 self.expr(name);

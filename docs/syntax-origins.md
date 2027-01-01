@@ -230,8 +230,9 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `the heapSpace` | HC (used by Apple's New Features stack, 2.4); OX says 2.2 | HyperCard's free memory in bytes | built (always the largest number) | MHC-31 |
 | `show groups`, `hide groups` | HC 2 (Apple's New Features stack) | Show or hide the line under grouped text | stand-ins that do nothing yet | MHC-30 |
 | `the serialPorts`, `the soundChannel` | OX (says HC 2.2) | Memory and hardware details of a Mac | to check | |
-| `is equal to`, `does not equal`, `is greater than`, `is less than`, `is more than`, `is bigger than`, `is smaller than`, `is fewer than` (and their `not` forms) | OX (says HC 2.2) | Comparisons in words | to check | |
-| `comes before`, `comes after`, `is before`, `is after` | OX (says HC 2.2) | Text ordering in words | to check | |
+| `editBkgnd`, `editBackground`; `start editing`, `stop editing` | HC 1.0 (`editBkgnd`); MC, LC, OXT | New parts go on the background, or in a group | built, but the card's parts stay in view | EDT-1, EDT-2 |
+| `is equal to`, `does not equal`, `is greater than`, `is less than`, `is more than`, `is bigger than`, `is smaller than`, `is fewer than` (and their `not` forms) | OX (says HC 2.2) | Comparisons in words | built, as `<`, `>`, `=` and their opposites; not the `isn't` forms, and dates compare as text | OPR-7 |
+| `comes before`, `comes after`, `is before`, `is after` | OX (says HC 2.2) | Text ordering in words | built, as `<`, `>`, `=` and their opposites; not the `isn't` forms, and dates compare as text | OPR-7 |
 | `is of`, `isa`, `are` | OX (says HC 2.2) | Type and plural comparisons | to check | |
 | `one` to `ten` in arithmetic (`eight + ten`) | OX (says HC 2.2) | Number words as numbers; today they are text | to check | |
 

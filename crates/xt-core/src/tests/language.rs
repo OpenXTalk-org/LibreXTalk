@@ -3981,3 +3981,58 @@ fn show_groups_and_the_heap_space_let_hypercard_stacks_open() {
     let out = run("set the script of this stack to \"on xtShowGroups\" & return & \"put 1\" & return & \"end xtShowGroups\"\nshow groups\ncreate button \"B\"\ngroup button \"B\"\nhide group 1\nput the visible of group 1");
     assert_eq!(out, ["1", "false"]);
 }
+
+// OPR-7: comparisons in words are the same as the signs'.
+#[test]
+fn comparisons_can_be_written_in_words() {
+    for (words, sign) in [
+        ("is equal to", "="),
+        ("is not equal to", "<>"),
+        ("does not equal", "<>"),
+        ("is greater than", ">"),
+        ("is more than", ">"),
+        ("is bigger than", ">"),
+        ("is after", ">"),
+        ("comes after", ">"),
+        ("is less than", "<"),
+        ("is fewer than", "<"),
+        ("is smaller than", "<"),
+        ("is before", "<"),
+        ("comes before", "<"),
+        ("is not greater than", "<="),
+        ("is not more than", "<="),
+        ("is not bigger than", "<="),
+        ("is not after", "<="),
+        ("is not less than", ">="),
+        ("is not fewer than", ">="),
+        ("is not smaller than", ">="),
+        ("is not before", ">="),
+    ] {
+        for (a, b) in [
+            ("9", "10"),
+            ("10", "9"),
+            ("2", "2.0"),
+            ("\"b\"", "\"A\""),
+            ("\"a\"", "\"B\""),
+        ] {
+            let out = run(&format!("put {a} {words} {b}\nput {a} {sign} {b}"));
+            assert_eq!(out[0], out[1], "{a} {words} {b}");
+        }
+    }
+    // They bind as the signs do, and the words still work as plain words.
+    let script = r#"
+put 1 + 1 is less than 3 and not (3 is fewer than 2)
+put "before" into tWhere
+if tWhere is before then put "itself"
+if tWhere is not after then put "nor that"
+put "x" into less
+if less is less then put "a variable"
+put 1 into t
+put 2 after t
+put t is 12
+"#;
+    assert_eq!(
+        run(script),
+        ["true", "itself", "nor that", "a variable", "true"]
+    );
+}

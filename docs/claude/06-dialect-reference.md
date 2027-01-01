@@ -102,6 +102,7 @@ Parentheses close off an object's selector: in `go cd (selectedText of me)`, `of
 HND-32 (2026-12-25, found in the maintainer's Piano Widget demo, made in OpenXTalk): a message sent with `send`, now or later, that nothing on the path handles but that is a statement (`send "get doNoteOn(5)" to widget "Piano" in 160 milliseconds`) runs as one, with the target as `me`; a handler of that name comes first, and a system message nobody handles is still ignored.
 Comparison is numeric when both sides are numbers, otherwise case-insensitive text.
 Empty counts as 0 in arithmetic, `+ - * / div mod ^`, unary minus, and so in `add`, `subtract`, `multiply` and `divide`, as in OpenXTalk; the host gets a warning; comparisons are unchanged, so `0 is empty` is false and `5 > empty` compares text (OPR-7, maintainer, 2026-12-09).
+OPR-7 (2026-12-31, from OpenXION's dictionary): comparisons in words are the signs' synonyms, and bind as they do: `is greater|more|bigger than`, `is|comes after` (`>`); `is less|fewer|smaller than`, `is|comes before` (`<`); `is equal to`; `does not equal`; and the `is not` forms. `is before` is one only with a value after it, so `if x is before then` compares with the word.
 A variable never set is empty, not its own name, to `add`, `subtract`, `multiply` and `divide` (2026-12-19), so `add 6 to tRead` starts from 0.
 Word operators are recognized only in operator position.
 

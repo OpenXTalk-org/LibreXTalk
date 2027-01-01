@@ -871,6 +871,11 @@ pub enum StmtKind {
         target: ObjSpec,
         start: bool,
     },
+    /// `start editing group 1`, `stop editing` (EDT-1).
+    EditGroup {
+        target: Option<ObjSpec>,
+        start: bool,
+    },
     /// `choose browse tool` (TL-1).
     Choose(String),
     /// `choose (tName) tool` (TL-2).

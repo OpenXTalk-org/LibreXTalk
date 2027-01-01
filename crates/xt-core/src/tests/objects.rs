@@ -5231,3 +5231,59 @@ send "mouseUp" to button "B"
         .unwrap();
     assert_eq!(host.out, ["8"]);
 }
+
+// EDT-1, EDT-2: while a stack's background is edited, new parts go there.
+#[test]
+fn new_parts_go_on_the_background_while_it_is_edited() {
+    let script = r#"
+create background "Bg"
+create button "a"
+set the editBkgnd to true
+put the editBackground of this stack && the editBg
+create button "b"
+copy button "a"
+paste
+put the number of buttons of background 1 && the owner of button "b"
+create card
+put there is a button "b"
+set the editBackground of this stack to false
+create button "c"
+put the short name of the owner of button "c" is the short name of this card
+"#;
+    let out = run(script);
+    assert_eq!(out[0], "true true");
+    assert!(out[1].starts_with("2 background"), "{}", out[1]);
+    assert_eq!(out[2..], ["true", "true"]);
+}
+
+#[test]
+fn start_editing_chooses_the_group() {
+    let script = r#"
+create group "One"
+create group "Two"
+set the editBackground of this stack to true
+create button "x"
+start editing group "Two"
+create button "y"
+put the editBkgnd
+stop editing
+create button "z"
+put the editBkgnd
+put the short name of the owner of button "x" && the short name of the owner of button "y" && word 1 of the owner of button "z"
+start editing group "Two"
+create card
+create button "w"
+put word 1 of the owner of button "w"
+"#;
+    assert_eq!(run(script), ["true", "false", "One Two card", "card"]);
+    // With no group or background, a part has only the card to go on.
+    let out =
+        run("set the editBkgnd to true\ncreate button \"b\"\nput word 1 of the owner of button 1");
+    assert_eq!(out, ["card"]);
+    assert!(run_err("create button \"b\"\nstart editing button \"b\"")
+        .message
+        .contains("group"));
+    assert!(run_err("set the editBkgnd to maybe")
+        .message
+        .contains("editB"));
+}

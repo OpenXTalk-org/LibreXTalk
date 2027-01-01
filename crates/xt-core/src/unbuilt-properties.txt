@@ -94,9 +94,6 @@ dragimage
 dragimageoffset
 dragspeed
 duration
-editbackground
-editbg
-editbkgnd
 editiontype
 editmenus
 editscripts
