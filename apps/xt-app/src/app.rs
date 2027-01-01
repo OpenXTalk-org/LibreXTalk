@@ -462,6 +462,9 @@ impl App {
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .call_by_wire(&name, &args),
+                        // Each request is a curl of its own, so they need
+                        // not wait for one another.
+                        xt_web::LIBRARY => xt_web::Web::default().call_by_wire(&name, &args),
                         xt_speech::LIBRARY => speech
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)

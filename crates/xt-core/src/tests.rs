@@ -28,6 +28,7 @@ mod speech;
 mod system;
 mod text;
 mod values;
+mod web_addresses;
 mod windows;
 
 #[derive(Default)]

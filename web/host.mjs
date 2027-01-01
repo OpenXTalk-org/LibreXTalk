@@ -33,6 +33,7 @@
 import { databaseModuleBytes, databaseModuleText, databaseTextOf, PageDatabases } from "./database.mjs";
 import { bankModuleText, BankMusic, PageMusic } from "./music.mjs";
 import { PageSpeech } from "./speech.mjs";
+import { webRequest } from "./fetch.mjs";
 import { after } from "./timer.mjs";
 import { acceptFor } from "./ui.mjs";
 
@@ -374,6 +375,8 @@ export class BrowserHost {
         }
         // SBK-1, SBK-14: the app's system plays MIDI, or the page does.
         if (req.library === "music") return this.#music(req);
+        // URL-12: the app's curl, or the browser's fetch.
+        if (!this.native && req.library === "web") return webRequest(req.args);
         if (!this.native && req.library === "database") return this.#database(req.name, req.args);
         if (!this.native) throw new Error(`${req.name}: a web page has no ${req.library} library; the libreXTalk app and xt do`);
         return this.native.foreign(req.library, req.name, req.args);

@@ -2858,6 +2858,7 @@ dependencies = [
  "xt-midi",
  "xt-speech",
  "xt-stackfile",
+ "xt-web",
 ]
 
 [[package]]
@@ -2928,6 +2929,13 @@ name = "xt-synth"
 version = "26.0.0-beta.4"
 dependencies = [
  "rustysynth",
+]
+
+[[package]]
+name = "xt-web"
+version = "26.0.0-beta.4"
+dependencies = [
+ "xt-core",
 ]
 
 [[package]]

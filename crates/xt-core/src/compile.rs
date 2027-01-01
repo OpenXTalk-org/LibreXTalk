@@ -313,6 +313,9 @@ pub enum Op {
     CreateFolder,
     /// SYS-2: the new path is on top, the old one below it.
     RenamePath,
+    /// URL-13: the data, then the address; gives what the site answered.
+    PostUrl,
+    DeleteUrl,
     DeletePath {
         folder: bool,
     },
@@ -1672,6 +1675,16 @@ impl Compiler {
                 self.expr(from);
                 self.expr(to);
                 self.emit(Op::RenamePath);
+            }
+            StmtKind::PostUrl { data, url } => {
+                self.expr(data);
+                self.expr(url);
+                self.emit(Op::PostUrl);
+                self.emit(Op::Store("it".to_string()));
+            }
+            StmtKind::DeleteUrl(url) => {
+                self.expr(url);
+                self.emit(Op::DeleteUrl);
             }
             StmtKind::DeletePath { path, folder } => {
                 self.expr(path);

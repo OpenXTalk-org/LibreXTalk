@@ -16,6 +16,7 @@ xt-image = { path = "../xt-image" }
 xt-xml = { path = "../xt-xml" }
 xt-midi = { path = "../xt-midi" }
 xt-speech = { path = "../xt-speech" }
+xt-web = { path = "../xt-web" }
 # Optional (DB-1): SQLite is C, so this needs a C compiler; build with
 # --no-default-features to do without it.
 xt-database = { path = "../xt-database", optional = true }

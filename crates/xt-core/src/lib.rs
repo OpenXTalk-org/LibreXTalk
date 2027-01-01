@@ -64,6 +64,7 @@ pub mod theme;
 pub mod tonal;
 mod turned;
 mod value;
+pub mod web;
 
 #[cfg(test)]
 mod tests;

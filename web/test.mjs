@@ -1208,15 +1208,42 @@ put item 1 to 2 of line 2 of the detailed files`);
 });
 
 test("a web address is fetched, within the browser's own rules", async () => {
+  // URL-12 to URL-14: the page's fetch answers for the web library.
   const { h, ui } = await host({});
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async (url) => ({ ok: true, arrayBuffer: async () => new TextEncoder().encode(`page at ${url}`).buffer });
+  const asked = [];
+  globalThis.fetch = async (url, options) => {
+    if (url.includes("blocked")) throw new TypeError("Failed to fetch");
+    asked.push([options.method, url, new TextDecoder().decode(options.body ?? new Uint8Array()), options.headers.get("x-a"), options.headers.get("content-type")]);
+    return url.includes("none")
+      ? new Response("no such page", { status: 404, statusText: "Not Found" })
+      : new Response(`é at ${url}`, { status: 200 });
+  };
   try {
-    await h.run('put url "https://example.org/x.txt"');
+    await h.run(`put textDecode(url "https://example.org/x.txt", "UTF-8")
+set the httpHeaders to "X-A: 1"
+post "a=1" to url "https://example.org/form"
+put textDecode(it, "UTF-8")
+get url "https://example.org/none"
+put "[" & it & "]" && the result
+get url "https://blocked.example"
+put the result
+get url "ftp://example.org/x"
+put the result`);
   } finally {
     globalThis.fetch = realFetch;
   }
-  assert.deepEqual(ui.out, ["page at https://example.org/x.txt"]);
+  assert.deepEqual(ui.out, [
+    "é at https://example.org/x.txt",
+    "é at https://example.org/form",
+    "[] error 404 Not Found",
+    "error https://blocked.example isn't reachable, or doesn't let pages read it (CORS)",
+    "error A web page can't use ftp; the libreXTalk app and xt can",
+  ]);
+  assert.deepEqual(asked.slice(0, 2), [
+    ["GET", "https://example.org/x.txt", "", null, null],
+    ["POST", "https://example.org/form", "a=1", "1", "application/x-www-form-urlencoded"],
+  ]);
 });
 
 test("do ... as javascript runs in the page and puts its value in the result", async () => {
