@@ -88,6 +88,11 @@ pub(super) struct Debugger {
     go: Option<DebugStep>,
     /// The paused instruction runs now: don't pause at it again.
     skip: bool,
+    /// DBG-13: the paused handler `debugDo` runs in, if not the newest.
+    context: Option<usize>,
+    /// `the traceStack` and `the traceAbort` (DBG-14).
+    trace_stack: String,
+    abort: bool,
 }
 
 /// A paused script, and what the debugger's handlers might change that
@@ -120,6 +125,16 @@ const KEPT_HINTS: [&str; 6] = [
     "cursor",
 ];
 
+/// A line of `the executionContexts`.
+fn context_line(place: &DebugPlace) -> String {
+    let behavior = place.behavior.as_ref().map(|b| format!(",{b}"));
+    let behavior = behavior.unwrap_or_default();
+    format!(
+        "{},{},{}{behavior}",
+        place.object, place.handler, place.line
+    )
+}
+
 impl Interpreter {
     /// DBG-2: turn debugging on or off. It is off at first, and then
     /// `breakpoint` does nothing. Turning it off lets a paused script go on.
@@ -135,6 +150,9 @@ impl Interpreter {
                 paused: None,
                 go: None,
                 skip: false,
+                context: None,
+                trace_stack: String::new(),
+                abort: false,
             }));
         }
     }
@@ -220,10 +238,9 @@ impl Interpreter {
     /// DBG-12: `the executionContexts`, as OpenXTalk documents it.
     pub(super) fn execution_contexts(&self) -> String {
         let places = self.debug_places().into_iter();
-        let lines = places.filter(|p| !p.object.is_empty()).map(|p| {
-            let behavior = p.behavior.map(|b| format!(",{b}")).unwrap_or_default();
-            format!("{},{},{}{behavior}", p.object, p.handler, p.line)
-        });
+        let lines = places
+            .filter(|p| !p.object.is_empty())
+            .map(|p| context_line(&p));
         lines.collect::<Vec<_>>().join("\n")
     }
 
@@ -300,13 +317,6 @@ impl Interpreter {
         }
     }
 
-    /// The frame that holds a handler's variables now: code it runs with
-    /// `do` borrows them, and sits just above it (DO-1).
-    fn holder_of(&self, level: usize) -> usize {
-        let above = self.frames.iter().skip(level + 1);
-        level + above.take_while(|f| f.borrows).count()
-    }
-
     /// Where the locals of a handler's whole script are (VAR-2, BHV-4).
     fn script_place(&self, level: usize) -> Option<ScriptLocal> {
         let frame = self.frames.get(level)?;
@@ -333,6 +343,142 @@ impl Interpreter {
         names
             .filter_map(|n| Some((n, self.script_local_value(&place, n)?)))
             .collect()
+    }
+
+    /// DBG-13: run statements with the variables, `me`, and delimiters of a
+    /// paused handler, the one `the debugContext` names. With no script
+    /// paused it is `do`.
+    pub(super) fn debug_do(&mut self, handler: Handler) -> Result<(), XtError> {
+        let Some(newest) = self.debug_floor().checked_sub(1) else {
+            return self.push_borrowing_frame(handler, false);
+        };
+        let debug = self.debug.as_ref();
+        let level = debug.and_then(|d| d.context).unwrap_or(newest);
+        let holder = self.holder_of(level);
+        self.push_frame_borrowing_from(holder, handler, false)?;
+        // `the result` is the paused script's while it runs.
+        let paused = self.debug.as_ref().and_then(|d| d.paused.as_ref());
+        if let Some(result) = paused.map(|p| p.result.clone()) {
+            let before = std::mem::replace(&mut self.result, result);
+            self.frame_mut().result_before = Some(before);
+        }
+        Ok(())
+    }
+
+    /// The debugger's properties (DBG-11, DBG-13, DBG-14): empty or false
+    /// while debugging is off.
+    pub(super) fn debug_property(&self, name: &str) -> String {
+        let Some(debug) = &self.debug else {
+            let truth = matches!(name, "tracereturn" | "traceabort");
+            return if truth { "false".into() } else { String::new() };
+        };
+        match name {
+            "breakpoints" => {
+                let mut list = Vec::new();
+                for (id, lines) in &debug.breakpoints {
+                    if let Some(object) = self.world.name_form(*id, "long id") {
+                        list.extend(lines.iter().map(|l| (object.clone(), *l)));
+                    }
+                }
+                list.sort();
+                let lines = list.iter().map(|(object, line)| format!("{object},{line}"));
+                lines.collect::<Vec<_>>().join("\n")
+            }
+            "debugcontext" => {
+                let places = self.debug_places();
+                let place = places.iter().find(|p| Some(p.level) == debug.context);
+                place.map(context_line).unwrap_or_default()
+            }
+            "tracestack" => debug.trace_stack.clone(),
+            "traceabort" => debug.abort.to_string(),
+            _ => debug.go.is_some().to_string(),
+        }
+    }
+
+    /// Set one of them; without effect while debugging is off.
+    pub(super) fn set_debug_property(&mut self, name: &str, value: &str) -> Result<(), XtError> {
+        if self.debug.is_none() {
+            return Ok(());
+        }
+        let value = value.trim();
+        let truth = value.eq_ignore_ascii_case("true");
+        match name {
+            "breakpoints" => {
+                // `<object>,<line>` a line. An object that is gone is left
+                // out: its breakpoints went with it.
+                let mut all: HashMap<ObjId, BTreeSet<usize>> = HashMap::new();
+                for given in value.lines() {
+                    let Some((object, line)) = given.rsplit_once(',') else {
+                        continue;
+                    };
+                    if let (Ok(id), Ok(line)) = (self.world.lookup_ref(object), line.trim().parse())
+                    {
+                        all.entry(id).or_default().insert(line);
+                    }
+                }
+                if let Some(debug) = &mut self.debug {
+                    debug.breakpoints = all;
+                }
+            }
+            "debugcontext" => {
+                // A line of `the executionContexts`, or its number.
+                let places = self.debug_places();
+                let mut shown = places.iter().filter(|p| !p.object.is_empty());
+                let place = match value.parse::<usize>() {
+                    Ok(number) => number.checked_sub(1).and_then(|n| shown.nth(n)),
+                    Err(_) => shown.rfind(|p| context_line(p) == value),
+                };
+                let level = place.map(|p| p.level);
+                if level.is_none() && !value.is_empty() && value != "0" {
+                    return Err(XtError::new(format!(
+                        "\"{value}\" isn't a line of the executionContexts"
+                    )));
+                }
+                if let Some(debug) = &mut self.debug {
+                    debug.context = level;
+                }
+            }
+            "tracestack" => {
+                if let Some(debug) = &mut self.debug {
+                    debug.trace_stack = value.to_string();
+                }
+            }
+            "traceabort" => {
+                if let Some(debug) = &mut self.debug {
+                    debug.abort = truth;
+                }
+            }
+            _ => return self.trace_return(value),
+        }
+        Ok(())
+    }
+
+    /// DBG-14: `set the traceReturn to true` lets the paused script go on:
+    /// to its end with `the traceAbort`, else to the next line while `the
+    /// traceStack` names a stack, else to the next breakpoint. Our own
+    /// "into", "over", and "out" say which step.
+    fn trace_return(&mut self, how: &str) -> Result<(), XtError> {
+        let Some(debug) = self.debug.as_mut().filter(|d| d.paused.is_some()) else {
+            return Ok(());
+        };
+        let step = match how.to_lowercase().as_str() {
+            "into" => DebugStep::Into,
+            "over" => DebugStep::Over,
+            "out" => DebugStep::Out,
+            "true" if std::mem::take(&mut debug.abort) => DebugStep::Stop,
+            "true" if !debug.trace_stack.is_empty() => DebugStep::Into,
+            "true" => DebugStep::Continue,
+            "false" | "" => {
+                debug.go = None;
+                return Ok(());
+            }
+            _ => {
+                return Err(XtError::new(format!(
+                    "the traceReturn can be true, false, into, over, or out, not \"{how}\""
+                )))
+            }
+        };
+        self.debug_go(step)
     }
 
     /// How many handlers belong to a paused script: an error, or `exit to
@@ -478,6 +624,7 @@ impl Interpreter {
         };
         if let Some(debug) = &mut self.debug {
             debug.paused = Some(pause);
+            debug.context = None;
             debug.until = Until::Breakpoint;
             debug.go = None;
         }

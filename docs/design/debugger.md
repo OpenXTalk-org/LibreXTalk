@@ -60,8 +60,7 @@ So a pause must let the Debugger's scripts run while another script stands still
 ## Left out at first
 
 - Conditional breakpoints: `if x > 3 then breakpoint` already does it.
-- `debugDo` and the message box reading a paused handler's variables. It needs code that runs with the variables of a handler further down; `do` only borrows those just below it.
-- `traceReturn`, `traceDelay`, `traceStack`, and the other trace properties: OpenXTalk's Dictionary warns that they may change, and they are for writing debuggers.
+- `traceDelay`, `traceUntil`, `the watchedVariables`, and pausing when a variable changes.
 - Watching a variable for a change; HyperCard's Variable Watcher and Message Watcher. The palette's list of variables is a start on the first.
 - Going back a step.
 - A debugger in `xt`, in the terminal. The engine's part would serve it.
@@ -96,9 +95,13 @@ Read 2026-12-31 in MC IDE 4.1 (X11), none of it run or copied. The engine's side
 - Its error window has Script and Debug buttons, as step 5 proposes.
 - It has no Step Out, and its Step Over knows a handler by object and name only, so in one that calls itself it stops in the inner call. DBG-7 and DBG-8 do better.
 
-Its stacks can't run here as they are: libreXTalk lacks `debugDo`, `the debugContext`, `the breakpoints`, `the watchedVariables`, and the trace properties and messages.
+Its stacks can't run here as they are: libreXTalk lacks `the watchedVariables`, `the traceDelay`, and the trace messages (the other words are built since, DBG-13 and DBG-14).
 
-**Proposed for steps 2 and 3, not yet decided:** keep our own palette, but let it work the engine through these same words instead of new ones. They fit the engine's part as built, except `debugDo`, which is new work. MetaCard's windows could then be made to run later, and so could other people's debuggers. This would take `debugDo` and the trace properties off the list of what is left out.
+**Decided (maintainer, 2026-12-31):** our own palette, but it works the engine through these same words, not new ones, so that MetaCard's windows could be made to run later, and other people's debuggers too.
+
+- DBG-13 (built 2026-12-31): `debugDo` runs statements in a paused handler, with its variables, `me`, delimiters, and `the result`; `the debugContext` chooses which, by a line of `the executionContexts` or its number. A mistake in them ends only the debugger's own handler.
+- DBG-14 (built 2026-12-31): `the breakpoints`, `the traceReturn`, `the traceAbort`, and `the traceStack` work as MetaCard's scripts use them. Those have no word for a step over or out, which its scripts do by looking at each line; ours takes `set the traceReturn to "into"`, `"over"`, or `"out"`, so it needs no new word. They do nothing while debugging is off.
+- Still to build in step 2: the messages `traceBreak`, `traceError`, and `traceDone` to the IDE.
 
 ## What is risky
 

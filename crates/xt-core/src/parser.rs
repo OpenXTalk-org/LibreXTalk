@@ -2986,6 +2986,10 @@ impl Parser {
                     ))
                 }
             }
+            "debugdo" if !self.is_line_end_at(1) => {
+                self.pos += 1;
+                Ok(StmtKind::DebugDo(self.parse_value_list()?))
+            }
             "do" => {
                 self.pos += 1;
                 // A comma list is one text, as for `set` (DO-5).
@@ -8438,6 +8442,11 @@ impl Parser {
                 | "selectionmode"
                 | "stacksinuse"
                 | "executioncontexts"
+                | "breakpoints"
+                | "debugcontext"
+                | "tracestack"
+                | "tracereturn"
+                | "traceabort"
                 | "clipboard"
                 | "frontscripts"
                 | "backscripts"

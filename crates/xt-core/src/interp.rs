@@ -1508,6 +1508,9 @@ struct Frame {
     /// For code run by `do` or `value`: it borrowed the variables of the
     /// frame below, and gives them back when it ends (DO-1, DO-2).
     borrows: bool,
+    /// Which running handler lent them: the one just below for `do`, a
+    /// paused one further down for `debugDo` (DBG-13).
+    lender: usize,
     /// `the numberFormat` for this handler: it starts at the default in
     /// every handler and lasts until the handler ends (NUM-1).
     number_format: NumberFormat,
@@ -1633,6 +1636,7 @@ impl Frame {
             result_before: None,
             saves_state: None,
             borrows: false,
+            lender: 0,
             number_format: NumberFormat::default(),
             text_rules: TextRules::default(),
             delims: chunk::Delims::default(),
@@ -3292,6 +3296,10 @@ impl Interpreter {
                     let v = Value::from(self.clipboard_data.clone());
                     self.push(v);
                 }
+                "breakpoints" | "debugcontext" | "tracestack" | "tracereturn" | "traceabort" => {
+                    let v = self.debug_property(name.as_str());
+                    self.push(v);
+                }
                 "executioncontexts" => {
                     let contexts = self.execution_contexts();
                     self.push(contexts);
@@ -3751,6 +3759,11 @@ impl Interpreter {
                             a
                         }
                     };
+                } else if matches!(
+                    name.as_str(),
+                    "breakpoints" | "debugcontext" | "tracestack" | "tracereturn" | "traceabort"
+                ) {
+                    self.set_debug_property(&name, value.text())?;
                 } else if name == "sockettimeoutinterval" {
                     let ms = value.text().trim();
                     if ms.parse::<f64>().map_or(true, |n| n < 0.0) {
@@ -6448,20 +6461,14 @@ impl Interpreter {
                 // The message's id, for `cancel` (TMR-3).
                 self.result = Value::from(id.to_string());
             }
+            Op::DebugDo => {
+                let text = self.pop()?;
+                let handler = self.do_handler(&text)?;
+                self.debug_do(handler)?;
+            }
             Op::DoScript => {
                 let text = self.pop()?;
-                let script = parse_script_with(&text, &self.part_names()).map_err(|e| {
-                    XtError::new(format!(
-                        "The script given to do has an error: {}",
-                        e.message
-                    ))
-                })?;
-                if !script.handlers.is_empty() || !script.parts.is_empty() {
-                    return Err(XtError::new(
-                        "do can run statements, but can't define handlers",
-                    ));
-                }
-                let handler = compile_handler("<do>", &[], &script.main);
+                let handler = self.do_handler(&text)?;
                 self.push_borrowing_frame(handler, false)?;
             }
             Op::SelectObjects(count) => {
@@ -14412,20 +14419,48 @@ impl Interpreter {
         Ok(())
     }
 
+    /// The statements given to `do` or `debugDo`, ready to run.
+    fn do_handler(&self, text: &str) -> Result<Handler, XtError> {
+        let script = parse_script_with(text, &self.part_names()).map_err(|e| {
+            XtError::new(format!(
+                "The script given to do has an error: {}",
+                e.message
+            ))
+        })?;
+        if !script.handlers.is_empty() || !script.parts.is_empty() {
+            return Err(XtError::new(
+                "do can run statements, but can't define handlers",
+            ));
+        }
+        Ok(compile_handler("<do>", &[], &script.main))
+    }
+
     /// Run code from `do` or `value` as a frame that borrows the current
     /// frame's variables, `me`, `the target`, and parameters (DO-1, DO-2).
     fn push_borrowing_frame(&mut self, handler: Handler, wants_value: bool) -> Result<(), XtError> {
+        let lender = self.frames.len().saturating_sub(1);
+        self.push_frame_borrowing_from(lender, handler, wants_value)
+    }
+
+    fn push_frame_borrowing_from(
+        &mut self,
+        lender: usize,
+        handler: Handler,
+        wants_value: bool,
+    ) -> Result<(), XtError> {
         if self.frames.len() >= MAX_DEPTH {
             return Err(XtError::new(
                 "Too many nested handler calls. Is do calling itself forever?",
             ));
         }
-        let caller = self.frame_mut();
+        let caller = &mut self.frames[lender];
         let locals = std::mem::take(&mut caller.locals);
         let globals = std::mem::take(&mut caller.globals);
         let (me, target, args) = (caller.me, caller.target, caller.args.clone());
         let part = caller.part.clone();
         let script_of = caller.script_of;
+        let (number_format, text_rules) = (caller.number_format.clone(), caller.text_rules);
+        let delims = caller.delims.clone();
         let mut frame = Frame::new(Rc::new(handler), false, wants_value, locals);
         frame.globals = globals;
         frame.me = me;
@@ -14434,9 +14469,10 @@ impl Interpreter {
         frame.target = target;
         frame.args = args;
         frame.borrows = true;
-        frame.number_format = self.frame_mut().number_format.clone();
-        frame.text_rules = self.frame_mut().text_rules;
-        frame.delims = self.delims().clone();
+        frame.lender = lender;
+        frame.number_format = number_format;
+        frame.text_rules = text_rules;
+        frame.delims = delims;
         self.frames.push(frame);
         Ok(())
     }
@@ -14528,7 +14564,7 @@ impl Interpreter {
             }
         }
         if frame.borrows {
-            if let Some(below) = self.frames.last_mut() {
+            if let Some(below) = self.frames.get_mut(frame.lender) {
                 below.locals = std::mem::take(&mut frame.locals);
                 below.globals = std::mem::take(&mut frame.globals);
                 below.number_format = frame.number_format.clone();
@@ -16128,7 +16164,10 @@ impl Interpreter {
             (None, _) => {
                 // Code from `do` belongs to the handler that ran it. The
                 // loose statements themselves have these as their own.
-                let handler = self.frames.iter().rev().find(|f| !f.borrows)?;
+                let mut handler = self.frames.last()?;
+                while handler.borrows {
+                    handler = self.frames.get(handler.lender)?;
+                }
                 let shared =
                     self.loose_locals.contains(key) && !handler.is_main && !handler.handler.trusted;
                 shared.then_some(ScriptLocal::Loose)
@@ -16197,11 +16236,20 @@ impl Interpreter {
     /// their own, or that of a `do` which has borrowed them (DO-1).
     fn loose_frame(&self) -> Option<usize> {
         let main = self.frames.iter().position(|f| f.is_main)?;
-        let borrowed = self.frames[main + 1..]
-            .iter()
-            .take_while(|f| f.borrows)
-            .count();
-        Some(main + borrowed)
+        Some(self.holder_of(main))
+    }
+
+    /// The frame that has a handler's variables now: code it runs with `do`
+    /// borrows them (DO-1), and so does `debugDo` (DBG-13), which can lend
+    /// them again.
+    fn holder_of(&self, level: usize) -> usize {
+        let mut holder = level;
+        for (i, frame) in self.frames.iter().enumerate().skip(level + 1) {
+            if frame.borrows && frame.lender == holder {
+                holder = i;
+            }
+        }
+        holder
     }
 
     /// Constants first, then variables. A name that is neither evaluates to

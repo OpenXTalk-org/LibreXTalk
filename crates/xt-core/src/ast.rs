@@ -747,6 +747,8 @@ pub enum StmtKind {
     },
     /// `do tScript`: run xTalk statements in the current handler (DO-1).
     DoScript(Expr),
+    /// `debugDo` (DBG-13): in a paused handler.
+    DebugDo(Expr),
     /// `set the label of button 1 to "Go"`
     /// `set the textStyle of word 2 of field 1 to "bold"` (STY-3)
     SetChunkProp {

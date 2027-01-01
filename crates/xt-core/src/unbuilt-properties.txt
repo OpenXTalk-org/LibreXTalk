@@ -30,7 +30,6 @@ beepsound
 blindtyping
 blinkrate
 boundingbox
-breakpoints
 brush
 brushcolor
 brushpattern
@@ -65,7 +64,6 @@ currentnode
 currentpage
 currenttime
 cursormovement
-debugcontext
 default
 defaultbutton
 defaultfolder
@@ -363,10 +361,7 @@ thumbcolor
 tilt
 timescale
 tooltipdelay
-traceabort
 tracedelay
-tracereturn
-tracestack
 traceuntil
 trackcount
 tracks

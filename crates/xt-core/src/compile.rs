@@ -256,6 +256,7 @@ pub enum Op {
     },
     /// Pop xTalk text and run it in the current handler's variables (DO-1).
     DoScript,
+    DebugDo,
     /// Like `Send`, but later: also pops the delay (TMR-1).
     SendLater(WaitUnit),
     /// Pop a message id and cancel that timer (TMR-3).
@@ -1850,6 +1851,10 @@ impl Compiler {
                 self.emit(Op::DoJavaScript {
                     in_object: target.is_some(),
                 });
+            }
+            StmtKind::DebugDo(script) => {
+                self.expr(script);
+                self.emit(Op::DebugDo);
             }
             StmtKind::DoScript(script) => {
                 self.expr(script);

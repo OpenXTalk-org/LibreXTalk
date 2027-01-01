@@ -18,6 +18,8 @@ fn debugging(script: &str) -> (Interpreter, Capture) {
     interp
         .run_source("set the script of button \"B\" to tScript", &mut host)
         .unwrap();
+    let go = "set the script of button \"Go\" of stack \"Debugger\" to \"on tell pLine; do pLine; end tell\"";
+    interp.run_source(go, &mut host).unwrap();
     interp.set_debugging(true);
     interp.set_debugger_stacks(&["Debugger"]);
     (interp, host)
@@ -331,4 +333,120 @@ put \"[\" & the executionContexts & \"]\"");
     assert!(lines[0].starts_with("button id ") && lines[0].ends_with(",a,2"));
     assert!(lines[1].ends_with(",b,5"));
     assert_eq!(out[1], "[]");
+}
+
+/// Run one line in the debugger's own button, as its window would.
+fn tell(interp: &mut Interpreter, host: &mut Capture, line: &str) -> Result<Status, XtError> {
+    let go = "button \"Go\" of stack \"Debugger\"";
+    interp
+        .send_event_with(go, "tell", vec![line.to_string()])
+        .unwrap();
+    interp.run(host)
+}
+
+const NESTED: &str = "local sCount
+on mouseUp
+put 1 into x
+put 5 into sCount
+set the itemDelimiter to \"/\"
+inner 7
+put x && sCount && the itemDelimiter
+end mouseUp
+on inner n
+put n * 2 into x
+get \"mine\"
+breakpoint
+put x && it
+end inner";
+
+#[test]
+fn debug_do_runs_in_a_paused_handler() {
+    // DBG-13
+    let (mut interp, mut host) = debugging(NESTED);
+    interp.send_event(B, "mouseUp").unwrap();
+    interp.run(&mut host).unwrap();
+    let mut say = |line: &str| {
+        host.out.clear();
+        let status = tell(&mut interp, &mut host, line);
+        (status.map_err(|e| e.message), host.out.join("|"))
+    };
+    let paused = Ok(Status::AtBreakpoint);
+    assert_eq!(
+        say("debugDo \"put n && x && it && sCount && the short name of me\""),
+        (paused.clone(), "7 14 mine 5 B".to_string())
+    );
+    // The handler that called it, by its line or its number.
+    assert_eq!(
+        say("set the debugContext to line 1 of the executionContexts; debugDo \"put x && item 1 of \" & quote & \"a/b\" & quote; put the debugContext is line 1 of the executionContexts"),
+        (paused.clone(), "1 a|true".to_string())
+    );
+    assert_eq!(say("debugDo \"put 100 into x; add 1 to sCount\"").0, paused);
+    assert_eq!(
+        say("set the debugContext to 2; debugDo \"add 1 to x; do \" & quote & \"add 1 to x\" & quote; put the itemDelimiter"),
+        (paused.clone(), ",".to_string())
+    );
+    // A mistake in it ends only the debugger's own handler.
+    assert!(say("debugDo \"put 9 into x; noSuchThing\"").0.is_err());
+    assert!(say("set the debugContext to 8").0.is_err());
+    assert_eq!(
+        say("set the debugContext to empty; debugDo \"put x\"").1,
+        "9"
+    );
+    host.out.clear();
+    go(&mut interp, &mut host, DebugStep::Continue);
+    assert_eq!(host.out, ["9 mine", "100 6 /"]);
+    // With nothing paused it is `do`.
+    assert_eq!(run("put 2 into x\ndebugDo \"add 1 to x\"\nput x"), ["3"]);
+}
+
+#[test]
+fn the_debugger_is_worked_by_the_known_properties() {
+    // DBG-11, DBG-14
+    let (mut interp, mut host) = debugging(CALLS);
+    tell(
+        &mut interp,
+        &mut host,
+        "set the breakpoints to (the long id of button \"B\" of stack 1) & \",4\" & return & \"button 99 of stack 1,2\" & return & \"junk\"; put the breakpoints is (the long id of button \"B\" of stack 1) & \",4\"; put the traceReturn",
+    )
+    .unwrap();
+    assert_eq!(host.out, ["true", "false"]);
+    host.out.clear();
+    interp.send_event(B, "mouseUp").unwrap();
+    interp.run(&mut host).unwrap();
+    let mut steps = Vec::new();
+    for how in [
+        "set the traceReturn to \"over\"",
+        "set the traceReturn to \"over\"",
+        "set the traceReturn to \"over\"",
+    ] {
+        steps.push(at(&interp));
+        tell(&mut interp, &mut host, how).unwrap();
+    }
+    assert_eq!(steps, ["mouseUp 2", "mouseUp 3", "mouseUp 4"]);
+    for (how, place) in [
+        (
+            "set the traceStack to \"Main\"; set the traceReturn to true",
+            "count 13",
+        ),
+        ("set the traceReturn to \"into\"", "count 13"),
+        ("set the traceReturn to \"out\"", "count 14"),
+    ] {
+        tell(&mut interp, &mut host, how).unwrap();
+        assert_eq!(at(&interp), place, "{how}");
+    }
+    assert!(tell(
+        &mut interp,
+        &mut host,
+        "set the traceReturn to \"sideways\""
+    )
+    .is_err());
+    let end =
+        "set the traceStack to empty; set the traceAbort to true; set the traceReturn to true";
+    assert_eq!(tell(&mut interp, &mut host, end).unwrap(), Status::Finished);
+    assert!(!interp.is_paused());
+    // Without a debugger they do nothing.
+    assert_eq!(
+        run("set the breakpoints to \"card 1,2\"\nset the traceReturn to true\nput \"[\" & the breakpoints & the debugContext & \"]\" && the traceReturn"),
+        ["[] false"]
+    );
 }

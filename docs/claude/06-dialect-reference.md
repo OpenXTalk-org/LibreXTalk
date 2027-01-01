@@ -261,6 +261,7 @@ INT-2: Command-period, or Control-period and Control-Break off macOS, ends every
 INT-3: `the allowInterrupts` (true at first, and until it is set) and a stack's `cantAbort` (for any handler running in it) keep a script from being stopped; the key then makes `the interrupt` true until every handler has finished.
 DBG-2 to DBG-9 (2026-12-31): the engine can pause a script at a line or at `breakpoint`, step, and read and set its variables, for a host that turns debugging on; none does yet (`docs/design/debugger.md`).
 DBG-12 (2026-12-31, from OpenXTalk's Dictionary): `the executionContexts` is the handlers running, one a line, the newest last: the object's long id, the handler, the line, and a behavior's long id when it is in one. The library's and code run by `do` are left out.
+DBG-13, DBG-14 (2026-12-31, as MetaCard's scripts use them): `debugDo`, `the debugContext`, `the breakpoints`, `the traceReturn` (also "into", "over", "out", our own), `the traceAbort`, and `the traceStack` work the debugger; they do nothing while it is off.
   Such a script isn't paused for the browser unless it has read `the interrupt` (maintainer, 2026-12-26).
 IDL-2: `the idleRate` is 200 at first and at least 1; `the idleTicks` is the same in sixtieths of a second (12 at first), and setting either sets both.
 
