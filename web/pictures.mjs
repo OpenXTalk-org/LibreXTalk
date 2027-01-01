@@ -38,6 +38,12 @@ export function usedPictures(pack, text) {
       } else if (value !== "" && value !== "empty" && !/^the (?:short )?id of image\b/.test(value)) all.add(kind);
     }
   }
+  // HCI-4: a HyperCard stack's icons 1 and 2 are the system's alerts.
+  for (const [n, alert] of [[1, 997], [2, 995]]) if (used.has(`icon ${n}`)) used.add(`icon ${alert}`);
+  // DLG-5: `answer error "No"` shows a picture.
+  for (const [word, n] of [["error", 996], ["warning", 995], ["info(?:rmation)?", 997], ["question", 998]]) {
+    if (new RegExp(String.raw`\b(?:answer|ask)\s+${word}\b`, "i").test(text)) used.add(`icon ${n}`);
+  }
   // A script that chooses tools may paint with the brush, eraser, and spray
   // they start with.
   if (/\bchoose\b|\bset\s+(?:the\s+)?tool\b/i.test(text)) for (const n of [8, 2, 34]) used.add(`brush ${n}`);

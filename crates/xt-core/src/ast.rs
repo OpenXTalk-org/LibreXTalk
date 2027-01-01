@@ -409,6 +409,36 @@ pub enum ObjKind {
     VideoClip,
 }
 
+/// The picture of an `answer` or `ask` (DLG-5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DialogIcon {
+    Error,
+    Warning,
+    Information,
+    Question,
+}
+
+impl DialogIcon {
+    pub fn word(self) -> &'static str {
+        match self {
+            DialogIcon::Error => "error",
+            DialogIcon::Warning => "warning",
+            DialogIcon::Information => "information",
+            DialogIcon::Question => "question",
+        }
+    }
+
+    /// Its picture's number, MetaCard's and OpenXTalk's alike (ICN-2).
+    pub fn number(self) -> i64 {
+        match self {
+            DialogIcon::Error => 996,
+            DialogIcon::Warning => 995,
+            DialogIcon::Information => 997,
+            DialogIcon::Question => 998,
+        }
+    }
+}
+
 /// The dialog forms of `answer` and `ask` beyond buttons and text (DLG-1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DialogForm {
@@ -1013,6 +1043,7 @@ pub enum StmtKind {
     Pass(String),
     /// `answer "Sure?" with "Yes" or "No"`
     Answer {
+        icon: Option<DialogIcon>,
         prompt: Expr,
         buttons: Vec<Expr>,
     },
@@ -1028,6 +1059,7 @@ pub enum StmtKind {
     },
     /// `ask "Name?" with "Anon"`
     Ask {
+        icon: Option<DialogIcon>,
         prompt: Expr,
         default: Option<Expr>,
     },

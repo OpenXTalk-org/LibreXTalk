@@ -233,8 +233,8 @@ export class NativeApp {
    * pressed, from 0; for `ask` (a `field` to start with), its text, or null
    * when cancelled.
    */
-  alert({ prompt, buttons, field }) {
-    return this.#ask("alert", { prompt, buttons, ...(field === undefined ? {} : { field }) });
+  alert({ prompt, buttons, field, icon }) {
+    return this.#ask("alert", { prompt, buttons, ...(field === undefined ? {} : { field }), ...(icon ? { kind: icon.word } : {}) });
   }
 
   /**
