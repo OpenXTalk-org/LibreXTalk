@@ -674,6 +674,9 @@ impl Engine {
             // Parked until a modal stack closes: the page keeps sending
             // events, and they carry the script on.
             Ok(Status::Waiting) if self.interp.is_waiting_for_modal() => self.answer("modal", None),
+            // Paused for the debugger (DBG-3), which the page doesn't turn
+            // on yet.
+            Ok(Status::AtBreakpoint) => self.answer("debugging", None),
             Ok(Status::Waiting) => {
                 let request = self.host.request.clone().unwrap_or_else(|| "null".into());
                 self.answer("waiting", Some(("request", Json::Raw(request))))

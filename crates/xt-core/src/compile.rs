@@ -541,6 +541,8 @@ pub enum Op {
         front: bool,
         insert: bool,
     },
+    /// `breakpoint` (DBG-3): nothing, unless the debugger is on.
+    Breakpoint,
     UsingStack {
         start: bool,
     },
@@ -716,6 +718,10 @@ pub struct Handler {
     pub code: Vec<Op>,
     /// The source line of each op, for error messages.
     pub lines: Vec<usize>,
+    /// Where each statement begins, in order, for the debugger (DBG-3). A
+    /// change of line isn't enough to tell: what ends a handler or a loop
+    /// has the line of the statement before it.
+    pub starts: Vec<Start>,
     /// A standard library handler (LIB-4): it may call `hostInfo`, and its
     /// line numbers belong to the library, not to the script being run.
     pub trusted: bool,
@@ -743,6 +749,7 @@ fn arg_refs(args: &[Expr]) -> Option<Rc<[Option<String>]>> {
 pub fn compile_handler(name: &str, params: &[String], body: &[Stmt]) -> Handler {
     let mut c = Compiler {
         code: Vec::new(),
+        starts: Vec::new(),
         lines: Vec::new(),
         line: 0,
         loops: Vec::new(),
@@ -759,11 +766,21 @@ pub fn compile_handler(name: &str, params: &[String], body: &[Stmt]) -> Handler 
         params: params.to_vec(),
         code: c.code,
         lines: c.lines,
+        starts: c.starts,
         trusted: false,
         private: false,
         part: None,
         keyed: false,
     }
+}
+
+/// Where a statement begins in a handler's code.
+#[derive(Debug, Clone, Copy)]
+pub struct Start {
+    pub at: usize,
+    /// `wait until`: it comes back to its beginning to look again, which
+    /// doesn't make it run again.
+    pub polls: bool,
 }
 
 #[derive(Default)]
@@ -778,6 +795,7 @@ struct LoopCtx {
 
 struct Compiler {
     code: Vec<Op>,
+    starts: Vec<Start>,
     lines: Vec<usize>,
     line: usize,
     loops: Vec<LoopCtx>,
@@ -901,6 +919,28 @@ impl Compiler {
 
     fn stmt(&mut self, stmt: &Stmt) {
         self.line = stmt.line;
+        let begun = self.code.len();
+        // `repeat forever` runs nothing itself: its first statement begins
+        // at the same place, and is the one that counts.
+        self.forget_starts(begun);
+        self.starts.push(Start {
+            at: begun,
+            polls: matches!(stmt.kind, StmtKind::Wait(_) | StmtKind::WaitWithMessages(_)),
+        });
+        self.stmt_kind(stmt);
+        // One that runs nothing, such as `global`, isn't a place to stop.
+        if self.code.len() == begun {
+            self.forget_starts(begun);
+        }
+    }
+
+    fn forget_starts(&mut self, at: usize) {
+        while self.starts.last().is_some_and(|s| s.at == at) {
+            self.starts.pop();
+        }
+    }
+
+    fn stmt_kind(&mut self, stmt: &Stmt) {
         match &stmt.kind {
             StmtKind::Put { value, target } => {
                 self.expr(value);
@@ -1384,7 +1424,9 @@ impl Compiler {
                 self.expr(value);
                 self.emit(Op::Publish);
             }
-            StmtKind::Breakpoint => {}
+            StmtKind::Breakpoint => {
+                self.emit(Op::Breakpoint);
+            }
             StmtKind::ClearSelected => {
                 self.emit(Op::ClearSelected);
             }

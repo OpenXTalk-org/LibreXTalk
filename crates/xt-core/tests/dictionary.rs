@@ -23,9 +23,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use xt_core::{Host, Interpreter};
 #[cfg(not(target_family = "wasm"))]
-use xt_core::{Pending, XtError};
+use xt_core::{DebugStep, Pending, Status, XtError};
+use xt_core::{Host, Interpreter};
 
 const TYPES: &[&str] = &[
     "command", "function", "property", "message", "keyword", "control", "operator", "constant",
@@ -400,15 +400,50 @@ fn blocks(body: &str) -> Vec<(String, String)> {
 
 #[test]
 fn every_example_runs_and_shows_what_it_says() {
-    let mut failures = Vec::new();
-    let mut ran = 0;
-    for e in read_entries() {
+    let parts = in_parts(|entries| {
+        let mut failures = Vec::new();
+        let mut ran = 0;
+        run_examples(entries, &mut ran, &mut failures);
+        (ran, failures)
+    });
+    let ran: usize = parts.iter().map(|p| p.0).sum();
+    let failures: Vec<String> = parts.into_iter().flat_map(|p| p.1).collect();
+    assert!(ran > 100, "only {ran} examples ran");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Share the entries out to four threads, as each example needs an engine of
+/// its own, and starting one takes most of the time. WebAssembly has no
+/// threads here, so it takes them one after another.
+fn in_parts<T: Send>(work: impl Fn(Vec<Entry>) -> T + Sync) -> Vec<T> {
+    let mut parts: Vec<Vec<Entry>> = (0..4).map(|_| Vec::new()).collect();
+    for (i, e) in read_entries().into_iter().enumerate() {
+        parts[i % 4].push(e);
+    }
+    if cfg!(target_family = "wasm") {
+        return parts.into_iter().map(work).collect();
+    }
+    std::thread::scope(|scope| {
+        let work = &work;
+        let threads: Vec<_> = parts
+            .into_iter()
+            .map(|part| scope.spawn(move || work(part)))
+            .collect();
+        threads
+            .into_iter()
+            .map(|t| t.join().expect("no panic in the part"))
+            .collect()
+    })
+}
+
+fn run_examples(entries: Vec<Entry>, ran: &mut usize, failures: &mut Vec<String>) {
+    for e in entries {
         let all = blocks(&e.body);
         for (i, (info, script)) in all.iter().enumerate() {
             if info != "xtalk" {
                 continue;
             }
-            ran += 1;
+            *ran += 1;
             let mut interp = engine_with_modules();
             let mut host = Examples::default();
             if let Err(err) = interp.run_source(script, &mut host) {
@@ -431,7 +466,93 @@ fn every_example_runs_and_shows_what_it_says() {
             }
         }
     }
-    assert!(ran > 100, "only {ran} examples ran");
+}
+
+/// DBG-5: a script does the same when it is debugged. Every example is run
+/// plainly and then a line at a time, with a handler of the debugger's own
+/// stack meddling at each stop, and must show the same.
+#[test]
+#[cfg(not(target_family = "wasm"))] // the native run is enough
+fn every_example_shows_the_same_a_line_at_a_time() {
+    let setup = "create stack \"Meddler\"\nset the script of this stack to \"on meddle\" & return & \"get random(9)\" & return & \"set the itemDelimiter to tab\" & return & \"lock screen\" & return & \"lock messages\" & return & \"set the cursor to watch\" & return & \"return 99\" & return & \"end meddle\"\nclose stack \"Meddler\"\ngo stack 1\nget empty";
+    // What differs from one run to the next by itself.
+    let own_time = [
+        "ticks",
+        "seconds",
+        "time",
+        "date",
+        "random",
+        "any ",
+        "uuid",
+        "processid",
+        "milli",
+        "microseconds",
+        "wait",
+        "shell",
+        "tempname",
+        "version",
+    ];
+    let parts = in_parts(|entries| {
+        let mut failures = Vec::new();
+        let (mut compared, mut stops) = (0, 0);
+        for e in entries {
+            for (info, script) in blocks(&e.body) {
+                let lower = script.to_lowercase();
+                if info != "xtalk" || own_time.iter().any(|w| lower.contains(w)) {
+                    continue;
+                }
+                let runs = [false, true].map(|debug| {
+                    let mut interp = engine_with_modules();
+                    let mut host = Examples::default();
+                    interp.run_source(setup, &mut host).expect("the meddler");
+                    host.out.clear();
+                    interp.set_debugging(debug);
+                    interp.set_debugger_stacks(&["Meddler"]);
+                    if let Err(e) = interp.load(&script) {
+                        return (host.out, Some(e.message), 0);
+                    }
+                    if debug {
+                        interp.step_from_the_start();
+                    }
+                    let mut stops = 0;
+                    let error = loop {
+                        match interp.run(&mut host) {
+                            Ok(Status::AtBreakpoint) => {
+                                stops += 1;
+                                if stops > 400 {
+                                    interp.set_debugging(false);
+                                    continue;
+                                }
+                                interp
+                                    .send_event("stack \"Meddler\"", "meddle")
+                                    .expect("taken");
+                                let meddled = interp.run(&mut host);
+                                assert_eq!(meddled.expect("no error"), Status::AtBreakpoint);
+                                interp.debug_go(DebugStep::Into).expect("paused");
+                            }
+                            Ok(Status::Sleeping(d) | Status::Idle(d)) => host.sleep(d),
+                            Ok(Status::Paused) => {}
+                            Ok(Status::Finished | Status::Waiting) => break None,
+                            Err(e) => break Some(e.message),
+                        }
+                    };
+                    (host.out, error, stops)
+                });
+                let [plain, stepped] = runs;
+                compared += 1;
+                stops += stepped.2;
+                if (&plain.0, &plain.1) != (&stepped.0, &stepped.1) {
+                    failures.push(format!("{}: {plain:?} but {stepped:?}", e.file));
+                }
+            }
+        }
+        (compared, stops, failures)
+    });
+    let compared: usize = parts.iter().map(|p| p.0).sum();
+    let stops: usize = parts.iter().map(|p| p.1).sum();
+    let failures: Vec<String> = parts.into_iter().flat_map(|p| p.2).collect();
+    eprintln!("{compared} examples, {stops} stops");
+    assert!(compared > 300 && stops > 1000, "{compared}, {stops}");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 

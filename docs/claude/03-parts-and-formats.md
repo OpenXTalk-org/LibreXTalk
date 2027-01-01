@@ -189,7 +189,8 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   **Stack files too (URL-8, audit S-3, 2026-12-16):** `save stack ... as <path>` and `open stack <path>` (when the stack isn't already open) need the same permission as `url`; saving a stack back to its own file does not.
   `xt` reads and writes real files (`~` is the home folder); the web page reads the files the person picked (text and bytes) and keeps files scripts write in memory (WebAssembly `readUrl`/`writeUrl` requests, `xt_reply_data`).
   With everything allowed by default, a web page also reads `http:`/`https:` urls with `fetch`, within the browser's own rules (CORS).
-  Open: `xt` fetching web addresses (needs a network library, a dependency decision); `delete file`, folder listings, `the defaultFolder`.
+  **Web addresses outside the page (maintainer, 2026-12-31; not built):** a replacement for libURL is still needed, and by default it uses the system's own `curl`, which most systems have; the page keeps `fetch`.
+  Open: `delete file`, folder listings, `the defaultFolder`.
 - The kind registry and the synonym table are data (5.10), so a dialect profile can add its own synonyms.
 
 ### 5.14 `the platform`, `the processor`, and `the environment` (Decided; built 2026-11-28)

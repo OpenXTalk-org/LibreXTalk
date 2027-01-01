@@ -8437,6 +8437,7 @@ impl Parser {
                 | "selectgroupedcontrols"
                 | "selectionmode"
                 | "stacksinuse"
+                | "executioncontexts"
                 | "clipboard"
                 | "frontscripts"
                 | "backscripts"

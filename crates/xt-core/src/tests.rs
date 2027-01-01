@@ -12,6 +12,7 @@ use crate::{
 mod behaviors;
 mod colors;
 mod completion;
+mod debugger;
 mod edit;
 mod files;
 mod functions;
