@@ -31,6 +31,10 @@
 // (SHL-2) without asking whoever runs it. The IDE never starts with them:
 // the person turns them on, with File > Allow Shell Commands.
 //
+// --icon picture.icns gives the Mac app an icon of its own (STA-33); without
+// it a standalone has a plain one, a hand writing on cards. On Windows and Linux
+// the program always has libreXTalk's.
+//
 // The app carries only those of MetaCard's icons, patterns, and cursors that
 // the stack uses (PIC-2). --all-pictures carries them all, for a stack that
 // finds them in a way its file doesn't show, as with `do`.
@@ -53,6 +57,9 @@ import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
 import { buildPage as guidePage } from "./guide.mjs";
 
 const args = process.argv.slice(2);
+// STA-33: the one flag with a value, taken out before the others are read.
+const iconAt = args.indexOf("--icon");
+const icon = iconAt < 0 ? null : (args.splice(iconAt, 2)[1] ?? "");
 const ide = args.includes("--ide");
 const oneWindow = args.includes("--one-window");
 const native = ide || args.includes("--native");
@@ -60,8 +67,12 @@ const allowShell = args.includes("--allow-shell");
 const allPictures = args.includes("--all-pictures");
 const flags = ["--all-pictures", "--ide", "--native", "--one-window", "--allow-shell"];
 const [input, output] = ide ? [null, args.find((a) => !flags.includes(a))] : args.filter((a) => !flags.includes(a));
-if ((!input && !ide) || (oneWindow && !ide) || (allowShell && (!native || ide))) {
-  console.error("Usage: node tools/standalone.mjs [--native [--allow-shell]] <stack.xtstack.html> [out]\n       node tools/standalone.mjs --ide [--one-window] [out]");
+if ((!input && !ide) || (oneWindow && !ide) || (allowShell && (!native || ide)) || (icon !== null && (!native || ide || !/\.icns$/i.test(icon)))) {
+  console.error("Usage: node tools/standalone.mjs [--native [--allow-shell] [--icon picture.icns]] <stack.xtstack.html> [out]\n       node tools/standalone.mjs --ide [--one-window] [out]");
+  process.exit(2);
+}
+if (icon && process.platform !== "darwin") {
+  console.error("--icon is for Mac apps only, so far.");
   process.exit(2);
 }
 let name, stem, html;
@@ -149,6 +160,10 @@ async function macApp(out, program, html) {
   const exeName = stem.replace(/[^A-Za-z0-9 _.-]/g, "") || "Stack";
   await copyFile(program, join(out, "Contents", "MacOS", exeName));
   await writeFile(join(out, "Contents", "Resources", "stack.html"), html);
+  // STA-33: the IDE has libreXTalk's icon; a standalone is its maker's app,
+  // so it has its own, or a plain one.
+  const picture = icon ? resolve(icon) : at(ide ? "web/icon/librextalk.icns" : "web/icon/standalone.icns");
+  await copyFile(picture, join(out, "Contents", "Resources", "icon.icns"));
   // The IDE has an id of its own; a standalone's comes from its name.
   const id = ide
     ? oneWindow
@@ -170,6 +185,7 @@ async function macApp(out, program, html) {
   <key>CFBundleName</key><string>${escapeXml(stem)}</string>
   <key>CFBundleDisplayName</key><string>${escapeXml(stem)}</string>
   <key>CFBundleExecutable</key><string>${escapeXml(exeName)}</string>
+  <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundleIdentifier</key><string>${id}</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>${ide ? numbers : "1"}</string>
