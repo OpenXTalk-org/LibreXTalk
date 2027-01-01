@@ -1305,6 +1305,92 @@ function fakeProgram(does, menus = "screen") {
   return page;
 }
 
+const LOADER = [
+  'create button "L"',
+  'set the script of button "L" to "on came a, b" & return & "put a && b && the number of chars of url a" & return & "end came" & return & "on start a" & return & "load url a with message came" & return & "end start"',
+].join("\n");
+
+/** Run scripts as the screen does: one at a time, and on when news comes. */
+function oneByOne(h) {
+  let queue = Promise.resolve();
+  const enqueue = (job) => (queue = queue.then(job));
+  h.onNews = () => enqueue(() => h.tick());
+  return (script) => enqueue(() => h.run(script));
+}
+
+async function comes(check) {
+  const end = Date.now() + 10_000;
+  while (!check()) {
+    assert.ok(Date.now() < end, "it never came");
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
+test("load url fetches in the background, and tells how far it is (URL-17 to URL-19)", async () => {
+  const { h, ui, library } = await host();
+  const run = oneByOne(h);
+  const real = globalThis.fetch;
+  let more;
+  let stopped = false;
+  globalThis.fetch = async (url, { signal }) => {
+    signal?.addEventListener("abort", () => (stopped = true));
+    if (url.endsWith("/none")) return new Response("nothing here", { status: 404, statusText: "Not Found" });
+    const body = new ReadableStream({
+      async start(c) {
+        c.enqueue(new TextEncoder().encode("abc"));
+        await new Promise((r) => (more = r));
+        c.enqueue(new TextEncoder().encode("def"));
+        c.close();
+      },
+    });
+    return new Response(body, { headers: { "Content-Length": "6" } });
+  };
+  try {
+    await run(`${LOADER}\nsend "start http://a.org/x" to button "L"`);
+    await comes(() => more);
+    await run('put URLStatus("http://a.org/x")');
+    assert.deepEqual(ui.out, ["loading,3,6"]);
+    more();
+    await comes(() => ui.out.length > 1);
+    assert.equal(ui.out[1], "http://a.org/x cached 6");
+    // Into a file of the page's own.
+    more = null;
+    await run('libURLDownloadToFile "http://a.org/y", "got.txt"');
+    await comes(() => more);
+    more();
+    await comes(() => library.written.has("got.txt"));
+    await run('put URLStatus("http://a.org/y") && url "file:got.txt"');
+    assert.equal(ui.out[2], "downloaded abcdef");
+    await run('load url "http://a.org/none"\nwait until URLStatus("http://a.org/none") is "error" with messages\nput libURLErrorData("http://a.org/none")');
+    await comes(() => ui.out.length > 3);
+    assert.equal(ui.out[3], "error 404 Not Found\nnothing here");
+    stopped = false;
+    await run('load url "http://a.org/z"\nunload url "http://a.org/z"');
+    assert.equal(stopped, true);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("in a native app the app's curl loads in the background (URL-17)", async () => {
+  const wire = (text) => `b${btoa(text)}`;
+  const page = fakeProgram({
+    webLoad: (r) => {
+      page.xtNative.webProgress(r.id, 2, null);
+      return wire("\n0\nbody");
+    },
+  });
+  const { h, ui } = await host();
+  h.native = NativeApp.find(page);
+  const run = oneByOne(h);
+  await run(`${LOADER}\nsend "start http://a.org/x" to button "L"`);
+  await comes(() => ui.out.length);
+  assert.deepEqual(ui.out, ["http://a.org/x cached 4"]);
+  await run('load url "http://a.org/y"\nunload url "http://a.org/y"');
+  const [load, stop] = page.asked.slice(-2);
+  assert.deepEqual([load.op, stop.op, stop.load], ["webLoad", "webStop", String(load.id)]);
+});
+
 test("in a native app, dialogs and files are the system's (STA-5)", async () => {
   const disk = new Map([["/docs/a.txt", btoa("Hello")]]);
   const page = fakeProgram({

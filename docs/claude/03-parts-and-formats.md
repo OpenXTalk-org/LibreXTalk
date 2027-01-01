@@ -195,7 +195,13 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   URL-14 (2026-12-31): `the httpHeaders` go with every request, and `the socketTimeoutInterval` is how long the connection may take.
   URL-15 (2026-12-31): curl is started directly, not through a shell, so it needs user level 6 but not shell permission; it gets its settings through standard input, as others can see a program's arguments and an address may hold a password; the person's `~/.curlrc` is not read, and `file:` is refused.
   URL-16 (2026-12-31): without curl, or in a host without the library, the result says so.
-  Next: `load url ... with message`, `unload`, `the cachedURLs`, `the URLStatus`, and the `libURL` commands (`libURLDownloadToFile`, ...), in the background.
+  URL-17 (2026-12-31): `load [url] <address> [with message <name>]` fetches in the background and keeps what came, which `url` then gives; the message (address, status) goes to the object whose script ran it.
+  The engine keeps the list (`interp/internet.rs`); the host does the request (`Host::web_start`) and brings news (`poll_web`, or `web_news` from a page, which is told itself), so nothing polls in scripts, and `wait ... with messages` in `xt` now takes the host's events too.
+  `the URLStatus` is `requested`, `loading,<got>,<total>`, `cached`, `downloaded`, `uploaded`, `error`, `timeout`, or empty; `queued`, `contacted`, and `uploading` aren't used.
+  URL-18 (2026-12-31): `unload` forgets or stops one ("can't find url" otherwise), which ends its curl or fetch; `urlErrorData` says why one failed.
+  URL-19 (2026-12-31): `urlDownloadToFile`, `urlFtpUpload`, and `urlFtpUploadFile` use the file directly; a download is written beside it as `<name>.download` and renamed when complete, so a failure keeps the old file.
+  URL-20 (2026-12-31): `urlSetStatusCallback` gets each step of the loads in the background, at most about ten a second; not those of a `url` a script waits for, which OpenXTalk also reports.
+  Our names are OpenXTalk's without `lib`; the `libURL...` ones are synonyms.
   Open: `delete file`, folder listings, `the defaultFolder`.
 - The kind registry and the synonym table are data (5.10), so a dialect profile can add its own synonyms.
 

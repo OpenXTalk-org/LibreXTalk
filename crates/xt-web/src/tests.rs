@@ -11,6 +11,7 @@ fn request(method: &str, url: &str) -> WebRequest {
         headers: String::new(),
         data: Vec::new(),
         timeout: 2500,
+        file: String::new(),
     }
 }
 
@@ -73,29 +74,130 @@ fn url_14_without_curl_the_result_says_so() {
     );
 }
 
+/// A stand-in for curl, in a folder of its own.
 #[cfg(unix)]
-#[test]
-fn a_stand_in_for_curl_gets_the_settings_and_answers() {
+fn stand_in(script: &str) -> (PrivateFolder, Web) {
     use std::os::unix::fs::PermissionsExt;
     let folder = PrivateFolder::new().unwrap();
     let program = folder.0.join("curl");
-    // It answers with its arguments, its settings, and the data it was to send.
-    let script = r#"#!/bin/sh
+    let start = r#"#!/bin/sh
 settings=$(cat)
 value() { printf '%s\n' "$settings" | sed -n "s/^$1 = \"@*\(.*\)\"\$/\1/p"; }
-printf 'HTTP/1.1 201 Created\r\nX-A: 1\r\n\r\n' > "$(value dump-header)"
+"#;
+    fs::write(&program, format!("{start}{script}")).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    let web = Web::with_program(&program);
+    (folder, web)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_stand_in_for_curl_gets_the_settings_and_answers() {
+    // It answers with its arguments, its settings, and the data it was to send.
+    let (_folder, web) = stand_in(
+        r#"printf 'HTTP/1.1 201 Created\r\nX-A: 1\r\n\r\n' > "$(value dump-header)"
 printf '%s|%s|' "$*" "$(value url)"
 cat "$(value data-binary)"
-"#;
-    fs::write(&program, script).unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+"#,
+    );
     let mut post = request("POST", "http://me:secret@a.org/");
     post.data = b"a=1&b=\x00\xff".to_vec();
-    let reply = Web::with_program(&program).request(&post);
+    let reply = web.request(&post);
     assert_eq!(reply.problem, "");
     assert_eq!(reply.headers, "HTTP/1.1 201 Created\nX-A: 1");
     let expected = b"-q --config -|http://me:secret@a.org/|a=1&b=\x00\xff".to_vec();
     assert_eq!(reply.body, expected);
-    let folder = folder.0.clone();
-    assert!(folder.exists());
+}
+
+#[cfg(unix)]
+fn wait_for(background: &mut Background) -> Vec<(u64, WebNews)> {
+    let end = Instant::now() + Duration::from_secs(20);
+    let mut all = Vec::new();
+    while background.is_busy() {
+        assert!(Instant::now() < end, "still busy: {all:?}");
+        all.extend(background.poll());
+        thread::sleep(Duration::from_millis(5));
+    }
+    all
+}
+
+#[cfg(unix)]
+#[test]
+fn url_17_in_the_background_with_its_progress() {
+    let (_folder, web) = stand_in(
+        r#"printf 'HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n' > "$(value dump-header)"
+printf 'abc'; sleep 0.4; printf 'def'
+"#,
+    );
+    let mut background = Background::new(web);
+    background.start(7, &request("GET", "http://a.org/"));
+    let news = wait_for(&mut background);
+    let first = WebNews::Loading {
+        got: 3,
+        total: Some(6),
+    };
+    assert_eq!(news.first(), Some(&(7, first)));
+    let Some((7, WebNews::Done(reply))) = news.last() else {
+        panic!("{news:?}");
+    };
+    assert_eq!(
+        (reply.problem.as_str(), reply.body.as_slice()),
+        ("", &b"abcdef"[..])
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn url_18_stopping_ends_the_curl() {
+    let (folder, web) = stand_in("echo $$ > \"$0.pid\"; exec sleep 30\n");
+    let mut background = Background::new(web);
+    background.start(1, &request("GET", "http://a.org/"));
+    let pid = folder.0.join("curl.pid");
+    let end = Instant::now() + Duration::from_secs(20);
+    while fs::read_to_string(&pid)
+        .unwrap_or_default()
+        .trim()
+        .is_empty()
+    {
+        assert!(Instant::now() < end, "it never started");
+        thread::sleep(Duration::from_millis(5));
+    }
+    background.stop(1);
+    assert!(!background.is_busy());
+    let pid = fs::read_to_string(&pid).unwrap();
+    let alive = || {
+        let asked = Command::new("kill").args(["-0", pid.trim()]).output();
+        asked.unwrap().status.success()
+    };
+    while alive() {
+        assert!(Instant::now() < end, "it still runs");
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(background.poll().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn url_19_a_download_replaces_the_file_only_when_it_is_all_there() {
+    let (folder, web) = stand_in(
+        r#"case "$(value url)" in
+*none) printf 'HTTP/1.1 404 Not Found\r\n\r\n' > "$(value dump-header)"; printf 'no' ;;
+*) printf 'new' ;;
+esac
+"#,
+    );
+    let file = folder.0.join("kept.txt");
+    fs::write(&file, "old").unwrap();
+    let mut get = request("GET", "http://a.org/none");
+    get.file = file.to_string_lossy().into_owned();
+    assert_eq!(web.request(&get).problem, "404 Not Found");
+    assert_eq!(fs::read_to_string(&file).unwrap(), "old");
+    get.url = "http://a.org/there".into();
+    assert_eq!(web.request(&get), WebReply::default());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "new");
+    assert!(!folder.0.join("kept.txt.download").exists());
+    // Sending from a file that isn't there is a problem of its own.
+    let mut put = request("PUT", "http://a.org/up");
+    put.file = "/no such folder/x".into();
+    assert!(web.request(&put).problem.contains("/no such folder/x"));
 }

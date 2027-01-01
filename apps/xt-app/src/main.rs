@@ -72,6 +72,7 @@ fn main() {
             databases: Default::default(),
             speech: Default::default(),
             music: Default::default(),
+            loads: Default::default(),
             key: key.clone(),
             shell: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(shell)),
         };

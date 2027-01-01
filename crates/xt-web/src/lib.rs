@@ -7,15 +7,20 @@
 //! can be taken for a command, and a script needs no permission for shell
 //! commands, only the one for web addresses.
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use xt_core::foreign::ForeignCall;
-use xt_core::web::{WebReply, WebRequest, REQUEST};
+use xt_core::web::{WebNews, WebReply, WebRequest, REQUEST};
 use xt_core::{Value, XtError};
 
 pub use xt_core::web::LIBRARY;
@@ -62,10 +67,21 @@ impl Web {
     /// Do one request, and wait for it. Whatever goes wrong is the reply's
     /// problem, as scripts look for it in `the result`.
     pub fn request(&self, request: &WebRequest) -> WebReply {
-        self.run(request).unwrap_or_else(|problem| WebReply {
-            problem,
-            ..WebReply::default()
-        })
+        self.follow(request, &Running::default(), &mut |_, _| {})
+    }
+
+    /// The same, telling how much has come as it comes; `running` can stop it.
+    pub fn follow(
+        &self,
+        request: &WebRequest,
+        running: &Running,
+        progress: &mut dyn FnMut(u64, Option<u64>),
+    ) -> WebReply {
+        self.run(request, running, progress)
+            .unwrap_or_else(|problem| WebReply {
+                problem,
+                ..WebReply::default()
+            })
     }
 
     /// Just what an address holds.
@@ -76,6 +92,7 @@ impl Web {
             headers: String::new(),
             data: Vec::new(),
             timeout: 10_000,
+            file: String::new(),
         });
         match reply.problem.as_str() {
             "" => Ok(reply.body),
@@ -83,13 +100,23 @@ impl Web {
         }
     }
 
-    fn run(&self, request: &WebRequest) -> Result<WebReply, String> {
+    fn run(
+        &self,
+        request: &WebRequest,
+        running: &Running,
+        progress: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<WebReply, String> {
         let said = |e: std::io::Error| e.to_string();
         let folder = PrivateFolder::new().map_err(said)?;
         let headers = folder.0.join("headers");
-        let body = folder.0.join("body");
+        let mut body = folder.0.join("body");
         if sends_data(request) {
-            fs::write(&body, &request.data).map_err(said)?;
+            if request.file.is_empty() {
+                fs::write(&body, &request.data).map_err(said)?;
+            } else {
+                body = PathBuf::from(&request.file);
+                fs::metadata(&body).map_err(|e| format!("{}: {e}", body.display()))?;
+            }
         }
         let mut command = Command::new(&self.program);
         // `-q`, which must be first: not the person's own ~/.curlrc, which
@@ -117,20 +144,221 @@ impl Web {
             // If curl ended early, what it says is the better message.
             let _ = input.write_all(settings(request, &headers, &body).as_bytes());
         }
-        let done = child.wait_with_output().map_err(said)?;
+        let (output, errors) = (child.stdout.take(), child.stderr.take());
+        running.set(child);
+        // URL-19: into the file as it comes, so a large one needs no memory.
+        // It gets its name only when all is here, so a failed download
+        // doesn't cost the file that was there.
+        let saves = !sends_data(request) && !request.file.is_empty();
+        let partly = PathBuf::from(format!("{}.download", request.file));
+        let mut sink = if saves {
+            let file = fs::File::create(&partly);
+            Sink::File(file.map_err(|e| {
+                running.stop();
+                format!("{}: {e}", partly.display())
+            })?)
+        } else {
+            Sink::Memory(Vec::new())
+        };
+        let came = copy(output, &mut sink, &headers, progress);
+        let mut words = String::new();
+        if let Some(mut errors) = errors {
+            // What can't be read is only part of a message.
+            let _ = errors.read_to_string(&mut words);
+        }
+        let status = running.wait().map_err(said)?;
         let headers = fs::read(&headers).unwrap_or_default();
         let headers = last_headers(&String::from_utf8_lossy(&headers));
-        let problem = if done.status.success() {
-            refusal(&headers)
-        } else {
-            let words = String::from_utf8_lossy(&done.stderr);
-            curl_problem(&words, done.status.code())
+        let mut problem = match came {
+            Err(e) => e.to_string(),
+            Ok(()) if status.success() => refusal(&headers),
+            Ok(()) => curl_problem(&words, status.code()),
+        };
+        let body = match sink {
+            Sink::Memory(bytes) => bytes,
+            Sink::File(file) => {
+                drop(file); // Windows can't rename an open file
+                if problem.is_empty() {
+                    if let Err(e) = fs::rename(&partly, &request.file) {
+                        problem = format!("{}: {e}", request.file);
+                    }
+                }
+                if !problem.is_empty() {
+                    // Left over is only what has just been made here.
+                    let _ = fs::remove_file(&partly);
+                }
+                Vec::new()
+            }
         };
         Ok(WebReply {
             problem,
             headers,
-            body: done.stdout,
+            body,
         })
+    }
+}
+
+/// Where what comes is put.
+enum Sink {
+    Memory(Vec<u8>),
+    File(fs::File),
+}
+
+fn copy(
+    from: Option<impl Read>,
+    sink: &mut Sink,
+    headers: &Path,
+    progress: &mut dyn FnMut(u64, Option<u64>),
+) -> std::io::Result<()> {
+    let Some(mut from) = from else {
+        return Ok(());
+    };
+    let mut piece = vec![0; 64 * 1024];
+    let (mut got, mut total) = (0, None);
+    let mut told: Option<Instant> = None;
+    loop {
+        let count = match from.read(&mut piece) {
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            read => read?,
+        };
+        if count == 0 {
+            return Ok(());
+        }
+        match sink {
+            Sink::Memory(bytes) => bytes.extend_from_slice(&piece[..count]),
+            Sink::File(file) => file.write_all(&piece[..count])?,
+        }
+        if got == 0 {
+            // The headers are all here before the first of the rest.
+            let headers = fs::read(headers).unwrap_or_default();
+            total = length(&last_headers(&String::from_utf8_lossy(&headers)));
+        }
+        got += count as u64;
+        // Often enough to look smooth, without a flood of messages.
+        if told.is_none_or(|t| t.elapsed() >= Duration::from_millis(100)) {
+            told = Some(Instant::now());
+            progress(got, total);
+        }
+    }
+}
+
+/// The reply's `Content-Length`.
+fn length(headers: &str) -> Option<u64> {
+    headers.lines().find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        let found = name.trim().eq_ignore_ascii_case("content-length");
+        found.then(|| value.trim().parse().ok()).flatten()
+    })
+}
+
+/// The curl of a request, where another thread can stop it. It may be
+/// stopped before it has started.
+#[derive(Debug, Default, Clone)]
+pub struct Running(Arc<Mutex<(Option<Child>, bool)>>);
+
+impl Running {
+    fn set(&self, mut child: Child) {
+        // A lock is "poisoned" when a thread failed while it had it; what it
+        // guards is still good to use.
+        let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if slot.1 {
+            let _ = child.kill();
+        }
+        slot.0 = Some(child);
+    }
+
+    pub fn stop(&self) {
+        let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        slot.1 = true;
+        if let Some(child) = &mut slot.0 {
+            // It may have ended just now, which is as good.
+            let _ = child.kill();
+        }
+    }
+
+    /// Wait for its end. Its output has ended already, so this is short.
+    fn wait(&self) -> std::io::Result<std::process::ExitStatus> {
+        let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match &mut slot.0 {
+            Some(child) => child.wait(),
+            None => Err(ErrorKind::NotFound.into()),
+        }
+    }
+}
+
+/// Requests in the background (URL-17), each with a thread of its own.
+#[derive(Debug)]
+pub struct Background {
+    web: Web,
+    running: HashMap<u64, Running>,
+    sender: Sender<(u64, WebNews)>,
+    news: Receiver<(u64, WebNews)>,
+}
+
+impl Default for Background {
+    fn default() -> Self {
+        Background::new(Web::default())
+    }
+}
+
+impl Background {
+    pub fn new(web: Web) -> Self {
+        let (sender, news) = channel();
+        Background {
+            web,
+            running: HashMap::new(),
+            sender,
+            news,
+        }
+    }
+
+    pub fn start(&mut self, id: u64, request: &WebRequest) {
+        let running = Running::default();
+        self.running.insert(id, running.clone());
+        let (web, request, sender) = (self.web.clone(), request.clone(), self.sender.clone());
+        thread::spawn(move || {
+            // Nobody listens any more once the program is ending.
+            let reply = web.follow(&request, &running, &mut |got, total| {
+                let _ = sender.send((id, WebNews::Loading { got, total }));
+            });
+            let _ = sender.send((id, WebNews::Done(reply)));
+        });
+    }
+
+    pub fn stop(&mut self, id: u64) {
+        if let Some(running) = self.running.remove(&id) {
+            running.stop();
+        }
+    }
+
+    /// What has happened since this was last asked. Of several pieces that
+    /// came meanwhile, only the newest count is told.
+    pub fn poll(&mut self) -> Vec<(u64, WebNews)> {
+        let mut list: Vec<(u64, WebNews)> = Vec::new();
+        for (id, news) in self.news.try_iter() {
+            if !self.running.contains_key(&id) {
+                continue; // stopped
+            }
+            if matches!(news, WebNews::Done(_)) {
+                self.running.remove(&id);
+            }
+            list.retain(|(other, old)| *other != id || matches!(old, WebNews::Done(_)));
+            list.push((id, news));
+        }
+        list
+    }
+
+    pub fn is_busy(&self) -> bool {
+        !self.running.is_empty()
+    }
+}
+
+impl Drop for Background {
+    /// The program ends: so do its curls.
+    fn drop(&mut self) {
+        for running in self.running.values() {
+            running.stop();
+        }
     }
 }
 

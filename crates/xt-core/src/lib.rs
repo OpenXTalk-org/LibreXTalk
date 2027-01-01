@@ -117,6 +117,11 @@ pub mod names {
             "messagedigest",
             "uuid",
             "randombytes",
+            "urlstatus",
+            "cachedurls",
+            "urlerrordata",
+            "urllasthttpheaders",
+            "urllastrhheaders",
         ]
     }
     /// The commands the engine understands (LST-1).

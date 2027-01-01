@@ -32,6 +32,8 @@ struct StdoutHost {
     speech: xt_speech::Speech,
     /// Web addresses, by the system's curl (URL-12).
     web: xt_web::Web,
+    /// `load url` (URL-17).
+    loads: xt_web::Background,
     /// The system's synthesizer (SBK-1).
     music: xt_midi::Music,
     /// Open databases (DB-1).
@@ -523,8 +525,25 @@ impl Host for StdoutHost {
         events
     }
 
+    fn web_start(&mut self, id: u64, request: &xt_core::web::WebRequest) -> Result<(), XtError> {
+        let mut request = request.clone();
+        if !request.file.is_empty() {
+            request.file = local_path(&request.file).to_string_lossy().into_owned();
+        }
+        self.loads.start(id, &request);
+        Ok(())
+    }
+
+    fn web_stop(&mut self, id: u64) {
+        self.loads.stop(id);
+    }
+
+    fn poll_web(&mut self) -> Vec<(u64, xt_core::web::WebNews)> {
+        self.loads.poll()
+    }
+
     fn expects_events(&self) -> bool {
-        self.sockets.expects_events() || self.processes.expects_events()
+        self.sockets.expects_events() || self.processes.expects_events() || self.loads.is_busy()
     }
 
     /// Processes, `launch`, and standard input and output (STR-3 to
@@ -932,6 +951,7 @@ fn run_file(path: &str, arguments: Vec<String>, allow_shell: bool, warnings: boo
     let mut host = StdoutHost {
         speech: Default::default(),
         web: Default::default(),
+        loads: Default::default(),
         music: Default::default(),
         #[cfg(feature = "databases")]
         databases: Default::default(),
@@ -1046,6 +1066,7 @@ fn repl(max_level: u8) {
     let mut host = StdoutHost {
         speech: Default::default(),
         web: Default::default(),
+        loads: Default::default(),
         music: Default::default(),
         #[cfg(feature = "databases")]
         databases: Default::default(),
@@ -1309,7 +1330,7 @@ mod tests {
         std::env::temp_dir().join(format!("xt repl load {} {id}.xt", process::id()))
     }
 
-    /// URL-12, URL-13 with the real curl and a small web server here.
+    /// URL-12, URL-13, URL-17 with the real curl and a small web server here.
     // Run it with: cargo test -p xt-cli -- --ignored on_this_machine
     #[test]
     #[ignore = "uses the network (this machine only); CI runs it"]
@@ -1373,7 +1394,11 @@ check "put"
 delete url (tSite & "/up")
 check "deleted"
 get url "http://127.0.0.1:1/"
-put the result begins with "error " into tClosed"#;
+put the result begins with "error " into tClosed
+load url (tSite & "/behind")
+wait until the URLStatus of (tSite & "/behind") is not "requested" with messages
+wait until the URLStatus of (tSite & "/behind") is among the items of "cached,error" with messages
+put url (tSite & "/behind") && the URLStatus of (tSite & "/behind") into tLoaded"#;
         let script = script.replace("on check", "global gSeen\non check");
         let script = script.replace("PORT", &port.to_string());
         let mut interp = Interpreter::new();
@@ -1388,12 +1413,14 @@ put the result begins with "error " into tClosed"#;
             "GET /a%20b||\nGET /new||\n[] error 404 Not Found\nPOST /form|k1|a=1&b=2\nput\ndeleted\n"
         );
         assert_eq!(value("tClosed"), "true");
+        assert_eq!(value("tLoaded"), "GET /behind|k1| cached");
     }
 
     fn test_host() -> StdoutHost {
         StdoutHost {
             speech: Default::default(),
             web: Default::default(),
+            loads: Default::default(),
             music: Default::default(),
             #[cfg(feature = "databases")]
             databases: Default::default(),

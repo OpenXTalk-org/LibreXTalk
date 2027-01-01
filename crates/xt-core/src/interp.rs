@@ -15,6 +15,7 @@ mod picture;
 mod print;
 
 mod debugger;
+mod internet;
 pub use debugger::{DebugPlace, DebugScope, DebugStep, DebugVariable};
 
 use crate::foreign::{ForeignCall, ForeignFn};
@@ -49,7 +50,7 @@ use crate::shell;
 use crate::theme::Look;
 use crate::topics;
 use crate::value::{Array, Bytes, Kind, Mark, Value};
-use crate::web::{is_web_scheme, WebReply, WebRequest};
+use crate::web::{is_web_scheme, WebNews, WebReply, WebRequest};
 pub use edit::EditEvent;
 pub use paint::PreviewFrame;
 
@@ -598,6 +599,22 @@ pub trait Host {
     /// engine sends them when nothing else runs, like messages sent `in`
     /// some time. The default has none.
     fn poll_events(&mut self) -> Vec<HostEvent> {
+        Vec::new()
+    }
+
+    /// Start a request in the background (URL-17). What becomes of it comes
+    /// from `poll_web`, or is given to [`Interpreter::web_news`] by a host
+    /// that is told of it itself, as a page is; both with this number.
+    fn web_start(&mut self, _id: u64, _request: &WebRequest) -> Result<(), XtError> {
+        Err(XtError::new(
+            "this program can't load web addresses in the background",
+        ))
+    }
+
+    /// Stop it: nobody wants what it gives any more.
+    fn web_stop(&mut self, _id: u64) {}
+
+    fn poll_web(&mut self) -> Vec<(u64, WebNews)> {
         Vec::new()
     }
 
@@ -1741,6 +1758,8 @@ pub struct Interpreter {
     /// Breakpoints and the paused script; `None` while debugging is off
     /// (DBG-2). Boxed, as it is large and nearly always absent.
     debug: Option<Box<debugger::Debugger>>,
+    /// What `load url` is loading and has loaded (URL-17).
+    internet: internet::Internet,
     /// INT-3: they asked, and it may not (`the interrupt`), until every
     /// handler has finished.
     interrupted: bool,
@@ -2036,6 +2055,7 @@ impl Interpreter {
             turn_used: 0,
             stop_asked: false,
             debug: None,
+            internet: Default::default(),
             interrupted: false,
             asks_interrupt: false,
             allow_interrupts: true,
@@ -2406,21 +2426,7 @@ impl Interpreter {
                     // CUR-1: with no handler running, the cursor is what
                     // the pointer is over again, unless it is locked.
                     self.free_cursor();
-                    // Events the host has for us (SCK-2) are due at once.
-                    for event in host.poll_events() {
-                        if let Ok(target) = self.world.lookup_ref(&event.target) {
-                            let id = self.next_timer;
-                            self.next_timer += 1;
-                            self.timers.push(Timer {
-                                id,
-                                due: Duration::ZERO,
-                                target,
-                                message: event.message,
-                                args: event.args,
-                                text: None,
-                            });
-                        }
-                    }
+                    self.take_host_events(host);
                     // Then any message sent `in` some time that is due.
                     if let Some(i) = self.earliest_timer() {
                         let now = host.now();
@@ -4914,6 +4920,13 @@ impl Interpreter {
                 let (scheme, path) = url_parts(&url)?;
                 self.require_url(scheme, path, host)?;
                 if is_web_scheme(scheme) {
+                    // URL-17: here already, by `load url`.
+                    self.take_web_news(host);
+                    if let Some(body) = self.cached_url(&url) {
+                        self.result = Value::default();
+                        self.push(whole_url_value(body, true));
+                        return Ok(Flow::Continue);
+                    }
                     return self.web_request("GET", url, Vec::new(), true, host);
                 }
                 let binary = scheme != "file";
@@ -7228,16 +7241,41 @@ impl Interpreter {
         Ok(Flow::Continue)
     }
 
+    /// What the host has for us (SCK-2, URL-17), as messages due at once.
+    fn take_host_events(&mut self, host: &mut dyn Host) {
+        self.take_web_news(host);
+        for event in host.poll_events() {
+            if let Ok(target) = self.world.lookup_ref(&event.target) {
+                let id = self.next_timer;
+                self.next_timer += 1;
+                self.timers.push(Timer {
+                    id,
+                    due: Duration::ZERO,
+                    target,
+                    message: event.message,
+                    args: event.args,
+                    text: None,
+                });
+            }
+        }
+    }
+
     /// In `wait ... with messages` (CTL-14): send the earliest message sent
     /// `in` some time, if it is due, on top of the waiting handler, and
     /// answer `None`; else how long until one is due (a long time if none).
     fn timer_while_waiting(&mut self, host: &mut dyn Host) -> Result<Option<Duration>, XtError> {
+        self.take_host_events(host);
+        // The host still expects some: look again soon, as when idle.
+        let longest = match host.expects_events() {
+            true => Duration::from_millis(20),
+            false => Duration::from_secs(3600),
+        };
         let Some(i) = self.earliest_timer() else {
-            return Ok(Some(Duration::from_secs(3600)));
+            return Ok(Some(longest));
         };
         let now = host.now();
         if self.timers[i].due > now {
-            return Ok(Some(self.timers[i].due - now));
+            return Ok(Some(longest.min(self.timers[i].due - now)));
         }
         let timer = self.timers.remove(i);
         if self.world.get(timer.target).is_some() {
@@ -7556,6 +7594,10 @@ impl Interpreter {
                         self.result = value;
                     }
                     return Ok(());
+                }
+                // The Internet library's words (URL-17 to URL-20).
+                if internet::has(name, wants_value) {
+                    return self.internet_call(name, &args, wants_value, host);
                 }
                 // A library outside the engine (FGN-1).
                 if let Some((library, function)) = self.foreign.get(&name.to_lowercase()) {
@@ -12644,7 +12686,9 @@ impl Interpreter {
             headers: hint("httpheaders"),
             data,
             timeout: hint("sockettimeoutinterval").parse().unwrap_or(10_000),
+            file: String::new(),
         };
+        self.note_web_headers(Some(&request.headers), None);
         let call = ForeignCall {
             library: crate::web::LIBRARY,
             name: crate::web::REQUEST,
@@ -12663,6 +12707,9 @@ impl Interpreter {
     /// gives empty, and the result says why, starting with "error".
     fn web_answered(&mut self, done: Result<Value, XtError>, wants_value: bool) {
         let reply = done.and_then(|value| WebReply::from_value(&value));
+        if let Ok(reply) = &reply {
+            self.note_web_headers(None, Some(&reply.headers));
+        }
         let (problem, body) = match reply {
             Ok(reply) if reply.problem.is_empty() => (String::new(), reply.body),
             Ok(reply) => (reply.problem, Vec::new()),

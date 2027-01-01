@@ -104,6 +104,7 @@ export class NativeApp {
     this.onPlace = () => {};
     page.xtNative = {
       reply: (id, answer) => this.#reply(id, answer),
+      webProgress: (id, got, total) => this.#loads.get(id)?.(got, total),
       placed: (place) => this.onPlace(place),
       windowMoved: (seq, content) => this.onWindowMoved(seq, content),
       windowFocused: (seq) => this.onWindowFocused(seq),
@@ -191,6 +192,23 @@ export class NativeApp {
   /** FGN-1: call a library in the app, such as the database's. */
   foreign(library, name, args) {
     return this.#ask("foreign", { library, name, args });
+  }
+
+  /** What wants to know how much has come of a load, by its request. */
+  #loads = new Map();
+
+  /** URL-17: a web address by the app's curl, in the background, until
+   *  `signal` stops it. `progress` is told how much has come. */
+  async webLoad(args, { signal, progress }) {
+    const load = this.#next;
+    const done = this.#ask("webLoad", { args });
+    this.#loads.set(load, progress);
+    signal?.addEventListener("abort", () => this.#send({ op: "webStop", load: String(load) }));
+    try {
+      return await done;
+    } finally {
+      this.#loads.delete(load);
+    }
   }
 
   /** SHL-2: turn shell commands on (the app asks the person in the

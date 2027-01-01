@@ -3216,6 +3216,21 @@ impl Parser {
                     args,
                 })
             }
+            // `load [url] <address> [with message <name>]`, `unload [url]
+            // <address>` (URL-17, URL-18): calls, so a stack may have its
+            // own `load`. Without `url`, `load x` is such a call anyway.
+            "load" | "unload" if self.loads_url() => {
+                self.pos += 1;
+                if self.is_word("url") {
+                    self.pos += 1;
+                }
+                let mut args = vec![self.parse_expr()?];
+                if word == "load" && self.is_word("with") && self.is_word_at(1, "message") {
+                    self.pos += 2;
+                    args.push(self.parse_expr()?);
+                }
+                Ok(StmtKind::Call { name: word, args })
+            }
             "unload"
                 if (self.is_word_at(1, "extension") || self.is_word_at(1, "package"))
                     && !self.is_line_end_at(2) =>
@@ -7481,6 +7496,23 @@ impl Parser {
                 || self.is_word_at(offset + 2, "menuitems"))
     }
 
+    /// Is this `load url ...`, or `load ... with message ...`? Looks ahead,
+    /// and comes back.
+    fn loads_url(&mut self) -> bool {
+        if self.is_word_at(1, "extension") || self.is_word_at(1, "package") {
+            return false;
+        }
+        if self.is_word_at(1, "url") && !self.is_line_end_at(2) {
+            return true;
+        }
+        let start = self.pos;
+        self.pos += 1;
+        let found =
+            self.parse_expr().is_ok() && self.is_word("with") && self.is_word_at(1, "message");
+        self.pos = start;
+        found
+    }
+
     /// Is this `post <something> to url ...`? Looks ahead, and comes back.
     fn posts_to_url(&mut self) -> bool {
         let start = self.pos;
@@ -8528,6 +8560,19 @@ impl Parser {
         // EXP-14: `the value of x`, HyperCard's form of `value(x)`: the
         // value of an expression, never a property.
         if name == "value" && self.is_word_at(1, "of") {
+            self.pos += 2;
+            let arg = self.parse_primary()?;
+            return Ok(Expr::Call {
+                name,
+                args: vec![arg],
+            });
+        }
+        // URL-17: `the URLStatus of x`, a function of an address.
+        if matches!(
+            name.as_str(),
+            "urlstatus" | "liburlstatus" | "urlerrordata" | "liburlerrordata"
+        ) && self.is_word_at(1, "of")
+        {
             self.pos += 2;
             let arg = self.parse_primary()?;
             return Ok(Expr::Call {

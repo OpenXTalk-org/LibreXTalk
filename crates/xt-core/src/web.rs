@@ -23,6 +23,9 @@ pub struct WebRequest {
     pub data: Vec<u8>,
     /// How long to try to reach the site, in milliseconds.
     pub timeout: u64,
+    /// A file's path to send from, or to put what comes into, instead of
+    /// `data` and the reply's body (URL-19). Empty for none.
+    pub file: String,
 }
 
 impl WebRequest {
@@ -33,13 +36,14 @@ impl WebRequest {
             Value::from(self.headers.as_str()),
             Value::from(self.data.clone()),
             Value::from(self.timeout.to_string()),
+            Value::from(self.file.as_str()),
         ]
     }
 
     pub fn from_args(args: &[Value]) -> Result<WebRequest, XtError> {
-        let [method, url, headers, data, timeout] = args else {
+        let [method, url, headers, data, timeout, file] = args else {
             return Err(XtError::new(format!(
-                "{REQUEST} takes 5 arguments but got {}",
+                "{REQUEST} takes 6 arguments but got {}",
                 args.len()
             )));
         };
@@ -49,6 +53,7 @@ impl WebRequest {
             headers: headers.text().to_string(),
             data: data.bytes().into_owned(),
             timeout: timeout.text().trim().parse().unwrap_or(10_000),
+            file: file.text().to_string(),
         })
     }
 }
@@ -94,6 +99,17 @@ impl WebReply {
     }
 }
 
+/// What has become of a request in the background (URL-17).
+#[derive(Debug, Clone, PartialEq)]
+pub enum WebNews {
+    /// So much has come, of so much if the site says.
+    Loading {
+        got: u64,
+        total: Option<u64>,
+    },
+    Done(WebReply),
+}
+
 /// Is this url's scheme one the `web` library answers for?
 pub fn is_web_scheme(scheme: &str) -> bool {
     matches!(scheme, "http" | "https" | "ftp" | "ftps")
@@ -111,6 +127,7 @@ mod tests {
             headers: "A: 1\nB: 2".into(),
             data: vec![0, 200, 10, 13],
             timeout: 500,
+            file: "/tmp/é".into(),
         };
         assert_eq!(WebRequest::from_args(&request.to_args()).unwrap(), request);
         assert!(WebRequest::from_args(&[]).is_err());

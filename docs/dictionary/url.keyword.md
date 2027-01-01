@@ -55,4 +55,4 @@ if it is not empty then put url ("file:" & it) into field "Text"
 
 ## Related
 
-[`post`](post.command.md), [`httpHeaders`](httpHeaders.property.md), [`answer`](answer.command.md), [`userLevel`](userLevel.property.md), [`base64Encode`](base64Encode.function.md)
+[`post`](post.command.md), [`load`](load.command.md), [`httpHeaders`](httpHeaders.property.md), [`answer`](answer.command.md), [`userLevel`](userLevel.property.md), [`base64Encode`](base64Encode.function.md)

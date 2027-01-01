@@ -171,6 +171,7 @@ The same page in a native window, using the system's own web view (WKWebView on 
     put url ("binfile:" & it) into tData           -- bytes
     put tText into url "file:copy.txt"             -- allowed by default; under a lowered user level, only chosen files
     put url "https://example.org/data.json" into tJSON   -- xt and the app use the system's curl
+    load url "https://example.org/big.json" with message "came"   -- in the background
 
 ## Numbers
 
