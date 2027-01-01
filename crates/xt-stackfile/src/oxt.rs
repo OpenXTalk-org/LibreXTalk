@@ -3367,6 +3367,43 @@ mod picture_tests {
 mod scrollbar_tests {
     use super::*;
 
+    /// A form is live only when its template's stack is in the file and its
+    /// rows are all as high (DGR-1); any other grid is left for GRD-1.
+    #[test]
+    fn a_data_grid_form_becomes_the_data_grid_part() {
+        let node = |kind: &str, name: &str, children: Vec<PartNode>| PartNode {
+            kind: kind.to_string(),
+            props: vec![("name".to_string(), Value::from(name))],
+            children,
+            ..PartNode::default()
+        };
+        let kind_of = |home: &str, style: &str, fixed: &str| {
+            let mut props = Array::new();
+            props.set("control type", Value::from("Data Grid"));
+            props.set("style", Value::from(style));
+            props.set("fixed row height", Value::from(fixed));
+            let template = format!("group id 5 of card id 2 of stack \"{home}\"");
+            props.set("row template", Value::from(template));
+            let list = node("group", "dgList", Vec::new());
+            let mut grid = node("group", "G", vec![node("group", "dgListMask", vec![list])]);
+            let dg_props = ("dgprops".to_string(), Value::from(props));
+            grid.props.push(dg_props);
+            let card = node("card", "", vec![grid]);
+            let templates = node("stack", "Data Grid Templates 1", Vec::new());
+            let mut stack = node("stack", "Main", vec![card, templates]);
+            let mut notes = Vec::new();
+            live_grids(&mut stack, &mut notes);
+            let grid = &stack.children[0].children[0];
+            let kind = grid.props.iter().find(|(k, _)| k == PART_KIND);
+            (kind.map(|(_, v)| v.text().to_string()), notes.len())
+        };
+        let live = (Some("dataGrid".to_string()), 1);
+        assert_eq!(kind_of("Data Grid Templates 1", "form", "true"), live);
+        assert_eq!(kind_of("Elsewhere", "form", "true"), (None, 0));
+        assert_eq!(kind_of("Data Grid Templates 1", "table", "true"), (None, 0));
+        assert_eq!(kind_of("Data Grid Templates 1", "form", "false"), (None, 0));
+    }
+
     #[test]
     fn a_data_grid_becomes_a_table_field_with_its_data() {
         // GRD-1: as OXT-Beyond 0.2.7 stores a table grid (2026-12-10).

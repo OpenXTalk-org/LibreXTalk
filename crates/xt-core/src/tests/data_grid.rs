@@ -198,13 +198,11 @@ put word 1 to 2 of c && the name of c && text of c"#,
 
 #[test]
 fn dgr_1_a_new_grid_holds_records_before_it_has_a_template() {
-    let out = run(
-        r#"create dataGrid "G"
+    let out = run(r#"create dataGrid "G"
 put "Ada" into t[1]["name"]
 put "Bob" into t[2]["name"]
 set the dgData of dataGrid "G" to t
 dispatch "ResetList" to dataGrid "G"
-put the dgNumberOfLines of dataGrid "G" && the dgText of dataGrid "G""#,
-    );
+put the dgNumberOfLines of dataGrid "G" && the dgText of dataGrid "G""#);
     assert_eq!(out, ["2 Ada\nBob"]);
 }
