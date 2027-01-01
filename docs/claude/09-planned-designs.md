@@ -2,6 +2,8 @@
 
 **Standalone App Settings** (STA-27, maintainer, 2026-12-22): a stack where a person picks the add-in modules (text outlines first) a standalone carries, for a web `.xtstack.html` or a desktop app: `docs/design/standalone-settings.md`.
 
+**The debugger** (DBG-2 to DBG-12, approved by the maintainer 2026-12-31; the engine's part is built, the page, the palette, and the editor's dots are not): breakpoints, stepping, and variables, with a paused script parked as a modal stack's opener is: `docs/design/debugger.md`.
+
 **Edit mode**, the first step of the new IDE (EDM-1 to EDM-13): `docs/design/edit-mode.md`, agreed 2026-12-04.
 
 **Scripted parts**

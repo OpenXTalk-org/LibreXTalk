@@ -14,6 +14,9 @@ mod paint;
 mod picture;
 mod print;
 
+mod debugger;
+pub use debugger::{DebugPlace, DebugScope, DebugStep, DebugVariable};
+
 use crate::foreign::{ForeignCall, ForeignFn};
 use crate::pictures::PictureKind;
 use std::cmp::Ordering;
@@ -954,6 +957,10 @@ pub enum Status {
     /// ([`Interpreter::set_turn`], INT-1). Call `run` again, after
     /// giving whatever else the program does its turn.
     Paused,
+    /// A script is paused for the debugger (DBG-3), which is off unless the
+    /// host turned it on. Events for the debugger's stacks may come; call
+    /// [`Interpreter::debug_go`], then `run`, to go on.
+    AtBreakpoint,
 }
 
 /// A message to send later (TMR-1).
@@ -1528,6 +1535,11 @@ struct Frame {
     /// Paused in `wait ... with messages` (CTL-14): events may run on top
     /// of this handler until it goes on.
     with_messages: bool,
+    /// While debugging (DBG-3): the line last begun, the instruction last
+    /// looked at, and whether the code has jumped back since.
+    debug_line: usize,
+    debug_at: usize,
+    debug_back: bool,
 }
 
 /// The parts of the message path, in order (LIB-7, LIB-8).
@@ -1630,6 +1642,9 @@ impl Frame {
             zone: None,
             dispatched: false,
             with_messages: false,
+            debug_line: 0,
+            debug_at: 0,
+            debug_back: false,
         }
     }
 }
@@ -1715,6 +1730,9 @@ pub struct Interpreter {
     /// INT-2: the person asked to stop the script, and it may be stopped:
     /// it ends when `run` is called next.
     stop_asked: bool,
+    /// Breakpoints and the paused script; `None` while debugging is off
+    /// (DBG-2). Boxed, as it is large and nearly always absent.
+    debug: Option<Box<debugger::Debugger>>,
     /// INT-3: they asked, and it may not (`the interrupt`), until every
     /// handler has finished.
     interrupted: bool,
@@ -2009,6 +2027,7 @@ impl Interpreter {
             turn_length: 0,
             turn_used: 0,
             stop_asked: false,
+            debug: None,
             interrupted: false,
             asks_interrupt: false,
             allow_interrupts: true,
@@ -2168,6 +2187,9 @@ impl Interpreter {
     /// instead (INT-3).
     pub fn interrupt(&mut self) -> bool {
         // A script parked on a modal stack ends with the stack.
+        if self.debug_stop() {
+            return true;
+        }
         if self.frames.is_empty() || self.is_waiting_for_modal() {
             return false;
         }
@@ -2208,6 +2230,13 @@ impl Interpreter {
                 // they have all been sent (TMR-2).
                 Status::Sleeping(duration) | Status::Idle(duration) => host.sleep(duration),
                 Status::Paused => {}
+                Status::AtBreakpoint => {
+                    self.set_debugging(false);
+                    self.abort();
+                    return Err(XtError::new(
+                        "A script paused for the debugger, which run_to_end can't wait for; use run and debug_go",
+                    ));
+                }
                 Status::Waiting => {
                     self.abort();
                     return Err(XtError::new(
@@ -2262,6 +2291,7 @@ impl Interpreter {
     fn can_take_events(&self) -> bool {
         self.frames.is_empty()
             || self.is_waiting_for_modal()
+            || self.is_paused()
             || self.frames.last().is_some_and(|f| f.with_messages)
     }
 
@@ -2329,6 +2359,12 @@ impl Interpreter {
             // ENV-2: before anything that could start a program.
             if !self.environment_changed.is_empty() {
                 self.tell_environment(host);
+            }
+            // DBG-2: one test for each instruction while debugging is off.
+            if self.debug.is_some() {
+                if let Some(status) = self.debug_turn() {
+                    return Ok(status);
+                }
             }
             let (op, line) = match self.frames.last() {
                 None => {
@@ -3255,6 +3291,10 @@ impl Interpreter {
                 "clipboarddata" | "fullclipboarddata" => {
                     let v = Value::from(self.clipboard_data.clone());
                     self.push(v);
+                }
+                "executioncontexts" => {
+                    let contexts = self.execution_contexts();
+                    self.push(contexts);
                 }
                 "stacksinuse" => {
                     let names: Vec<String> = self
@@ -4413,6 +4453,8 @@ impl Interpreter {
                     }
                 }
             }
+            // DBG-3: the run loop pauses before it while debugging.
+            Op::Breakpoint => {}
             Op::UsingStack { start } => {
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
@@ -7186,7 +7228,9 @@ impl Interpreter {
     /// there is one, unwind to it, store the message, and jump to its catch
     /// block. Returns false if no `try` is open.
     fn try_catch(&mut self, err: &XtError) -> bool {
-        let Some(index) = self.frames.iter().rposition(|f| !f.tries.is_empty()) else {
+        let index = self.frames.iter().rposition(|f| !f.tries.is_empty());
+        // Not in a script paused below the debugger's own handlers.
+        let Some(index) = index.filter(|i| *i >= self.debug_floor()) else {
             return false;
         };
         while self.frames.len() > index + 1 {
@@ -11044,6 +11088,12 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let target = self.world.lookup_ref(reference)?;
+        // DBG-4: as if a handler had taken it, so the backend does nothing.
+        if self.debug_holds_back(target) {
+            self.passed_out = None;
+            self.last_event = Some((message.to_lowercase(), true));
+            return Ok(());
+        }
         // A double-click's second press and release (EVT-9) that nothing on
         // the message path handles arrive as a plain mouseDown and mouseUp,
         // so a HyperCard stack, which has no double messages, loses no click.
@@ -15947,7 +15997,8 @@ impl Interpreter {
             return Ok(false);
         }
         // The library's handlers fail for the script that called them.
-        let Some(frame) = self.frames.iter().rev().find(|f| !f.handler.trusted) else {
+        let running = &self.frames[self.debug_floor()..];
+        let Some(frame) = running.iter().rev().find(|f| !f.handler.trusted) else {
             return Ok(false);
         };
         let locked = self.locked("errordialogs");
@@ -16000,8 +16051,18 @@ impl Interpreter {
         lines.join("\n")
     }
 
-    /// Stop everything, keeping the prompt's variables.
+    /// Stop everything, keeping the prompt's variables. While a script is
+    /// paused for the debugger, only what runs on top of it.
     fn abort(&mut self) {
+        let floor = self.debug_floor();
+        if floor > 0 {
+            self.waits.retain(|(depth, _)| *depth <= floor);
+            self.reply = None;
+            while self.frames.len() > floor {
+                self.pop_frame();
+            }
+            return;
+        }
         self.waits.clear();
         self.pending_close = None;
         self.passed_out = None;

@@ -12,7 +12,7 @@ set the script of button "Edit" to "on menuPick pItem; put picked && pItem; end 
 
 /// A test host that shows windows, so modal stacks make scripts wait.
 #[derive(Default)]
-struct Windowed(Capture);
+pub(super) struct Windowed(pub(super) Capture);
 
 impl Host for Windowed {
     fn message(&mut self, text: &str) {

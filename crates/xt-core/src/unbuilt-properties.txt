@@ -108,7 +108,6 @@ engine
 english
 eraser
 errormode
-executioncontexts
 explicitvariables
 explicitvars
 extendkey
