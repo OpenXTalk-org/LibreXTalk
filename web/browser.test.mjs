@@ -72,6 +72,54 @@ async function waitForMessage(page, text, timeout = 5000) {
   );
 }
 
+test("a script pauses at a breakpoint, and the Debugger's buttons carry it on (DBG-16)", { skip }, async () => {
+  const page = await pageWith(`
+create stack "Work"
+set the rect of stack "Work" to 0,60,300,260
+create button "Go"
+set the rect of button "Go" to 60,20,120,44
+-- At the left, where the Script Editor doesn't cover it.
+create button "Other"
+set the rect of button "Other" to 2,60,34,84
+set the script of button "Other" to "on mouseUp; put 99; end mouseUp"
+set the script of button "Go" to "on mouseUp" & return & "put 1 into tCount" & return & "breakpoint" & return & "add 1 to tCount" & return & "put tCount" & return & "end mouseUp"
+go stack "Work"
+`);
+  // "Handlers" is also a list of the Script Editor's.
+  const palette = `[...document.querySelectorAll(".xt-window")].find((w) => w.querySelector(".xt-title")?.textContent === "Debugger" && w.checkVisibility())`;
+  const field = (name) => page.eval(`${palette}?.querySelector('[data-name="${name}"]')?.innerText ?? ""`);
+  const shows = (name, text) =>
+    page.waitFor(`(${palette}?.querySelector('[data-name="${name}"]')?.innerText ?? "").includes(${JSON.stringify(text)})`, { what: `${text} in ${name}` });
+  const gone = () => page.waitFor(`!${palette}`, { what: "the palette to close" });
+  await page.click('[data-name="Go"]');
+  await shows("Variables", "tCount = 1");
+  assert.match(await field("Handlers"), /mouseUp line 3, button "Go"/);
+  // The person's stack stands still.
+  await page.click('[data-name="Other"]');
+  await page.click('[data-name="Step Over"]');
+  await shows("Handlers", "line 4");
+  await page.click('[data-name="Step Over"]');
+  await shows("Variables", "tCount = 2");
+  assert.deepEqual(await messages(page), []);
+  await page.click('[data-name="Continue"]');
+  await waitForMessage(page, "2");
+  await gone();
+  await page.click('[data-name="Other"]');
+  await waitForMessage(page, "99");
+  // Stop, and an error while stepping: each ends it, and a click works again.
+  await page.click('[data-name="Go"]');
+  await shows("Variables", "tCount = 1");
+  // DBG-17: a dot beside line 5, by a click, stops there too.
+  await page.click('[data-name="Breakpoints"] [data-line="5"]');
+  await page.waitFor(`document.querySelector('[data-name="Breakpoints"]').innerText.includes("●")`, { what: "the dot" });
+  await page.click('[data-name="Continue"]');
+  await shows("Handlers", "line 5");
+  if (process.env.SHOT) writeFileSync(process.env.SHOT, Buffer.from((await page.send("Page.captureScreenshot")).data, "base64"));
+  await page.click('[data-name="Stop"]');
+  await gone();
+  assert.deepEqual(await messages(page), ["2", "99"]);
+});
+
 test("Command-period stops a script that never waits (INT-2)", { skip }, async () => {
   const page = await pageWith(`create button "Go"
 set the rect of button "Go" to 20,20,120,48

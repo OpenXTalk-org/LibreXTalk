@@ -1737,6 +1737,7 @@ pub struct Interpreter {
     /// Breakpoints and the paused script; `None` while debugging is off
     /// (DBG-2). Boxed, as it is large and nearly always absent.
     debug: Option<Box<debugger::Debugger>>,
+    debug_wait: Option<Duration>,
     /// INT-3: they asked, and it may not (`the interrupt`), until every
     /// handler has finished.
     interrupted: bool,
@@ -2032,6 +2033,7 @@ impl Interpreter {
             turn_used: 0,
             stop_asked: false,
             debug: None,
+            debug_wait: None,
             interrupted: false,
             asks_interrupt: false,
             allow_interrupts: true,
@@ -2120,6 +2122,11 @@ impl Interpreter {
     /// Parse and compile source text. Handler definitions are remembered.
     /// Loose statements are queued to run on the next call to `run`.
     pub fn load(&mut self, src: &str) -> Result<(), XtError> {
+        if self.is_paused() {
+            return Err(XtError::new(
+                "A script is paused: use debugDo in the Message Box, or Continue in the Debugger",
+            ));
+        }
         if !self.frames.is_empty() {
             return Err(XtError::new("A script is still running"));
         }
@@ -2365,9 +2372,10 @@ impl Interpreter {
                 self.tell_environment(host);
             }
             // DBG-2: one test for each instruction while debugging is off.
-            if self.debug.is_some() {
-                if let Some(status) = self.debug_turn() {
-                    return Ok(status);
+            if self.debug.is_some() && self.debug_turn()?.is_some() && self.is_paused() {
+                match self.paused_turn(host)? {
+                    Some(status) => return Ok(status),
+                    None => continue,
                 }
             }
             let (op, line) = match self.frames.last() {
@@ -11482,6 +11490,9 @@ impl Interpreter {
         end: usize,
     ) -> Result<(), XtError> {
         let field = self.world.lookup_ref(reference)?;
+        if self.debug_holds_back(field) {
+            return Ok(());
+        }
         self.require_field(field)?;
         let len = self.world.get_prop(field, "text")?.chars().count();
         self.selection = Some((field, start.min(len), end.min(len).max(start.min(len))));
@@ -11552,6 +11563,9 @@ impl Interpreter {
         toggle: bool,
     ) -> Result<bool, XtError> {
         let field = self.world.lookup_ref(reference)?;
+        if self.debug_holds_back(field) {
+            return Ok(true);
+        }
         let chose = self.choose_list_lines(field, line, extend, toggle)?;
         if chose {
             self.send_event(reference, "selectionChanged")?;
@@ -11626,6 +11640,9 @@ impl Interpreter {
         text: Option<&str>,
     ) -> Result<bool, XtError> {
         let field = self.world.lookup_ref(reference)?;
+        if self.debug_holds_back(field) {
+            return Ok(false);
+        }
         let prop = |p: &str| self.world.get_prop(field, p).unwrap_or_default();
         if !prop("style").eq_ignore_ascii_case("table")
             || prop("locktext") == "true"
@@ -11825,6 +11842,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let card = self.current_card_or_err()?;
+        if self.debug_holds_back(card) {
+            return Ok(());
+        }
         self.send_message(card, "systemAppearanceChanged", true)
     }
 
@@ -11840,6 +11860,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
+        if self.debug_holds_back(stack) {
+            return Ok(());
+        }
         if !self.world.open.contains(&stack) {
             return Ok(());
         }
@@ -11854,7 +11877,7 @@ impl Interpreter {
         self.world.show(card);
         // Frames run last-pushed first: suspend the old stack, then resume.
         self.send_message(stack, "resumeStack", true)?;
-        if let Some(old) = old {
+        if let Some(old) = old.filter(|old| !self.debug_holds_back(*old)) {
             self.send_message(old, "suspendStack", true)?;
         }
         Ok(())
@@ -11890,6 +11913,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let button = self.world.lookup_ref(reference)?;
+        if self.debug_holds_back(button) {
+            return Ok(());
+        }
         if self.world.get(button).map(|o| o.kind) != Some(ObjKind::Button) {
             return Err(XtError::new(format!("{reference} is not a menu button")));
         }
@@ -13046,6 +13072,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
+        if self.debug_holds_back(stack) {
+            return Ok(());
+        }
         if self
             .find_handler(stack, "closeStackRequest", None)
             .is_none()
@@ -13066,6 +13095,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
+        if self.debug_holds_back(stack) {
+            return Ok(());
+        }
         let old = self.stack_size(stack)?;
         // WIN-51: the screen changed, or has a menubar's room less.
         if self.world.is_fullscreen(stack) {
@@ -13158,6 +13190,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
+        if self.debug_holds_back(stack) {
+            return Ok(());
+        }
         let old = self.stack_size(stack)?;
         self.world.set_prop(stack, "fullscreen", "false")?;
         self.stack_resized(stack, old)
@@ -13183,6 +13218,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
+        if self.debug_holds_back(stack) {
+            return Ok(());
+        }
         if self.world.is_iconic(stack) == iconic {
             return Ok(());
         }
@@ -13202,6 +13240,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
+        if self.debug_holds_back(stack) {
+            return Ok(());
+        }
         self.world.set_prop(stack, "rect", rect)?;
         self.send_message(stack, "moveStack", true)
     }
@@ -13296,6 +13337,9 @@ impl Interpreter {
         value: impl Into<Value>,
     ) -> Result<(), XtError> {
         let id = self.world.lookup_ref(reference)?;
+        if self.debug_holds_back(id) {
+            return Ok(());
+        }
         let value = value.into();
         if name.eq_ignore_ascii_case("script") {
             return self.set_script_value(id, &value);
@@ -15897,7 +15941,11 @@ impl Interpreter {
 
     /// The timer due first, if any.
     fn earliest_timer(&self) -> Option<usize> {
-        (0..self.timers.len()).min_by_key(|&i| (self.timers[i].due, self.timers[i].id))
+        // DBG-4: while a script is paused, only the debugger's stacks' own.
+        let due = |i: &usize| !self.debug_holds_back(self.timers[*i].target);
+        (0..self.timers.len())
+            .filter(due)
+            .min_by_key(|&i| (self.timers[i].due, self.timers[i].id))
     }
 
     /// `the pendingMessages` (TMR-4): one line per message not yet sent,
@@ -16315,14 +16363,28 @@ impl Interpreter {
     /// its own, the script locals it sees, and the globals it declared, each
     /// a line's text by commas. Our lists are in alphabetical order.
     fn variable_names(&self) -> [String; 4] {
-        let Some(frame) = self.frames.last() else {
+        // In `do` and `debugDo`, of the handler whose variables they use.
+        let Some(newest) = self.frames.len().checked_sub(1) else {
             return Default::default();
         };
-        let handler = &frame.handler;
+        let frame = &self.frames[newest];
+        let mut writer = newest;
+        while self.frames[writer].borrows {
+            writer = self.frames[writer].lender;
+        }
+        let handler = &self.frames[writer].handler;
         // Variables are kept in lowercase; the code has them as written.
         let mut written: HashMap<String, String> = HashMap::new();
         for op in &handler.code {
-            if let Op::Load(n) | Op::Store(n) | Op::Local(n) | Op::Global(n) = op {
+            if let Op::Load(n)
+            | Op::Store(n)
+            | Op::StoreBefore(n)
+            | Op::StoreAfter(n)
+            | Op::Local(n)
+            | Op::Global(n)
+            | Op::PutChunk { name: n, .. }
+            | Op::StoreElement { name: n, .. } = op
+            {
                 written.entry(n.to_lowercase()).or_insert_with(|| n.clone());
             }
         }

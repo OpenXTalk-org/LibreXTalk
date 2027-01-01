@@ -634,6 +634,25 @@ impl Engine {
         self.answer(status, None)
     }
 
+    /// DBG-2: turn debugging on, for an IDE: the input is a JSON object whose
+    /// `stacks` are the names of its own stacks, which are never paused. None
+    /// turns it off.
+    pub fn debugging(&mut self, request: &str) -> String {
+        match parse_request(request) {
+            Ok(r) => {
+                let list = r.get("stacks").and_then(Value::as_array);
+                let names: Vec<String> = list
+                    .map(|a| a.iter().map(|(_, v)| v.text().to_string()).collect())
+                    .unwrap_or_default();
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                self.interp.set_debugging(!names.is_empty());
+                self.interp.set_debugger_stacks(&names);
+                self.answer("set", None)
+            }
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// Load a script. Its handlers are remembered; its loose statements run
     /// on the next `run`.
     pub fn load(&mut self, source: &str) -> String {
@@ -674,9 +693,15 @@ impl Engine {
             // Parked until a modal stack closes: the page keeps sending
             // events, and they carry the script on.
             Ok(Status::Waiting) if self.interp.is_waiting_for_modal() => self.answer("modal", None),
-            // Paused for the debugger (DBG-3), which the page doesn't turn
-            // on yet.
-            Ok(Status::AtBreakpoint) => self.answer("debugging", None),
+            // Paused for the debugger (DBG-3): its windows get events, as
+            // over a modal stack. `ms`: when one of them has a message due.
+            Ok(Status::AtBreakpoint) => {
+                let wait = self.interp.debug_wait();
+                let ms = wait.map_or(Json::Raw("null".into()), |w| {
+                    Json::Number(w.as_secs_f64() * 1000.0)
+                });
+                self.answer("debugging", Some(("ms", ms)))
+            }
             Ok(Status::Waiting) => {
                 let request = self.host.request.clone().unwrap_or_else(|| "null".into());
                 self.answer("waiting", Some(("request", Json::Raw(request))))
@@ -1823,6 +1848,12 @@ pub extern "C" fn xt_click_char() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_focus() -> i32 {
     call(|engine, text| engine.focus(text))
+}
+
+/// Turn debugging on for an IDE's stacks (DBG-2).
+#[no_mangle]
+pub extern "C" fn xt_debugging() -> i32 {
+    call(|engine, text| engine.debugging(text))
 }
 
 /// A sound the page played has ended: the input is its name (SND-2).

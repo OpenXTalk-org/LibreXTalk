@@ -427,6 +427,14 @@ export class XtEngine {
   }
 
   /**
+   * Turn debugging on (DBG-2), for an IDE: `stacks` are the names of its own
+   * stacks, which go on while a script is paused. None turns it off.
+   */
+  setDebugging(stacks) {
+    return this.#check(this.#call("xt_debugging", JSON.stringify({ stacks })), {});
+  }
+
+  /**
    * The keys held down (KEY-4): `{shift, option, command, control,
    * capsLock}` as booleans and `keys`, an array of key codes.
    */
@@ -469,6 +477,12 @@ export class XtEngine {
       this.idleMs = answer.status === "idle" ? answer.ms : null;
       // Idle: the script is done; a timer is due later.
       if (answer.status === "idle") return "finished";
+      // Paused for the debugger (DBG-3): its windows' events carry it on,
+      // or a message due for one of them.
+      if (answer.status === "debugging") {
+        this.idleMs = answer.ms ?? null;
+        return "debugging";
+      }
       if (answer.status === "finished" || answer.status === "modal") return answer.status;
       if (answer.status === "sleeping") {
         const sleep = handlers.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));

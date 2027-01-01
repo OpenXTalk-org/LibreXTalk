@@ -2,16 +2,18 @@
 name: breakpoint
 type: command
 layer: engine
-status: partial
+status: built
 synonyms: 
-rules: DBG-1, DBG-3
+rules: DBG-1, DBG-3, DBG-16
 compat: MetaCard, LiveCode, OpenXTalk
 platforms: all
 ---
 
 # breakpoint
 
-Marks a place where a debugger pauses. libreXTalk's debugger is being built: the engine can pause here, but the IDE can't show it yet, so it does nothing, as in a finished OpenXTalk program.
+Pauses the script here and opens the Debugger, in the IDE. In a standalone, a player, and `xt` it does nothing, so a stack shipped with one left in still runs.
+
+A click beside a line number in the Script Editor does the same without changing the script. `if x > 3 then breakpoint` pauses only when it matters.
 
 ## Syntax
 

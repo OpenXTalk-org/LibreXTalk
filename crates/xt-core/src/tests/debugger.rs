@@ -20,6 +20,9 @@ fn debugging(script: &str) -> (Interpreter, Capture) {
         .unwrap();
     let go = "set the script of button \"Go\" of stack \"Debugger\" to \"on tell pLine; do pLine; end tell\"";
     interp.run_source(go, &mut host).unwrap();
+    // Its own, so the library's palette (DBG-16) stays away.
+    let quiet = "set the script of stack \"Debugger\" to \"on traceBreak; end traceBreak\" & return & \"on traceDone; end traceDone\"";
+    interp.run_source(quiet, &mut host).unwrap();
     interp.set_debugging(true);
     interp.set_debugger_stacks(&["Debugger"]);
     (interp, host)
@@ -449,4 +452,214 @@ fn the_debugger_is_worked_by_the_known_properties() {
         run("set the breakpoints to \"card 1,2\"\nset the traceReturn to true\nput \"[\" & the breakpoints & the debugContext & \"]\" && the traceReturn"),
         ["[] false"]
     );
+}
+
+#[test]
+fn what_is_done_to_the_persons_windows_waits() {
+    // DBG-4: windows, menus, typing, and the IDE's own go on.
+    let (mut interp, mut host) =
+        debugging("on mouseUp\nbreakpoint\nput the rect of this stack\nend mouseUp");
+    interp
+        .run_source(
+            "set the rect of stack 1 to 0,0,200,100\ncreate field \"F\" in card 1 of stack 1\nset the script of stack 1 to \"on suspendStack\" & return & \"put 1\" & return & \"end suspendStack\"\ngo stack 1",
+            &mut host,
+        )
+        .unwrap();
+    interp.send_event(B, "mouseUp").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::AtBreakpoint);
+    interp.move_stack("stack 1", "50,50,250,150").unwrap();
+    interp.resize_stack("stack 1", "0,0,300,300").unwrap();
+    interp.iconify_stack("stack 1", true).unwrap();
+    interp.close_stack("stack 1").unwrap();
+    interp
+        .set_property("field \"F\" of card 1 of stack 1", "text", "typed")
+        .unwrap();
+    // The debugger's window can be used, and the other isn't told.
+    interp.focus_stack("stack \"Debugger\"").unwrap();
+    interp
+        .move_stack("stack \"Debugger\"", "10,10,110,110")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::AtBreakpoint);
+    assert_eq!(
+        go(&mut interp, &mut host, DebugStep::Continue),
+        Status::Finished
+    );
+    let after =
+        "put the iconic of stack 1 && field \"F\" of card 1 of stack 1 & \"/\" & the rect of stack \"Debugger\"";
+    interp.run_source(after, &mut host).unwrap();
+    assert_eq!(host.out, ["0,0,200,100", "false /10,10,110,110"]);
+}
+
+#[test]
+fn messages_in_time_go_on_for_the_ide_alone() {
+    // DBG-4: a palette's own timer runs while a script is paused.
+    let (mut interp, mut host) = debugging("on mouseUp\nbreakpoint\nput 2\nend mouseUp");
+    let timers = "send \"tell \" & quote & \"put 1\" & quote to button \"Go\" of stack \"Debugger\" in 0 seconds\nsend \"late\" to button \"B\" of stack 1 in 0 seconds";
+    interp.set_variable("tscript", timers).unwrap();
+    let set = "set the script of button \"B\" of stack 1 to \"on mouseUp\" & return & tScript & return & \"breakpoint\" & return & \"put 2\" & return & \"end mouseUp\" & return & \"on late\" & return & \"put 3\" & return & \"end late\"";
+    interp.run_source(set, &mut host).unwrap();
+    interp.send_event(B, "mouseUp").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::AtBreakpoint);
+    assert_eq!(host.out, ["1"]);
+    assert_eq!(interp.debug_wait(), None, "the script's own timer waits");
+    go(&mut interp, &mut host, DebugStep::Continue);
+    while let Status::Idle(_) = interp.run(&mut host).unwrap() {}
+    assert_eq!(host.out, ["1", "2", "3"]);
+}
+
+#[test]
+fn the_debugger_is_told_where_a_script_stops_and_ends() {
+    // DBG-15: to the first of its stacks that there is, never the script's.
+    let (mut interp, mut host) = debugging(
+        "on mouseUp\nbreakpoint\nget 1\nend mouseUp\non traceBreak\nput \"no\"\nend traceBreak",
+    );
+    interp.set_debugger_stacks(&["Not There", "Debugger"]);
+    let listen = "set the script of stack \"Debugger\" to \"on traceBreak pHandler, pLine, pObject\" & return & \"put pHandler && pLine && word 1 of pObject\" & return & \"end traceBreak\" & return & \"on traceDone\" & return & \"put the executionContexts is not empty\" & return & \"end traceDone\"";
+    interp.run_source(listen, &mut host).unwrap();
+    interp.send_event(B, "mouseUp").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::AtBreakpoint);
+    assert_eq!(host.out, ["mouseUp 2 button"]);
+    go(&mut interp, &mut host, DebugStep::Over);
+    go(&mut interp, &mut host, DebugStep::Stop);
+    assert_eq!(host.out, ["mouseUp 2 button", "mouseUp 3 button", "true"]);
+    // Once only, and not for a script that never stopped.
+    interp.run_source("get 1", &mut host).unwrap();
+    assert_eq!(host.out.len(), 3);
+}
+
+#[test]
+fn a_debuggers_stack_may_be_numbered() {
+    // DBG-6: the Script Editor's windows are (IDE-10).
+    let (mut interp, mut host) = debugging("on mouseUp\nput 1\nend mouseUp");
+    interp
+        .run_source("set the name of stack 1 to \"Debugger 12\"", &mut host)
+        .unwrap();
+    interp
+        .set_breakpoints("button \"B\" of stack 1", &[2])
+        .unwrap();
+    interp.send_event(B, "mouseUp").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+}
+
+#[test]
+fn the_palette_shows_handlers_and_variables() {
+    // DBG-16
+    let (mut interp, mut host) = debugging("on mouseUp\nput 2 into tCount\nput \"a\" into tList[1]\nadd twice(tCount) to tCount\nput tCount && (the short name of the topStack is the short name of stack 1)\nend mouseUp\nfunction twice pN\nlocal tHalf\nput pN into tHalf\nbreakpoint\nreturn tHalf * 2\nend twice");
+    interp
+        .run_source(
+            "close stack \"Debugger\"\ndelete stack \"Debugger\"",
+            &mut host,
+        )
+        .unwrap();
+    interp.set_debugger_stacks(&["Debugger", "Script Editor"]);
+    interp
+        .send_event("button \"B\" of stack 1", "mouseUp")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::AtBreakpoint);
+    let text = |interp: &Interpreter, field: &str| {
+        let reference = format!("field \"{field}\" of stack \"Debugger\"");
+        let id = interp.world.lookup_ref(&reference).unwrap();
+        interp.world.get_prop(id, "text").unwrap()
+    };
+    assert_eq!(
+        text(&interp, "Handlers"),
+        "twice line 10, button \"B\"\nmouseUp line 4, button \"B\""
+    );
+    assert_eq!(
+        text(&interp, "Variables"),
+        "pN = 2   (parameter)\ntHalf = 2\nthe result = "
+    );
+    // A click on the other handler.
+    let handlers = "field \"Handlers\" of stack \"Debugger\"";
+    interp.list_click(handlers, 2, false, false).unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::AtBreakpoint);
+    assert_eq!(
+        text(&interp, "Variables"),
+        "tCount = 2\ntList = array of 1\nthe result = "
+    );
+    // A double-click changes a variable.
+    let variables = "field \"Variables\" of stack \"Debugger\"";
+    interp.list_click(variables, 1, false, false).unwrap();
+    host.asks.push(Some("10".into()));
+    interp.send_event(variables, "mouseDoubleUp").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::AtBreakpoint);
+    assert!(text(&interp, "Variables").starts_with("tCount = 10\n"));
+    let press = |interp: &mut Interpreter, host: &mut Capture, name: &str| {
+        let button = format!("button \"{name}\" of stack \"Debugger\"");
+        interp.send_event(&button, "mouseUp").unwrap();
+        interp.run(host).unwrap()
+    };
+    assert_eq!(
+        press(&mut interp, &mut host, "Step Over"),
+        Status::AtBreakpoint
+    );
+    assert!(text(&interp, "Handlers").starts_with("twice line 11"));
+    assert_eq!(
+        press(&mut interp, &mut host, "Step Out"),
+        Status::AtBreakpoint
+    );
+    assert_eq!(text(&interp, "Handlers"), "mouseUp line 5, button \"B\"");
+    // Closing the palette lets the script go on, with its own front stack,
+    // though the Script Editor had come before it (DBG-5).
+    interp.close_stack("stack \"Debugger\"").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    // 2 + 4: `add` had read tCount before it called the function.
+    assert_eq!(host.out, ["6 true"]);
+    assert!(host.warnings.is_empty(), "{:?}", host.warnings);
+    interp
+        .run_source(
+            "put \"Debugger\" is among the lines of the openStacks",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out.last().unwrap(), "false");
+}
+
+#[test]
+fn breakpoints_are_dots_beside_the_script() {
+    // DBG-17: they move with their lines, and count once applied.
+    let (mut interp, mut host) = debugging("on mouseUp\nput 1\nput 2\nput 3\nend mouseUp");
+    interp.set_debugger_stacks(&["Debugger", "Script Editor"]);
+    let run = |interp: &mut Interpreter, host: &mut Capture, script: &str| {
+        host.out.clear();
+        interp.run_source(script, host).unwrap();
+        host.out.clone()
+    };
+    run(
+        &mut interp,
+        &mut host,
+        "edit the script of button \"B\" of stack 1",
+    );
+    let column = "field \"Breakpoints\" of stack \"Script Editor\"";
+    let click = |interp: &mut Interpreter, host: &mut Capture, line: usize| {
+        interp.list_click(column, line, false, false).unwrap();
+        interp.run(host).unwrap();
+    };
+    click(&mut interp, &mut host, 2);
+    click(&mut interp, &mut host, 4);
+    click(&mut interp, &mut host, 2);
+    let dots = "put the last item of the breakpoints && the number of lines of the breakpoints\nrepeat with i = 1 to 5\nif line i of field \"Breakpoints\" of stack \"Script Editor\" is not space then put i\nend repeat";
+    assert_eq!(run(&mut interp, &mut host, dots), ["4 1", "4"]);
+    // A line typed above it: the dot moves at once, the engine's at Apply.
+    let typed = "set the defaultStack to \"Script Editor\"\nput \"-- more\" & return before line 2 of field \"Script\"\nselect before line 3 of field \"Script\"\nsend \"textChanged\" to field \"Script\"\n";
+    assert_eq!(
+        run(&mut interp, &mut host, &format!("{typed}{dots}")),
+        ["4 1", "5"]
+    );
+    assert_eq!(
+        run(&mut interp, &mut host, &format!("xtEditorApply\n{dots}")),
+        ["5 1", "5"]
+    );
+    // And back, deleting two lines: its own goes too, so the next has it.
+    let deleted = "set the defaultStack to \"Script Editor\"\ndelete line 2 to 3 of field \"Script\"\nselect before line 2 of field \"Script\"\nsend \"textChanged\" to field \"Script\"\nxtEditorApply\n";
+    assert_eq!(
+        run(&mut interp, &mut host, &format!("{deleted}{dots}")),
+        ["3 1", "3"]
+    );
+    host.out.clear();
+    interp
+        .send_event("button \"B\" of stack 1", "mouseUp")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::AtBreakpoint);
+    assert_eq!((at(&interp).as_str(), host.out.len()), ("mouseUp 3", 1));
 }

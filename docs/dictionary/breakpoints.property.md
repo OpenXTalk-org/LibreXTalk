@@ -22,7 +22,7 @@ the breakpoints
 
 ## Description
 
-One breakpoint a line: an object, a comma, and the line of its script, from 1. One on an empty line or a comment pauses at the next line that runs. They aren't saved in the stack. An object that doesn't exist is left out. The IDE can't turn debugging on yet; while it is off, this does nothing.
+One breakpoint a line: an object, a comma, and the line of its script, from 1. One on an empty line or a comment pauses at the next line that runs. They aren't saved in the stack. An object that doesn't exist is left out. The Script Editor's dots are the same list. Outside the IDE, where debugging is off, this does nothing.
 
 ## Examples
 

@@ -147,6 +147,27 @@ brush Square
 
 The palette is told once, when your script has finished, so however much the script changes, the palette is drawn again only once. The engine publishes some topics itself, such as `selection` and `stacks`.
 
+## Finding out what a script does
+
+In the IDE, click in the narrow column beside a line number of a script: a red dot marks a **breakpoint**. When the script gets there, it stops before that line, and the Debugger shows the handlers that are running and what their variables hold. Your own stacks stand still meanwhile.
+
+- **Step Over** runs the line and stops at the next one. **Step Into** also stops inside a handler the line calls, and **Step Out** goes on until this handler is done.
+- **Continue** goes on to the next breakpoint. **Stop**, or Command-period, ends the script.
+- Double-click a variable to give it another value.
+
+[`breakpoint`](../dictionary/breakpoint.command.md) in a script does the same, and can wait for what you are looking for. Outside the IDE it does nothing:
+
+```xtalk
+repeat with i = 1 to 3
+  if i * i > 5 then breakpoint
+end repeat
+put "done"
+```
+
+```output
+done
+```
+
 ## Playing music
 
 [`play`](../dictionary/play.command.md) plays notes: a letter, an octave (`4` begins at middle C), and a length (`w` whole, `h` half, `q` quarter, `e` eighth). Name an instrument, and a synthesizer plays it, chords in parentheses too. On macOS it is the system's own; on Windows and Linux it is one of ours, which needs a sound bank (an `.sf2` file); in a web page it is a small one, which sounds more electronic:

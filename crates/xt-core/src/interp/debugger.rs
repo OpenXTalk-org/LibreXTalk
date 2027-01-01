@@ -81,7 +81,7 @@ pub(super) struct Debugger {
     breakpoints: HashMap<ObjId, BTreeSet<usize>>,
     /// The debugger's own stacks, by lowercase name: never paused, and the
     /// only ones that get events while a script is paused (DBG-4, DBG-6).
-    stacks: HashSet<String>,
+    stacks: Vec<String>,
     until: Until,
     paused: Option<Pause>,
     /// Chosen by `debug_go`, done once the debugger's handlers have ended.
@@ -93,6 +93,10 @@ pub(super) struct Debugger {
     /// `the traceStack` and `the traceAbort` (DBG-14).
     trace_stack: String,
     abort: bool,
+    /// A `traceBreak` was sent, so a `traceDone` is still to come.
+    told: bool,
+    /// The pause has just begun: the `traceBreak` is to be sent.
+    news: bool,
 }
 
 /// A paused script, and what the debugger's handlers might change that
@@ -103,6 +107,9 @@ struct Pause {
     depth: usize,
     result: Value,
     default_stack: Option<ObjId>,
+    /// The open stacks, the front one first: `the topStack` is the script's
+    /// again when it goes on, not the Script Editor.
+    open: Vec<ObjId>,
     lock_screen: bool,
     lock_messages: bool,
     hints: Vec<(&'static str, Option<String>)>,
@@ -145,7 +152,7 @@ impl Interpreter {
         } else if self.debug.is_none() {
             self.debug = Some(Box::new(Debugger {
                 breakpoints: HashMap::new(),
-                stacks: HashSet::new(),
+                stacks: Vec::new(),
                 until: Until::Breakpoint,
                 paused: None,
                 go: None,
@@ -153,11 +160,15 @@ impl Interpreter {
                 context: None,
                 trace_stack: String::new(),
                 abort: false,
+                told: false,
+                news: false,
             }));
         }
     }
 
-    /// The names of the debugger's own stacks (DBG-4, DBG-6).
+    /// The names of the debugger's own stacks (DBG-4, DBG-6). A name also
+    /// stands for its numbered ones, as `Script Editor 2` (IDE-10). The
+    /// first that there is gets the trace messages (DBG-15).
     pub fn set_debugger_stacks(&mut self, names: &[&str]) {
         if let Some(debug) = &mut self.debug {
             debug.stacks = names.iter().map(|n| n.to_lowercase()).collect();
@@ -500,15 +511,103 @@ impl Interpreter {
             return false;
         };
         let name = |s| self.world.get_prop(s, "name").unwrap_or_default();
-        let stack = self.world.stack_of(object);
-        stack.is_some_and(|s| debug.stacks.contains(&name(s).to_lowercase()))
+        let Some(stack) = self.world.stack_of(object) else {
+            return false;
+        };
+        let name = name(stack).to_lowercase();
+        let plain = name.trim_end_matches(|c: char| c.is_ascii_digit());
+        let plain = plain.strip_suffix(' ').unwrap_or(&name);
+        debug.stacks.iter().any(|s| *s == name || *s == plain)
+    }
+
+    /// DBG-15: tell the debugger, if anything there listens.
+    fn tell_debugger(&mut self, message: &str, args: Vec<Value>) -> Result<(), XtError> {
+        let names = self.debug.iter().flat_map(|d| &d.stacks);
+        let found = names.filter_map(|n| self.world.lookup_ref(&format!("stack \"{n}\"")).ok());
+        let found: Vec<ObjId> = found.collect();
+        if let Some(stack) = found.first() {
+            return self.send_message_args(*stack, message, args, true);
+        }
+        // None is open yet: the library's own, which makes the palette.
+        match self.library.get(&message.to_lowercase()) {
+            Some(handler) => {
+                let handler = Rc::clone(handler);
+                self.push_handler_frame(handler, args, None, None, false)
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// While a script is paused and the debugger's handlers have ended: what
+    /// is still due for the IDE's own stacks. `None` when a handler is to run
+    /// now.
+    pub(super) fn paused_turn(&mut self, host: &mut dyn Host) -> Result<Option<Status>, XtError> {
+        if let Some(stack) = self.pending_close.take() {
+            if self.passed_out.take().as_deref() == Some("closestackrequest") {
+                self.close_window(stack);
+            }
+            return Ok(None);
+        }
+        let now = host.now();
+        // Only theirs: `earliest_timer` leaves the others out (DBG-4).
+        let Some(next) = self.earliest_timer() else {
+            self.debug_wait = None;
+            return Ok(Some(Status::AtBreakpoint));
+        };
+        if self.timers[next].due > now {
+            self.debug_wait = Some(self.timers[next].due - now);
+            return Ok(Some(Status::AtBreakpoint));
+        }
+        let timer = self.timers.remove(next);
+        self.send_timer(timer)?;
+        Ok(None)
+    }
+
+    /// While a script is paused: how long until a message sent `in` some
+    /// time is due for one of the debugger's stacks, when `run` is wanted.
+    pub fn debug_wait(&self) -> Option<Duration> {
+        self.debug_wait.filter(|_| self.is_paused())
     }
 
     /// Before each instruction while debugging is on: pause here? Gives the
     /// status to answer the host with, or `None` to run the instruction.
-    pub(super) fn debug_turn(&mut self) -> Option<Status> {
+    pub(super) fn debug_turn(&mut self) -> Result<Option<Status>, XtError> {
+        let status = self.debug_step();
+        let debug = self.debug.as_mut();
+        if status == Some(Status::AtBreakpoint) {
+            if debug.is_some_and(|d| std::mem::take(&mut d.news)) {
+                let places = self.debug_places();
+                let Some(place) = places.last() else {
+                    return Ok(status);
+                };
+                let args = vec![
+                    Value::from(place.handler.as_str()),
+                    Value::from(place.line.to_string()),
+                    Value::from(place.object.as_str()),
+                    Value::from(place.behavior.as_deref().unwrap_or_default()),
+                ];
+                self.tell_debugger("traceBreak", args)?;
+            }
+        } else if self.frames.is_empty() && debug.is_some_and(|d| std::mem::take(&mut d.told)) {
+            self.tell_debugger("traceDone", Vec::new())?;
+        }
+        Ok(status)
+    }
+
+    fn debug_step(&mut self) -> Option<Status> {
         let depth = self.frames.len();
         let floor = self.debug_floor();
+        // Most of the time there is nothing to look for but `breakpoint`:
+        // the IDE always has debugging on, so this is kept quick.
+        if let (Some(debug), Some(frame)) = (&self.debug, self.frames.last()) {
+            let quiet = debug.paused.is_none()
+                && debug.until == Until::Breakpoint
+                && debug.breakpoints.is_empty()
+                && !debug.skip;
+            if quiet && !matches!(frame.handler.code.get(frame.pc), Some(Op::Breakpoint)) {
+                return None;
+            }
+        }
         if floor > 0 {
             if depth > floor {
                 return None; // one of the debugger's own handlers
@@ -548,10 +647,7 @@ impl Interpreter {
         if handler.trusted || handler.part.is_some() || frame.borrows {
             return None;
         }
-        let script = frame.script_of.or(frame.me);
-        if frame.me.is_some_and(|me| self.is_debuggers(me)) {
-            return None;
-        }
+        let (script, me) = (frame.script_of.or(frame.me), frame.me);
         let frame = self.frames.last_mut()?;
         let at = frame.pc;
         // From 1, as an editor counts; the engine counts from 0.
@@ -577,7 +673,9 @@ impl Interpreter {
             Until::LineBelow(d) => depth < d,
         };
         let here = matches!(handler.code.get(at), Some(Op::Breakpoint));
-        if here || (begins && (stepped || self.has_breakpoint(script, line))) {
+        if (here || (begins && (stepped || self.has_breakpoint(script, line))))
+            && !me.is_some_and(|me| self.is_debuggers(me))
+        {
             self.debug_pause();
             return Some(Status::AtBreakpoint);
         }
@@ -610,6 +708,7 @@ impl Interpreter {
             depth: self.frames.len(),
             result: self.result.clone(),
             default_stack: self.world.current_stack,
+            open: self.world.open.clone(),
             lock_screen: self.lock_screen,
             lock_messages: self.lock_messages,
             hints: KEPT_HINTS.into_iter().map(hint).collect(),
@@ -624,6 +723,7 @@ impl Interpreter {
         };
         if let Some(debug) = &mut self.debug {
             debug.paused = Some(pause);
+            (debug.news, debug.told) = (true, true);
             debug.context = None;
             debug.until = Until::Breakpoint;
             debug.go = None;
@@ -639,6 +739,12 @@ impl Interpreter {
             return;
         };
         self.result = pause.result;
+        let now = std::mem::take(&mut self.world.open);
+        let mut open = pause.open;
+        open.retain(|s| now.contains(s));
+        let new: Vec<ObjId> = now.into_iter().filter(|s| !open.contains(s)).collect();
+        open.extend(new);
+        self.world.open = open;
         if let Some(stack) = pause.default_stack {
             if self.world.current_stack != Some(stack) && self.world.get(stack).is_some() {
                 self.world.set_default(stack);

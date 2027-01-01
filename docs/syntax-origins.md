@@ -158,6 +158,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `revert`, `clear`, `seek`, `compact`, `breakpoint` | MC, LC, OXT (`compact` HC) | Go back to the saved stack; delete what is selected; move in an open file; the last two have nothing to do here | built | RVT-1, SEL-20, STR-9, CMP-2, DBG-1 |
 | `the executionContexts` | LC, OXT 1.1 | The handlers running, with their lines | built | DBG-12 |
 | `debugDo`, `the breakpoints`, `the debugContext`, `the traceReturn`, `the traceAbort`, `the traceStack` | MetaCard; LC 1.0 (OXT Dictionary, read 2026-12-31, has `debugDo`, `traceReturn`, and `traceStack`) | For a debugger's own scripts | built | DBG-13, DBG-14 |
+| `traceBreak`, `traceDone` | MetaCard (IDE 4.1, X11; read for its design) | Messages telling a debugger that a script paused or ended | built; `trace` and `traceError` not yet | DBG-15 |
 | `sheet`, `drawer` | MC 2.x, LC, OXT | A stack as a modal dialog, and as a palette | built | WIN-48 |
 | `log`, `logMessage` | LC 9.5, OXT | Call the handler for notes, or none | built | LOG-1 |
 | `stackFiles` | MC, LC, OXT | The files of stacks a stack's scripts name | built | STF-1 |

@@ -374,7 +374,7 @@ end xtFolder
 -- The IDE's own stacks, by name: they get a section of their own in the
 -- Windows menu (WIN-35).
 function xtIdeStack pName
-  if pName is among the items of "Message Box,Tools,Dictionary,Inspector,Array Editor,Property Text,My Snippets,Object Menu" then return true
+  if pName is among the items of "Message Box,Tools,Dictionary,Inspector,Array Editor,Property Text,My Snippets,Object Menu,Debugger" then return true
   if pName is among the lines of xtPaletteNames() then return true
   if pName is "About libreXTalk" then return true
   return pName is among the lines of xtEditors()
@@ -1628,6 +1628,7 @@ on xtEditorAdd pEd, pObj, pText, pApplied
   set the cObjects of stack pEd to tList
   set the cTexts[pObj] of stack pEd to pText
   set the cApplied[pObj] of stack pEd to pApplied
+  set the cBreaks[pObj] of stack pEd to xtBreakLines(pObj)
 end xtEditorAdd
 
 -- Whether each script has a window of its own (IDE-10); given true or
@@ -1688,6 +1689,7 @@ end xtArrangeScripts
 
 on xtEditorMove pObj, pFrom, pTo
   xtEditorAdd pTo, pObj, the cTexts[pObj] of stack pFrom, the cApplied[pObj] of stack pFrom
+  set the cBreaks[pObj] of stack pTo to the cBreaks[pObj] of stack pFrom
   put the cObjects of stack pFrom into tList
   delete line xtLineNumber(pObj, tList) of tList
   if tList ends with return then delete the last char of tList
@@ -1735,7 +1737,7 @@ on xtMakeScriptEditor pEd
   set the hScrollbar of field "Script" to true
   xtUseScriptText the long id of field "Script", pEd
   set the xtColorScript of field "Script" to true
-  set the script of field "Script" to "on textChanged; xtListHandlers; end textChanged" & return & "on selectionChanged; xtMarkHandler; end selectionChanged" & return & "on tabKey; xtEditorIndent; end tabKey" & return & "on scrollbarDrag; xtSyncLineNumbers; end scrollbarDrag"
+  set the script of field "Script" to "on textChanged; xtShiftBreaks; xtListHandlers; end textChanged" & return & "on selectionChanged; xtMarkHandler; end selectionChanged" & return & "on tabKey; xtEditorIndent; end tabKey" & return & "on scrollbarDrag; xtSyncLineNumbers; end scrollbarDrag"
   xtStick the long id of field "Script", "scaleRight -4,scaleBottom -34"
   -- IDE-25: the line numbers, beside the script and scrolled with it; a
   -- click on one selects its line. A list, as the handler list is, so the
@@ -1750,6 +1752,17 @@ on xtMakeScriptEditor pEd
   xtUseScriptText the long id of field "Line Numbers", pEd
   set the textColor of field "Line Numbers" to "128,128,128"
   set the script of field "Line Numbers" to "on selectionChanged; xtGoToNumberedLine; end selectionChanged"
+  -- DBG-17: the breakpoints, left of the numbers and scrolled with them.
+  create field "Breakpoints"
+  set the listBehavior of field "Breakpoints" to true
+  set the lockText of field "Breakpoints" to true
+  set the dontWrap of field "Breakpoints" to true
+  set the textAlign of field "Breakpoints" to "center"
+  set the margins of field "Breakpoints" to "1,8,1,8"
+  xtUseScriptText the long id of field "Breakpoints", pEd
+  set the textColor of field "Breakpoints" to "205,40,40"
+  set the toolTip of field "Breakpoints" to "Click beside a line to stop there"
+  set the script of field "Breakpoints" to "on selectionChanged; xtToggleBreak; end selectionChanged"
   -- The script's handlers (IDE-11): a click goes to one, and the one the
   -- caret is in is chosen. The script's own messages keep it up to date.
   create field "Handlers"
@@ -1861,6 +1874,9 @@ on xtEditorLayout pEd
   set the visible of field "Handlers" to tShown
   set the rect of field "Handlers" to 4, t, 154, h - 34
   xtStick the long id of field "Handlers", "scaleBottom -34"
+  set the rect of field "Breakpoints" to x, t, x + 18, h - 34
+  xtStick the long id of field "Breakpoints", "scaleBottom -34"
+  add 20 to x
   -- IDE-25: room for four digits, as most scripts have fewer lines.
   put xtScriptLineNumbers() into tNumbered
   set the visible of field "Line Numbers" to tNumbered
@@ -1893,12 +1909,10 @@ end xtScriptLineNumbers
 -- The numbers are made again only when the count changes.
 on xtSyncLineNumbers pEd
   if pEd is empty then put xtEditor() into pEd
+  xtSyncBreaks pEd
   if there is not a field "Line Numbers" of stack pEd then exit xtSyncLineNumbers
   if not the visible of field "Line Numbers" of stack pEd then exit xtSyncLineNumbers
-  put field "Script" of stack pEd into tText
-  put the number of lines of tText into n
-  if tText ends with return then add 1 to n
-  put max(1, n) + 2 into n
+  put xtScriptLineCount(pEd) + 2 into n
   lock messages
   if the cCount of field "Line Numbers" of stack pEd is not n then
     put empty into tNumbers
@@ -1911,6 +1925,107 @@ on xtSyncLineNumbers pEd
   set the vScroll of field "Line Numbers" of stack pEd to the vScroll of field "Script" of stack pEd
   unlock messages
 end xtSyncLineNumbers
+
+-- The lines of the script shown, with the empty one after a last return.
+private function xtScriptLineCount pEd
+  put field "Script" of stack pEd into tText
+  put the number of lines of tText into n
+  if tText ends with return then add 1 to n
+  return max(1, n)
+end xtScriptLineCount
+
+-- ----- breakpoints beside the script (DBG-17) -----------------------------------
+-- cBreaks[<long id>] of the editor has each open script's lines with one,
+-- by commas. They are the lines of the text as it is edited, so they move
+-- with it; the engine (`the breakpoints`) knows the script as it was
+-- applied, so it gets them while the two are the same, and at Apply.
+
+-- The engine's, for one object.
+private function xtBreakLines pObj
+  put empty into tLines
+  repeat for each line tOne in the breakpoints
+    if item 1 to -2 of tOne is pObj then put item -1 of tOne & comma after tLines
+  end repeat
+  return tLines
+end xtBreakLines
+
+private on xtSendBreaks pEd, pObj
+  put empty into tList
+  repeat for each line tOne in the breakpoints
+    if item 1 to -2 of tOne is not pObj then put tOne & return after tList
+  end repeat
+  repeat for each item n in the cBreaks[pObj] of stack pEd
+    put pObj & comma & n & return after tList
+  end repeat
+  set the breakpoints to tList
+end xtSendBreaks
+
+-- A click in the column: a breakpoint there, or none any more.
+on xtToggleBreak
+  put xtEditor() into tEd
+  put the hilitedLine of field "Breakpoints" of stack tEd into n
+  lock messages
+  set the hilitedLine of field "Breakpoints" of stack tEd to empty
+  unlock messages
+  put the cCurrent of stack tEd into tObj
+  if n is not a number or tObj is empty or n > xtScriptLineCount(tEd) then exit xtToggleBreak
+  put empty into tKept
+  repeat for each item tLine in the cBreaks[tObj] of stack tEd
+    if tLine is not n then put tLine & comma after tKept
+  end repeat
+  if n is not among the items of the cBreaks[tObj] of stack tEd then put n & comma after tKept
+  set the cBreaks[tObj] of stack tEd to tKept
+  if xtEditorChanged(tObj) then put "The breakpoints count once the script is applied." into field "Status" of stack tEd
+  else xtSendBreaks tEd, tObj
+  xtSyncBreaks tEd
+end xtToggleBreak
+
+-- After typing: those below the change move with their lines. What was
+-- typed or deleted ends at the caret.
+on xtShiftBreaks
+  put xtEditor() into tEd
+  put xtScriptLineCount(tEd) into n
+  put n - the cCounted of stack tEd into tMore
+  set the cCounted of stack tEd to n
+  put the cCurrent of stack tEd into tObj
+  if tMore is 0 or the cBreaks[tObj] of stack tEd is empty then exit xtShiftBreaks
+  put word 2 of the selectedLine into tCaret
+  if tCaret is not a number then exit xtShiftBreaks
+  put min(tCaret, tCaret - tMore) into tFrom
+  put empty into tMoved
+  repeat for each item tLine in the cBreaks[tObj] of stack tEd
+    if tLine > tFrom then put max(tFrom, tLine + tMore) into tLine
+    if tLine is not among the items of tMoved then put tLine & comma after tMoved
+  end repeat
+  set the cBreaks[tObj] of stack tEd to tMoved
+end xtShiftBreaks
+
+-- Draw the column: a dot for each, and an arrow where a script stands.
+-- Made again only when something in it has changed.
+private on xtSyncBreaks pEd
+  if there is not a field "Breakpoints" of stack pEd then exit xtSyncBreaks
+  put the cCurrent of stack pEd into tObj
+  put the cBreaks[tObj] of stack pEd into tBreaks
+  put empty into tStopped
+  put the cStopped of stack pEd into tAt
+  if tAt is not empty and tObj is not empty then
+    if line 1 of tAt is tObj then put line 2 of tAt into tStopped
+  end if
+  put xtScriptLineCount(pEd) + 2 into n
+  lock messages
+  if the cShown of field "Breakpoints" of stack pEd is not (n && tStopped && tBreaks) then
+    put empty into tColumn
+    repeat with i = 1 to n
+      if i is tStopped then put numToCodepoint(9654) & return after tColumn
+      else if i is among the items of tBreaks then put numToCodepoint(9679) & return after tColumn
+      else put space & return after tColumn
+    end repeat
+    put char 1 to -2 of tColumn into field "Breakpoints" of stack pEd
+    set the cShown of field "Breakpoints" of stack pEd to n && tStopped && tBreaks
+  end if
+  set the vScroll of field "Breakpoints" of stack pEd to the vScroll of field "Script" of stack pEd
+  unlock messages
+end xtSyncBreaks
 
 -- IDE-25: a click on a number selects that line of the script.
 on xtGoToNumberedLine
@@ -1951,6 +2066,7 @@ on xtEditorShow n, pEd
   set the defaultStack to tWas
   unlock messages
   set the cFound of stack pEd to empty
+  set the cCounted of stack pEd to xtScriptLineCount(pEd)
   xtEditorCompletes pEd
   xtListHandlers pEd
 end xtEditorShow
@@ -1978,6 +2094,7 @@ on xtEditorApply pEd
   put xtApplyScript(tObj, tText) into tError
   if tError is empty then
     put "Applied." into field "Status" of stack tEd
+    if the cStopped of stack tEd is not empty then put "Applied. The paused script goes on as it was." into field "Status" of stack tEd
     exit xtEditorApply
   end if
   put tError into field "Status" of stack tEd
@@ -1989,6 +2106,198 @@ on xtEditorApply pEd
     if tLine is a number then select line tLine of field "Script" of stack tEd
   end if
 end xtEditorApply
+
+-- ----- the Debugger (DBG-16) ---------------------------------------------------
+-- The engine sends traceBreak when a script stops at a breakpoint or a step,
+-- and traceDone when it has ended. The palette works the engine through the
+-- words other debuggers use (DBG-13, DBG-14), so another can take its place:
+-- its stack has these two handlers in its own script.
+--
+-- What debugDo finds comes back as custom properties of the palette, as a
+-- variable would be one more in the script being looked at.
+
+on traceBreak pHandler, pLine, pObject, pBehavior
+  xtMakeDebugger
+  if pBehavior is empty then put pObject into pBehavior
+  xtDebugShowLine pBehavior, pLine
+  palette stack "Debugger"
+  xtDebugList
+end traceBreak
+
+on traceDone
+  if there is not a stack "Debugger" then exit traceDone
+  put empty into field "Handlers" of stack "Debugger"
+  put empty into field "Variables" of stack "Debugger"
+  xtDebugUnmark
+  close stack "Debugger"
+end traceDone
+
+private on xtDebugUnmark
+  repeat for each line tEd in xtEditors()
+    if the cStopped of stack tEd is empty then next repeat
+    set the cStopped of stack tEd to empty
+    put empty into field "Status" of stack tEd
+    xtSyncBreaks tEd
+  end repeat
+end xtDebugUnmark
+
+-- The Script Editor at a line of a script.
+private on xtDebugShowLine pObj, pLine
+  if pObj is empty or there is not a pObj then exit xtDebugShowLine
+  xtDebugUnmark
+  xtEditScript pObj
+  put xtEditorOf(the long id of pObj) into tEd
+  set the cStopped of stack tEd to the long id of pObj & return & pLine
+  xtSyncBreaks tEd
+  select line pLine of field "Script" of stack tEd
+  put "Stopped before line" && pLine & "." into field "Status" of stack tEd
+end xtDebugShowLine
+
+-- The running handlers, the newest on top, and the variables of the first.
+private on xtDebugList
+  put the executionContexts into tContexts
+  set the cContexts of stack "Debugger" to tContexts
+  put empty into tList
+  repeat for each line tOne in tContexts
+    put xtDebugPlace(tOne) into tPlace
+    put line 2 of tPlace && "line" && line 3 of tPlace & "," && xtEditorLabel(line 1 of tPlace) & return before tList
+  end repeat
+  if tList is not empty then delete the last char of tList
+  put tList into field "Handlers" of stack "Debugger"
+  set the hilitedLine of field "Handlers" of stack "Debugger" to 1
+  set the debugContext to the number of lines of tContexts
+  xtDebugVariables
+end xtDebugList
+
+-- A line of the executionContexts as three lines: the script's object, the
+-- handler, and the line. A name may have commas in it, and a behavior comes
+-- after the line, so this looks for `,<handler>,<number>`.
+private function xtDebugPlace pContext
+  if matchText(pContext, "^(.*),([^,]+),([0-9]+)(,.*)?$", tObj, tHandler, tLine, tBehavior) then
+    if tBehavior is not empty then put char 2 to -1 of tBehavior into tObj
+    return tObj & return & tHandler & return & tLine
+  end if
+  return empty
+end xtDebugPlace
+
+-- A click on a handler: its line, and its variables.
+on xtDebugPickHandler
+  put the cContexts of stack "Debugger" into tContexts
+  put the hilitedLine of field "Handlers" of stack "Debugger" into n
+  if n is not a number or n < 1 then exit xtDebugPickHandler
+  put the number of lines of tContexts + 1 - n into n
+  set the debugContext to n
+  put xtDebugPlace(line n of tContexts) into tPlace
+  xtDebugShowLine line 1 of tPlace, line 3 of tPlace
+  xtDebugVariables
+end xtDebugPickHandler
+
+private on xtDebugVariables
+  set the cNames of stack "Debugger" to empty
+  debugDo "set the cNames of stack " & quote & "Debugger" & quote & " to the variableNames"
+  put the cNames of stack "Debugger" into tNames
+  put empty into tList
+  put empty into tShown
+  -- No globals give no fourth line, which would be a warning to read.
+  repeat with i = 1 to the number of lines of tNames
+    put item i of "parameter,,script,global" into tKind
+    repeat for each item tName in line i of tNames
+      if char 1 of tName is "@" then delete char 1 of tName
+      xtDebugAsk tName
+      put the cValue of stack "Debugger" into tValue
+      put tName && "=" && xtDebugShort(tValue) into tLine
+      if tKind is not empty then put "   (" & tKind & ")" after tLine
+      put tLine & return after tShown
+      put tName & return after tList
+    end repeat
+  end repeat
+  xtDebugAsk "the result"
+  put "the result =" && xtDebugShort(the cValue of stack "Debugger") after tShown
+  set the cList of stack "Debugger" to tList
+  put tShown into field "Variables" of stack "Debugger"
+  set the cValue of stack "Debugger" to empty
+end xtDebugVariables
+
+private on xtDebugAsk pWhat
+  debugDo "set the cValue of stack " & quote & "Debugger" & quote & " to" && pWhat
+end xtDebugAsk
+
+-- A value on one line.
+private function xtDebugShort pValue
+  if pValue is an array then return "array of" && the number of lines of the keys of pValue
+  put pValue into tText
+  if the number of chars of tText > 200 then put char 1 to 200 of tText & "..." into tText
+  replace return with " | " in tText
+  replace numToChar(0) with "?" in tText
+  return tText
+end xtDebugShort
+
+-- A double-click on a variable: give it another value.
+on xtDebugChange
+  put the hilitedLine of field "Variables" of stack "Debugger" into n
+  if n is not a number then exit xtDebugChange
+  put line n of the cList of stack "Debugger" into tName
+  if tName is empty then exit xtDebugChange
+  xtDebugAsk tName
+  if the cValue of stack "Debugger" is an array then
+    answer tName && "is an array. Change one of its keys with debugDo in the Message Box."
+    exit xtDebugChange
+  end if
+  ask "Value of" && tName & ":" with the cValue of stack "Debugger"
+  if the result is "Cancel" then exit xtDebugChange
+  set the cValue of stack "Debugger" to it
+  debugDo "put the cValue of stack " & quote & "Debugger" & quote & " into" && tName
+  xtDebugVariables
+  set the hilitedLine of field "Variables" of stack "Debugger" to n
+end xtDebugChange
+
+private on xtMakeDebugger
+  if there is a stack "Debugger" then exit xtMakeDebugger
+  lock messages
+  put the defaultStack into tWas
+  create stack "Debugger"
+  set the cantModify of this stack to true
+  -- Without its buttons a script would stay paused: closing it lets it go on.
+  set the script of this stack to "on closeStackRequest; set the traceStack to empty; set the traceReturn to true; close stack " & quote & "Debugger" & quote & "; end closeStackRequest"
+  put xtScreenArea() into tScreen
+  if tScreen is empty then put 0,0,800,600 into tScreen
+  put max(item 1 of tScreen, item 3 of tScreen - 400) into x
+  put item 2 of tScreen + 60 into y
+  set the rect of this stack to x, y, x + 384, y + 380
+  set the resizable of this stack to true
+  set the minWidth of this stack to 384
+  set the minHeight of this stack to 240
+  put 4 into x
+  repeat for each item tPair in "Continue:true:Go on to the next breakpoint,Step Over:over:Go to the next line of this handler,Step Into:into:Go to the next line that runs,Step Out:out:Go on until this handler is done,Stop:stop:End the script here"
+    set the itemDelimiter to ":"
+    put item 1 of tPair into tName
+    create button tName
+    set the rect of button tName to x, 4, x + 74, 28
+    set the toolTip of button tName to item 3 of tPair
+    put "set the traceReturn to" && quote & item 2 of tPair & quote into tDo
+    if tName is "Stop" then put "set the traceAbort to true; set the traceReturn to true" into tDo
+    if tName is "Continue" then put "set the traceStack to empty; set the traceReturn to true" into tDo
+    set the script of button tName to "on mouseUp; " & tDo & "; end mouseUp"
+    add 75 to x
+    set the itemDelimiter to comma
+  end repeat
+  repeat for each item tName in "Handlers,Variables"
+    create field tName
+    set the listBehavior of field tName to true
+    set the lockText of field tName to true
+    set the dontWrap of field tName to true
+    set the vScrollbar of field tName to true
+  end repeat
+  set the rect of field "Handlers" to 4, 34, 380, 134
+  xtStick the long id of field "Handlers", "scaleRight -4"
+  set the script of field "Handlers" to "on selectionChanged; xtDebugPickHandler; end selectionChanged"
+  set the rect of field "Variables" to 4, 140, 380, 376
+  xtStick the long id of field "Variables", "scaleRight -4,scaleBottom -4"
+  set the toolTip of field "Variables" to "Double-click a variable to change it"
+  set the script of field "Variables" to "on mouseDoubleUp; xtDebugChange; end mouseDoubleUp"
+  set the defaultStack to tWas
+  unlock messages
+end xtMakeDebugger
 
 -- Set an object's script from the editor: empty when it worked, else what
 -- was wrong.
@@ -2003,6 +2312,7 @@ function xtApplyScript pObj, pText
   end try
   set the cApplied[pObj] of stack tEd to pText
   set the cTexts[pObj] of stack tEd to pText
+  xtSendBreaks tEd, pObj
   return empty
 end xtApplyScript
 
@@ -2873,6 +3183,7 @@ on xtScriptTextChanged
   -- The Script Editors' line numbers (IDE-25), which aren't colored.
   repeat for each line tEd in xtEditors()
     if there is a field "Line Numbers" of stack tEd then xtUseScriptText the long id of field "Line Numbers" of stack tEd, tEd
+    if there is a field "Breakpoints" of stack tEd then xtUseScriptText the long id of field "Breakpoints" of stack tEd, tEd
   end repeat
   -- My Snippets shows script text, uncolored.
   if there is a field "Text" of stack "My Snippets" then xtUseScriptText the long id of field "Text" of stack "My Snippets", "My Snippets"
