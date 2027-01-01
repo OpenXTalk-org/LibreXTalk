@@ -1,0 +1,9 @@
+[package]
+name = "xt-record"
+description = "Sound recording for libreXTalk, by what each system has"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+xt-core = { path = "../xt-core" }

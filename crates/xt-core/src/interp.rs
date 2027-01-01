@@ -18049,6 +18049,14 @@ const PAINT_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     // screen is drawn when the browser draws, and its scrollbars don't
     // repeat on their own yet.
     ("moveSpeed", "200", SettingCheck::Whole(0, 65535)),
+    // REC-2: how `record sound` records, with OXT's Dictionary's defaults;
+    // the rate is in thousands of samples a second.
+    ("recordRate", "22.05", SettingCheck::AboveZero),
+    ("recordChannels", "1", SettingCheck::Whole(1, 2)),
+    ("recordSampleSize", "8", SettingCheck::Whole(8, 16)),
+    ("recordFormat", "wave", SettingCheck::Any),
+    ("recordCompression", "raw ", SettingCheck::Any),
+    ("recordInput", "dflt", SettingCheck::Any),
     // SBK-7: the bank `play ... with instrument` uses when it names none;
     // empty for the one the host plays with.
     ("defaultSoundBank", "", SettingCheck::Any),

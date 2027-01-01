@@ -516,6 +516,7 @@ dependencies = [
  "xt-image",
  "xt-midi",
  "xt-outline",
+ "xt-record",
  "xt-speech",
  "xt-xml",
 ]
@@ -577,6 +578,13 @@ name = "xt-outline"
 version = "26.0.0-beta.4"
 dependencies = [
  "skrifa",
+ "xt-core",
+]
+
+[[package]]
+name = "xt-record"
+version = "26.0.0-beta.4"
+dependencies = [
  "xt-core",
 ]
 

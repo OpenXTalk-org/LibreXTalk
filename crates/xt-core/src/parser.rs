@@ -3129,6 +3129,29 @@ impl Parser {
                     }],
                 })
             }
+            // REC-1, REC-3: recording; the standard library does the work
+            // (stdlib/recording.xt). Statements only in these forms, so a
+            // script's own `record` still works.
+            "record" if self.is_word_at(1, "sound") && !self.is_line_end_at(2) => {
+                self.pos += 2;
+                let file = self.is_word("file");
+                if file {
+                    self.pos += 1;
+                }
+                let kind = if file { "file" } else { "clip" };
+                let name = self.parse_expr()?;
+                Ok(StmtKind::Call {
+                    name: "xtRecordSound".to_string(),
+                    args: vec![Expr::Literal(kind.to_string()), name],
+                })
+            }
+            "stop" if self.is_word_at(1, "recording") => {
+                self.pos += 2;
+                Ok(StmtKind::Call {
+                    name: "xtStopRecording".to_string(),
+                    args: Vec::new(),
+                })
+            }
             "stop" if self.is_word_at(1, "playing") => {
                 self.pos += 2;
                 // `stop playing videoClip tName`, `stop playing vc tName`
@@ -4458,6 +4481,20 @@ impl Parser {
                 self.skip_titled()?;
                 self.skip_as_sheet();
                 Ok(StmtKind::Ask { prompt, default })
+            }
+            // REC-3: stops a recording; the standard library does it.
+            "set"
+                if {
+                    let at = 1 + usize::from(self.is_word_at(1, "the"));
+                    self.is_word_at(at, "recording") && self.is_word_at(at + 1, "to")
+                } =>
+            {
+                self.pos += if self.is_word_at(1, "the") { 4 } else { 3 };
+                let on = self.parse_expr()?;
+                Ok(StmtKind::Call {
+                    name: "xtSetRecording".to_string(),
+                    args: vec![on],
+                })
             }
             "set" => {
                 self.pos += 1;

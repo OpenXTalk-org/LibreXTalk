@@ -24,6 +24,7 @@ mod paint;
 mod paragraphs;
 mod parts;
 mod printing;
+mod recording;
 mod speech;
 mod system;
 mod text;
