@@ -109,6 +109,8 @@
   SEL-24 (2026-12-31, same stack): `the selectedButton of family 1 of <card>`; on another card, the answer names it.
   DYN-1 (2026-12-31, from the New Features stack and OpenXTalk's Dictionary): in a stack whose `dynamicPaths` is true, a handler that has gone to another card also finds that card's, its backgrounds', and its stack's handlers, after its own path and before the libraries.
   Only for what a handler calls: messages the engine sends are not affected, and `pass` goes along it only from a handler found there.
+  EDT-2 (maintainer, 2026-12-31, from OpenXTalk's Dictionary): `the editBackground` is each stack's (with none named, the current one's), never saved; while true, parts made or pasted with no owner named go on the card's first background, or its first group, or the card when it has neither.
+  EDT-1, now built: `start editing <group>` chooses that group, on cards that have it; `stop editing` ends it. Not yet: hiding the card's own parts meanwhile.
   EVT-26 (2026-12-26): `the mouseColor` is a snapshot of the one pixel under the pointer on the current card; empty off the card.
   TXT-9 (2026-12-26, from LiveCode's Dictionary): a field's `formattedText` has a return at each row's end and two for a real one, laid out by the page (`measurelines`); setting it unwraps. Not yet: a chunk's, and list bullets.
 - **Drag and drop (built 2026-11-29, DRG-1, DRG-2), names as remembered from LiveCode:**

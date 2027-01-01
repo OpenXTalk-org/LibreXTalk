@@ -300,3 +300,5 @@ Most of the code was written by an AI assistant (Claude) working with the mainta
 | W3C Recommendations XML Path Language (XPath) 1.0 (1999) and XML 1.0 (validity constraints), as remembered, 2026-12-26 | W3C document license | Docs only: `crates/xt-xml/src/xpath.rs` and `dtd.rs` are written from them |
 | OXT-Beyond 9.7.1's Dictionary, 2026-12-31: `filename` and `defaultFolder` | docs | *docs only*: MED-10 || Apple's *New Features* stack (HyperCard 2.4.1, the maintainer's copy), its scripts read and run 2026-12-31 with `xt-mhc-stak` | Apple's; not in the repository | *observed use*: the forms it calls, `show groups`, `the heapSpace`, `select line empty of`, `select line n of` a button, `the selectedButton of family n of this card` (SEL-22 to SEL-24, MHC-30, MHC-31). No script text taken |
 | OXT-Beyond's Dictionary, 2026-12-31: `dynamicPaths` | docs | *docs only*: DYN-1 |
+| OpenXION Syntax Dictionary, the pages of the comparison operators in words, read 2026-12-31 | GFDL-1.3; no text copied | *docs only*: OPR-7 |
+| OXT-Beyond's Dictionary, 2026-12-31: `editBackground` | docs | *docs only*: EDT-1, EDT-2 |

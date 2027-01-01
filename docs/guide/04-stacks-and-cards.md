@@ -115,6 +115,20 @@ Save
 1
 ```
 
+To add more to a background later, turn on [`the editBackground`](../dictionary/editBackground.property.md): new parts then go on the background instead of the card, until you turn it off.
+
+```xtalk
+create background
+set the editBackground of this stack to true
+create button "Next"
+set the editBackground of this stack to false
+put the number of buttons of background 1
+```
+
+```output
+1
+```
+
 ## Where a card is
 
 Every object has an owner: a button's is its card, a card's is its stack. The **long name** spells out the whole way to it, which is useful in messages and when debugging:

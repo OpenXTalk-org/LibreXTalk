@@ -1967,7 +1967,6 @@ fn small_compatibility_forms() {
 visual effect barn open
 lock screen for visual effect in rect \"0,0,10,10\"
 unlock screen
-start editing button \"b\"
 stop editing
 ask question \"Name?\" with \"Ada\" titled \"Who\" as sheet
 put it

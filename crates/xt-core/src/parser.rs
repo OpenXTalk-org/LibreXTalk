@@ -144,6 +144,10 @@ const LEVELS: &[&[(&str, BinOp)]] = &[
     &[("or", BinOp::Or)],
     &[("and", BinOp::And)],
     &[
+        // In words, as OpenXION has them (OPR-7).
+        ("is not equal to", BinOp::Ne),
+        ("is equal to", BinOp::Eq),
+        ("does not equal", BinOp::Ne),
         ("is not", BinOp::Ne),
         ("is", BinOp::Eq),
         ("=", BinOp::Eq),
@@ -156,6 +160,25 @@ const LEVELS: &[&[(&str, BinOp)]] = &[
         // LiveCode's (OPR-2).
         ("begins with", BinOp::BeginsWith),
         ("ends with", BinOp::EndsWith),
+        // The same comparisons as `<` and `>`, in words (OPR-7).
+        ("is not greater than", BinOp::Le),
+        ("is not more than", BinOp::Le),
+        ("is not bigger than", BinOp::Le),
+        ("is not less than", BinOp::Ge),
+        ("is not fewer than", BinOp::Ge),
+        ("is not smaller than", BinOp::Ge),
+        ("is greater than", BinOp::Gt),
+        ("is more than", BinOp::Gt),
+        ("is bigger than", BinOp::Gt),
+        ("is less than", BinOp::Lt),
+        ("is fewer than", BinOp::Lt),
+        ("is smaller than", BinOp::Lt),
+        ("is not before", BinOp::Ge),
+        ("is not after", BinOp::Le),
+        ("is before", BinOp::Lt),
+        ("is after", BinOp::Gt),
+        ("comes before", BinOp::Lt),
+        ("comes after", BinOp::Gt),
         ("<=", BinOp::Le),
         (">=", BinOp::Ge),
         ("<", BinOp::Lt),
@@ -3025,15 +3048,19 @@ impl Parser {
                 let target = self.parse_object_operand()?;
                 Ok(StmtKind::UsingStack { target, start })
             }
-            // `start editing group 1`, `stop editing [group 1]`: the
-            // group-editing mode of an authoring tool, which libreXTalk
-            // doesn't have yet; read and set aside (EDT-1).
+            // `start editing group 1`, `stop editing [group 1]`: new parts go
+            // in that group meanwhile (EDT-1).
             "start" | "stop" if self.is_word_at(1, "editing") => {
+                let start = self.is_word("start");
                 self.pos += 2;
-                if !self.is_line_end() {
-                    self.parse_object_operand()?;
-                }
-                Ok(StmtKind::Nothing)
+                let target = if !self.is_line_end() && !self.is_word("else") {
+                    Some(self.parse_object_operand()?)
+                } else if start {
+                    return Err(self.err_here("Expected a group to edit"));
+                } else {
+                    None
+                };
+                Ok(StmtKind::EditGroup { target, start })
             }
             // `choose (the short name of the target) tool` (TL-2), as
             // MetaCard's tools palette writes it: the tool's name worked out.
@@ -5845,7 +5872,10 @@ impl Parser {
                 self.token_text_at(offset + i)
                     .is_some_and(|t| t.eq_ignore_ascii_case(part))
             });
-            if all_match {
+            // `if tWhere is before then` compares with the word itself: these
+            // are operators only with something to compare after them.
+            let needs_operand = matches!(parts.last(), Some(&"before" | &"after"));
+            if all_match && (!needs_operand || !self.ends_value_at(offset + parts.len())) {
                 return Some((*op, parts.len()));
             }
         }

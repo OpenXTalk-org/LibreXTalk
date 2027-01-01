@@ -3,7 +3,7 @@
 What libreXTalk doesn't do yet, from its own records: the dictionary's `status:` lines, `docs/syntax-origins.md`, the spec's "not yet" and "Provisional" notes, and gaps found while building or by running real stacks.
 First pass 2026-12-14; refreshed 2026-12-24, with each word below checked against the dictionary and, where it had no entry, against the engine.
 
-Dictionary on 2026-12-25: 768 entries, 716 built, 51 partial, 1 planned (`print`).
+Dictionary on 2026-12-31: 949 entries, 896 built, 53 partial.
 On 2026-12-14 it had 522: 496 built, 25 partial, 1 planned.
 
 ## Done since the first pass
@@ -19,17 +19,14 @@ Each entry says what is missing.
 - Commands and functions: `within` and `intersect` (by the rects only), `choose`, `drag`, `export`, `flushEvents` (returns empty, drops no events), `import`, `load extension`, `measureText`, `prepare image`, `prepare videoClip`, `quit`, `resolve image`, `start using`.
 - Properties: `backdrop`, `borderWidth`, `brush`, `clipboardData`, `colors`, `destroyWindow` (kept, no effect), `dragSpeed`, `editBackground`, `lookAndFeel`, `markerPoints`, `pattern` and the eight object patterns (`borderPattern`, `bottomPattern`, `focusPattern`, `shadowPattern`, `topPattern`), `repeatDelay`, `repeatRate`, `screenGamma`, `syncRate`, `tabStops`, `threeD`, `typingRate`, `userLevel`.
 - Other words: `msg`, `recent`, `url`, `selectionChanged`.
-- Planned: `print`.
 
 ## Missing, noted during work
 
 - From OXT-Beyond's own lists (compared 2026-12-25), not built:
   commands `define`, `encrypt`, `decrypt`, `record`, `reply`, `request`, `require`, `secure`, and `assert`, which has no entry in its dictionary and did nothing that could be seen (2026-12-25);
-  functions `normalizeText`, `urlStatus`, `cachedURLs`;
-  `mouseColor`, `selectedLoc`, and `foundLoc`, which need the page to read a pixel or measure text.
+  functions `normalizeText`, `urlStatus`, `cachedURLs`.
 - Data put after data in a variable becomes text (BIN-12), so `arrayEncode` writes it as text.
 - Processes: `open process` with a callback (STR-8) runs only in `xt`, not in the native app.
-- Keys: `commandKeyDown`, `controlKeyDown`, `optionKeyDown` (with the menu shortcuts).
 - Clipboard: in `xt` the clipboard is the engine's own; on a web page and in the Windows and Linux apps it is the browser's, which holds text, HTML, and PNG pictures only.
 - Saving in OpenXTalk's format: behaviors and graphic effects aren't written (format 7.0 has no object sections), with a note.
 - `show`/`hide scroll window`: compile and warn until there is a navigator palette, based on MetaCard's Card Navigator (maintainer, 2026-12-05 and 2026-12-14).
@@ -39,19 +36,16 @@ Each entry says what is missing.
 
 ## Planned in `docs/syntax-origins.md`
 
-- Buttons: `labelWidth`, `titleWidth`, `menuMouseButton`, `showHilite`, `hiliteBorder`, `hiliteFill`, `tabGroupBehavior`.
-- Fields: `cursorMovement`, `threeDHilite`; for single lines, `hGrid`, `vGrid`, `tabAlign`, and each of several `tabStops` (the others are built, PAR-1 to PAR-15).
-- Groups: `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll`; `scrollbarWidth` and `dontSearch` for groups (built for fields).
+- Buttons: `labelWidth`.
+- Fields: `cursorMovement`; for single lines, `vGrid`, `tabAlign`, and each of several `tabStops` (the others are built, PAR-1 to PAR-15).
 - Players: `play pause`, `play resume`, `play step forward`, `play step back`; `startTime`, `endTime`, `playSelection`, `showSelection`, `showBadge` (the player entry says which are kept).
-- Stacks and windows: `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `cascade stack`.
-- Drag and drop: `rawDragData`, `fullDragData`.
-- Not planned yet: `layerMode`, `alwaysBuffer`, `constantMask`, `metal`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace`.
+- Not planned yet: `layerMode`, `alwaysBuffer`, `constantMask`, `metal`, `formatForPrinting`, `windowManagerPlace`.
 - Planned with the FFI (`docs/design/foreign-code.md`): `externals`, `the externalCommands`, `the externalFunctions`.
 - Not planned: `clickControl`, `clickObject`, `cardImage` (other words do their work).
 
 ## Left for later on purpose
 
-Printing, sound recording, strict and lenient modes (paused until the maintainer has talked to the community), LiveCode Builder widgets (drawn as gray boxes), server sessions (`sessionId` and the rest), and EPS objects (never).
+Sound recording, strict and lenient modes (paused until the maintainer has talked to the community), LiveCode Builder widgets (drawn as gray boxes), server sessions (`sessionId` and the rest), and EPS objects (never).
 
 ## Provisional behavior to check against OpenXTalk
 

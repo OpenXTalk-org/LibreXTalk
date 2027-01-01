@@ -1886,6 +1886,9 @@ pub struct Interpreter {
     /// The list field last clicked (LFD-3): `the selectedText` and the rest,
     /// with no `of`, give its chosen lines when no text is selected.
     list_focus: Option<ObjId>,
+    /// The stacks whose background is being edited (EDT-2), each with the
+    /// group `start editing` named, if it named one. Never saved.
+    edited: HashMap<ObjId, Option<ObjId>>,
     selection_seq: u64,
     /// What the last `find` found (FND-1): field and range, for
     /// `the foundText` and to go on from there.
@@ -2076,6 +2079,7 @@ impl Interpreter {
             focused: None,
             grabbed: None,
             selection: None,
+            edited: HashMap::new(),
             selection_seq: 0,
             found: None,
             pending_effect: None,
@@ -2881,6 +2885,11 @@ impl Interpreter {
                 },
                 // The paint tools' settings (PNT-4) and the IDE's (SET-5),
                 // remembered.
+                "editbackground" => {
+                    // With no stack, as HyperCard wrote it: this one (EDT-2).
+                    let stack = self.world.current_stack;
+                    self.push(boolean(stack.is_some_and(|s| self.edited.contains_key(&s))));
+                }
                 n if paint_setting(n).is_some() => {
                     let v = self.hints.get(n).cloned();
                     let first = paint_setting(n).map_or("", |s| s.1);
@@ -3799,8 +3808,12 @@ impl Interpreter {
                 } else if let Some((written, _, check)) = paint_setting(&name) {
                     let v = value.text().trim().to_string();
                     let v = check_paint_setting(written, check, &v)?;
+                    if name == "editbackground" {
+                        if let Some(stack) = self.world.current_stack {
+                            self.edit_background(stack, &v)?;
+                        }
                     // SET-6: checked, and then kept true, as in OXT.
-                    if name != "usermodify" {
+                    } else if name != "usermodify" {
                         self.hints.insert(name.clone(), v);
                     }
                 } else if name == "windowboundingrect" {
@@ -4371,6 +4384,33 @@ impl Interpreter {
                 scripts.retain(|s| *s != id);
                 if insert {
                     scripts.push(id);
+                }
+            }
+            Op::EditGroup { has_target, start } => {
+                let group = if has_target {
+                    let text = self.pop()?;
+                    let id = self.world.lookup_ref(&text)?;
+                    if !self
+                        .world
+                        .get(id)
+                        .is_some_and(|o| crate::objects::is_group(o.kind))
+                    {
+                        return Err(XtError::new("Only a group or a background can be edited"));
+                    }
+                    Some(id)
+                } else {
+                    None
+                };
+                let stack = match group {
+                    Some(g) => self.world.stack_of(g),
+                    None => self.world.current_stack,
+                };
+                if let Some(stack) = stack {
+                    if start {
+                        self.edited.insert(stack, group);
+                    } else {
+                        self.edited.remove(&stack);
+                    }
                 }
             }
             Op::UsingStack { start } => {
@@ -5774,6 +5814,8 @@ impl Interpreter {
                         self.effective_prop(id, prop, host)?
                     };
                     self.push(value);
+                } else if self.is_edit_background(id, &name) {
+                    self.push(boolean(self.edited.contains_key(&id)));
                 } else if let Some((owner, handler)) =
                     self.prop_handler(id, &name, PropHandler::Get)
                 {
@@ -5809,7 +5851,9 @@ impl Interpreter {
                 {
                     value = Value::from("menu".to_string());
                 }
-                if name.eq_ignore_ascii_case("custompropertyset") {
+                if self.is_edit_background(id, &name) {
+                    self.edit_background(id, value.text())?;
+                } else if name.eq_ignore_ascii_case("custompropertyset") {
                     self.world.choose_prop_set(id, value.text())?;
                 } else if name.eq_ignore_ascii_case("custompropertysets") {
                     self.world.set_prop_sets(id, value.text())?;
@@ -6516,7 +6560,7 @@ impl Interpreter {
                     let place = if c.is_card() {
                         self.world.current_stack
                     } else {
-                        self.world.current_card
+                        self.edited_group().or(self.world.current_card)
                     };
                     let place = place.ok_or_else(|| XtError::new("There is no current card"))?;
                     let id = self.add_copy(&c, place)?;
@@ -9733,6 +9777,46 @@ impl Interpreter {
         }
     }
 
+    /// EDT-2: the editBackground of a stack, by any of its names.
+    fn is_edit_background(&self, id: ObjId, name: &str) -> bool {
+        matches!(
+            name.to_lowercase().as_str(),
+            "editbackground" | "editbkgnd" | "editbg"
+        ) && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Stack)
+    }
+
+    fn edit_background(&mut self, stack: ObjId, value: &str) -> Result<(), XtError> {
+        if to_bool(value)? {
+            // A group `start editing` named stays the one edited.
+            self.edited.entry(stack).or_insert(None);
+        } else {
+            self.edited.remove(&stack);
+        }
+        Ok(())
+    }
+
+    /// EDT-2: where a new part of the current card goes instead, while its
+    /// stack's background is edited: the group `start editing` named, if it
+    /// is on this card, or else the card's first background, or its first
+    /// group. None means the card, also when it has neither.
+    fn edited_group(&self) -> Option<ObjId> {
+        let card = self.world.current_card?;
+        let chosen = self.edited.get(&self.world.current_stack?)?;
+        if let Some(group) = *chosen {
+            // It may be in another group, which is on the card.
+            let mut at = Some(group);
+            while let Some(id) = at {
+                if self.world.get(card)?.children.contains(&id) {
+                    return Some(group);
+                }
+                at = self.world.get(id)?.parent;
+            }
+            return None;
+        }
+        let first = |kind| self.world.children_of_kind(card, kind).first().copied();
+        first(ObjKind::Background).or_else(|| first(ObjKind::Group))
+    }
+
     fn create_object(
         &mut self,
         kind: ObjKind,
@@ -9788,8 +9872,8 @@ impl Interpreter {
                 let parent = match parent_ref {
                     Some(text) => self.world.lookup_ref(&text)?,
                     None => self
-                        .world
-                        .current_card
+                        .edited_group()
+                        .or(self.world.current_card)
                         .ok_or_else(|| XtError::new("There is no current card"))?,
                 };
                 let parent_kind = self.world.get(parent).map(|o| o.kind);
@@ -17702,8 +17786,7 @@ const IDE_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("linkVisitedColor", "81,24,128", SettingCheck::Color),
     ("underlineLinks", "true", SettingCheck::Boolean),
     ("preserveVariables", "false", SettingCheck::Boolean),
-    // SET-6: HyperCard's `editBkgnd` with no stack, remembered; the parts
-    // created meanwhile still go on the card. OXT's has a stack's form.
+    // EDT-2: HyperCard's `editBkgnd` with no stack; kept for each stack.
     ("editBackground", "false", SettingCheck::Boolean),
     // SET-6: HyperCard's userModify (changes to a locked stack that are
     // thrown away), which OXT's Dictionary says has no effect and is
