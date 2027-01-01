@@ -4294,6 +4294,32 @@ put tSaid`);
   await waitForMessage(page, "20098 20098 true");
 });
 
+// HCI-3: 13 of them have only a number, which once left the palette stuck.
+test("the Image Library places an icon without a name, and still works after a drag that failed", { skip }, async () => {
+  const page = await pageWith(`set the rect of this stack to "560,40,860,300"
+set the name of this stack to "To"
+xtShowPalette "images", "Image Library"
+set the rect of stack "Image Library" to "20,24,340,300"
+hide message box
+dispatch "ilShowSet" to card 1 of stack "Image Library" with "pack hypercard"
+go stack "To"
+-- As a drag that stopped halfway leaves it.
+set the name of image "Carrier" of card 1 of stack "Image Library" to "Left over"
+choose pointer tool
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const at = { x: 0, y: 0 };
+  for (const number of ["3071", "20098"]) {
+    await page.click('textarea[data-name="Search"], [data-name="Search"] textarea, input[data-name="Search"]');
+    await page.eval(`document.activeElement.select()`);
+    await page.send("Input.insertText", { text: number });
+    await page.waitFor(`(document.querySelector('[data-name="cell 1"]')?.dataset.toolTip ?? "").startsWith("${number}")`, { what: `icon ${number}` });
+    Object.assign(at, await page.eval(`(() => { const r = document.querySelector('[data-name="cell 1"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`));
+    for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await page.mouse(type, at.x, at.y, { clickCount });
+    await page.waitFor(`[...document.querySelectorAll('[data-ref^="image"]')].some((e) => (e.dataset.name ?? "").startsWith("${number}") && !e.closest('[data-name="Grid"]') && e.offsetParent)`, { what: `icon ${number} placed` });
+  }
+});
+
 test("the Image Library opens a library saved in OpenXTalk's format, and adds picture files to it", { skip }, async () => {
   // IDE-29. The library is saved by one page and opened by another, which
   // hasn't its stack in memory.

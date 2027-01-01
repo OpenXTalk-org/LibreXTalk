@@ -298,13 +298,18 @@ end mouseDoubleUp
 -- The image to copy for an item: a stack's own, or the Carrier filled with
 -- a picture that is in no stack, by its name until ilSourceDone.
 function ilSource pItem
+   local tCarrier
    if word 1 of pItem is "image" then
       if there is a pItem then return pItem
       return empty
    end if
-   ilFill the long id of image "Carrier" of me, pItem
-   set the name of image "Carrier" of me to ilName(pItem)
-   return the long id of image (ilName(pItem)) of me
+   -- By its id, never by a name: its name changes here, a name that is only
+   -- a number (an icon without one) would be read as an image's number, and
+   -- a drag that failed would leave nothing called Carrier for the next one.
+   put the long id of image id 1014 of me into tCarrier
+   ilFill tCarrier, pItem
+   set the name of tCarrier to ilName(pItem)
+   return tCarrier
 end ilSource
 
 command ilSourceDone pItem, pSource
