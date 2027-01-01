@@ -18,6 +18,19 @@ const LICENSE = `# Icons for the numbers of HyperCard's built-in icons (HCI-1).
 # License: MIT OR Apache-2.0, as libreXTalk. Drawn for it; none of HyperCard's own pictures are here.
 `;
 
+/**
+ * Drawing programs write black as #231F20 or #010101, and now and then white
+ * as #FBFBFB. These are icons in two colors, so those become exact; a gray or
+ * a color that is really meant stays.
+ */
+function pureColors(svg) {
+  return svg.replace(/#([0-9a-f]{6})\b/gi, (all, hex) => {
+    const parts = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    if (parts.every((p) => p <= 0x28)) return "#000";
+    return parts.every((p) => p >= 0xf8) ? "#fff" : all;
+  });
+}
+
 /** Only the drawing, 32 by 32 as HyperCard's icons are. */
 export function cleaned(svg) {
   let s = svg
@@ -35,6 +48,7 @@ export function cleaned(svg) {
     before = s;
     s = s.replace(/<(g|defs)\b[^>]*>\s*<\/\1>|<(?:g|defs)\b[^>]*\/>/g, "");
   }
+  s = pureColors(s);
   const root = /^<svg\b[^>]*>/.exec(s)?.[0];
   const box = root && /viewBox="([^"]+)"/.exec(root)?.[1];
   if (!box) throw new Error("it isn't an SVG file with a viewBox");
