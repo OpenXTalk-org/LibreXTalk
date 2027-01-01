@@ -2996,6 +2996,8 @@ function xtObjectMenuItems
     put return & "-,-,control" & return & "Cut,xtObjectCut,control" & return & "Copy,xtObjectCopy,control" after tOwn
     put return & "Paste,xtObjectPaste" & return & "Duplicate,xtObjectDuplicate,control" & return & "Clear,xtObjectClear,control" after tOwn
     put return & "-,-,control" & return & "Bring to Front,xtBringToFront,control" & return & "Send to Back,xtSendToBack,control" after tOwn
+    -- GRC-33: the handles of the graphics selected.
+    put return & "-,-,control" & return & "Edit Points,xtEditPoints,control" & return & "Edit Fill Gradient,xtEditFillGradient,control" & return & "Edit Line Gradient,xtEditLineGradient,control" & return & "No Editing Handles,xtEditNoHandles,control" after tOwn
     -- EDT-4
     put return & "Edit Group,xtEditGroup,group" & return & "-,-,editing" & return & "Stop Editing Group,xtStopEditingGroup,editing" after tOwn
     repeat for each line tItem in tOwn
@@ -3059,6 +3061,84 @@ function xtItemIsFor pKinds, pObjects
   return true
 end xtItemIsFor
 
+-- GRC-33: the editMode an item of the IDE's stands for, or empty.
+private function xtItemEditMode pMessage
+  switch pMessage
+    case "xtEditPoints"
+      return "polygon"
+    case "xtEditFillGradient"
+      return "fillGradient"
+    case "xtEditLineGradient"
+      return "strokeGradient"
+    case "xtEditNoHandles"
+      return "none"
+  end switch
+  return empty
+end xtItemEditMode
+
+-- Whether a graphic has what this editMode puts handles on.
+private function xtHasHandles pObject, pMode
+  if pMode is "polygon" then return the points of pObject is not empty or the SVGPath of pObject is not empty
+  if pMode is "fillGradient" then return the fillGradient["type"] of pObject is not among the items of ",none"
+  if pMode is "strokeGradient" then return the strokeGradient["type"] of pObject is not among the items of ",none"
+  return true
+end xtHasHandles
+
+-- What goes before an item's label in the menu: a check mark when all the
+-- graphics have its editMode, and "(", which grays it, when something else
+-- is selected or none of them has anything for it to put handles on.
+private function xtItemMarks pMessage, pObjects
+  local tMode, tUsed, tAll
+  put xtItemEditMode(pMessage) into tMode
+  if tMode is empty then return empty
+  -- Gray, not gone, when something else is selected (maintainer, 2027-01-01).
+  if not xtItemIsFor("graphic", pObjects) then return "("
+  put false into tUsed
+  put true into tAll
+  repeat for each line tObject in pObjects
+    if xtHasHandles(tObject, tMode) then put true into tUsed
+    if the editMode of tObject is not tMode then put false into tAll
+  end repeat
+  if not tUsed then return "("
+  if tAll then return "!c"
+  return "!n"
+end xtItemMarks
+
+-- Chosen again when all have it, it goes off. A graphic it can't help
+-- shows none rather than staying in another mode.
+private command xtToggleEditMode pMode, pObjects
+  local tAll
+  put true into tAll
+  repeat for each line tObject in pObjects
+    if xtHasHandles(tObject, pMode) and the editMode of tObject is not pMode then put false into tAll
+  end repeat
+  repeat for each line tObject in pObjects
+    if tAll or not xtHasHandles(tObject, pMode) then
+      set the editMode of tObject to "none"
+    else
+      set the editMode of tObject to pMode
+    end if
+  end repeat
+end xtToggleEditMode
+
+on xtEditPoints pObjects
+  xtToggleEditMode "polygon", pObjects
+end xtEditPoints
+
+on xtEditFillGradient pObjects
+  xtToggleEditMode "fillGradient", pObjects
+end xtEditFillGradient
+
+on xtEditLineGradient pObjects
+  xtToggleEditMode "strokeGradient", pObjects
+end xtEditLineGradient
+
+on xtEditNoHandles pObjects
+  repeat for each line tObject in pObjects
+    set the editMode of tObject to "none"
+  end repeat
+end xtEditNoHandles
+
 on xtObjectMenu
   put the defaultStack into tWas
   put xtMenuObjects() into tObjects
@@ -3075,7 +3155,7 @@ on xtObjectMenu
     -- One separator between items, and none first.
     if item 1 of tItem is "-" and tLined then next repeat
     put item 1 of tItem is "-" into tLined
-    put item 1 of tItem & return after tMenu
+    put xtItemMarks(item 2 of tItem, tObjects) & item 1 of tItem & return after tMenu
   end repeat
   if tLined and tMenu is not empty then delete the last line of tMenu
   if tMenu is empty then exit xtObjectMenu

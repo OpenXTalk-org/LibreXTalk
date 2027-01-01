@@ -1869,10 +1869,10 @@ put the short name of this stack && the number of lines of the openStacks",
     assert_eq!(
         out,
         [
-            "Edit Script\nEdit Card Script\nEdit Stack Script\nInspector\nCard Inspector\nStack Inspector\n-\nCut\nCopy\nPaste\nDuplicate\nClear\n-\nBring to Front\nSend to Back\nSay Names",
+            "Edit Script\nEdit Card Script\nEdit Stack Script\nInspector\nCard Inspector\nStack Inspector\n-\nCut\nCopy\nPaste\nDuplicate\nClear\n-\nBring to Front\nSend to Back\n-\n(Edit Points\n(Edit Fill Gradient\n(Edit Line Gradient\n(No Editing Handles\nSay Names",
             "button \"Go\"",
             "2",
-            "Send to Back",
+            "(No Editing Handles",
             "2",
             "Edit Script\nEdit Stack Script\nInspector\nCard Inspector\nStack Inspector",
             "Untitled 2"
@@ -2270,7 +2270,57 @@ put the last line of the text of button "Items" of stack "Object Menu""#);
             "true true",
             "Stop Editing Group",
             "false",
-            "Send to Back"
+            "(No Editing Handles"
+        ]
+    );
+}
+
+#[test]
+fn grc_33_the_objects_menu_sets_the_edit_mode_of_graphics() {
+    let out = run(r#"create graphic "P"
+set the style of graphic "P" to "polygon"
+set the points of graphic "P" to "10,10" & return & "60,10" & return & "40,50"
+create graphic "R"
+set the style of graphic "R" to "rectangle"
+set the fillGradient["type"] of graphic "R" to "linear"
+create button "B"
+choose pointer tool
+select graphic "P"
+show4
+xtPickObjectMenu "Edit Points"
+put the editMode of graphic "P"
+show4
+xtPickObjectMenu "Edit Points"
+put the editMode of graphic "P"
+select graphic "P" and graphic "R"
+show4
+xtPickObjectMenu "Edit Fill Gradient"
+put the editMode of graphic "P" && the editMode of graphic "R"
+xtPickObjectMenu "No Editing Handles"
+put the editMode of graphic "P" && the editMode of graphic "R"
+select graphic "P" and button "B"
+show4
+on show4
+  xtObjectMenu
+  get the text of button "Items" of stack "Object Menu"
+  replace return with "/" in it
+  put char (offset("Send to Back", it) + 15) to -1 of it
+end show4"#);
+    let menu = |points: &str, fill: &str, none: &str| {
+        format!("{points}Edit Points/{fill}Edit Fill Gradient/(Edit Line Gradient/{none}No Editing Handles")
+    };
+    assert_eq!(
+        out,
+        [
+            menu("!n", "(", "!c").as_str(),
+            "polygon",
+            menu("!c", "(", "!n").as_str(),
+            "none",
+            menu("!n", "!n", "!c").as_str(),
+            "none fillGradient",
+            "none none",
+            // Gray with anything else selected.
+            menu("(", "(", "(").as_str(),
         ]
     );
 }

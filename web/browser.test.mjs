@@ -72,6 +72,28 @@ async function waitForMessage(page, text, timeout = 5000) {
   );
 }
 
+test("a right click on a graphic shows and hides its editing handles (GRC-33)", { skip }, async () => {
+  const page = await pageWith(`hide message box
+create graphic "Tri"
+set the style of graphic "Tri" to "polygon"
+set the points of graphic "Tri" to "60,40" & return & "160,40" & return & "110,120"
+set the filled of graphic "Tri" to true
+choose pointer tool
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const pick = async (label) => {
+    const { x, y } = await page.eval(`(() => { const r = document.querySelector('[data-name="Tri"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 20 }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x, y, button: "right", clickCount: 1 });
+    await page.waitFor(`[...document.querySelectorAll(".xt-menu-label")].some((i) => i.textContent === "${label}")`, { what: "the menu" });
+    await page.click({ selector: ".xt-menu-item", text: label });
+  };
+  const handles = `document.querySelectorAll(".xt-point").length`;
+  await pick("Edit Points");
+  await page.waitFor(`${handles} === 3`, { what: "a handle at each point" });
+  await pick("Edit Points");
+  await page.waitFor(`${handles} === 0`, { what: "no handles" });
+});
+
 test("only the group being edited is shown, whole, and its parts can be moved (EDT-3, EDT-4)", { skip }, async () => {
   const page = await pageWith(`hide message box
 create stack "Work"
@@ -5068,7 +5090,7 @@ put "set up"`);
   await waitForMessage(page, 'button "Go"');
   // The field has no such item; Edit Script opens its script.
   await rightClick('[data-name="Note"]');
-  await page.waitFor(`${items}.endsWith("Send to Back")`, { what: "the field's menu" });
+  await page.waitFor(`${items}.endsWith("No Editing Handles")`, { what: "the field's menu" });
   await page.click({ selector: ".xt-menu-item", text: "Edit Script" });
   await page.waitFor(`document.querySelector('[data-name="Tabs"]')?.textContent.includes('field "Note"')`, { what: "its script" });
   // IDE-14: the editor is for typing in, though the Pointer tool is chosen.
