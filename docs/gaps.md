@@ -38,7 +38,6 @@ The sections are in the order suggested for building: first what stacks are like
 |---|---|
 | `windowShape` | the Mac app's separate windows; clicks in the cut-out parts |
 | `markerPoints` | markers aren't drawn |
-| `editBackground`, `start editing` | the card's own parts stay in view |
 | `clipboardData` | one format isn't made from another |
 | `threeD`, `borderPattern`, `shadowPattern`, `focusPattern` | some kinds of control (images, players, scrollbars) |
 | `backdrop` | patterns |

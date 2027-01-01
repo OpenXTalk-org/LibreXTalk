@@ -72,6 +72,36 @@ async function waitForMessage(page, text, timeout = 5000) {
   );
 }
 
+test("only the group being edited is shown, whole, and its parts can be moved (EDT-3, EDT-4)", { skip }, async () => {
+  const page = await pageWith(`hide message box
+create stack "Work"
+set the rect of stack "Work" to 40,60,440,260
+create button "Out"
+set the rect of button "Out" to 200,20,300,50
+create group "Long"
+set the rect of group "Long" to 20,20,150,70
+set the lockLoc of group "Long" to true
+set the vScrollbar of group "Long" to true
+create button "Far" in group "Long"
+set the rect of button "Far" to 30,130,110,160
+start editing group "Long"
+choose pointer tool
+put "ready"`);
+  await waitForMessage(page, "ready");
+  // On the card itself, so nothing cuts it off below the group's rect.
+  assert.equal(await page.eval(`document.querySelector('[data-name="Far"]').parentElement.classList.contains("xt-card")`), true);
+  assert.equal(await page.eval(`!!document.querySelector('[data-name="Out"]')`), false);
+  assert.equal(await page.eval(`document.querySelector(".xt-edit-rect").style.height`), "50px");
+  const before = await page.eval(`document.querySelector('[data-name="Far"]').getBoundingClientRect().left`);
+  await page.drag('[data-name="Far"]', 40, 0);
+  await page.waitFor(`document.querySelector('[data-name="Far"]').getBoundingClientRect().left > ${before} + 20`, { what: "the button moved" });
+  const { x, y } = await page.eval(`(() => { const r = document.querySelector('[data-name="Far"]').getBoundingClientRect(); return { x: r.left + 20, y: r.top + 10 }; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x, y, button: "right", clickCount: 1 });
+  await page.waitFor(`[...document.querySelectorAll(".xt-menu-label")].some((i) => i.textContent === "Stop Editing Group")`, { what: "the menu" });
+  await page.click({ selector: ".xt-menu-item", text: "Stop Editing Group" });
+  await page.waitFor(`!!document.querySelector('[data-name="Out"]') && !document.querySelector(".xt-edit-rect")`, { what: "the whole card" });
+});
+
 test("sound is recorded from Chrome's beeping stand-in for a microphone (REC-6)", { skip }, async () => {
   const page = await pageWith(`set the recordRate to 16
 set the recordSampleSize to 16

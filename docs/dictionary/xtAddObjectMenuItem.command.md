@@ -4,7 +4,7 @@ type: command
 layer: standard library
 category: ide
 status: built
-synonyms: xtRemoveObjectMenuItem, xtObjectMenu, xtObjectMenuItems, xtMenuObjects, xtItemIsFor, xtPickObjectMenu, xtEditScripts, xtEditCardScript, xtEditStackScript, xtObjectCut, xtObjectCopy, xtObjectPaste, xtObjectDuplicate, xtObjectClear, xtBringToFront, xtSendToBack
+synonyms: xtRemoveObjectMenuItem, xtObjectMenu, xtObjectMenuItems, xtMenuObjects, xtItemIsFor, xtPickObjectMenu, xtEditScripts, xtEditCardScript, xtEditStackScript, xtObjectCut, xtObjectCopy, xtObjectPaste, xtObjectDuplicate, xtObjectClear, xtBringToFront, xtSendToBack, xtEditGroup, xtStopEditingGroup
 rules: IDE-12
 compat:
 platforms: all

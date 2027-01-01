@@ -2180,3 +2180,97 @@ put line 2 of the text of button \"View\" of stack \"Script Editor\""
         ]
     );
 }
+
+#[test]
+fn edt_3_only_the_edited_group_is_shown_and_selected() {
+    // G, with a button in it, and buttons A and B on the card.
+    let inside = [(press(20.0, 110.0), false)];
+    let over_a = [(press(20.0, 20.0), false)];
+    assert_eq!(edit("start editing group \"G\"", &inside).0, vec!["In"]);
+    assert!(!edit("start editing group \"G\"", &over_a)
+        .0
+        .contains(&"A".to_string()));
+    let after = "start editing group \"G\"\nstop editing";
+    assert_eq!(edit(after, &inside).0, vec!["G"]);
+
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let setup = r#"create group "Long"
+set the rect of group "Long" to 10,10,110,60
+set the lockLoc of group "Long" to true
+set the vScrollbar of group "Long" to true
+create button "Far" in group "Long"
+set the rect of button "Far" to 20,300,80,320
+set the vScroll of group "Long" to 40
+create button "Out"
+select button "Out"
+start editing group "Long"
+put the number of lines of the selectedObjects"#;
+    interp.run_source(setup, &mut host).unwrap();
+    // What was selected outside the group isn't any more.
+    assert_eq!(host.out, ["0"]);
+    let shown = |interp: &Interpreter| {
+        let view = interp.view().unwrap();
+        let window = view.as_array().unwrap().get("windows").unwrap().clone();
+        let window = window.as_array().unwrap().get("1").unwrap().clone();
+        let window = window.as_array().unwrap();
+        let names: Vec<String> = window
+            .get("parts")
+            .and_then(|p| p.as_array())
+            .map(|parts| {
+                parts
+                    .iter()
+                    .filter_map(|(_, p)| {
+                        let props = p.as_array()?.get("props")?.as_array()?;
+                        Some(props.get("name")?.text().to_string())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let rect = window.get("editRect").map(|r| r.text().to_string());
+        (names, rect)
+    };
+    // On the card itself, so nothing clips or scrolls it.
+    assert_eq!(
+        shown(&interp),
+        (vec!["Far".to_string()], Some("10,10,110,60".to_string()))
+    );
+    interp.run_source("stop editing", &mut host).unwrap();
+    assert_eq!(
+        shown(&interp),
+        (vec!["Long".to_string(), "Out".to_string()], None)
+    );
+    // Another card, without the group, is whole.
+    let more = "start editing group \"Long\"\ncreate card\ncreate button \"New\"";
+    interp.run_source(more, &mut host).unwrap();
+    assert_eq!(shown(&interp), (vec!["New".to_string()], None));
+}
+
+#[test]
+fn edt_4_the_objects_menu_edits_a_group() {
+    let out = run(r#"create group "G"
+create button "In" in group "G"
+choose pointer tool
+select group "G"
+xtObjectMenu
+put the last line of the text of button "Items" of stack "Object Menu"
+xtPickObjectMenu "Edit Group"
+put the editBackground of this stack && (the selectedObjects is empty)
+select button "In"
+xtObjectMenu
+put the last line of the text of button "Items" of stack "Object Menu"
+xtPickObjectMenu "Stop Editing Group"
+put the editBackground of this stack
+xtObjectMenu
+put the last line of the text of button "Items" of stack "Object Menu""#);
+    assert_eq!(
+        out,
+        [
+            "Edit Group",
+            "true true",
+            "Stop Editing Group",
+            "false",
+            "Send to Back"
+        ]
+    );
+}

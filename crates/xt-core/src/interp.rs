@@ -4490,6 +4490,7 @@ impl Interpreter {
                 if let Some(stack) = stack {
                     if start {
                         self.edited.insert(stack, group);
+                        self.drop_unseen_selection(stack);
                     } else {
                         self.edited.remove(&stack);
                     }
@@ -9935,10 +9936,33 @@ impl Interpreter {
         ) && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Stack)
     }
 
+    /// EDT-3: what was selected and isn't in the group being edited isn't
+    /// shown any more, so Delete mustn't reach it.
+    fn drop_unseen_selection(&mut self, stack: ObjId) {
+        let card = self.world.shown_card(stack);
+        let Some(group) = card.and_then(|card| self.edited_group_on(stack, card)) else {
+            return;
+        };
+        let world = &self.world;
+        let inside = |id: &ObjId| {
+            let mut at = world.get(*id).and_then(|o| o.parent);
+            while let Some(up) = at {
+                if up == group {
+                    return true;
+                }
+                at = world.get(up).and_then(|o| o.parent);
+            }
+            world.stack_of(*id) != Some(stack)
+        };
+        let kept: Vec<ObjId> = world.selected.iter().copied().filter(inside).collect();
+        self.world.selected = kept;
+    }
+
     fn edit_background(&mut self, stack: ObjId, value: &str) -> Result<(), XtError> {
         if to_bool(value)? {
             // A group `start editing` named stays the one edited.
             self.edited.entry(stack).or_insert(None);
+            self.drop_unseen_selection(stack);
         } else {
             self.edited.remove(&stack);
         }
@@ -9950,8 +9974,13 @@ impl Interpreter {
     /// is on this card, or else the card's first background, or its first
     /// group. None means the card, also when it has neither.
     fn edited_group(&self) -> Option<ObjId> {
-        let card = self.world.current_card?;
-        let chosen = self.edited.get(&self.world.current_stack?)?;
+        self.edited_group_on(self.world.current_stack?, self.world.current_card?)
+    }
+
+    /// The same for any stack and the card it shows. EDT-3: what is drawn
+    /// and can be selected there is then only what is in this group.
+    fn edited_group_on(&self, stack: ObjId, card: ObjId) -> Option<ObjId> {
+        let chosen = self.edited.get(&stack)?;
         if let Some(group) = *chosen {
             // It may be in another group, which is on the card.
             let mut at = Some(group);
@@ -13553,7 +13582,7 @@ impl Interpreter {
         let mut view = Array::new();
         view.set("stack", self.view_of(stack, false, dark)?);
         view.set("card", self.view_of(card, false, dark)?);
-        view.set("parts", self.parts_on(card, dark)?);
+        view.set("parts", self.parts_shown(stack, card, None, dark)?);
         view.set("windows", self.windows_view(dark)?);
         // The menus the page shows at its top, as a desktop's menu bar
         // (MNU-16).
@@ -13761,7 +13790,14 @@ impl Interpreter {
                 (None, None) => Value::from(Array::new()),
             };
             window.set("menubar", menus);
-            window.set("parts", self.parts_on_except(card, menubar, dark)?);
+            window.set("parts", self.parts_shown(stack, card, menubar, dark)?);
+            // EDT-3: where the group being edited is, for an outline.
+            if let Some(rect) = self
+                .edited_group_on(stack, card)
+                .and_then(|group| self.rect_of(group))
+            {
+                window.set("editRect", Value::from(rect.map(format_number).join(",")));
+            }
             windows.push(Value::from(window));
         }
         Ok(Value::from(Array::from_list(windows)))
@@ -13896,6 +13932,28 @@ impl Interpreter {
 
     fn parts_on(&self, card: ObjId, dark: &Look) -> Result<Value, XtError> {
         self.parts_on_except(card, None, dark)
+    }
+
+    /// The parts a window shows: those on its card or, while a group is
+    /// edited (EDT-3), only those in the group, as if they were on the card
+    /// themselves. So nothing cuts them off at the group's rect or scrolls
+    /// them, and each can be reached.
+    fn parts_shown(
+        &self,
+        stack: ObjId,
+        card: ObjId,
+        menubar: Option<ObjId>,
+        dark: &Look,
+    ) -> Result<Value, XtError> {
+        let Some(group) = self.edited_group_on(stack, card) else {
+            return self.parts_on_except(card, menubar, dark);
+        };
+        let parts = &self.world.get(group).ok_or_else(object_gone)?.children;
+        let parts: Result<Vec<Value>, XtError> = parts
+            .iter()
+            .map(|part| self.view_of(*part, true, dark))
+            .collect();
+        Ok(Value::from(Array::from_list(parts?)))
     }
 
     /// The parts on a card, leaving out one (the menubar group).

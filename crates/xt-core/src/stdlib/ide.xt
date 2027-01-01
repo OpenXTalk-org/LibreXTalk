@@ -2996,6 +2996,8 @@ function xtObjectMenuItems
     put return & "-,-,control" & return & "Cut,xtObjectCut,control" & return & "Copy,xtObjectCopy,control" after tOwn
     put return & "Paste,xtObjectPaste" & return & "Duplicate,xtObjectDuplicate,control" & return & "Clear,xtObjectClear,control" after tOwn
     put return & "-,-,control" & return & "Bring to Front,xtBringToFront,control" & return & "Send to Back,xtSendToBack,control" after tOwn
+    -- EDT-4
+    put return & "Edit Group,xtEditGroup,group" & return & "-,-,editing" & return & "Stop Editing Group,xtStopEditingGroup,editing" after tOwn
     repeat for each line tItem in tOwn
       put item 1 of tItem & tab & item 2 of tItem & tab after gXtObjectItems
       if the number of items of tItem > 2 then put item 3 of tItem after gXtObjectItems
@@ -3046,6 +3048,8 @@ end xtMenuObjects
 -- Whether an item is for all of these objects.
 function xtItemIsFor pKinds, pObjects
   if pKinds is empty then return true
+  -- EDT-4: whatever is selected, while a group is edited.
+  if pKinds is "editing" then return the editBackground of this stack
   repeat for each line tObject in pObjects
     put word 1 of tObject into tKind
     if tKind is among the items of pKinds then next repeat
@@ -3145,6 +3149,15 @@ end xtObjectDuplicate
 on xtObjectClear
   xtEditMenu "Clear"
 end xtObjectClear
+
+-- EDT-4: only what is in the group is shown until it is done.
+on xtEditGroup pObjects
+  start editing line 1 of pObjects
+end xtEditGroup
+
+on xtStopEditingGroup
+  stop editing
+end xtStopEditingGroup
 
 on xtBringToFront pObjects
   repeat for each line tObject in pObjects

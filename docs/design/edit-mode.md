@@ -78,7 +78,7 @@ Still to observe: whether `editMode` `polygon` also works on lines and curves, w
 
 ## 7. Not in this step
 
-Making new controls, alignment guides, copy and paste of controls, paint tools, and editing inside a group on its own (`editBackground`).
+Making new controls, alignment guides, copy and paste of controls, and paint tools. (Editing inside a group on its own is built: EDT-3.)
 
 Also later:
 

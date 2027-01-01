@@ -2,9 +2,9 @@
 name: editBackground
 type: property
 layer: engine
-status: partial
+status: built
 synonyms: editBkgnd, editBg
-rules: SET-6, EDT-2
+rules: SET-6, EDT-2, EDT-3
 compat: HyperCard, LiveCode, OpenXTalk
 platforms: all
 ---
@@ -26,7 +26,7 @@ While it is true, a part made or pasted on the current card goes on the card's b
 
 With no stack named, as HyperCard wrote it, it is the current stack's. [`start editing`](start-editing.command.md) also makes it true, for a group it names, and `stop editing` makes it false. It is false when a stack opens, and isn't saved.
 
-Partial: HyperCard and OpenXTalk also show only the background meanwhile; here the card's own parts stay in view.
+Meanwhile only the parts of that background or group are shown, as in HyperCard and OpenXTalk; see [`start editing`](start-editing.command.md).
 
 ## Examples
 
