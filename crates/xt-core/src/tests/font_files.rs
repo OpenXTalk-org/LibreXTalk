@@ -87,7 +87,7 @@ fn fnt_8_a_font_file_is_read() {
         300,
         true,
     );
-    let found = faces(&file(&[light.clone()]));
+    let found = faces(&file(std::slice::from_ref(&light)));
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].family, "Runes");
     assert_eq!(found[0].also.as_deref(), Some("Runes Light"));
