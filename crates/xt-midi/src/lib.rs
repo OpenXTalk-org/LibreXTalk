@@ -19,6 +19,7 @@ mod sentence;
 mod smf;
 #[cfg(feature = "system")]
 mod system;
+mod take;
 
 #[cfg(feature = "system")]
 pub use length::length;
@@ -120,6 +121,28 @@ pub fn register(interp: &mut Interpreter) {
         };
         let song = read_on(args[0].text(), tempo, number, channel);
         Ok(Value::from(write(&song)))
+    });
+    // MID-13: a take of midiStopRecording's, a tempo, and whether it starts
+    // at the first message.
+    interp.register_native("midiTakeToMIDIData", |args| {
+        let given = |at: usize| {
+            args.get(at)
+                .map(|v| v.text().trim())
+                .filter(|t| !t.is_empty())
+        };
+        let tempo = given(1).map_or(Ok(TEMPO), |t| {
+            t.parse::<f64>().ok().filter(|t| *t > 0.0).ok_or_else(|| {
+                XtError::new(format!("The tempo must be a number above 0, not \"{t}\""))
+            })
+        })?;
+        let take = args.first().cloned().unwrap_or_default();
+        if !take.is_array() && !take.text().is_empty() {
+            return Err(XtError::new(
+                "midiTakeToMIDIData takes a take, as midiStopRecording gives",
+            ));
+        }
+        let from_first = given(2).is_some_and(|t| t.eq_ignore_ascii_case("true"));
+        Ok(Value::from(take::write(&take, tempo, from_first)?))
     });
     let text = |args: &[Value], at: usize| {
         args.get(at)

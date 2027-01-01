@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 use xt_core::foreign::{self, ForeignCall, Handles};
 use xt_core::{HostEvent, Value, XtError};
@@ -60,9 +61,18 @@ struct Inbox {
     waiting: VecDeque<(f64, Vec<u8>)>,
     /// When the message before came, in microseconds.
     last: Option<u64>,
+    take: Option<Take>,
     sysex: Ignored,
     time: Ignored,
     sensing: Ignored,
+}
+
+/// What arrives while a script records (MID-11). Nothing in it is dropped:
+/// it was asked for.
+struct Take {
+    started: Instant,
+    /// Milliseconds since it started, and the message.
+    events: Vec<(f64, Vec<u8>)>,
 }
 
 /// Ignored until a script asks for it, as RtMidi does: a clock alone is 24
@@ -275,6 +285,30 @@ impl Ports {
                 Some(Port::Out(_)) => Err("That MIDI port is an output".into()),
                 None => Err(not_open()),
             },
+            "xtMidiRecord" => match self.open.get(number()) {
+                Some(Port::In { inbox, .. }) => {
+                    lock(inbox).take = Some(Take {
+                        started: Instant::now(),
+                        events: Vec::new(),
+                    });
+                    Ok("".into())
+                }
+                Some(Port::Out(_)) => Err("That MIDI port is an output".into()),
+                None => Err(not_open()),
+            },
+            "xtMidiRecorded" => match self.open.get(number()) {
+                Some(Port::In { inbox, .. }) => {
+                    let take = lock(inbox).take.take();
+                    let take = take.ok_or("Nothing is being recorded from that MIDI port")?;
+                    let line = |(time, bytes): &(f64, Vec<u8>)| {
+                        format!("{time} {}", xt_core::base64::encode(bytes))
+                    };
+                    let lines: Vec<String> = take.events.iter().map(line).collect();
+                    Ok(lines.join("\n").into())
+                }
+                Some(Port::Out(_)) => Err("That MIDI port is an output".into()),
+                None => Err(not_open()),
+            },
             "xtMidiIgnore" => match self.open.get(number()) {
                 Some(Port::In { inbox, .. }) => {
                     let mut inbox = lock(inbox);
@@ -314,6 +348,10 @@ impl Ports {
                 return;
             }
             let (delta, bytes) = (inbox.since(now), bytes.to_vec());
+            if let Some(take) = &mut inbox.take {
+                let time = take.started.elapsed().as_micros() as f64 / 1000.0;
+                take.events.push((time, bytes.clone()));
+            }
             if let Some(((target, callback), listener)) = &tell {
                 let (target, callback) = (target.clone(), callback.clone());
                 return listener(Arrival {
@@ -414,6 +452,10 @@ mod tests {
         let output = call(&mut ports, "xtMidiOpen", &["out", &name, "", ""]);
         assert_ne!(output, "0", "{}", call(&mut ports, "xtMidiError", &[]));
         assert!(ports.expects_events());
+        // MID-11: the clock starts with the take, not with the port.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        call(&mut ports, "xtMidiRecord", &[&input]);
+        std::thread::sleep(std::time::Duration::from_millis(100));
         for bytes in [vec![0x90, 60, 64], vec![0xF8], vec![0x80, 60, 0]] {
             let args = vec![Value::from(output.as_str()), Value::from(bytes)];
             let sent = ports.call(&ForeignCall {
@@ -437,6 +479,12 @@ mod tests {
             .collect();
         let coded = |b: &[u8]| xt_core::base64::encode(b);
         assert_eq!(bytes, [coded(&[0x90, 60, 64]), coded(&[0x80, 60, 0])]);
+        // The take has them too, though a callback was told.
+        let take = call(&mut ports, "xtMidiRecorded", &[&input]);
+        let took: Vec<&str> = take.split_whitespace().collect();
+        assert_eq!([took[1], took[3]], [bytes[0].as_str(), bytes[1].as_str()]);
+        let first: f64 = took[0].parse().unwrap();
+        assert!((100.0..300.0).contains(&first), "{take}");
         call(&mut ports, "xtMidiClose", &[&input]);
         assert!(!ports.expects_events());
     }

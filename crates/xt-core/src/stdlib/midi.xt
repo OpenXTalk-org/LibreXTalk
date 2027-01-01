@@ -118,6 +118,79 @@ function midiPoll pHandle
   return tEvents
 end midiPoll
 
+-- MID-11: a take, which starts at 0 when this is called. What arrives
+-- still goes to the callback or waits for midiPoll as well.
+command midiStartRecording pHandle
+  get xtMidiRecord(pHandle)
+end midiStartRecording
+
+-- The take, as an array of messages from 1. Besides what midiPoll gives,
+-- each has its time, in milliseconds since the start, and its text. Here
+-- the first one's delta counts from the start too.
+function midiStopRecording pHandle
+  local tLines, tTake, tCount, tBefore, tEvent
+  put xtMidiRecorded(pHandle) into tLines
+  put empty into tTake
+  put 0 into tCount
+  put 0 into tBefore
+  repeat for each line tLine in tLines
+    add 1 to tCount
+    put xtMidiEvent(base64Decode(word 2 of tLine), (word 1 of tLine - tBefore) / 1000) into tEvent
+    put word 1 of tLine into tBefore
+    put tBefore into tEvent["time"]
+    put midiEventText(tEvent) into tEvent["text"]
+    put tEvent into tTake[tCount]
+  end repeat
+  return tTake
+end midiStopRecording
+
+-- MID-12: a message in words, for lists.
+function midiEventText pEvent
+  local tText
+  put pEvent["kind"] into tText
+  switch tText
+    case "noteOn"
+    case "noteOff"
+      put " " & midiNoteNumToName(pEvent["data1"]) & " velocity" && pEvent["data2"] after tText
+      break
+    case "polyAftertouch"
+      put " " & midiNoteNumToName(pEvent["data1"]) & " pressure" && pEvent["data2"] after tText
+      break
+    case "controlChange"
+      put " " & pEvent["data1"] & xtMidiControlName(pEvent["data1"]) & " value" && pEvent["data2"] after tText
+      break
+    case "programChange"
+    case "channelPressure"
+      put " " & pEvent["data1"] after tText
+      break
+    case "pitchBend"
+      put " " & pEvent["value14"] - 8192 after tText
+      break
+    case "sysex"
+      return tText && the number of bytes of pEvent["bytes"] && "bytes"
+    default
+      if pEvent["bytes"] is not empty then put " " & byteToNum(byte 1 of pEvent["bytes"]) after tText
+      return tText
+  end switch
+  return tText && "channel" && pEvent["channel"]
+end midiEventText
+
+private function xtMidiControlName pNumber
+  switch pNumber
+    case 1
+      return " (modulation)"
+    case 7
+      return " (volume)"
+    case 10
+      return " (pan)"
+    case 11
+      return " (expression)"
+    case 64
+      return " (sustain)"
+  end switch
+  return empty
+end xtMidiControlName
+
 function midiDecode pBytes
   return xtMidiEvent(pBytes, 0)
 end midiDecode

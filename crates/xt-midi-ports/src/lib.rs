@@ -36,6 +36,10 @@ const fn function(name: &'static str) -> ForeignFn {
 /// - `xtMidiSend(number, bytes)`: whether it went.
 /// - `xtMidiWaiting(number)`: what arrived, one message a line: the seconds
 ///   since the one before, a space, and its bytes in base64.
+/// - `xtMidiRecord(number)`: start a take (MID-11), at 0 from now. What
+///   arrives goes in it besides where it goes otherwise.
+/// - `xtMidiRecorded(number)`: end the take and give it, one message a line:
+///   the milliseconds since it started, a space, and the bytes in base64.
 /// - `xtMidiIgnore(number, sysex, time, sensing)`: what not to take.
 /// - `xtMidiClose(number)`.
 /// - `xtMidiError()`: why the last call failed; empty if it didn't.
@@ -44,6 +48,8 @@ pub const FUNCTIONS: &[ForeignFn] = &[
     function("xtMidiOpen"),
     function("xtMidiSend"),
     function("xtMidiWaiting"),
+    function("xtMidiRecord"),
+    function("xtMidiRecorded"),
     function("xtMidiIgnore"),
     function("xtMidiClose"),
     function("xtMidiError"),

@@ -118,6 +118,17 @@ export class PageMidi {
           .waiting.splice(0)
           .map(([delta, bytes]) => `${delta} ${midiCoded(bytes)}`)
           .join("\n");
+      case "xtMidiRecord":
+        // The clock of the events' own time stamps.
+        this.#find(number, "input").take = { started: this.#page.performance.now(), events: [] };
+        return "";
+      case "xtMidiRecorded": {
+        const port = this.#find(number, "input");
+        const { take } = port;
+        if (!take) throw new Error("Nothing is being recorded from that MIDI port");
+        port.take = null;
+        return take.events.map(([time, bytes]) => `${time} ${midiCoded(bytes)}`).join("\n");
+      }
       case "xtMidiIgnore": {
         const port = this.#find(number, "input");
         [port.sysex, port.time, port.sensing] = [1, 2, 3].map((n) => text(n) === "true");
@@ -153,6 +164,8 @@ export class PageMidi {
     if ((first === 0xf0 && port.sysex) || ((first === 0xf1 || first === 0xf8) && port.time) || (first === 0xfe && port.sensing)) return;
     const delta = Math.max(0, (timeStamp - (port.before ?? timeStamp)) / 1000);
     port.before = timeStamp;
+    // MID-11: a take has all of them, wherever else they go.
+    if (port.take) port.take.events.push([Math.max(0, Math.round((timeStamp - port.take.started) * 1000) / 1000), data]);
     if (callback) return this.#tell(target, callback, number, delta, midiCoded(data));
     if (port.waiting.length >= MOST_MIDI_WAITING) port.waiting.shift();
     port.waiting.push([delta, data]);

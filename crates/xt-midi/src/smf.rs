@@ -3,7 +3,7 @@
 use crate::sentence::{Song, What, TICKS};
 
 /// A number seven bits to a byte, each but the last with its top bit set.
-fn long(n: u32, out: &mut Vec<u8>) {
+pub(crate) fn long(n: u32, out: &mut Vec<u8>) {
     for shift in [21, 14, 7] {
         if n >> shift > 0 {
             out.push((n >> shift) as u8 & 0x7F | 0x80);
@@ -12,7 +12,7 @@ fn long(n: u32, out: &mut Vec<u8>) {
     out.push(n as u8 & 0x7F);
 }
 
-fn meta(kind: u8, data: &[u8], out: &mut Vec<u8>) {
+pub(crate) fn meta(kind: u8, data: &[u8], out: &mut Vec<u8>) {
     out.extend([0xFF, kind]);
     long(data.len() as u32, out);
     out.extend(data);
@@ -49,10 +49,16 @@ pub fn write(song: &Song) -> Vec<u8> {
             } => track.extend([0x90 | channel, *note, *velocity]),
         }
     }
+    file(track, TICKS as u16)
+}
+
+/// A track with its end, and the headers before it. `ticks` is how many
+/// there are in a quarter note.
+pub(crate) fn file(mut track: Vec<u8>, ticks: u16) -> Vec<u8> {
     track.push(0);
     meta(0x2F, &[], &mut track);
     let mut file = b"MThd\0\0\0\x06\0\0\0\x01".to_vec();
-    file.extend((TICKS as u16).to_be_bytes());
+    file.extend(ticks.to_be_bytes());
     file.extend(b"MTrk");
     file.extend((track.len() as u32).to_be_bytes());
     file.extend(track);

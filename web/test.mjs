@@ -2646,7 +2646,7 @@ test("REC-6: a WAV file of two channels", () => {
 function midiPage({ refuse = false } = {}) {
   const seen = { asked: 0, closed: 0, sent: [] };
   const input = Object.assign(new EventTarget(), { type: "input", name: "Keys", open: async () => {}, close: () => seen.closed++ });
-  const arrive = (data, timeStamp = 0) => input.dispatchEvent(Object.assign(new Event("midimessage"), { data: Uint8Array.from(data), at: timeStamp }));
+  const arrive = (data, timeStamp = 0) => input.dispatchEvent(Object.defineProperties(new Event("midimessage"), { data: { value: Uint8Array.from(data) }, timeStamp: { value: timeStamp } }));
   const output = { type: "output", name: "Synth", open: async () => {}, close: () => seen.closed++, send: (data) => (seen.sent.push([...data]), arrive(data)) };
   const requestMIDIAccess = async () => {
     seen.asked++;
@@ -2705,6 +2705,25 @@ send "mouseUp" to button "Player"`);
   arrive([0x90, 64, 64]);
   await h.tick();
   assert.equal(ui.out.length, 2);
+});
+
+test("MID-11: a take in the page counts from its start, and the callback hears too", async () => {
+  const { h, ui } = await host({});
+  const { arrive, page } = midiPage();
+  page.performance = { now: () => 5000 };
+  h.midi = new PageMidi({ page, arrived: (event) => h.engine.hostEvent(event) });
+  await h.run(`create button "Player"
+set the script of button "Player" to "on mouseUp; get midiOpenInput(0, " & quote & "gotMIDI" & quote & "); end mouseUp; on gotMIDI pPort, pEvent; put pEvent[" & quote & "data1" & quote & "]; end gotMIDI"
+send "mouseUp" to button "Player"
+midiStartRecording 1`);
+  arrive([0x90, 60, 64], 5250);
+  arrive([0x80, 60, 64], 5750.5);
+  await h.tick();
+  await h.run(`put midiStopRecording(1) into t
+put t[1]["time"] && t[2]["time"] && t[2]["text"]
+put (midiStopRecording(1) is empty) && midiLastError()`);
+  assert.deepEqual(ui.out.slice(0, 3), ["60", "60", "250 750.5 noteOff C4 velocity 64 channel 1"]);
+  assert.match(ui.out[3], /Nothing is being recorded/);
 });
 
 test("MID-3: MIDI that isn't allowed, or isn't there, says so", async () => {
