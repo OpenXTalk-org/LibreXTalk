@@ -3260,9 +3260,13 @@ export function renderScreen(container, view, events) {
       const field = chosen && screen.querySelector(`[data-ref="${CSS.escape(chosen.ref)}"]`);
       if (field) {
         const [a, b] = String(chosen.selection).split(",").map(Number);
-        field.focus();
-        field.setSelectionRange(toUnits(field.value, a), toUnits(field.value, b));
-        showCaretLine(field);
+        // A list isn't an editor, so it has no selection to set: its
+        // hilitedLine, drawn already, shows the line (SEL-23).
+        if (typeof field.value === "string" && "setSelectionRange" in field) {
+          field.focus();
+          field.setSelectionRange(toUnits(field.value, a), toUnits(field.value, b));
+          showCaretLine(field);
+        }
       }
     }
   } finally {

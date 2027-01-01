@@ -5191,3 +5191,43 @@ put there is a stack "xtStartArray"
         ]
     );
 }
+
+// DYN-1: HyperCard's dynamic path, for stacks that ask for it.
+#[test]
+fn a_handler_that_went_to_another_card_finds_its_handlers() {
+    let script = r#"
+set the script of this card to "on hello x; put x && the short name of this card; pass hello; end hello" & return & "function twice n; return n * 2; end twice"
+set the name of this card to "One"
+create card
+set the name of this card to "Two"
+create button "B"
+set the script of button "B" to "on mouseUp; go card 1; hello twice(4); end mouseUp"
+set the script of this stack to "on hello x; put the short name of the target; end hello"
+send "mouseUp" to button "B"
+set the script of this stack to empty
+set the dynamicPaths of this stack to true
+go card 2
+send "mouseUp" to button "B"
+"#;
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    // By default a handler's path stays its own.
+    let error = interp.run_source(script, &mut host).unwrap_err();
+    assert!(error.message.contains("twice"), "{}", error.message);
+    interp
+        .run_source(
+            "set the script of this stack to \"on hello x; put \" & quote & \"stack\" & quote & \"; end hello\"\nset the dynamicPaths of this stack to true\ngo card 2\nsend \"mouseUp\" to button \"B\"",
+            &mut host,
+        )
+        .unwrap();
+    // The stack's own handler comes first, as it is on the button's path.
+    assert_eq!(host.out, ["stack"]);
+    host.out.clear();
+    interp
+        .run_source(
+            "set the script of this stack to empty\ngo card 2\nset the script of card 1 to \"on hello x; put x; end hello\" & return & \"function twice n; return n * 2; end twice\"\nsend \"mouseUp\" to button \"B\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["8"]);
+}

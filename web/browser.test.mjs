@@ -2276,6 +2276,29 @@ put ready
   assert.equal(await page.eval(`document.querySelector(".xt-top .xt-card").dataset.kept`), "yes");
 });
 
+test("a script that fails leaves no busy cursor, and a list's line can be selected", { skip }, async () => {
+  // CUR-4 and SEL-23, as HyperCard's New Features stack does both.
+  const page = await pageWith(`create field "L"
+set the rect of field "L" to 20,20,120,90
+put "a" & return & "b" & return & "c" into field "L"
+set the lockText of field "L" to true
+set the listBehavior of field "L" to true
+set the autoHilite of field "L" to true
+create button "Fails"
+set the rect of button "Fails" to 20,100,120,130
+set the script of button "Fails" to "on mouseUp" & return & "set the cursor to watch" & return & "select line 2 of field 1" & return & "noSuchCommand" & return & "end mouseUp"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  await page.click('.xt-top button.xt-button');
+  await page.waitFor(`[...document.querySelectorAll("#console .message")].some((m) => m.textContent.includes("noSuchCommand"))`, { what: "the script's error" });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.notEqual(await page.eval(`getComputedStyle(document.querySelector(".xt-top .xt-card")).cursor`), "wait");
+  const said = await page.eval(`[...document.querySelectorAll("#console .message")].map((m) => m.textContent).join("|")`);
+  assert.ok(!said.includes("not iterable"), said);
+});
+
 test("blendLevels and inks mix with the card", { skip }, async () => {
   // PRT-19: over a yellow card, as pixels: half red, cyan multiplied, the
   // card turned to its opposite, and nothing.

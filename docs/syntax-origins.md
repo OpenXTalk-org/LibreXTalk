@@ -193,7 +193,8 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `customPropertySet`, `customPropertySets` | LiveCode and OXT | Named sets of custom properties, and the one in use | built 2026-12-26 (PRP-16) | OXT-Beyond 9.7.1, observed |
 | `behavior` (`parentScript`) | LiveCode 3.5 (`parentScript`, OXT-Beyond's dictionary: "Introduced in 3.5"); a stack as one from 6.7.5; a behavior's behavior from 6.1 | Another object's script acting as the object's own, with `me` the object | built; binary stacks' behaviors not read yet | BHV-1 to BHV-5 |
 | image animation | MC, LC, OXT (patterns from HC) | Appearance | planned | |
-| `layerMode`, `alwaysBuffer`, `constantMask`, `metal`, `externals`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace` | MC, LC, OXT | Rarely needed | not planned yet | |
+| `layerMode`, `alwaysBuffer`, `constantMask`, `metal`, `externals`, `formatForPrinting`, `windowManagerPlace` | MC, LC, OXT | Rarely needed | not planned yet | |
+| `dynamicPaths` | HC behavior; MC, LC, OXT property | A handler that goes to another card finds its handlers | built | DYN-1 |
 
 ## Processes and callbacks
 

@@ -4239,3 +4239,19 @@ fn hci_1_the_icons_that_come_with_librextalk_are_drawings_of_their_own() {
         );
     }
 }
+
+// CUR-4: a script that fails lets go of the cursor and the locks too.
+#[test]
+fn a_failed_script_leaves_no_busy_cursor() {
+    for (lock, kept) in [("", false), ("lock cursor\n", true)] {
+        let mut interp = Interpreter::new();
+        let mut host = Capture::default();
+        let source = format!("{lock}set the cursor to watch\nlock screen\nnoSuchCommand");
+        assert!(interp.run_source(&source, &mut host).is_err());
+        let view = interp.view().unwrap();
+        let view = crate::json::to_json(&view, crate::json::Layout::Minified, None);
+        assert_eq!(view.contains("\"cursor\":\"watch\""), kept, "{view}");
+        interp.run_source("put the lockScreen", &mut host).unwrap();
+        assert_eq!(host.out.last().map(String::as_str), Some("false"));
+    }
+}
