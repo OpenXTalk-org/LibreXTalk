@@ -36,6 +36,7 @@
 - **More LiveCode forms from the collection survey (2026-11-29):**
   `set` without `the` (`set lockCursor to true`) (SET-2); `itemDel` for `itemDelimiter` (PRP-9); `the cursor` and `the lockCursor`, remembered only (SET-3); `exit to MetaCard|Revolution|LiveCode` (CTL-12); `then` on the line after `if` (CTL-13); empty arguments `f(,,x)` (HND-14); comma lists in `put` and `return`; `grp` and `img`; an object named by a `the` expression; `the selectedText|selectedChunk|selectedLine of field x` (SEL-4); `create widget ["x"] as "kind" [in group "g"]` (OXT-9; the name optional and `as` before or after `in`, making the kind's stand-in when it has one, WID-3, 2026-12-09); `dispatch [function] msg [to obj] [with a, b]`, putting handled or unhandled in `it` (DSP-1).
 - **Was a message handled (DSP-2, maintainer, 2026-12-11: a property or callback to check whether a message was handled):** after `dispatch`, `it` is `handled`, `unhandled` when no handler is on the path, or `passed` when the handlers passed it off the end of the path (a `pass` on to a later handler that takes it is still `handled`), as LiveCode's Dictionary gives `dispatch`; a handler's own `it` is its own.
+- DSP-3 (2027-01-01): `dispatch function` calls a function, its value in `the result`; it found only commands before.
   The engine marks the frame `dispatch` starts, and each one `pass` moves it to; a pass off the end of the path from such a frame sets the dispatcher's `it`.
 - **`call <message> [of <object>]` (CAL-1, maintainer's question, 2026-12-11; observed in OXT-Beyond 9.7.1 the same day):** runs the handler on the object's message path with `me` the object, `the target` the caller's, and the default stack unchanged; its value goes to `the result`; a handler that passes ends quietly, and none on the path is an error ("There is no handler for ... to call").
   `call` doesn't tell whether a message was handled; `dispatch` does (DSP-2). `call ... in` compiles in OXT-Beyond but finds no handler, so it isn't a form here.
@@ -61,6 +62,7 @@
   Dictionary entries may list `helpers:`, the library helper handlers they cover.
   **The moveSpeed (MOV-3, 2026-12-24):** a move with no time goes at `the moveSpeed`'s pixels a second (200 to start, the speed it had before); at 0 the object is there in one step, as OXT's Dictionary says.
 - **Timing settings (SET-7, 2026-12-24, from MetaCard; found in the maintainer's sprite stack, whose openCard sets them):** `the moveSpeed` (200), `typingRate` (100), `syncRate` (20, at least 1), `repeatRate` (50; negative: no repeat), and `repeatDelay` (5), OXT's Dictionary's defaults and ranges.
+- SET-8 (2027-01-01): `the hideConsoleWindows` and `the fileType` are kept, with no effect yet.
   Only the moveSpeed acts (MOV-3); the others are kept so scripts that set and read them run: `type` puts its text in at once, the screen is drawn when the browser draws, and scrollbars don't repeat on their own yet.
 - **Survey of the maintainer's whole collection (2026-12-02), batch 1:** the survey tool (`crates/xt-stackfile/examples/survey.rs`) read 1,653 different stack files from the maintainer's Downloads, Desktop, and Documents (IDE toolsets, app bundles, and GPL checkouts skipped); 1,565 open, and 2,780 of their 25,206 scripts didn't compile.
   Batch 1 brought that to 2,353, with no script that compiled before failing now (checked script by script with `SURVEY_FAILED=1`): `private command` and `private function`, read and remembered but not enforced yet (HND-19; the largest group, which showed up as "Unexpected 'end'"); in an `if` condition, a comma list is one value on either side of `is`, `=`, `<>`, and `is within` (`if tColor is 0,0,0 then`) (OPR-5); any property without `the` when an object follows `of` (`thumbPos of me`), never for a chunk or object index or `it` (EXP-10); `num` for `number` where it counts (EXP-11); `answer files` (paths one a line, each granted; one file where the host can pick only one) and `answer directory` (DLG-9); `local a, b,` (VAR-3); symbols such as `∆` and a `?` in names (LEX-13); `sb`/`sbs` for scrollbars.
@@ -115,6 +117,7 @@
   EDT-4: the objects' menu has Edit Group and, first of all while one is edited, Stop Editing Group.
   EVT-26 (2026-12-26): `the mouseColor` is a snapshot of the one pixel under the pointer on the current card; empty off the card.
   TXT-9 (2026-12-26, from LiveCode's Dictionary): a field's `formattedText` has a return at each row's end and two for a real one, laid out by the page (`measurelines`); setting it unwraps. Not yet: a chunk's, and list bullets.
+  TXT-10 (2027-01-01, observed in OXT-Beyond): `sort lines` keeps the return after the last line, so a script can go on adding lines; `sort items` sorts an empty last item like any other.
 - **Drag and drop (built 2026-11-29, DRG-1, DRG-2), names as remembered from LiveCode:**
   `the dragData` (an array by type: `text`, `files` one per line, `html`), read whole or as `the dragData["files"]`, and settable, also by key (`the NAME[key]` for a global array property); `the acceptDrop`, `the dragAction` (`copy`, `move`, `link`, `none`), `the dragSource`, `the dragDestination` (DRG-1).
   A backend calls `Interpreter::set_drag` (data, destination), sends `dragEnter`, reads `drag_state` (accepted, action), sends `dragMove`, `dragLeave`, and on a drop `dragDrop`, then `end_drag`; a field accepts dropped text unless a handler says otherwise; dropped files count as chosen by the person (URL-3) (DRG-2).
@@ -267,6 +270,8 @@
   The page keeps each field's place across redraws.
   An imported field's own scrollbars become these properties, as its flag bits 23 (vertical) and 22 (horizontal) say; those of fields inside groups are still read as controls, and groups don't scroll.
 - **Scrolling groups (SCL-3, maintainer, 2026-12-22):** a group or background whose `vScrollbar` or `hScrollbar` is true scrolls what is in it on the page; its `vScroll` and `hScroll` are kept as a field's are (the person's scrolling told to the engine, a script's sent to the page, `scrollbarDrag` when a script changes one).
+  SCL-4 (maintainer, 2027-01-01: a group's scrollbars are hidden by its properties): a group's `scrollbarWidth`, and with 0 it scrolls, by the wheel too, with no bar to see.
+  SCL-5 (2027-01-01): a group with no scrollbar scrolls by script.
   With `lockLocation` true its rect stays put while its controls reach past it.
 - **Grouping and copying (GRP-1, GRP-2, CPY-1 to CPY-3, 2026-12-04):**
   `group`, `ungroup`, `clone`, `copy`, `cut`, `paste`, and `the clipboard`.
@@ -339,6 +344,10 @@
   A form grid, which names no columns, gets a column a key of its rows, sorted; the import notes both.
   Its "Data Grid Templates" substack comes in as an ordinary stack.
   Where the data lives was observed in a grid made and saved in OXT-Beyond 0.2.7 (2026-12-10), reading only its custom properties, never the data grid library's scripts.
+  **DGR-1 to DGR-9 (built 2027-01-01, maintainer: a stand-in, faster than the original, scripts unchanged):** a form grid whose row template's stack is in the file, with rows of one height, comes in as the `dataGrid` part (`stdlib/datagrid.xt`, `live_grids` in `oxt.rs`) and a note; any other grid as GRD-1 says.
+  Rows are made only for the records in view and a spare ahead, kept filled when out of view (DGR-6), as high as the template really is.
+  A script choosing a line scrolls it into view and sends no `selectionChanged` (DGR-7); the scrollbars follow `show vscrollbar` and `show hscrollbar` (DGR-8); `dgText` is a line a record (DGR-9).
+  `docs/design/datagrid.md` has what was observed and measured.
 - **Commands**: `create button "OK" [in card 2]` (reference in `it`), `delete button 1` (cannot delete the last card, the last stack, or a background cards use), `go [to] card 2 | next | previous | first | last | stack "x"` (sends `closeCard` then `openCard`), `send <message> to <object>` (waits for the handler), `pass <message>`, `show`/`hide`, `set the <prop> of <object> to <value>`.
 - **Scripts**: `set the script of <object> to "<handlers>"` compiles at once, handlers only, errors reported at the `set`. Script text can use `;` as newline. Quotes inside a script string need the `quote` constant, which is clumsy (a better syntax is planned).
 - **Message path** (objects only): control, groups, card, the card's background, stack, then engine-level handlers.
@@ -380,10 +389,13 @@ FLP-5: `dontSearch`: `find` leaves the field out unless the search names it.
 PRP-8 gains the short forms `lockLoc` and `mark`.
 BTN-22 (2026-12-26, from LiveCode's Dictionary): `menuMouseButton` says which mouse button opens a menu button: 0 any, 1 left, 2 middle, 3 right or Control-click; the keyboard always does.
   BTN-24 (2027-01-01): a button's `mnemonic`, the number of the letter that clicks it with Alt, underlined; not on a Mac, as OXT (ours works on Linux too).
+  BTN-25 (2027-01-01, observed in OXT-Beyond): any of a button's icons can be an image's name, kept as its id (0 when there is none); setting one sets `showIcon` true, and taking the last away sets it false.
+  ICN-4 (2027-01-01): an icon with no label may take the whole button, over its border, as the joined steps of the maintainer's sequencer need.
   OXT-37 (2027-01-01, observed): a button's accelerator text, key (an X11 key symbol), modifiers (bits: shift, command, option, control), and mnemonic are read from OXT's files and written to them.
 BTN-21 (2026-12-26, from LiveCode's Dictionary): `titleWidth` (`labelWidth`) is room taken from the left of an option menu or combo box, where its name is drawn while showName is true; both file formats keep it.
 LFD-6 (2026-12-26, from LiveCode's Dictionary): `threeDHilite` draws a list's chosen lines with a sunken edge (bottomColor, topColor) and no fill.
 KEY-15 (maintainer, 2026-12-31: every focused object handles its own input messages or passes them up its path): a key pressed while a control has the keyboard goes to that control, then its group, card, and stack, never to another stack's card; with none, or one whose `traversalOn` is false (FOC-1), to the front card as before (KEY-2). A button that only has the focus from a click doesn't count, as on a Mac, nor does a control on a card being edited. The browser moves a slider and scrolls a locked field at once, so their handlers hear the keys but can't hold them back.
+KEY-16 (2027-01-01): `the navigationArrows`; false stops the arrow keys going from card to card.
 LFD-7 (maintainer, 2026-12-31: the icon browser's arrow keys reached the topStack): a list field that has the keyboard gets the keys pressed there, on its own message path, and the front card doesn't. The up and down arrows move its choice unless a handler takes `rawKeyDown` or `arrowKey` without passing it.
 GRP-8 (2026-12-26, from LiveCode's Dictionary): in a group whose `tabGroupBehavior` is true Tab stops once, at its first unlocked field, and the arrow keys go from field to field; `arrowKey` is sent first and can refuse.
 KEY-14 (2026-12-26, from LiveCode's Dictionary): a character typed with Command (Control off a Mac), a Mac's Control, or Option sends `commandKeyDown`, `controlKeyDown`, or `optionKeyDown` to the field or the front card, only if heard and only if no menu item or accelKey took it; an Option character is typed if the message passes; AltGr and accent keys send none.
@@ -397,6 +409,8 @@ EVT-27 (2026-12-31): a release tells the engine what is under the pointer, and a
 CPY-14 (2026-12-31, from LiveCode's Dictionary): `the clipboardData["unicode"]` and `the dragData["unicode"]` are the text as UTF-16; setting one sets the text.
 CPY-13 (2026-12-31): `copy <control> to <stack>` puts it on the card the stack shows.
 EVT-28 (2026-12-31): the page tells the engine of a release before the part's `mouseUp` goes, so `the mouse` is up in it; it was down, and a loop that stops while the mouse is down never ran.
+EVT-29 (2027-01-01): groups get `preOpenControl`, `openControl`, and `closeControl` with their card, front to back, a group before those in it; a background only when the other card doesn't have it.
+EVT-30 (2027-01-01): `the doubleClickInterval` (500) and `the doubleClickDelta` (4), for the page's own double-click too.
 BTN-23 (2026-12-31, observed in OXT-Beyond 9.7.1 on macOS 15): an option menu whose `opaque` is false is still drawn with its body and arrows.
 BTN-24 (maintainer, 2026-12-31): the page shows no label on a button whose `showName` is false, though its `label` is set; an option menu and a combo box still show the choice.
 ENB-1 (2026-12-31): `enable <object>` and `disable <object>` set its `enabled`; only menus took them before, so the maintainer's Unicode Glyph Browser stopped at `disable group "Pager"`. Before anything but an object, a handler of that name is called.
