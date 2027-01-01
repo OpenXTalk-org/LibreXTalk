@@ -155,12 +155,6 @@ put the vScroll of m"#,
     assert_eq!(out, ["true false 15", "false 0 100", "0"]);
 }
 
-#[test]
-fn dgr_5_what_it_cannot_do_says_so() {
-    let out = grid("try\n  send \"EditCell 1\" to g\ncatch e\n  put e\nend try");
-    assert_eq!(out, ["libreXTalk's data grid can't edit cells yet"]);
-}
-
 // The sorted keys, observed in OXT-Beyond with a maintainer's form (2027-01-01).
 #[test]
 fn dgr_9_records_as_text() {
@@ -335,4 +329,61 @@ set the dgProp["header background color"] of g to "250,240,200"
 put the textColor of field 1 of h"#,
     );
     assert_eq!(out, ["#80808059 20,38,420,39 true", "white", "black"]);
+}
+
+#[test]
+fn dgr_13_a_columns_edge_is_dragged_within_its_limits() {
+    let out = table(
+        r#"set the dgColumnMaxWidth["Name"] of g to 150
+put the rect of graphic "xtGrip Name" of group "xtHeader" of g
+dispatch "xtDragEdge" to graphic "xtGrip Name" of group "xtHeader" of g with "Name", 90
+put the dgColumnWidth["Name"] of g && the left of field "Age" of the dgDataControlOfLine[1] of g
+dispatch "xtDragEdge" to graphic "xtGrip Name" of group "xtHeader" of g with "Name", 900
+put the dgColumnWidth["Name"] of g
+set the dgColumnIsResizable["Age"] of g to false
+set the dgColumnLabel["Age"] of g to "A"
+put the visible of graphic "xtGrip Age" of group "xtHeader" of g"#,
+    );
+    assert_eq!(out, ["116,20,123,39", "70 90", "150", "false"]);
+}
+
+#[test]
+fn dgr_14_a_cell_is_edited_in_a_field_over_it() {
+    let out = table(
+        r#"set the script of g to "on CloseFieldEditor pField" & return & "put the text of pField && the dgIndex of the target && the dgColumn of the target" & return & "if the text of pField is 99 then return" && quote & "cancel" & quote & return & "end CloseFieldEditor" & return & "on ExitFieldEditor" & return & "put" && quote & "exit" & quote & return & "end ExitFieldEditor"
+set the dgColumnIsEditable["City"] of g to false
+dispatch "EditCell" to g with "Name", 2
+put the rect of field "DataGridFieldEditor" of g && the selectedText
+set the text of field "DataGridFieldEditor" of g to "Anna"
+send "tabKey" to field "DataGridFieldEditor" of g
+put the text of field "DataGridFieldEditor" of g && field "Name" of the dgDataControlOfLine[2] of g
+set the text of field "DataGridFieldEditor" of g to 99
+send "returnInField" to field "DataGridFieldEditor" of g
+put line 2 of the dgText of g && there is a field "DataGridFieldEditor" of g
+dispatch "EditCell" to g with "Age", 2
+send "tabKey" to field "DataGridFieldEditor" of g
+put the text of field "DataGridFieldEditor" of g
+send "escapeKey" to field "DataGridFieldEditor" of g
+put there is a field "DataGridFieldEditor" of g
+send "mouseDoubleUp 1" to field "City" of the dgDataControlOfLine[1] of g
+put there is a field "DataGridFieldEditor" of g
+send "mouseDoubleUp 1" to field "Age" of the dgDataControlOfLine[1] of g
+put the text of field "DataGridFieldEditor" of g"#,
+    );
+    assert_eq!(
+        out,
+        [
+            "20,60,120,81 ann",
+            "Anna 2 Name",
+            "34 Anna",
+            "99 2 Age",
+            "Anna\t34\tLima false",
+            "exit",
+            "Bob",
+            "exit",
+            "false",
+            "false",
+            "5",
+        ]
+    );
 }

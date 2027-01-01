@@ -5425,3 +5425,23 @@ set the foo of button "B" to "v"
 set the foo["k"] of button "B" to "v""#);
     assert_eq!(out, [",v,2", "k,v,2"]);
 }
+
+#[test]
+fn sel_25_select_the_text_of_a_field() {
+    let out = run(r#"create field "F"
+put "hello" into field "F"
+select the text of field "F"
+put the selectedChunk
+select char 2 to 3 of the text of field "F"
+put the selectedChunk
+select after the text of field "F"
+put the selectedChunk"#);
+    assert_eq!(
+        out,
+        [
+            "char 1 to 5 of field 1",
+            "char 2 to 3 of field 1",
+            "char 6 to 5 of field 1"
+        ]
+    );
+}

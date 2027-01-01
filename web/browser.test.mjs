@@ -297,6 +297,40 @@ put "ready"`);
   assert.ok(Math.min(...light.match(/\d+/g).slice(0, 3).map(Number)) > 200, light);
 });
 
+test("a cell of a data grid's table is edited by a double-click, and a column's edge dragged (DGR-13, DGR-14)", { skip }, async () => {
+  const page = await pageWith(`create dataGrid "T"
+put the long id of it into g
+set the rect of g to 20,60,420,260
+set the dgProp["style"] of g to "table"
+set the dgText[true] of g to "Name" & tab & "Age" & return & "Cy" & tab & "5" & return & "ann" & tab & "34"
+set the script of g to "on CloseFieldEditor pField; put the text of pField; end CloseFieldEditor"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const cell = (name) => `document.querySelector('[data-name="dgList"] [data-name="${name}"]')`;
+  const center = (q) => page.eval(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(${q}.getBoundingClientRect())`);
+  const mouse = (type, [x, y], more = {}) => page.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, ...more });
+  const at = await center(cell("Name"));
+  for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, at, { clickCount });
+  const editor = `document.querySelector('[data-name="DataGridFieldEditor"]')`;
+  await page.waitFor(`document.activeElement === ${editor} && !!${editor}`, { what: "the editor, with the focus" });
+  await page.send("Input.insertText", { text: "Zoe" });
+  const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" };
+  await page.send("Input.dispatchKeyEvent", { type: "keyDown", ...key });
+  await page.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+  await waitForMessage(page, "Zoe");
+  await page.waitFor(`!${editor} && [...document.querySelectorAll('[data-name="dgList"] [data-name="Name"]')].some((e) => e.value === "Zoe")`, { what: "the cell with its new text" });
+  // The edge after Name, 30 to the right.
+  const grip = await center(`document.querySelector('[data-name="xtGrip Name"]')`);
+  const width = await page.eval(`${cell("Name")}.getBoundingClientRect().width`);
+  await mouse("mousePressed", grip);
+  for (const by of [10, 20, 30]) {
+    await mouse("mouseMoved", [grip[0] + by, grip[1]], { buttons: 1 });
+    await new Promise((r) => setTimeout(r, 60));
+  }
+  await mouse("mouseReleased", [grip[0] + 30, grip[1]]);
+  await page.waitFor(`Math.abs(${cell("Name")}.getBoundingClientRect().width - ${width} - 30) <= 2`, { what: "the wider column" });
+});
+
 test("a font from a font file is drawn, measured, and let go of (FNT-9)", { skip }, async () => {
   const data = Buffer.from(testFont("Test Runes")).toString("base64");
   const page = await pageWith(`create field "F"

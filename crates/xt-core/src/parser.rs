@@ -829,6 +829,13 @@ impl Parser {
         )
     }
 
+    /// `the text of`, which `select` reads as `text of` (SEL-25).
+    fn names_the_text(&self, offset: usize) -> bool {
+        self.is_word_at(offset, "the")
+            && self.is_word_at(offset + 1, "text")
+            && self.is_word_at(offset + 2, "of")
+    }
+
     /// `audioClip`, `videoClip`, or their short names `ac` and `vc`.
     fn is_clip_word(&self, offset: usize) -> bool {
         ["audioclip", "videoclip", "ac", "vc"]
@@ -3729,6 +3736,7 @@ impl Parser {
                     || self.is_word_at(1, "text")
                     || self.is_word_at(1, "before")
                     || self.is_word_at(1, "after")
+                    || self.names_the_text(1)
                     || self.word_at(1).and_then(chunk_kind_of).is_some() =>
             {
                 self.pos += 1;
@@ -3745,6 +3753,10 @@ impl Parser {
                 } else {
                     None
                 };
+                // `select the text of field 1` (SEL-25).
+                if self.names_the_text(0) {
+                    self.pos += 1;
+                }
                 // `select before field "x"`: the same as `before text of`
                 // (SEL-1).
                 let names_text =
@@ -3791,6 +3803,10 @@ impl Parser {
                     );
                 }
                 self.pos += 1;
+                // `select char 1 to 3 of the text of field 1` (SEL-25).
+                if self.names_the_text(0) {
+                    self.pos += 3;
+                }
                 let field = self.parse_object_operand()?;
                 Ok(StmtKind::Select(Some(SelectWhat {
                     chunk,

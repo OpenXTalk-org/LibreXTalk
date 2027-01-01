@@ -23,6 +23,10 @@ part dataGrid plural dataGrids extends group
   -- How high a row is, once asked for.
   local sHigh
 
+  -- The cell being edited: its "field", "cell", "index", and "column"
+  -- (DGR-14).
+  local sEdit
+
   ---------------------------------------------------------------- opening --
 
   on preOpenControl
@@ -911,24 +915,167 @@ part dataGrid plural dataGrids extends group
     end if
   end dgProp
 
-  ------------------------------------------------------------- not yet --
+  --------------------------------------------------------- editing cells --
 
-  -- DGR-5: a dispatch nobody hears would be silent.
-  private command xtNotYet pName
-    throw "libreXTalk's data grid can't" && pName && "yet"
-  end xtNotYet
-
-  command EditCell
-    xtNotYet "edit cells"
+  -- DGR-14, by the names LiveCode's documentation gives. A cell's own script
+  -- may handle EditValue, to edit in its own way; otherwise a field opens
+  -- over it.
+  command EditCell pColumn, pLine
+    EditCellOfIndex pColumn, xtIndexAt(pLine)
   end EditCell
 
-  command EditCellOfIndex
-    xtNotYet "edit cells"
+  command EditCellOfIndex pColumn, pIndex
+    local tCell
+    if xtLineOf(pIndex) is 0 then return "no such index"
+    xtCloseEditor true
+    ScrollIndexIntoView pIndex
+    if there is no control pColumn of sRows[pIndex] then return "no such column"
+    put the long id of control pColumn of sRows[pIndex] into tCell
+    dispatch "EditValue" to tCell
+    if it is not "handled" then EditFieldText tCell, pIndex, pColumn
   end EditCellOfIndex
 
-  command EditFieldText
-    xtNotYet "edit cells"
+  command EditFieldText pCell, pIndex, pColumn
+    local tField, tRecord
+    xtCloseEditor true
+    put xtRecord(pIndex) into tRecord
+    lock screen
+    lock messages
+    create field "DataGridFieldEditor" in xtMask()
+    put the long id of it into tField
+    set the dontWrap of tField to true
+    set the margins of tField to 4
+    set the textAlign of tField to the textAlign of pCell
+    set the rect of tField to the rect of pCell
+    set the text of tField to tRecord[pColumn]
+    unlock messages
+    unlock screen
+    put tField into sEdit["field"]
+    put pCell into sEdit["cell"]
+    put pIndex into sEdit["index"]
+    put pColumn into sEdit["column"]
+    select the text of tField
   end EditFieldText
+
+  -- Ends the editing. What was typed is kept unless the cell or the grid
+  -- handles CloseFieldEditor and returns "cancel"; ExitFieldEditor says
+  -- that nothing changed.
+  private command xtCloseEditor pKeep
+    local tEdit, tText, tRecord
+    if sEdit is not an array then exit xtCloseEditor
+    put sEdit into tEdit
+    -- First, as letting go of the field sends closeField, which ends here.
+    put empty into sEdit
+    if there is no tEdit["field"] then exit xtCloseEditor
+    put xtRecord(tEdit["index"]) into tRecord
+    put the text of tEdit["field"] into tText
+    if pKeep and tText is not tRecord[tEdit["column"]] then
+      dispatch "CloseFieldEditor" to tEdit["cell"] with tEdit["field"]
+      if the result is not "cancel" then
+        put the text of tEdit["field"] into tText
+        SetDataOfIndex tEdit["index"], tEdit["column"], tText
+        if sRows[tEdit["index"]] is not empty then RefreshIndex tEdit["index"]
+      end if
+    else
+      dispatch "ExitFieldEditor" to tEdit["cell"] with tEdit["field"]
+    end if
+    lock messages
+    if there is a field "DataGridFieldEditor" of xtMask() then delete field "DataGridFieldEditor" of xtMask()
+    unlock messages
+  end xtCloseEditor
+
+  on CloseFieldEditor
+  end CloseFieldEditor
+
+  on ExitFieldEditor
+  end ExitFieldEditor
+
+  private function xtInEditor pTarget
+    return sEdit is an array and pTarget is sEdit["field"]
+  end xtInEditor
+
+  on returnInField
+    if not xtInEditor(the long id of the target) then pass returnInField
+    xtCloseEditor true
+  end returnInField
+
+  on enterInField
+    if not xtInEditor(the long id of the target) then pass enterInField
+    xtCloseEditor true
+  end enterInField
+
+  on escapeKey
+    if not xtInEditor(the long id of the target) then pass escapeKey
+    xtCloseEditor false
+  end escapeKey
+
+  on closeField
+    if not xtInEditor(the long id of the target) then pass closeField
+    xtCloseEditor true
+  end closeField
+
+  on exitField
+    if not xtInEditor(the long id of the target) then pass exitField
+    xtCloseEditor false
+  end exitField
+
+  -- To the next cell that can be edited, or with Shift the one before, on
+  -- into the next row.
+  on tabKey
+    local tColumns, tAt, tLine, tStep
+    if not xtInEditor(the long id of the target) then pass tabKey
+    repeat for each line tColumn in xtShownColumns()
+      if xtOfColumn(tColumn, "editable") is not false then put tColumn & return after tColumns
+    end repeat
+    put lineOffset(sEdit["column"], tColumns) into tAt
+    put xtLineOf(sEdit["index"]) into tLine
+    if the shiftKey is down then put -1 into tStep
+    else put 1 into tStep
+    add tStep to tAt
+    if tAt > the number of lines of tColumns then
+      add 1 to tLine
+      put 1 into tAt
+    else if tAt < 1 then
+      subtract 1 from tLine
+      put the number of lines of tColumns into tAt
+    end if
+    xtCloseEditor true
+    if tLine >= 1 and tLine <= xtCount() then EditCell line tAt of tColumns, tLine
+  end tabKey
+
+  on mouseDoubleUp pButton
+    local tRow, tColumn
+    put xtRowOf(the long id of the target) into tRow
+    if not xtIsTable() or tRow is empty or pButton is not 1 or the dgProps["allow editing"] of me is false then pass mouseDoubleUp
+    put xtColumnOf(the long id of the target, tRow) into tColumn
+    if tColumn is empty or xtOfColumn(tColumn, "editable") is false then pass mouseDoubleUp
+    EditCellOfIndex tColumn, xtIndexOfRow(tRow)
+  end mouseDoubleUp
+
+  -- The column of a cell, or of a control in one.
+  private function xtColumnOf pControl, pRow
+    repeat until the long id of the owner of pControl is pRow
+      if pControl is pRow then return empty
+      put the long id of the owner of pControl into pControl
+    end repeat
+    if the short name of pControl is among the lines of the dgProps["columns"] of me then return the short name of pControl
+    return empty
+  end xtColumnOf
+
+  getProp dgColumn
+    local tRow
+    put xtRowOf(the long id of the target) into tRow
+    if tRow is empty then return empty
+    return xtColumnOf(the long id of the target, tRow)
+  end dgColumn
+
+  -- DGR-13: the pointer moved with a column's edge held.
+  command xtDragEdge pColumn, pX
+    local tWidth
+    put pX - the left of field pColumn of group "xtHeader" of me into tWidth
+    put max(xtOfColumn(pColumn, "min width"), min(xtOfColumn(pColumn, "max width"), tWidth)) into tWidth
+    if tWidth is not xtOfColumn(pColumn, "width") then set the dgColumnWidth[pColumn] of me to tWidth
+  end xtDragEdge
 
   --------------------------------------------------------------- tables --
 
@@ -960,6 +1107,7 @@ part dataGrid plural dataGrids extends group
         return "ascending"
       case "visible"
       case "resizable"
+      case "editable"
         return true
       case "sort is case sensitive"
         return false
@@ -1138,6 +1286,18 @@ part dataGrid plural dataGrids extends group
         set the textStyle of tCell to "bold"
         set the margins of tCell to 3
       end repeat
+      -- What takes the drag of a column's edge (DGR-13): wider than the line,
+      -- not seen, and made last, to be in front of the names.
+      repeat for each line tColumn in the dgProps["columns"] of me
+        create graphic ("xtGrip" && tColumn) in group "xtHeader" of me
+        put the long id of it into tCell
+        set the style of tCell to "rectangle"
+        set the filled of tCell to false
+        set the showBorder of tCell to false
+        set the lineSize of tCell to 0
+        set the xtColumn of tCell to tColumn
+        set the script of tCell to "on mouseMove pX" & return & "if the mouse is down then dispatch" && quote & "xtDragEdge" & quote && "to me with the xtColumn of me, pX" & return & "end mouseMove"
+      end repeat
     end if
     unlock messages
     put the long id of group "xtHeader" of me into tHeader
@@ -1165,6 +1325,7 @@ part dataGrid plural dataGrids extends group
       if xtOfColumn(tColumn, "visible") is false then
         hide tCell
         hide graphic ("xtEdge" && tColumn) of tHeader
+        hide graphic ("xtGrip" && tColumn) of tHeader
         next repeat
       end if
       put tLeft & comma & item 2 of pRect & comma & tLeft + xtOfColumn(tColumn, "width") & comma & item 4 of pRect into tRect
@@ -1173,6 +1334,8 @@ part dataGrid plural dataGrids extends group
       set the textColor of tCell to tInk
       set the rect of graphic ("xtEdge" && tColumn) of tHeader to tLeft - 1, item 2 of tRect, tLeft, item 4 of tRect
       show graphic ("xtEdge" && tColumn) of tHeader
+      set the rect of graphic ("xtGrip" && tColumn) of tHeader to tLeft - 4, item 2 of tRect, tLeft + 3, item 4 of tRect
+      set the visible of graphic ("xtGrip" && tColumn) of tHeader to xtOfColumn(tColumn, "resizable") is not false
       put xtOfColumn(tColumn, "label") into tLabel
       if tLabel is empty then put tColumn into tLabel
       if the dgProps["sort by column"] of me is tColumn then
@@ -1200,7 +1363,7 @@ part dataGrid plural dataGrids extends group
   end xtSlideHeader
 
   private function xtColumnOfHeader pControl
-    if there is no group "xtHeader" of me then return empty
+    if there is no group "xtHeader" of me or word 1 of pControl is not "field" then return empty
     if the long id of the owner of pControl is not the long id of group "xtHeader" of me then return empty
     return the short name of pControl
   end xtColumnOfHeader
@@ -1267,6 +1430,14 @@ part dataGrid plural dataGrids extends group
   setProp dgColumnIsResizable[pColumn] pOn
     xtSetColumn pColumn, "resizable", pOn
   end dgColumnIsResizable
+
+  getProp dgColumnIsEditable[pColumn]
+    return xtOfColumn(pColumn, "editable")
+  end dgColumnIsEditable
+
+  setProp dgColumnIsEditable[pColumn] pOn
+    xtSetColumn pColumn, "editable", pOn
+  end dgColumnIsEditable
 
   getProp dgColumnSortType[pColumn]
     return xtOfColumn(pColumn, "sort type")
