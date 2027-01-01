@@ -7,7 +7,7 @@
 //
 // Without Chrome the tests are skipped, unless REQUIRE_CHROME is set (CI).
 
-import { test, after } from "node:test";
+import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -36,6 +36,10 @@ after(async () => {
   // A run writes most of a gigabyte of pages.
   rmSync(dir, { recursive: true, force: true });
 });
+
+// Left open, the pages of all the tests took 16 GB, and GitHub stopped the
+// computer they ran on (2027-01-01).
+afterEach(() => browser?.closePages());
 
 let count = 0;
 /** A page file that runs `script` at once (`#autorun`), and its address. */
@@ -92,6 +96,91 @@ put "ready"`);
   await page.waitFor(`${handles} === 3`, { what: "a handle at each point" });
   await pick("Edit Points");
   await page.waitFor(`${handles} === 0`, { what: "no handles" });
+});
+
+test("a tool tip shows once the mouse has rested for the toolTipDelay (TIP-2)", { skip }, async () => {
+  const page = await pageWith(`hide message box
+set the toolTipDelay to 150
+create button "Tip"
+set the toolTip of button "Tip" to "First" & return & "Second"
+set the topLeft of button "Tip" to 60,60
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const move = (x, y) => page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  const { x, y } = await page.eval(`(() => { const r = document.querySelector('[data-name="Tip"]').getBoundingClientRect(); return { x: r.left + 10, y: r.top + 8 }; })()`);
+  const shown = `document.querySelector(".xt-tool-tip")?.textContent ?? ""`;
+  await move(x, y);
+  assert.equal(await page.eval(shown), "", "not at once");
+  await page.waitFor(`${shown} === "First\\nSecond"`, { what: "the tool tip" });
+  // It stays on the same control, and goes with the mouse.
+  await move(x + 5, y);
+  assert.notEqual(await page.eval(shown), "");
+  await move(x - 60, y - 40);
+  await page.waitFor(`${shown} === ""`, { what: "no tool tip" });
+});
+
+test("a graphic that isn't antialiased has no smooth edges (GRC-34)", { skip }, async () => {
+  const make = (name, smooth, left) => `create graphic "${name}"
+set the style of graphic "${name}" to "oval"
+set the lineSize of graphic "${name}" to 0
+set the backColor of graphic "${name}" to "0,0,0"
+set the antialiased of graphic "${name}" to ${smooth}
+set the rect of graphic "${name}" to ${left},40,${left + 60},100
+`;
+  const page = await pageWith(`set the backColor of this card to "255,255,255"
+${make("Rough", false, 20)}${make("Smooth", true, 120)}put "ready"`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const shot = await page.send("Page.captureScreenshot", { format: "png", clip: { x: box.x, y: box.y, width: 200, height: 110, scale: 1 } });
+  // How many pixels are neither the card's white nor the oval's black.
+  const grays = JSON.parse(await page.eval(`new Promise((done) => { const i = new Image(); i.onload = () => { const c = document.createElement("canvas"); [c.width, c.height] = [200, 110]; const x = c.getContext("2d"); x.drawImage(i, 0, 0); const count = (left) => { const d = x.getImageData(left, 35, 70, 70).data; let gray = 0, black = 0; for (let k = 0; k < d.length; k += 4) { if (d[k] < 5) black++; else if (d[k] < 250) gray++; } return { gray, black }; }; done(JSON.stringify([count(15), count(115)])); }; i.src = "data:image/png;base64,${shot.data}"; })`));
+  const [rough, smooth] = grays;
+  assert.ok(rough.black > 2000 && smooth.black > 2000, JSON.stringify(grays));
+  assert.equal(rough.gray, 0, JSON.stringify(grays));
+  assert.ok(smooth.gray > 50, JSON.stringify(grays));
+});
+
+test("Alt and a button's mnemonic click it, but not on a Mac (BTN-24)", { skip }, async () => {
+  const page = await pageWith(`create button "Save it"
+set the mnemonic of button "Save it" to 3
+set the script of button "Save it" to "on mouseUp" & return & "global gTimes" & return & "add 1 to gTimes" & return & "put gTimes" & return & "end mouseUp"
+create field "F"
+set the rect of field "F" to 10,100,200,160
+put "ready"`);
+  await waitForMessage(page, "ready");
+  // The page asks for the system each time, so a test can say which.
+  const on = (system) => page.eval(`Object.defineProperty(navigator, "platform", { value: "${system}", configurable: true }); 0`);
+  const press = () => page.eval(`(() => { const f = document.querySelector('[data-name="F"]'); f.focus(); f.dispatchEvent(new KeyboardEvent("keydown", { key: "v", code: "KeyV", altKey: true, bubbles: true, cancelable: true })); })()`);
+  const letter = `document.querySelector('[data-name="Save it"] u')?.textContent ?? ""`;
+  await on("MacIntel");
+  await press();
+  assert.deepEqual(await messages(page), ["ready"]);
+  await on("Win32");
+  // Any change draws the button again.
+  await page.click('[data-name="Save it"]');
+  await waitForMessage(page, "1");
+  await page.waitFor(`${letter} === "v"`, { what: "the underlined letter" });
+  // As long as it takes to reach for the keys.
+  await new Promise((r) => setTimeout(r, 300));
+  await press();
+  await waitForMessage(page, "2");
+});
+
+test("the hidePalettes hides palettes while another program is in front (WIN-57)", { skip }, async () => {
+  const page = await pageWith(`create stack "Pal"
+set the style of stack "Pal" to "palette"
+go stack "Pal"
+set the hidePalettes to true
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const shown = `[...document.querySelectorAll(".xt-mode-palette")].map((w) => getComputedStyle(w).visibility).filter((v) => v === "visible").length`;
+  const before = await page.eval(shown);
+  assert.ok(before > 0);
+  await page.eval(`window.dispatchEvent(new Event("blur")); 0`);
+  assert.equal(await page.eval(shown), 0);
+  await page.eval(`window.dispatchEvent(new Event("focus")); 0`);
+  assert.equal(await page.eval(shown), before);
 });
 
 test("only the group being edited is shown, whole, and its parts can be moved (EDT-3, EDT-4)", { skip }, async () => {
@@ -3922,7 +4011,7 @@ put tSaid`);
   await waitForMessage(page, "181 HyperCard Icons 125 Bill's Rolo");
   await page.click('[data-name="Search"] textarea, textarea[data-name="Search"], input[data-name="Search"]');
   await page.send("Input.insertText", { text: "white home" });
-  await page.waitFor(`document.querySelector('[data-name="cell 1"]')?.title === "20098 White Home"`, { what: "the icons found by name" });
+  await page.waitFor(`document.querySelector('[data-name="cell 1"]')?.dataset.toolTip === "20098 White Home"`, { what: "the icons found by name" });
   if (process.env.XT_SHOT) {
     const { data } = await page.send("Page.captureScreenshot", { format: "png" });
     writeFileSync(`${process.env.XT_SHOT}-hci.png`, Buffer.from(data, "base64"));
@@ -4106,7 +4195,7 @@ put "set up"`);
   await dragTo("SVG Icon Browser", "Glyph", spot, 0);
   await tell("0 5 ");
   await dragTo("Color Swatches", "swatch 30", [560, 260], 0);
-  const color = (await page.eval(`${win("Color Swatches")}.document.querySelector('[data-name="swatch 30"]').title`)).match(/\d+,\d+,\d+/)[0];
+  const color = (await page.eval(`${win("Color Swatches")}.document.querySelector('[data-name="swatch 30"]').dataset.toolTip`)).match(/\d+,\d+,\d+/)[0];
   await tell(`0 5 ${color}`);
   await dragTo("Color Swatches", "swatch none", [560, 260], 60);
   await tell("0 5 ");
@@ -8484,8 +8573,8 @@ put ready
   await waitForMessage(page, "ready");
   await page.click('[aria-label="Close Message Box"]');
   // SWL-6: a swatch's tooltip names its color when the engine knows a name.
-  assert.equal(await page.eval(`document.querySelector('[data-name="swatch 1"]').title`), "black (0,0,0)");
-  assert.equal(await page.eval(`document.querySelector('[data-name="swatch 2"]').title`), "0,0,51");
+  assert.equal(await page.eval(`document.querySelector('[data-name="swatch 1"]').dataset.toolTip`), "black (0,0,0)");
+  assert.equal(await page.eval(`document.querySelector('[data-name="swatch 2"]').dataset.toolTip`), "0,0,51");
   const box = (name) => page.eval(`(() => { const r = document.querySelector('[data-name="${name}"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
   const bg = (name) => `getComputedStyle(document.querySelector('[data-name="${name}"]')).backgroundColor`;
   // A Web Safe swatch; the color it shows is the one it gives.
@@ -8539,7 +8628,7 @@ choose ${tool} tool`);
     await page.mouse("mouseReleased", x, y);
     await new Promise((r) => setTimeout(r, 300));
   };
-  const rgb = async (swatch) => (await page.eval(`document.querySelector('[data-name="${swatch}"]').title`)).match(/\d+,\d+,\d+/)[0];
+  const rgb = async (swatch) => (await page.eval(`document.querySelector('[data-name="${swatch}"]').dataset.toolTip`)).match(/\d+,\d+,\d+/)[0];
   const tell = async (expected) => {
     await page.eval("xtUi.puts.length = 0");
     await page.click('[data-name="Tell"]');
@@ -8717,7 +8806,7 @@ put ready
   const menu = `document.querySelector(".xt-stack-menu")`;
   await page.click('[data-name="sw shape brushshape"]');
   await page.waitFor(`${menu}?.querySelectorAll('[data-name^="picture "]').length === 48`, { what: "MetaCard's 36 and the tonal 12" });
-  assert.equal(await page.eval(`${menu}.querySelector('[data-name="shape 210003"]').title`), "bristle fan");
+  assert.equal(await page.eval(`${menu}.querySelector('[data-name="shape 210003"]').dataset.toolTip`), "bristle fan");
   if (process.env.XT_SHOT) {
     const { data } = await page.send("Page.captureScreenshot", { format: "png" });
     writeFileSync(`${process.env.XT_SHOT}-brush-menu-${look}.png`, Buffer.from(data, "base64"));
@@ -8734,7 +8823,7 @@ test("the Tour's Brushes card paints with a tonal brush clicked there, partly co
   await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
   await page.click(`.xt-top [data-link="Brushes"]`);
   await page.waitFor(`document.querySelector('[data-name="tonal 210012"]')?.src?.startsWith("data:")`, { what: "the Brushes card" });
-  assert.equal(await page.eval(`document.querySelector('[data-name="tonal 210002"]').title`), "charcoal (210002)");
+  assert.equal(await page.eval(`document.querySelector('[data-name="tonal 210002"]').dataset.toolTip`), "charcoal (210002)");
   await page.click('[data-name="tonal 210002"]');
   await new Promise((r) => setTimeout(r, 300));
   const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector('[data-name="Canvas"]').getBoundingClientRect())`));
@@ -8778,7 +8867,7 @@ put ready
     await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the Lists menu" });
     await page.click({ selector: ".xt-menu-item", text: item });
   };
-  const tip = (n) => `document.querySelector('[data-name="swatch ${n}"]')?.title`;
+  const tip = (n) => `document.querySelector('[data-name="swatch ${n}"]')?.dataset.toolTip`;
   // After a short list the menu still shows every list (BTN-13's menuLines).
   await pick("Grays");
   await pick("CSS2 Web Colors");
@@ -9101,7 +9190,7 @@ dispatch "swatchesShowKind" to stack "Color Swatches" with "Gradients"
 put the cGradient of graphic "gradient 35" of stack "Color Swatches"
 `);
   await waitForMessage(page, "Dawn|linear|0,26,26,77,255;0.4,128,64,77,255;0.6,230,102,77,255;0.8,243,166,115,255;1,255,230,153,255");
-  assert.equal(await page.eval(`document.querySelector('[data-name="gradient 35"]')?.title`), "Dawn");
+  assert.equal(await page.eval(`document.querySelector('[data-name="gradient 35"]')?.dataset.toolTip`), "Dawn");
 });
 
 test("a part gone from under the mouse is left before the next is entered", { skip }, async () => {

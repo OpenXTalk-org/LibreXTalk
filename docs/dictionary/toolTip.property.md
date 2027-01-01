@@ -13,7 +13,7 @@ platforms: all
 
 The text shown when the pointer rests on a control, such as a hint about what a button does. Empty shows none. Applies to: buttons, fields, scrollbars, images, graphics, groups, and other controls.
 
-In a web page, it is the element's hover title. Imported OpenXTalk and LiveCode stacks keep their tooltips.
+It shows once the mouse has been still for the [`toolTipDelay`](toolTipDelay.property.md), and goes when the mouse leaves the control, a button or key is pressed, or the wheel is turned. Imported OpenXTalk and LiveCode stacks keep their tooltips.
 
 ## Syntax
 
@@ -36,4 +36,4 @@ Saves this card
 
 ## Related
 
-[`label`](label.property.md)
+[`toolTipDelay`](toolTipDelay.property.md), [`label`](label.property.md)

@@ -540,6 +540,11 @@ fn kind_words(source: &str) -> HashMap<String, (ObjKind, bool)> {
     words
 }
 
+/// MRG-3 (observed in OXT-Beyond 9.7.1, 2027-01-01; its Dictionary says
+/// 20): the margins a field gets from `wideMargins`, and the least left one
+/// that makes it true.
+const WIDE_MARGIN: f64 = 14.0;
+
 /// MRG-1: the margin of each side, in the order `the margins` lists them.
 pub(crate) const MARGIN_PROPS: [&str; 4] =
     ["leftmargin", "topmargin", "rightmargin", "bottommargin"];
@@ -693,6 +698,17 @@ pub fn canonical_prop(key: &str) -> String {
     let american = key.replace("colour", "color");
     let canonical = match american.as_str() {
         "foregroundcolor" | "textcolor" => "forecolor",
+        // SYN-9: SuperTalk's names for a line's and a shape's colors, and
+        // OpenXTalk's for an object's pen and a graphic's markers, as
+        // OXT-Beyond maps them (2027-01-01). The penBack, which does nothing
+        // there, is the borderColor, as its Dictionary explains it
+        // (maintainer: a synonym, not a stub).
+        "penfore" | "pencolor" => "forecolor",
+        "penback" | "markerfillcolor" => "bordercolor",
+        "fillfore" | "brushcolor" => "backcolor",
+        "markercolor" => "hilitecolor",
+        "penpat" | "penpattern" => "forepattern",
+        "penwidth" | "penheight" => "linesize",
         // BTN-21: HyperCard's name, and MetaCard's.
         "labelwidth" => "titlewidth",
         // PRP-14: OpenXTalk's dictionary gives userProperties as a synonym.
@@ -702,7 +718,7 @@ pub fn canonical_prop(key: &str) -> String {
         "backgroundcolor" => "backcolor",
         // PAT-1: OpenXTalk's names for the patterns.
         "foregroundpattern" | "textpattern" | "thumbpattern" => "forepattern",
-        "backgroundpattern" | "fillpat" => "backpattern",
+        "backgroundpattern" | "fillpat" | "brushpattern" => "backpattern",
         "markerpattern" | "thirdpattern" => "hilitepattern",
         // CLR-7: OpenXTalk's names for the pixels, the ordinals included.
         "foregroundpixel" | "firstpixel" => "forepixel",
@@ -876,6 +892,7 @@ fn base_property_names() -> Vec<String> {
         "formattedtext",
         "relativepoints",
         "visited",
+        "widemargins",
         "unicodetext",
         "unicodeplaintext",
         "unicodelabel",
@@ -990,6 +1007,7 @@ fn undeclared_props(kind: ObjKind) -> &'static [(&'static str, &'static str, &'s
         ],
         ObjKind::Field => &[
             ("htmlText", "lines", ""),
+            ("wideMargins", "boolean", ""),
             ("hScrollbar", "boolean", ""),
             ("vScrollbar", "boolean", ""),
             ("hScroll", "integer", ""),
@@ -4391,6 +4409,10 @@ impl World {
                 }
                 return Ok(sides.map(format_number).join(","));
             }
+            // MRG-3
+            "widemargins" if obj.kind == ObjKind::Field => {
+                return Ok((self.margins_of(id)[0] >= WIDE_MARGIN).to_string());
+            }
             // BTN-19
             "visited" if obj.kind == ObjKind::Button => {
                 return Ok(self.visited.contains(&id).to_string())
@@ -5291,6 +5313,8 @@ impl World {
         } else if key == "forecolor" || key == "backcolor" {
             crate::color::parse(value.trim())?;
             value.trim().to_string()
+        } else if key == "metadata" {
+            value.to_string()
         } else {
             value.trim().to_string()
         };
@@ -5909,6 +5933,19 @@ impl World {
             && (key == "margins" || MARGIN_PROPS.contains(&key.as_str()))
         {
             return self.set_margins(id, &key, value);
+        }
+        // MRG-3: nothing of its own, but the margins.
+        if key == "widemargins" && kind == ObjKind::Field {
+            let wide = match value.trim().to_lowercase().as_str() {
+                "true" => WIDE_MARGIN,
+                "false" => self.usual_margin(kind),
+                _ => {
+                    return Err(XtError::new(format!(
+                        "The wideMargins is true or false, not \"{value}\""
+                    )))
+                }
+            };
+            return self.set_margins(id, "margins", &format_number(wide));
         }
         if key == "orientation" && kind == ObjKind::Scrollbar {
             return Err(XtError::new(

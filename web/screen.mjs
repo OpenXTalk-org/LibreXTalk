@@ -8,13 +8,14 @@
 // standalone players (player.html) both run this, so a standalone behaves
 // exactly like the page it was tried in.
 
+import { systemDateForms } from "./dates.mjs";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { PictureUrls } from "./picture-urls.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { VFS_MOUNT } from "./native.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts, applyTextZoom } from "./fonts.mjs";
-import { changeText, cssColor, describeMenus, describeWindows, findAccelButton, findShortcut, forgetScrolls, fullscreenRect, isNamedKey, shortcutKey, insertSnippet, isMenuMode, keyTarget, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, printPages, printPdf, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, modifierMessage, typeInto, QUIET_KEYS } from "./backend.mjs";
+import { changeText, cssColor, describeMenus, describeWindows, findAccelButton, findShortcut, forgetScrolls, fullscreenRect, isNamedKey, shortcutKey, insertSnippet, isMacPlatform, isMenuMode, keyTarget, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, printPages, printPdf, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, modifierMessage, typeInto, QUIET_KEYS } from "./backend.mjs";
 import { linkedUrl, NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -700,7 +701,9 @@ export class Screen {
         const wide = (n) => (n > 0 && n < 65535 ? n : 0);
         const tall = (n) => (wide(n) ? n + sys.above : 0);
         const limits = [wide(minWidth), tall(minHeight), wide(maxWidth), tall(maxHeight)].join(",");
-        this.#tellApp(sys, { kind, hides: false, ...(w.system ? { floats: true } : {}), title: w.title, content: rect, resizable: !!w.resizable, limits });
+        // WIN-57: the app hides a palette while another program is in front,
+        // unless the hidePalettes is set to false.
+        this.#tellApp(sys, { kind, hides: false, ...(w.system || w.hides === false ? { floats: true } : {}), title: w.title, content: rect, resizable: !!w.resizable, limits });
       } else if (rect !== sys.rect) {
         // The window was just opened there; later, a script moved it.
         const moved = sys.rect !== "";
@@ -1273,6 +1276,7 @@ export class Screen {
       randomSeed: [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join(""),
       // The browser's time zone, in seconds east of UTC (DAT-6).
       utcOffset: String(-new Date().getTimezoneOffset() * 60),
+      ...systemDateForms(),
       fontNames: this.fonts.join("\n"),
       // The IDE's folders (IDE-2): files written there are kept between
       // visits. VFS-2: in a native app the page's store is a folder of its
@@ -1863,7 +1867,10 @@ export class Screen {
       const doc = e.target?.ownerDocument ?? document;
       const typing = e.target.closest?.("textarea, input, [contenteditable]");
       const card = e.target.closest?.(".xt-card") ?? doc.querySelector(".xt-top .xt-card");
-      const button = card && !(typing && !(e.metaKey || e.ctrlKey)) ? findAccelButton(card, e) : null;
+      // Alt and a letter types nothing, but on a Mac (BTN-24), and F1 and
+      // its like never do.
+      const types = typing && !(e.metaKey || e.ctrlKey || (e.altKey && !isMacPlatform()) || /^F\d+$/.test(e.key));
+      const button = card && !types ? findAccelButton(card, e) : null;
       if (button) {
         e.preventDefault();
         button.click();

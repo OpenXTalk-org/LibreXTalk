@@ -182,6 +182,14 @@ export class Browser {
     return page;
   }
 
+  /** Close every page opened since the browser started, and any they
+   *  opened themselves. The blank one it started with stays. */
+  async closePages() {
+    const { targetInfos } = await this.send("Target.getTargets");
+    const pages = targetInfos.filter((t) => t.type === "page" && t.url !== "about:blank");
+    await Promise.all(pages.map(({ targetId }) => this.send("Target.closeTarget", { targetId }).catch(() => {})));
+  }
+
   async close() {
     try {
       await this.send("Browser.close");

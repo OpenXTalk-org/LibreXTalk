@@ -1701,6 +1701,156 @@ end repeat",
 }
 
 #[test]
+fn a_graphics_smooth_edges_are_copied_for_openxtalk() {
+    // GRC-34: both ways, as the bit is set for the usual case.
+    for smooth in ["true", "false"] {
+        let data = copied_for_oxt(&format!(
+            "create graphic \"G\"\nset the antialiased of graphic \"G\" to {smooth}\ncopy graphic \"G\""
+        ));
+        let objects = crate::oxt::read_objects(&data).expect("reads");
+        let kept = objects[0].props.iter().any(|(k, _)| k == "antialiased");
+        assert_eq!(kept, smooth == "false", "only what isn't the default");
+        assert_eq!(
+            pasted(data, "put the antialiased of the last graphic"),
+            [smooth]
+        );
+    }
+}
+
+/// Every object of a tree with this property, as `name=value`.
+fn all_with(node: &PartNode, property: &str, found: &mut Vec<String>) {
+    if let Some((_, v)) = node
+        .props
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(property))
+    {
+        found.push(format!("{}={}", prop(node, "name"), v.text()));
+    }
+    for child in &node.children {
+        all_with(child, property, found);
+    }
+}
+
+#[test]
+fn prt_20_layer_modes_are_read_from_openxtalks_stacks() {
+    // Saved by OXT-Beyond 2027-01-01: one graphic with a behavior, a drop
+    // shadow, and a dynamic layerMode; groups with the two others.
+    let files: [(&[u8], &str, &[&str]); 3] = [
+        (
+            include_bytes!("../tests/oxt2/layerMode-after-effects.oxtstack"),
+            "layermode",
+            &["G=dynamic", "Gr=container"],
+        ),
+        (
+            include_bytes!("../tests/oxt2/layerMode-scrolling.oxtstack"),
+            "layermode",
+            &["Gr=scrolling"],
+        ),
+        (
+            include_bytes!("../tests/oxt2/graphic-antialiased-false.oxtstack"),
+            "antialiased",
+            &["G=false"],
+        ),
+    ];
+    for (bytes, property, wanted) in files {
+        let stack = decode(bytes).expect("reads");
+        let mut found = Vec::new();
+        all_with(&stack, property, &mut found);
+        found.sort();
+        assert_eq!(found, wanted);
+        assert!(stack.notes.is_empty(), "{:?}", stack.notes);
+    }
+}
+
+#[test]
+fn prt_20_layer_modes_are_copied_for_openxtalk() {
+    for (mode, size) in [
+        ("dynamic", ""),
+        ("container", "20"),
+        ("static", "20"),
+        ("static", ""),
+    ] {
+        let data = copied_for_oxt(&format!(
+            "create button \"B\"\nset the layerMode of button \"B\" to \"{mode}\"\nset the textSize of button \"B\" to \"{size}\"\ncopy button \"B\""
+        ));
+        let out = pasted(
+            data,
+            "put the layerMode of the last button & the textSize of the last button",
+        );
+        assert_eq!(out, [format!("{mode}{size}")]);
+    }
+}
+
+#[test]
+fn oxt_37_and_sty_22_keys_and_metadata_are_read_from_openxtalks_stacks() {
+    // Saved by OXT-Beyond 2027-01-01.
+    let read = |bytes: &[u8], property: &str| {
+        let stack = decode(bytes).expect("reads");
+        assert!(stack.notes.is_empty(), "{:?}", stack.notes);
+        let mut found = Vec::new();
+        all_with(&stack, property, &mut found);
+        found.join(" ")
+    };
+    let keys = include_bytes!("../tests/oxt2/accelerator-keys.oxtstack");
+    assert_eq!(
+        read(keys, "accelkey"),
+        "K1=a K2=b K3=c K4=d K5=e K6=return K7=left K8=space K9=escape K10=P K11=delete K12=f1 \
+         K13=enter K14=backspace K15=tab K16=home K17=end K18=P"
+    );
+    assert_eq!(
+        read(keys, "accelmods"),
+        "K1=shift K2=control K3=option K4=command"
+    );
+    // A line's metadata before its listIndex, a run's after its link.
+    let html = read(keys, "htmltext");
+    assert!(html.contains("metadata=\"MM\""), "{html}");
+    assert!(html.contains("<li value=\"7\">"), "{html}");
+    assert!(
+        html.contains("<a href=\"LL\"><span metadata=\"CC\">"),
+        "{html}"
+    );
+    let fields = include_bytes!("../tests/oxt2/metadata-and-keys.oxtstack");
+    assert_eq!(read(fields, "mnemonic"), "Save it=2");
+    assert_eq!(read(fields, "acceltext"), "Save it=Ctl+J");
+    assert_eq!(
+        read(fields, "htmltext"),
+        "T=<p><span metadata=\"noun\">ben</span> is five</p>\n<p metadata=\"whole\">second line</p>"
+    );
+}
+
+#[test]
+fn oxt_37_and_sty_22_keys_and_metadata_are_copied_for_openxtalk() {
+    let data = copied_for_oxt(
+        r#"create button "B"
+set the accelKey of button "B" to "F5"
+set the accelMods of button "B" to "command,alt"
+set the accelText of button "B" to "Alt F5"
+set the mnemonic of button "B" to 1
+copy button "B""#,
+    );
+    let out = pasted(
+        data,
+        r#"put the accelKey of button 1 && the accelMods of button 1 && the accelText of button 1 && the mnemonic of button 1"#,
+    );
+    assert_eq!(out, ["f5 command,option Alt F5 1"]);
+    let data = copied_for_oxt(
+        r#"create field "F"
+put "one two" & return & "three" into field "F"
+set the metadata of word 2 of field "F" to "B"
+set the linkText of word 2 of field "F" to "L"
+set the metadata of line 2 of field "F" to "whole"
+set the listStyle of line 2 of field "F" to "decimal"
+set the listIndex of line 2 of field "F" to 7
+copy field "F""#,
+    );
+    let out = pasted(
+        data,
+        r#"put the metadata of word 2 of field 1 & "/" & the linkText of word 2 of field 1 & "/" & the metadata of line 2 of field 1 & "/" & the listIndex of line 2 of field 1"#,
+    );
+    assert_eq!(out, ["B/L/whole/7"]);
+}
+
+#[test]
 fn a_card_is_copied_for_openxtalk() {
     // CPY-11: its shared groups come with it, and what it keeps for their
     // controls.

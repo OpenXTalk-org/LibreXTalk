@@ -286,14 +286,18 @@ impl Bytes {
 
     /// A byte count, in four bytes once two with a flag bit can't hold it,
     /// then UTF-8.
-    fn string(&mut self, text: &str) {
-        let n = text.len();
+    /// A count in two bytes, or four for a large one.
+    fn u16or32(&mut self, n: usize) {
         if n < 0x8000 {
             self.u16(n);
         } else {
             self.u16(0x8000 | (n & 0x7FFF));
             self.u16(n >> 15);
         }
+    }
+
+    fn string(&mut self, text: &str) {
+        self.u16or32(text.len());
         self.0.extend(text.as_bytes());
     }
 
@@ -585,7 +589,14 @@ impl Writer {
         };
         // A stack always has the block (observed in OXT-Beyond's files).
         let clips = k.record == 5 && props.is("clipstorect", false); // OXT-32
-        let has_block = clips || has_font || miter != 10.0 || k.record == 3;
+                                                                     // PRT-20
+        let layer = match props.text("layermode").to_lowercase().as_str() {
+            "dynamic" => 1u8,
+            "scrolling" => 2,
+            "container" => 3,
+            _ => 0,
+        };
+        let has_block = clips || layer != 0 || has_font || miter != 10.0 || k.record == 3;
         on(&mut more, 4, has_block);
         out.u16(more as usize | patterns.len());
         for (_, id) in &patterns {
@@ -628,9 +639,15 @@ impl Writer {
                 block.u32(0x0401);
                 block.u32((miter as f32).to_bits());
             }
-            if has_font {
-                block.u32(0x0110);
-                block.u8(own);
+            // A tag for the two: their flags, and how many bytes follow.
+            let parts = [(layer != 0, 0x08, layer), (has_font, 0x10, own)];
+            let parts = parts.iter().filter(|(there, _, _)| *there);
+            let tag: u32 = parts.clone().map(|(_, flag, _)| 0x100 + flag).sum();
+            if tag != 0 {
+                block.u32(tag);
+            }
+            for (_, _, value) in parts {
+                block.u8(*value);
             }
             out.data(&block.0);
         }
@@ -830,8 +847,18 @@ impl Writer {
             out.u16(lines);
         }
         out.string(&props.text("acceltext"));
-        out.u16(0); // The key, its modifiers, and the mnemonic.
-        out.u16(0);
+        // OXT-37: the key, its modifiers, and the mnemonic.
+        out.u16(crate::oxt::key_number(&props.text("accelkey")).into());
+        let held = props.text("accelmods").to_lowercase();
+        let mut bits = 0u8;
+        for name in held.split(',').map(str::trim) {
+            let name = name.strip_suffix("key").unwrap_or(name);
+            let name = if name == "alt" { "option" } else { name };
+            let n = crate::oxt::KEY_MODIFIERS.iter().position(|m| *m == name);
+            bits |= n.map_or(0, |n| 1 << n);
+        }
+        out.u8(bits);
+        out.u8(props.whole("mnemonic", 0).min(255) as u8);
         let hilite = props.is("hilite", false);
         self.custom(out, node, props);
         match self.file.as_ref().map(|f| f.card) {
@@ -1083,13 +1110,20 @@ impl Writer {
                 }
                 let index = settings.get("listindex").and_then(|v| v.parse().ok());
                 let hidden = settings.contains_key("hidden");
-                if hidden || index.is_some() {
-                    values.u16(usize::from(hidden) | usize::from(index.is_some()) << 2);
+                let data = settings.get(styles::LINE_METADATA); // STY-22
+                let more = usize::from(hidden)
+                    | usize::from(data.is_some()) << 1
+                    | usize::from(index.is_some()) << 2;
+                if more != 0 {
+                    values.u16(more);
+                }
+                if let Some(data) = data {
+                    values.string(data);
                 }
                 if let Some(index) = index {
                     values.u16(index);
                 }
-                out.u16(2 + values.0.len());
+                out.u16or32(2 + values.0.len());
                 out.u16(flags);
                 out.0.extend(values.0);
             }
@@ -1137,7 +1171,12 @@ impl Writer {
         on(&mut f, 17, back.is_some());
         on(&mut f, 16, shift != 0.0);
         on(&mut f, 21, !link.is_empty());
-        out.u8(13);
+        // STY-22: a run with metadata has a tag of its own, and how long it
+        // is but for its place.
+        let data = get("metadata");
+        on(&mut f, 15, !data.is_empty());
+        let whole = out;
+        let out = &mut Bytes::default();
         out.u32(f);
         let size = if size == 0 { 12 } else { size };
         out.u16(self.font(font, size, style_word(names)));
@@ -1150,6 +1189,15 @@ impl Writer {
         if !link.is_empty() {
             out.string(link);
         }
+        if data.is_empty() {
+            whole.u8(13);
+        } else {
+            out.string(data);
+            whole.u8(27);
+            whole.u16or32(out.0.len());
+        }
+        whole.0.extend(&out.0);
+        let out = whole;
         // Format 7000 counts a run in two bytes, 8100 in four (OXT-20).
         if self.file.as_ref().is_some_and(|f| f.version < 8100) {
             out.u16(offset as usize);
@@ -1371,6 +1419,7 @@ impl Writer {
         // GRC-15 and GRC-31: see `read_control` for what the bits are.
         on(&mut f, 17, props.is("markerdrawn", false));
         on(&mut f, 18, props.is("markerfilled", false));
+        on(&mut f, 24, props.is("antialiased", true));
         let (cap, join) = (props.text("capstyle"), props.text("joinstyle"));
         on(&mut f, 14, !matches!(cap.as_str(), "butt" | "square"));
         on(&mut f, 26, cap == "square");

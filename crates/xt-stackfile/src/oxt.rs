@@ -1191,7 +1191,8 @@ fn gradient_array(bytes: &[u8]) -> Option<(Array, usize)> {
 }
 
 /// The object section of an extended block: the object's behavior
-/// (OXT-25) and its graphic effects (FX-5).
+/// (OXT-25), its graphic effects (FX-5), its layerMode (PRT-20), and which
+/// parts of its font are its own, in that order, each with a flag.
 fn read_object_section(r: &mut Reader, cx: &mut Cx) -> Result<Vec<(String, Value)>, XtError> {
     if r.peek().is_none() || r.pos + 4 > r.bytes.len() {
         return Ok(Vec::new());
@@ -1207,13 +1208,34 @@ fn read_object_section(r: &mut Reader, cx: &mut Cx) -> Result<Vec<(String, Value
             ),
         }
     }
+    // PRT-20: a byte after the behavior and effects, whose lengths differ,
+    // so it is counted from the end, past the font's byte. With a flag
+    // nobody knows, only one that comes first is sure.
+    let font = usize::from(flags & (1 << 4) != 0);
+    let layered = usize::from(flags & (1 << 3) != 0);
+    if layered == 1 {
+        let at = match flags {
+            _ if flags & 0b110 == 0 => Some(0),
+            0..=0x1F => section.len().checked_sub(1 + font),
+            _ => None,
+        };
+        let mode = match at.and_then(|at| section.get(at)) {
+            Some(1) => "dynamic",
+            Some(2) => "scrolling",
+            Some(3) => "container",
+            _ => "",
+        };
+        if !mode.is_empty() {
+            found.push(("layermode".to_string(), Value::from(mode)));
+        }
+    }
     if flags & (1 << 2) == 0 {
         return Ok(found);
     }
     match read_effects(section) {
-        Some((effects, more)) => {
+        Some((effects, extra)) => {
             found.extend(effects);
-            if more {
+            if extra > layered + font {
                 cx.notes.push(
                     "Some objects' settings after their graphic effects couldn't be read"
                         .to_string(),
@@ -1319,13 +1341,13 @@ mod effects_tests {
         let (effects, more) = read_effects(&overlay).expect("reads");
         assert_eq!(effects.len(), 1);
         assert_eq!(effects[0].0, "colorOverlay");
-        assert!(!more);
+        assert_eq!(more, 0);
         for extra in 1..=3 {
             let mut section = overlay.to_vec();
             section.extend(vec![0; extra]);
             let (after, more) = read_effects(&section).expect("reads");
             assert_eq!(after[0].1.text(), effects[0].1.text());
-            assert!(more, "the bytes after them are told");
+            assert!(more > 0, "the bytes after them are told");
         }
         let mut section = overlay.to_vec();
         section.extend([0; 4]);
@@ -1342,7 +1364,7 @@ mod effects_tests {
 /// and blue bytes, then its other settings packed in bits, high bit first.
 /// What comes before the effects (a behavior) has no fixed size, so the
 /// effects are found as the end of the section whose length and mask agree.
-fn read_effects(section: &[u8]) -> Option<(Vec<(String, Value)>, bool)> {
+fn read_effects(section: &[u8]) -> Option<(Vec<(String, Value)>, usize)> {
     const ORDER: [(u16, &str); 5] = [
         (1, "dropShadow"),
         (4, "outerGlow"),
@@ -1385,7 +1407,7 @@ fn read_effects(section: &[u8]) -> Option<(Vec<(String, Value)>, bool)> {
         at += record.len();
         found.push((name.to_string(), Value::from(effect_array(bit, record))));
     }
-    Some((found, extra > 0))
+    Some((found, extra))
 }
 
 /// One effect's settings from its saved record (FX-5).
@@ -2097,10 +2119,29 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if bit(f, 26) {
                 set(&mut node, "menulines", r.u16()?.to_string());
             }
-            text(r, cx)?; // acceleratorText
-            r.u16()?;
-            r.u8()?;
-            r.u8()?;
+            // OXT-37: the key that clicks it, as text to show and as an X11
+            // key symbol, its modifiers, and its mnemonic.
+            let shown = text(r, cx)?;
+            if !shown.is_empty() {
+                set(&mut node, "acceltext", shown);
+            }
+            if let Some(key) = key_name(r.u16()?) {
+                set(&mut node, "accelkey", key);
+            }
+            let held = u32::from(r.u8()?);
+            let held: Vec<&str> = KEY_MODIFIERS
+                .iter()
+                .enumerate()
+                .filter(|(n, _)| bit(held, *n as u32))
+                .map(|(_, name)| *name)
+                .collect();
+            if !held.is_empty() {
+                set(&mut node, "accelmods", held.join(","));
+            }
+            let letter = r.u8()?;
+            if letter != 0 {
+                set(&mut node, "mnemonic", letter.to_string());
+            }
             if !bit(f, 18) {
                 set(&mut node, "showname", "false");
             }
@@ -2271,6 +2312,10 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                 if bit(f, b) {
                     set(&mut node, prop, "true");
                 }
+            }
+            // GRC-34: set when the edges are smooth.
+            if !bit(f, 24) {
+                set(&mut node, "antialiased", "false");
             }
             match (bit(f, 14), bit(f, 26)) {
                 (true, _) => {} // round
@@ -2761,6 +2806,64 @@ fn crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
+/// The modifiers an accelerator key needs, by their bits (OXT-37, observed
+/// in OXT-Beyond 9.7.1, 2027-01-01).
+pub(crate) const KEY_MODIFIERS: [&str; 4] = ["shift", "command", "option", "control"];
+
+/// The keys that aren't characters, by X11's numbers for them, which a stack
+/// file has (OXT-37); a character's number is its own.
+const KEY_NAMES: [(u16, &str); 14] = [
+    (0xFF08, "backspace"),
+    (0xFF09, "tab"),
+    (0xFF0D, "return"),
+    (0xFF1B, "escape"),
+    (0xFF50, "home"),
+    (0xFF51, "left"),
+    (0xFF52, "up"),
+    (0xFF53, "right"),
+    (0xFF54, "down"),
+    (0xFF55, "pgup"),
+    (0xFF56, "pgdown"),
+    (0xFF57, "end"),
+    (0xFF8D, "enter"),
+    (0xFFFF, "delete"),
+];
+
+/// F1's number; the other function keys follow it.
+const F1: u16 = 0xFFBE;
+
+/// An accelerator key's name, or none for 0 and keys without one here.
+fn key_name(number: u16) -> Option<String> {
+    if let Some((_, name)) = KEY_NAMES.iter().find(|(n, _)| *n == number) {
+        return Some((*name).to_string());
+    }
+    match number {
+        F1..=0xFFC9 => Some(format!("f{}", number - F1 + 1)),
+        0x20 => Some("space".to_string()),
+        0x21..=0xFF => char::from_u32(number.into()).map(String::from),
+        _ => None,
+    }
+}
+
+/// The number of an accelerator key, 0 for one that has none.
+pub(crate) fn key_number(name: &str) -> u16 {
+    let name = name.trim().to_lowercase();
+    if let Some((number, _)) = KEY_NAMES.iter().find(|(_, n)| *n == name) {
+        return *number;
+    }
+    let function = name.strip_prefix('f').and_then(|n| n.parse::<u16>().ok());
+    let mut chars = name.chars();
+    match (function, chars.next(), chars.next()) {
+        (Some(n @ 1..=12), ..) => F1 + n - 1,
+        _ if name == "space" => 0x20,
+        (_, Some(c), None) => u16::try_from(u32::from(c))
+            .ok()
+            .filter(|n| *n <= 0xFF)
+            .unwrap_or(0),
+        _ => 0,
+    }
+}
+
 /// A paragraph's text in order, each piece with the style it sets.
 type Pieces = Vec<(String, Style)>;
 
@@ -2873,6 +2976,13 @@ fn paragraph_settings(bytes: &[u8], cx: &mut Cx) -> Result<Style, XtError> {
     if bit(more, 0) {
         out.insert("hidden".into(), "true".into());
     }
+    // STY-22 (observed)
+    if bit(more, 1) {
+        let data = text(&mut r, cx)?;
+        if !data.is_empty() {
+            out.insert(styles::LINE_METADATA.into(), data);
+        }
+    }
     if bit(more, 2) {
         out.insert("listindex".into(), r.u16()?.to_string());
     }
@@ -2974,9 +3084,11 @@ fn read_paragraph(
             cx.notes
                 .push("Pictures inside field text (imageSource) aren't kept yet".to_string());
         }
-        if ext && bit(flags, 15) && !text(r, cx)?.is_empty() {
-            cx.notes
-                .push("Metadata of field text isn't kept yet".to_string());
+        if ext && bit(flags, 15) {
+            let data = text(r, cx)?;
+            if !data.is_empty() {
+                style.insert("metadata".into(), data);
+            }
         }
         let (offset, length) = if cx.version >= 8100 {
             (r.u32()? as usize, r.u32()? as usize)

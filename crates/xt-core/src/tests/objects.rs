@@ -5287,3 +5287,131 @@ put word 1 of the owner of button "w"
         .message
         .contains("editB"));
 }
+
+#[test]
+fn prt_20_and_grc_34_layer_mode_and_antialiased() {
+    let out = run(r#"create graphic "G"
+put the layerMode of graphic "G" && the antialiased of graphic "G"
+set the layerMode of graphic "G" to "dynamic"
+set the antialiased of graphic "G" to false
+put the layerMode of graphic "G" && the effective layerMode of graphic "G" && the antialiased of graphic "G"
+create button "B"
+put the layerMode of button "B""#);
+    assert_eq!(out, ["static true", "dynamic static false", "static"]);
+}
+
+#[test]
+fn tip_2_the_tool_tip_delay() {
+    let out = run(r#"put the toolTipDelay
+set the toolTipDelay to 0
+put the toolTipDelay
+try
+  set the toolTipDelay to "soon"
+catch e
+  put "no"
+end try"#);
+    assert_eq!(out, ["500", "0", "no"]);
+}
+
+#[test]
+fn mrg_3_wide_margins() {
+    // Observed in OXT-Beyond 9.7.1, 2027-01-01.
+    let out = run(r#"create field "F"
+put the wideMargins of field "F"
+set the wideMargins of field "F" to true
+put the wideMargins of field "F" && the margins of field "F"
+set the wideMargins of field "F" to false
+put the wideMargins of field "F" && the margins of field "F"
+repeat for each item tCase in "13,14,20"
+  set the margins of field "F" to tCase
+  put tCase && the wideMargins of field "F"
+end repeat
+set the margins of field "F" to "8,20,20,20"
+put the wideMargins of field "F"
+set the margins of field "F" to "20,8,8,8"
+put the wideMargins of field "F"
+try
+  set the wideMargins of field "F" to "maybe"
+catch e
+  put "no"
+end try"#);
+    let wanted = [
+        "false", "true 14", "false 8", "13 false", "14 true", "20 true", "false", "true", "no",
+    ];
+    assert_eq!(out, wanted);
+}
+
+#[test]
+fn sty_22_metadata() {
+    // As OXT-Beyond 9.7.1 gave it, 2027-01-01.
+    let out = run(r#"create field "T"
+put "ben is five" & return & "second line" into field "T"
+set the metadata of word 1 of field "T" to "noun"
+set the metadata of line 2 of field "T" to "whole"
+put the metadata of word 1 of field "T" & "/" & the metadata of word 2 of field "T"
+put the metadata of line 2 of field "T" & "/" & the metadata of word 1 of line 2 of field "T"
+put "[" & the metadata of line 1 of field "T" & "]" & the metadata of char 1 to 6 of field "T"
+put "[" & the metadata of line 1 to 2 of field "T" & "]"
+put the htmlText of field "T"
+put the styledText of field "T" into tStyled
+put tStyled[1]["runs"][1]["metadata"] & "/" & tStyled[2]["metadata"] & "/" & the number of elements of tStyled[2]
+create field "U"
+set the styledText of field "U" to tStyled
+put the htmlText of field "U" is the htmlText of field "T"
+set the htmlText of field "U" to the htmlText of field "T"
+put the metadata of word 1 of field "U" & "/" & the metadata of line 2 of field "U"
+-- It stays with its text as the text around it changes.
+put "big " before word 1 of field "T"
+put the metadata of word 1 of field "T" & "/" & the metadata of word 2 of field "T"
+set the metadata of word 2 of field "T" to "  a <b> & " & quote & "c" & quote
+set the htmlText of field "U" to the htmlText of field "T"
+put "[" & the metadata of word 2 of field "U" & "]"
+set the metadata of word 2 of field "T" to empty
+put "[" & the metadata of word 2 of field "T" & "]" & the effective metadata of line 2 of field "T""#);
+    let wanted = [
+        "noun/",
+        "whole/",
+        "[]noun",
+        "[]",
+        "<p><span metadata=\"noun\">ben</span> is five</p>\n<p metadata=\"whole\">second line</p>",
+        "noun/whole/2",
+        "true",
+        "noun/whole",
+        "noun/noun",
+        "[  a <b> & \"c\"]",
+        "[]whole",
+    ];
+    assert_eq!(out, wanted);
+}
+
+#[test]
+fn btn_24_a_buttons_mnemonic() {
+    let out = run(r#"create button "Save"
+put the mnemonic of button "Save"
+set the mnemonic of button "Save" to 2
+put the mnemonic of button "Save""#);
+    assert_eq!(out, ["0", "2"]);
+}
+
+#[test]
+fn syn_9_supertalks_pens_and_fills() {
+    let out = run(r#"create graphic "G"
+set the penWidth of graphic "G" to 5
+put the lineSize of graphic "G" && the penHeight of graphic "G"
+set the penFore of graphic "G" to "red"
+set the penBack of graphic "G" to "blue"
+set the fillFore of graphic "G" to "green"
+put the foreColor of graphic "G" && the borderColor of graphic "G" && the backColor of graphic "G"
+set the markerColor of graphic "G" to "yellow"
+set the markerFillColor of graphic "G" to "pink"
+put the hiliteColor of graphic "G" && the penBack of graphic "G"
+set the penWidth to 3
+put the lineSize && the penHeight
+set the penFore to "red"
+set the fillFore to "blue"
+put the penColor && the brushColor"#);
+    assert_eq!(
+        out,
+        ["5 5", "red blue green", "yellow pink", "3 3", "red blue"]
+    );
+}

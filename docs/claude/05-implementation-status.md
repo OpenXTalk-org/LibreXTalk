@@ -50,6 +50,8 @@
   The page and `xt` don't answer it yet: a locale-aware system form (the browser's `Intl.DateTimeFormat`) is to do.
   DAT-10: `the [long | short | abbr] monthNames` and `weekdayNames`, one a line: the names, their first three letters, or their numbers (`short monthNames` by analogy with OXT's `short weekdayNames`, to check).
   DAT-11: `the dateFormat`, `the long dateFormat`, `the abbr dateFormat`, OXT's patterns (`%#m/%#d/%y`, `%A, %B %#d, %#Y`, `%a, %b %#d, %#Y`); `the timeFormat` is no word in OXT either.
+  DAT-14 (2027-01-01): `the useSystemDate`, a handler's own setting, makes `the date` and `the time` the system's; `the english date` stays English.
+  DAT-9's system forms now come from the page (`web/dates.mjs`, 2027-01-01): patterns and names told once as host info, as the engine can't ask the browser; before, no host gave them, so they were always English. `xt` still gives the English form.
 - **Text commands (built 2026-11-29, TXT-1 to TXT-3).**
   `replace <old> with <new> in <container>` replaces every match, ignoring case; it is a command only when `with` follows the first expression (TXT-1).
   `sort [lines | items of] <container> [ascending | descending] [text | numeric | international | datetime] [by <key>]`: lines by default; text ignores case (`international` the same for now); numeric puts text that is not a number after the numbers in either direction; `by` works out a key per piece with the piece in the variable `each`; the sort is stable (TXT-2).

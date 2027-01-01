@@ -17,7 +17,6 @@ allowfieldredraw
 allowinlineinput
 allowkeyinfield
 alwaysbuffer
-antialiased
 arm
 audiopan
 availableprinters
@@ -31,8 +30,6 @@ blindtyping
 blinkrate
 boundingbox
 brush
-brushcolor
-brushpattern
 bufferhiddenimages
 buffermode
 callbacks
@@ -58,7 +55,6 @@ compositortilesize
 compositortype
 constantmask
 constraints
-convertoctals
 currentcard
 currentnode
 currentpage
@@ -115,7 +111,6 @@ externalpackages
 externals
 filetype
 fillback
-fillfore
 flagged
 flaggedranges
 folder
@@ -139,7 +134,6 @@ hcimportstat
 hcstack
 hidebackdrop
 hideconsolewindows
-hidepalettes
 home
 hotspots
 htmltext
@@ -159,7 +153,6 @@ itemdelimiter
 keyboardtype
 kind
 layercliprect
-layermode
 leftbalance
 libraries
 linedel
@@ -179,17 +172,13 @@ lowresolutiontimers
 lzwkey
 magnify
 markchar
-markercolor
-markerfillcolor
 maskpixmapid
 mediatypes
 menumessage
 messagemessages
-metadata
 metal
 minstackfileversion
 mirrored
-mnemonic
 modifiedmark
 moviecontrollerid
 multieffect
@@ -209,13 +198,6 @@ passkey
 password
 pattern
 paused
-penback
-pencolor
-penfore
-penheight
-penpat
-penpattern
-penwidth
 pixelscale
 pixmapid
 plaintext
@@ -257,10 +239,8 @@ proportionalthumbs
 qtidlerate
 raisemenus
 raisepalettes
-raisewindows
 rawclipboarddata
 rawdragdata
-recursionlimit
 referringstack
 relayergroupedcontrols
 remapcolor
@@ -352,7 +332,6 @@ themeclass
 thumbcolor
 tilt
 timescale
-tooltipdelay
 tracedelay
 traceuntil
 trackcount
@@ -366,14 +345,12 @@ usedesktopappearance
 usepixelscaling
 userlevel
 usermodify
-usesystemdate
 usesystemwindowcolor
 useunicode
 vcplayer
 videoclipplayer
 watchedvariables
 wholematches
-widemargins
 windowboundingrect
 windowid
 windowmanagerplace

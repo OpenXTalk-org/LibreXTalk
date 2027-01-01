@@ -95,6 +95,16 @@ put "The handler ran while we waited"
 The handler ran while we waited
 ```
 
+## Dates as people write them
+
+[`the date`](../dictionary/date.function.md) is always in the American form, so a script can rely on it. To show a date as the person using your stack writes it, in their language and order, ask for the system's:
+
+```xtalk
+put the long system date
+```
+
+To have that for every date in a handler, set [`the useSystemDate`](../dictionary/useSystemDate.property.md) to true at its start.
+
 ## Moving things
 
 [`move`](../dictionary/move.command.md) slides an object to a point, or along a list of points, over a time:

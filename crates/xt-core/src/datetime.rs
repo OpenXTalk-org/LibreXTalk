@@ -65,6 +65,9 @@ pub enum Format {
     /// person's own language and order, which the host gives; this English
     /// format when it gives none.
     System(SystemForm),
+    /// `the english date` and its relatives: English also while the
+    /// useSystemDate is true (DAT-14).
+    English(SystemForm),
 }
 
 /// The date and time forms that have a system version (DAT-9).
@@ -90,6 +93,82 @@ impl SystemForm {
             SystemForm::LongTime => Format::LongTime,
         }
     }
+}
+
+impl Format {
+    /// DAT-14: this form as the person's system writes it, for those that
+    /// have a system version.
+    pub fn of_system(self) -> Format {
+        Format::System(match self {
+            Format::ShortDate => SystemForm::ShortDate,
+            Format::AbbrevDate => SystemForm::AbbrevDate,
+            Format::LongDate => SystemForm::LongDate,
+            Format::ShortTime => SystemForm::ShortTime,
+            Format::AbbrevTime => SystemForm::AbbrevTime,
+            Format::LongTime => SystemForm::LongTime,
+            other => return other,
+        })
+    }
+}
+
+/// How a system writes dates and times (DAT-9), as a host describes it with
+/// names and texts: a pattern for each form (`date.short`, `date.abbr`,
+/// `date.long`, `time.short`, `time.long`), with codes as `the dateFormat`
+/// has them, and the names, one a line (`date.months.abbr`,
+/// `date.months.long`, `date.days.abbr`, `date.days.long`, `time.halves`).
+/// `None` if the host doesn't say how this form is written.
+pub fn by_pattern<'a>(
+    utc: i64,
+    offset: i64,
+    form: SystemForm,
+    told: impl Fn(&str) -> Option<&'a str>,
+) -> Option<String> {
+    let pattern = told(match form {
+        SystemForm::ShortDate => "date.short",
+        SystemForm::AbbrevDate => "date.abbr",
+        SystemForm::LongDate => "date.long",
+        SystemForm::ShortTime | SystemForm::AbbrevTime => "time.short",
+        SystemForm::LongTime => "time.long",
+    })?;
+    let p = parts_of(utc + offset);
+    let day_of_week = weekday(days_from_civil(p.year, p.month, p.day));
+    let name = |list: &str, n: usize| told(list)?.lines().nth(n);
+    let number = |n: i64, short: bool| match short {
+        true => n.to_string(),
+        false => format!("{n:02}"),
+    };
+    let mut out = String::new();
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        if c != '%' {
+            out.push(c);
+            continue;
+        }
+        let mut code = chars.next()?;
+        let short = code == '#';
+        if short {
+            code = chars.next()?;
+        }
+        let month = (p.month - 1) as usize;
+        out.push_str(&match code {
+            'd' => number(p.day, short),
+            'm' => number(p.month, short),
+            'y' => number(p.year.rem_euclid(100), false),
+            'Y' => p.year.to_string(),
+            'H' => number(p.hour, short),
+            'I' => number((p.hour + 11) % 12 + 1, short),
+            'M' => number(p.minute, short),
+            'S' => number(p.second, short),
+            'b' => name("date.months.abbr", month)?.to_string(),
+            'B' => name("date.months.long", month)?.to_string(),
+            'a' => name("date.days.abbr", day_of_week - 1)?.to_string(),
+            'A' => name("date.days.long", day_of_week - 1)?.to_string(),
+            'p' => name("time.halves", usize::from(p.hour >= 12))?.to_string(),
+            '%' => "%".to_string(),
+            _ => return None,
+        });
+    }
+    Some(out)
 }
 
 /// DAT-10: the names of the months and days, one a line, as OpenXTalk
@@ -224,7 +303,9 @@ pub fn format(utc: i64, offset: i64, fmt: Format, twelve_hour: bool) -> String {
         ),
         Format::LongDate => format!("{day_name}, {month_name} {}, {}", p.day, p.year),
         // DAT-9: with no locale from the host, the English form.
-        Format::System(form) => format(utc, offset, form.english(), twelve_hour),
+        Format::System(form) | Format::English(form) => {
+            format(utc, offset, form.english(), twelve_hour)
+        }
         Format::ShortTime | Format::AbbrevTime => time(false),
         Format::LongTime => time(true),
         Format::InternetDate => {

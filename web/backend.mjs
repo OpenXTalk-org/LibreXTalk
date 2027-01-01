@@ -300,6 +300,8 @@ function describePart(part, originLeft, originTop) {
       // BTN-12: the key that clicks it, and the modifiers it needs.
       d.accelKey = String(props.accelkey ?? "");
       d.accelMods = String(props.accelmods ?? "");
+      // BTN-24
+      d.mnemonic = Number(props.mnemonic) || 0;
       d.autoHilite = props.autohilite === undefined ? true : isTrue(props.autohilite);
       break;
     }
@@ -499,9 +501,11 @@ function describePart(part, originLeft, originTop) {
       if (style === "roundrect") d.style.borderRadius = `${Number(props.roundradius ?? 15) || 0}px`;
       // A browser's own dashed border picks its own lengths, so a dashed
       // box or oval is drawn as SVG too (GRC-31), as is one whose line has
-      // a pattern.
+      // a pattern, and a round one without smooth edges (GRC-34), which CSS
+      // can't draw.
       const dashes = String(props.dashes ?? "").trim();
-      if ((dashes || lineTile) && !d.shape && !["line", "polygon", "curve", "regular"].includes(style) && !props.svgpath) {
+      const jagged = props.antialiased !== undefined && !isTrue(props.antialiased);
+      if ((dashes || lineTile || (jagged && ["oval", "roundrect"].includes(style))) && !d.shape && !["line", "polygon", "curve", "regular"].includes(style) && !props.svgpath) {
         d.style.border = "0";
         d.style.background = "";
         d.style.borderRadius = "";
@@ -597,6 +601,7 @@ function describePart(part, originLeft, originTop) {
         d.shape.join = d.shape.style === "box" ? "miter" : one(props.joinstyle, ["bevel", "miter"]);
         d.shape.miter = Number(props.miterlimit) || 10;
         d.shape.dashes = dashes.split(",").join(" ");
+        d.shape.jagged = jagged;
         // A path with neither line nor fill is filled as its line would be.
         const filling = fillTile ?? (d.shape.style === "path" && !fill && d.shape.width <= 0 ? lineTile : null);
         if (filling || lineTile) d.shape.tiles = { fill: filling, stroke: lineTile };
@@ -2824,6 +2829,8 @@ export function describeWindows(view) {
         title: w.title ?? "",
         top: isTrue(w.top),
         ...(isTrue(w.editing) ? { editing: true } : {}),
+        // WIN-57
+        ...(mode === "palette" && view?.hidePalettes ? { hides: isTrue(view.hidePalettes) } : {}),
         ...(Number(w.blendLevel) ? { opacity: 1 - Number(w.blendLevel) / 100 } : {}),
         ...(w.creating ? { creating: w.creating } : {}),
         ...(w.creatingStyle ? { creatingStyle: w.creatingStyle } : {}),
@@ -3145,6 +3152,7 @@ export function renderScreen(container, view, events) {
   const screen = doc.createElement("div");
   screen.className = "xt-screen";
   const size = { width: container.clientWidth, height: container.clientHeight - (minimized.length ? TASKBAR_HEIGHT : 0) };
+  setToolTipDelay(view?.toolTipDelay ?? 500);
   // The backdrop (BDR-1): a borderless layer behind every window, covering
   // what is behind the program, for a presentation or a kiosk. A click on
   // it goes to the current card as mouseDownInBackdrop and
@@ -4049,6 +4057,7 @@ function lineStyle(path, shape) {
 function buildShape(doc, el, shape) {
   const NS = "http://www.w3.org/2000/svg";
   const svg = doc.createElementNS(NS, "svg");
+  if (shape.jagged) svg.setAttribute("shape-rendering", "crispEdges");
   // GRD-5: gradients as patterns of their pictures, laid over the
   // graphic's box (a path's own numbers, or the box from 0,0).
   if (shape.gradientUrls) {
@@ -5524,6 +5533,7 @@ function buildWindow(doc, w, events, screenSize) {
     top: `${w.box.top}px`,
     width: `${w.box.width}px`,
   });
+  if (w.hides) frame.dataset.hide = "true";
   if (w.opacity !== undefined) frame.style.opacity = String(w.opacity); // PRT-19
 
   if (!w.decorations.frame) frame.classList.add("xt-frameless");
@@ -6248,7 +6258,7 @@ export function isNamedKey(key) {
   return typeof key === "string" && [...key].length > 1;
 }
 
-function isMacPlatform() {
+export function isMacPlatform() {
   return /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 }
 
@@ -7293,6 +7303,72 @@ export function partOpacity(d) {
   return (d.opacity ?? 1) * (d.enabled === false ? 0.5 : 1);
 }
 
+// TIP-2: the page shows tool tips itself, as a browser's own (an element's
+// title) come after a delay nobody can set.
+let toolTipDelay = 500;
+const toolTipDocs = new WeakSet();
+
+/** How long the mouse rests on a control before its tool tip, in
+ *  milliseconds; 0 for no tool tips. */
+export function setToolTipDelay(ms) {
+  toolTipDelay = Number.isFinite(Number(ms)) ? Math.max(0, Number(ms)) : 500;
+}
+
+function watchToolTips(doc) {
+  if (toolTipDocs.has(doc) || !doc.addEventListener) return;
+  toolTipDocs.add(doc);
+  let timer;
+  let tip = null;
+  let over = null;
+  let at = null;
+  const hide = () => {
+    clearTimeout(timer);
+    tip?.remove();
+    tip = null;
+  };
+  const show = () => {
+    // What is there now: it may have been drawn again meanwhile.
+    const el = doc.elementFromPoint(at.x, at.y)?.closest("[data-tool-tip]");
+    if (!el || el.dataset.toolTip !== over) return;
+    tip = doc.createElement("div");
+    tip.className = "xt-tool-tip";
+    tip.setAttribute("role", "tooltip");
+    tip.textContent = over;
+    Object.assign(tip.style, {
+      position: "fixed",
+      zIndex: "2147483647",
+      pointerEvents: "none",
+      whiteSpace: "pre-line",
+      maxWidth: "320px",
+      padding: "2px 6px",
+      font: "12px system-ui, sans-serif",
+      color: "CanvasText",
+      background: "Canvas",
+      border: "1px solid GrayText",
+      borderRadius: "3px",
+      boxShadow: "0 1px 4px rgba(0, 0, 0, 0.3)",
+    });
+    doc.body.append(tip);
+    // Below the pointer, or above it where there is no room.
+    const view = doc.defaultView;
+    const { width, height } = tip.getBoundingClientRect();
+    tip.style.left = `${Math.max(4, Math.min(at.x + 8, view.innerWidth - width - 4))}px`;
+    tip.style.top = `${at.y + 20 + height > view.innerHeight - 4 ? Math.max(4, at.y - height - 6) : at.y + 20}px`;
+  };
+  doc.addEventListener("pointermove", (e) => {
+    const text = e.pointerType === "touch" ? null : (e.target.closest?.("[data-tool-tip]")?.dataset.toolTip ?? null);
+    // One that shows stays while the mouse moves over the same control.
+    if (tip && text === over) return;
+    hide();
+    over = text;
+    at = { x: e.clientX, y: e.clientY };
+    // The mouse has to be still for that long, so each move starts again.
+    if (text && toolTipDelay > 0 && !e.buttons) timer = setTimeout(show, toolTipDelay);
+  }, true);
+  for (const type of ["pointerdown", "keydown", "wheel"]) doc.addEventListener(type, hide, { capture: true, passive: true });
+  doc.documentElement?.addEventListener("pointerleave", hide);
+}
+
 function build(doc, d, events) {
   const el = doc.createElement(d.tag);
   el.className = `xt-part xt-${d.kind}`;
@@ -7301,7 +7377,11 @@ function build(doc, d, events) {
   // Its name, for finding it (tests, styles); never shown.
   if (d.name) el.dataset.name = d.name;
   if (d.grabbed) el.dataset.grabbed = "true";
-  if (d.toolTip) el.title = d.toolTip;
+  if (d.toolTip) {
+    el.dataset.toolTip = d.toolTip;
+    el.setAttribute("aria-description", d.toolTip);
+    watchToolTips(doc);
+  }
   Object.assign(el.style, d.style, {
     left: `${d.box.left}px`,
     top: `${d.box.top}px`,
@@ -7378,11 +7458,11 @@ function build(doc, d, events) {
           }
           if (d.label) {
             const label = doc.createElement("span");
-            label.textContent = d.label;
+            label.append(...withMnemonic(doc, d));
             el.append(label);
           }
         } else {
-          el.textContent = d.label;
+          el.append(...withMnemonic(doc, d));
         }
         el.disabled = !d.enabled;
         if (d.buttonStyle) el.classList.add(`xt-bstyle-${d.buttonStyle}`);
@@ -7546,6 +7626,7 @@ function build(doc, d, events) {
     for (const f of [el, ...el.querySelectorAll("input, textarea, button, [tabindex]")]) f.tabIndex = -1;
   }
   if (!d.focusRing) el.classList.add("xt-no-focus-ring");
+  if (d.kind === "button" && mnemonicOf(d)) el.dataset.mnemonic = mnemonicOf(d).toLowerCase();
   // BTN-12: found by its key (findAccelButton).
   if (d.accelKey) {
     el.dataset.accelKey = d.accelKey;
@@ -8506,21 +8587,42 @@ function fieldExtras(doc, el, d) {
   }
 }
 
+/** The letter that clicks a button with Alt (BTN-24), if it has one: not on a
+ *  Mac, where Option types characters, as in OpenXTalk. */
+export const mnemonicOf = (d) => (isMacPlatform() || !(d.mnemonic > 0) ? "" : ([...(d.label ?? "")][d.mnemonic - 1] ?? "").trim());
+
+/** A button's label, its mnemonic underlined. */
+function withMnemonic(doc, d) {
+  if (!mnemonicOf(d)) return [doc.createTextNode(d.label)];
+  const chars = [...d.label];
+  const letter = doc.createElement("u");
+  letter.textContent = chars[d.mnemonic - 1];
+  const text = (from, to) => doc.createTextNode(chars.slice(from, to).join(""));
+  return [text(0, d.mnemonic - 1), letter, text(d.mnemonic)];
+}
+
 /**
  * BTN-12: the button on a card whose accelKey is this key, with exactly
  * its accelMods held (command, control, option or alt, shift; Command is
  * Control off a Mac, as for menu shortcuts), or null.
  */
 export function findAccelButton(root, e) {
-  const mac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
+  const mac = isMacPlatform();
   const held = new Set();
   if (mac ? e.metaKey : e.ctrlKey) held.add("command");
   if (mac && e.ctrlKey) held.add("control");
   if (e.altKey) held.add("option");
   if (e.shiftKey) held.add("shift");
   const key = String(e.key ?? "").toLowerCase();
+  const word = shortcutKey(e);
+  // BTN-24
+  if (!mac && e.altKey && held.size === 1) {
+    for (const b of root.querySelectorAll("[data-mnemonic]")) {
+      if (!b.hidden && !b.disabled && b.dataset.mnemonic === key) return b;
+    }
+  }
   for (const b of root.querySelectorAll("[data-accel-key]")) {
-    if (b.hidden || b.disabled || b.dataset.accelKey.toLowerCase() !== key) continue;
+    if (b.hidden || b.disabled || ![key, word].includes(b.dataset.accelKey.toLowerCase())) continue;
     const mods = new Set(
       b.dataset.accelMods
         .toLowerCase()
