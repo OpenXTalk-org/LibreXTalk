@@ -6543,13 +6543,30 @@ impl Interpreter {
                 };
                 let reference = self.pop()?;
                 let field = self.world.lookup_ref(&reference)?;
+                let one_line = kind == Some(ChunkKind::Line) && !has_to && point.is_none();
+                if one_line && self.world.get(field).map(|o| o.kind) == Some(ObjKind::Button) {
+                    let line = self.pop()?;
+                    self.select_button_line(field, line.trim())?;
+                    return Ok(Flow::Continue);
+                }
                 self.require_field(field)?;
                 let text = self.world.get_prop(field, "text")?;
                 let (a, b) = match kind {
                     None => (0, text.chars().count()),
                     Some(kind) => {
                         let to = if has_to { Some(self.pop()?) } else { None };
-                        let from = to_index(&self.pop()?)?;
+                        let from = self.pop()?;
+                        // SEL-22: `select line empty of field 1`, how
+                        // HyperCard stacks let go of a list's line.
+                        if one_line && from.trim().is_empty() {
+                            if self.is_list_field(field) {
+                                self.world.set_prop(field, "hilitedline", "")?;
+                            }
+                            self.selection = None;
+                            self.selection_seq += 1;
+                            return Ok(Flow::Continue);
+                        }
+                        let from = to_index(&from)?;
                         let to = match to {
                             Some(t) => to_index(&t)?,
                             None => from,
@@ -6585,6 +6602,20 @@ impl Interpreter {
                 self.select_text(field, a, b, point)?;
             }
             Op::SelectChunk { steps, point } => {
+                // `select last line of button 1` (SEL-23). An ordinal has
+                // no operand, so the object is on top of the stack.
+                if let ([(ChunkKind::Line, SelShape::Ordinal(o))], None) = (&steps[..], point) {
+                    let reference = self.pop()?;
+                    let object = self.world.lookup_ref(&reference)?;
+                    if self.world.get(object).map(|o| o.kind) == Some(ObjKind::Button) {
+                        let text = self.world.get_prop(object, "text")?;
+                        let lines = text.lines().count();
+                        let (line, _) = self.position_span(&Selector::Ordinal(*o), lines);
+                        self.select_button_line(object, &line.to_string())?;
+                        return Ok(Flow::Continue);
+                    }
+                    self.push(reference);
+                }
                 let Some((field, a, b)) = self.field_chunk(&steps, "")? else {
                     return Err(XtError::new(
                         "select: that chunk of the field does not exist",
@@ -11753,6 +11784,30 @@ impl Interpreter {
         // scripts lock messages to show a choice without acting on it.
         if !self.lock_messages && self.find_handler(button, "menuPick", None).is_some() {
             self.send_message_args(button, "menuPick", vec![Value::from(item.path)], true)?;
+        }
+        Ok(())
+    }
+
+    /// SEL-23: `select line 2 of button "Menu"`, as in HyperCard 2: the
+    /// popup shows that line, and nothing is sent, since nobody picked it.
+    /// 0 and empty choose no line.
+    fn select_button_line(&mut self, button: ObjId, line: &str) -> Result<(), XtError> {
+        let line = if line.is_empty() { 0 } else { to_index(line)? };
+        let items = menus::parse_menu(&self.world.get_prop(button, "text")?);
+        let label = if line == 0 {
+            String::new()
+        } else {
+            let item = items
+                .iter()
+                .find(|i| i.line as i64 == line && !i.separator)
+                .ok_or_else(|| XtError::new(format!("The menu has no item {line}")))?;
+            item.label.clone()
+        };
+        self.world
+            .set_prop(button, "menuhistory", &line.to_string())?;
+        let mode = self.world.get_prop(button, "menumode")?.to_lowercase();
+        if mode == "option" || mode == "combobox" {
+            self.world.set_prop(button, "label", &label)?;
         }
         Ok(())
     }

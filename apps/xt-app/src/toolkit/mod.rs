@@ -17,6 +17,8 @@ mod children;
 mod dialogs;
 #[cfg(target_os = "macos")]
 mod drag;
+#[cfg(target_os = "macos")]
+mod memory;
 #[cfg(not(target_os = "windows"))]
 mod menus;
 #[cfg(target_os = "macos")]

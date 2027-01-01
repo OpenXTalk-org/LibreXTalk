@@ -102,6 +102,7 @@ const NAMES: &[&str] = &[
     "isnumber",
     "seconds",
     "ticks",
+    "heapspace",
     "milliseconds",
     "microseconds",
     "long microseconds",
@@ -231,7 +232,7 @@ pub fn kind(name: &str) -> Option<crate::value::Kind> {
         "length" | "len" | "offset" | "wordoffset" | "itemoffset" | "lineoffset" | "byteoffset"
         | "codepointoffset" | "codeunitoffset" | "truewordoffset" | "segmentoffset"
         | "sentenceoffset" | "paragraphoffset" | "tokenoffset" | "chartonum" | "codepointtonum"
-        | "nativechartonum" | "paramcount" => Some(Kind::Integer),
+        | "nativechartonum" | "paramcount" | "heapspace" => Some(Kind::Integer),
         "isnumber" => Some(Kind::Boolean),
         _ => None,
     }
@@ -325,7 +326,13 @@ pub(crate) fn long_microseconds(now: std::time::Duration) -> String {
 pub fn takes_no_args(name: &str) -> bool {
     matches!(
         canonical_name(name).as_str(),
-        "seconds" | "ticks" | "milliseconds" | "microseconds" | "paramcount" | "params"
+        "seconds"
+            | "ticks"
+            | "milliseconds"
+            | "microseconds"
+            | "paramcount"
+            | "params"
+            | "heapspace"
     )
 }
 
@@ -886,6 +893,13 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
         "ticks" => {
             arity(name, args, 0, 0)?;
             Ok(((ctx.now.as_secs_f64() * 60.0) as u64).to_string())
+        }
+        // MHC-31: HyperCard's free memory, in bytes. Stacks ask whether
+        // there is enough for a picture or a sound, and there is: always
+        // the largest number HyperCard could have given.
+        "heapspace" => {
+            arity(name, args, 0, 0)?;
+            Ok(i32::MAX.to_string())
         }
         "milliseconds" => {
             arity(name, args, 0, 0)?;

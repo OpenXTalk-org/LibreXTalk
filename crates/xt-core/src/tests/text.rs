@@ -1786,3 +1786,65 @@ put the p of line 1 of field "F"
 "#;
     assert_eq!(with_refs(script), ["77"]);
 }
+
+// SEL-22: as HyperCard stacks let go of a list's line.
+#[test]
+fn selecting_an_empty_line_number_selects_nothing() {
+    let script = r#"
+create field "F"
+put "a" & return & "b" into field "F"
+select line 2 of field "F"
+put the selectedText
+select line empty of field "F"
+put "[" & the selectedText & "]"
+set the listBehavior of field "F" to true
+set the hilitedLine of field "F" to 2
+select line empty of field "F"
+put "[" & the hilitedLine of field "F" & "]"
+"#;
+    assert_eq!(run(script), ["b", "[]", "[]"]);
+}
+
+// SEL-23: a menu button's line, which shows without a menuPick.
+#[test]
+fn a_line_of_a_menu_button_can_be_selected() {
+    let script = r#"
+create button "P"
+set the style of button "P" to "menu"
+set the menuMode of button "P" to "option"
+put "a" & return & "b" & return & "c" into button "P"
+set the script of button "P" to "on menuPick x; put x; end menuPick"
+select line 2 of button "P"
+put the selectedText of button "P" && the label of button "P"
+select last line of button "P"
+put the selectedText of button "P" && word 2 of the selectedLine of button "P"
+select line 0 of button "P"
+put "[" & the selectedText of button "P" & "]"
+select the first line of button "P"
+select line empty of button "P"
+put "[" & the selectedLine of button "P" & "]"
+create field "F"
+put "one two" & return & "three" into field "F"
+select last line of field "F"
+put the selectedText
+select the first word of field "F"
+put the selectedText
+try
+select line 9 of button "P"
+catch tError
+put tError
+end try
+"#;
+    assert_eq!(
+        run(script),
+        [
+            "b b",
+            "c 3",
+            "[]",
+            "[]",
+            "three",
+            "one",
+            "The menu has no item 9"
+        ]
+    );
+}

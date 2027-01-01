@@ -3,9 +3,9 @@ name: hide
 type: command
 layer: object model
 status: built
-helpers: xtHideMenubar
+helpers: xtHideMenubar, xtHideGroups
 synonyms:
-rules: VFX-4, WIN-18, MHC-15, MNU-40
+rules: VFX-4, WIN-18, MHC-15, MNU-40, MHC-30
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -31,6 +31,8 @@ An effect after `with` is read and set aside for now: the object hides at once (
 HyperCard's palettes, `hide scroll window`, `tool window` (or `tools`), `pattern window` (or `patterns`), `fatbits`, `message watcher`, and `variable watcher`, are read and do nothing but warn: libreXTalk has no such palettes, and the rest of the script still runs (WIN-18). The message box is not one of them.
 
 `hide menubar` (or `hide the menubar`), from HyperCard 1.0, does nothing yet (MNU-40): in OpenXTalk it hides the menu bar on macOS only. It calls the standard library's `xtHideMenubar`, which a stack can handle.
+
+`hide groups`, from HyperCard 2, does nothing yet (MHC-30), as [`show groups`](show.command.md) doesn't; a stack can handle `xtHideGroups`.
 
 ## Examples
 

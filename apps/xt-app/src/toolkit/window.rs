@@ -19,6 +19,10 @@ enum Wake {
     #[cfg(not(target_os = "windows"))]
     Menu(String),
     Script(String),
+    /// The page's process ended: it crashed, or used too much memory
+    /// (STA-32).
+    #[cfg(target_os = "macos")]
+    PageEnded,
 }
 
 struct Desktop {
@@ -262,6 +266,19 @@ fn serve_page(
         .unwrap_or_else(|_| wry::http::Response::new(std::borrow::Cow::Borrowed(&[][..])))
 }
 
+/// Start this program anew, beside this one, which is about to end.
+#[cfg(target_os = "macos")]
+fn start_again() {
+    let started = std::env::current_exe().and_then(|program| {
+        std::process::Command::new(program)
+            .args(std::env::args_os().skip(1))
+            .spawn()
+    });
+    if let Err(e) = started {
+        eprintln!("xt-app: can't start again: {e}");
+    }
+}
+
 /// Open a window showing `html`, and pass on what happens until it closes.
 pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String> {
     let debug = std::env::var_os("XT_APP_DEBUG").is_some();
@@ -329,6 +346,14 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
             serve_page(request.uri().path(), page_bytes)
         })
         .with_url(page_url());
+    #[cfg(target_os = "macos")]
+    let builder = {
+        use wry::WebViewBuilderExtDarwin;
+        let proxy = event_loop.create_proxy();
+        builder.with_on_web_content_process_terminate_handler(move || {
+            let _ = proxy.send_event(Wake::PageEnded);
+        })
+    };
     let proxy = event_loop.create_proxy();
     let builder = builder.with_ipc_handler(move |request| {
         // XT_APP_DEBUG=1 shows what the page says, for checking a build.
@@ -354,6 +379,8 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     let webview = builder.build(&window);
     let webview = webview.map_err(|e| format!("can't start the web view: {e}"))?;
+    #[cfg(target_os = "macos")]
+    let memory = super::memory::Limit::start();
 
     #[cfg(not(target_os = "windows"))]
     {
@@ -455,7 +482,24 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
                     events.moved(placed, &page);
                 }
             }
+            // STA-32: nothing is left to save or to go on with, so the
+            // program starts again, or ends.
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(Wake::PageEnded) => {
+                let answered = desktop.show_alert(super::Alert {
+                    prompt: memory.ended_message(),
+                    buttons: vec!["Start Again".into(), "Quit".into()],
+                    field: None,
+                });
+                if answered.is_some_and(|a| a.button == 0) {
+                    start_again();
+                }
+                *control_flow = ControlFlow::Exit;
+            }
             Event::UserEvent(Wake::Message(body)) => {
+                // The page has a process by the time it says something.
+                #[cfg(target_os = "macos")]
+                memory.follow(&webview);
                 events.message(&body, &mut desktop, &page);
                 if std::mem::take(&mut desktop.print) {
                     if let Err(e) = webview.print() {

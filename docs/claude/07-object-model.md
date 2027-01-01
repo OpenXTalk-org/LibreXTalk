@@ -103,6 +103,9 @@
   SEL-18 (observed): `the selectedButton of [card | background] family n` is `card button 3` or `bkgnd button 2` (`xtSelectedButton` in `stdlib/cards.xt`); without a layer it is the card's.
   SEL-19 (from its Dictionary; only the empty answer observed): `the selectedImage` is the image the select tool or lasso chose something in.
   SEL-21 (2026-12-26, from LiveCode's Dictionary): `the selectedLoc` and `the foundLoc` are the top left of the first character, in the card's coordinates; the page measures it (`measurechar` in the `measure` request), and without one it is estimated.
+  SEL-22 (2026-12-31, from Apple's New Features stack): an empty line number, `select line empty of field 1`, selects nothing, and a list field lets go of its line.
+  SEL-23 (2026-12-31, same stack): `select line n of <menu button>`, `select last line of` it: sets its menuHistory (and an option menu's label) without a `menuPick`; 0 and empty choose no line.
+  SEL-24 (2026-12-31, same stack): `the selectedButton of family 1 of <card>`; on another card, the answer names it.
   EVT-26 (2026-12-26): `the mouseColor` is a snapshot of the one pixel under the pointer on the current card; empty off the card.
   TXT-9 (2026-12-26, from LiveCode's Dictionary): a field's `formattedText` has a return at each row's end and two for a real one, laid out by the page (`measurelines`); setting it unwraps. Not yet: a chunk's, and list bullets.
 - **Drag and drop (built 2026-11-29, DRG-1, DRG-2), names as remembered from LiveCode:**

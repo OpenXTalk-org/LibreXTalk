@@ -3660,6 +3660,24 @@ impl Parser {
                     point,
                 })))
             }
+            // `select last line of button 1`, `select the first word of
+            // field 1` (SEL-23). A chunk of anything else may name an
+            // object, so it goes on below.
+            "select"
+                if {
+                    let at = 1 + usize::from(self.is_word_at(1, "the"));
+                    self.ordinal_at(at).is_some() && self.chunk_kind_at(at + 1).is_some()
+                } && !defines_command(&self.tokens, "select") =>
+            {
+                self.pos += 1;
+                match self.try_field_chunk()? {
+                    Some(target) => Ok(StmtKind::SelectChunk {
+                        target,
+                        point: None,
+                    }),
+                    None => Ok(StmtKind::SelectObjects(self.parse_objects()?)),
+                }
+            }
             // `select button 1 and button 2` (SEL-8), unless the script has
             // its own `on select`.
             "select" if !self.is_line_end_at(1) && !defines_command(&self.tokens, "select") => {
@@ -4083,6 +4101,20 @@ impl Parser {
                         "xtShowMenubar"
                     } else {
                         "xtHideMenubar"
+                    };
+                    return Ok(StmtKind::Call {
+                        name: name.to_string(),
+                        args: Vec::new(),
+                    });
+                }
+                // MHC-30: `show groups`, `hide groups`: stand-ins too.
+                if self.is_word("groups") && (self.is_line_end_at(1) || self.is_word_at(1, "else"))
+                {
+                    self.pos += 1;
+                    let name = if word == "show" {
+                        "xtShowGroups"
+                    } else {
+                        "xtHideGroups"
                     };
                     return Ok(StmtKind::Call {
                         name: name.to_string(),
@@ -8226,9 +8258,19 @@ impl Parser {
             if self.is_word_at(family, "family") {
                 self.pos += family + 1;
                 let number = self.parse_primary()?;
+                let layer = Expr::Literal(prefix.unwrap_or("card").to_string());
+                let mut args = vec![layer, number];
+                // SEL-24: `... of this card`, `... of card 2`.
+                if self.is_word("of") {
+                    self.pos += 1;
+                    args.push(Expr::Prop {
+                        name: "long id".to_string(),
+                        of: self.parse_object_operand()?,
+                    });
+                }
                 return Ok(Expr::Call {
                     name: "xtSelectedButton".to_string(),
-                    args: vec![Expr::Literal(prefix.unwrap_or("card").to_string()), number],
+                    args,
                 });
             }
         }

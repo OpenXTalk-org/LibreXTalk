@@ -43,6 +43,8 @@ muda = { version = "=0.21.2", default-features = false, features = ["gtk3"] }
 # already has them.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "=0.6.5"
+# How much memory the page uses, and ending it (STA-32).
+libc = "0.2"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
   "std", "NSScreen", "NSAlert", "NSApplication", "NSButton", "NSColor", "NSControl",
   "NSCursor", "NSEvent", "NSGraphics", "NSImage", "NSImageView",
