@@ -463,9 +463,9 @@ fn fix_ids(stack: &mut PartNode, notes: &mut Vec<String>) {
 /// The property that says which of libreXTalk's parts a control is (OXT-33).
 const PART_KIND: &str = "xtpartkind";
 
-/// Data grids that libreXTalk runs itself (DGR-1): those whose rows are all
-/// as high, forms with their row template in the file, and tables with
-/// columns. They become the standard library's `dataGrid`, with everything
+/// Data grids that libreXTalk runs itself (DGR-1): forms with their row
+/// template in the file, whose rows may differ in height (DGR-16), and
+/// tables with columns. They become the standard library's `dataGrid`, with everything
 /// they had.
 fn live_grids(stack: &mut PartNode, notes: &mut Vec<String>) {
     fn stacks(stack: &PartNode, names: &mut Vec<String>) {
@@ -501,7 +501,6 @@ fn live_grids(stack: &mut PartNode, notes: &mut Vec<String>) {
         };
         text("control type") == "data grid"
             && runs
-            && text("fixed row height") != "false"
             && holds(group, "dgListMask").is_some_and(|mask| holds(&mask, "dgList").is_some())
     }
     fn walk(node: &mut PartNode, stacks: &[String], count: &mut usize) {
@@ -3372,8 +3371,9 @@ mod picture_tests {
 mod scrollbar_tests {
     use super::*;
 
-    /// A form is live only when its template's stack is in the file and its
-    /// rows are all as high (DGR-1); any other grid is left for GRD-1.
+    /// A form is live only when its template's stack is in the file (DGR-1),
+    /// whether its rows are all as high or not (DGR-16); any other grid is
+    /// left for GRD-1.
     #[test]
     fn a_data_grid_form_becomes_the_data_grid_part() {
         let node = |kind: &str, name: &str, children: Vec<PartNode>| PartNode {
@@ -3411,7 +3411,7 @@ mod scrollbar_tests {
         // A table needs columns, not a template.
         assert_eq!(kind_of("Elsewhere", "table", "true"), live);
         assert_eq!(kind_of("Data Grid Templates 1", "", "true"), (None, 0));
-        assert_eq!(kind_of("Data Grid Templates 1", "form", "false"), (None, 0));
+        assert_eq!(kind_of("Data Grid Templates 1", "form", "false"), live);
     }
 
     #[test]

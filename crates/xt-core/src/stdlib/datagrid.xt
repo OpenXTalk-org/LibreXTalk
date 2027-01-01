@@ -23,6 +23,11 @@ part dataGrid plural dataGrids extends group
   -- How high a row is, once asked for.
   local sHigh
 
+  -- Rows of different heights (DGR-16): the height of each record's row, by
+  -- index, once it was laid out; and where each line's row starts, counted
+  -- from the first, with one more for the end. Empty when it is out of date.
+  local sHeights, sTops
+
   -- The cell being edited: its "field", "cell", "index", and "column"
   -- (DGR-14).
   local sEdit
@@ -76,6 +81,92 @@ part dataGrid plural dataGrids extends group
     return tHeight
   end xtRowHeight
 
+  -- Only a form's rows may differ, as in LiveCode (DGR-16).
+  private function xtVaries
+    return the dgProps["fixed row height"] of me is false and not xtIsTable()
+  end xtVaries
+
+  -- A row not laid out yet counts as high as the template.
+  private command xtFindTops
+    local tTop, tLine, tUsual
+    if sTops is not empty then exit xtFindTops
+    put xtRowHeight() into tUsual
+    put 0 into tTop
+    put 1 into tLine
+    repeat for each item tIndex in xtOrder()
+      put tTop into sTops[tLine]
+      add 1 to tLine
+      if sHeights[tIndex] is empty then add tUsual to tTop
+      else add sHeights[tIndex] to tTop
+    end repeat
+    put tTop into sTops[tLine]
+  end xtFindTops
+
+  -- Where a line's row starts, from the top of the first; that of the line
+  -- after the last is how high all of them are.
+  private function xtTopOf pLine
+    if not xtVaries() then return (pLine - 1) * xtRowHeight()
+    xtFindTops
+    return sTops[pLine]
+  end xtTopOf
+
+  private function xtAllHigh
+    return xtTopOf(xtCount() + 1)
+  end xtAllHigh
+
+  -- The line whose row is at this distance from the top of the first.
+  private function xtLineAt pFrom
+    local tLow, tHigh, tMiddle
+    if not xtVaries() then return pFrom div xtRowHeight() + 1
+    xtFindTops
+    put 1 into tLow
+    put max(1, xtCount()) into tHigh
+    repeat while tLow < tHigh
+      put (tLow + tHigh + 1) div 2 into tMiddle
+      if sTops[tMiddle] <= pFrom then put tMiddle into tLow
+      else put tMiddle - 1 into tHigh
+    end repeat
+    return tLow
+  end xtLineAt
+
+  -- After its script laid a row out: true if it is higher or lower than
+  -- was thought.
+  private function xtMeasure pRow, pIndex
+    local tHeight, tBefore
+    put max(1, the height of pRow) into tHeight
+    put sHeights[pIndex] into tBefore
+    if tBefore is empty then put xtRowHeight() into tBefore
+    put tHeight into sHeights[pIndex]
+    if tHeight is tBefore then return false
+    put empty into sTops
+    return true
+  end xtMeasure
+
+  -- Every row laid out once, in one not in use: for a script that asks how
+  -- high they all are.
+  private command xtMeasureAll
+    local tRow, tLine
+    if not xtVaries() then exit xtMeasureAll
+    lock screen
+    put 0 into tLine
+    repeat for each item tIndex in xtOrder()
+      add 1 to tLine
+      if sHeights[tIndex] is not empty then next repeat
+      if tRow is empty then put xtSpareRow(xtList(), empty) into tRow
+      if tRow is empty then exit repeat
+      xtPlaceRow tRow, tIndex, tLine, 0, true
+      get xtMeasure(tRow, tIndex)
+    end repeat
+    if tRow is not empty then
+      delete variable sShows[tRow]
+      hide tRow
+      put tRow & return after sFree
+      xtPlaceList
+      xtShow false
+    end if
+    unlock screen
+  end xtMeasureAll
+
   -- Everything of the original's that this one doesn't need to draw.
   private command xtHideOthers
     repeat for each item tName in "dgAlternatingRowsMask,dgHeaderComponents,dgHorizontalComponents,dgScrollbar,dgTrackDragDrop,dgEventCatcher"
@@ -108,6 +199,7 @@ part dataGrid plural dataGrids extends group
     put empty into sFree
     put empty into sShows
     put empty into sHigh
+    put empty into sHeights
     xtHideOthers
     xtPlace
     xtShow true
@@ -116,6 +208,8 @@ part dataGrid plural dataGrids extends group
 
   command RefreshList
     lock screen
+    -- Any record, or the grid's width, may have changed.
+    put empty into sHeights
     xtPlace
     xtShow true
     unlock screen
@@ -140,11 +234,22 @@ part dataGrid plural dataGrids extends group
     if the scrollbarWidth of tMask is not tBar then set the scrollbarWidth of tMask to tBar
     subtract the scrollbarWidth of tMask from tWide
     set the lockLoc of tList to true
+    put empty into sTops
     -- The list starts where the scrolling group does.
-    put item 2 of tRect + max(1, xtCount() * xtRowHeight()) into item 4 of tRect
+    put item 2 of tRect + max(1, xtAllHigh()) into item 4 of tRect
     put tWide into item 3 of tRect
     if the rect of tList is not tRect then set the rect of tList to tRect
   end xtPlace
+
+  -- The list as high as its rows turned out to be.
+  private command xtPlaceList
+    local tList, tHigh
+    put xtList() into tList
+    put max(1, xtAllHigh()) into tHigh
+    if the height of tList is not tHigh then
+      set the rect of tList to the left of tList, the top of tList, the right of tList, the top of tList + tHigh
+    end if
+  end xtPlaceList
 
   on scrollbarDrag
     if the long id of the target is not xtMask() then pass scrollbarDrag
@@ -158,13 +263,16 @@ part dataGrid plural dataGrids extends group
   -- already are filled again.
   private command xtShow pAgain
     local tTop, tHeight, tHigh, tFirst, tLast, tOrder, tWanted, tIndex, tRow, tList, tNew
+    local tFrom, tVaries, tChanged, tBefore, tAbove, tCount, tLine
     put xtList() into tList
     put xtRowHeight() into tHeight
     put the vScroll of xtMask() into tTop
     put the height of xtMask() into tHigh
     put xtOrder() into tOrder
-    put tTop div tHeight + 1 into tFirst
-    put min(the number of items of tOrder, (tTop + tHigh - 1) div tHeight + 1) into tLast
+    put xtVaries() into tVaries
+    put the number of items of tOrder into tCount
+    put xtLineAt(tTop) into tFirst
+    put min(tCount, xtLineAt(tTop + tHigh - 1)) into tLast
     lock screen
     repeat with i = tFirst to tLast
       put true into tWanted[item i of tOrder]
@@ -178,8 +286,14 @@ part dataGrid plural dataGrids extends group
       end if
     end repeat
     if pAgain then put empty into sShows
-    repeat with i = tFirst to tLast
-      put item i of tOrder into tIndex
+    -- Rows of different heights say how high they are only once they are
+    -- laid out, so there may be room for more than was thought.
+    put xtTopOf(tFirst) into tFrom
+    put 0 into tAbove
+    put false into tChanged
+    put tFirst into tLine
+    repeat while tLine <= tLast or (tVaries and tLine <= tCount and tFrom < tTop + tAbove + tHigh)
+      put item tLine of tOrder into tIndex
       put sRows[tIndex] into tRow
       put pAgain into tNew
       if tRow is empty then
@@ -189,8 +303,26 @@ part dataGrid plural dataGrids extends group
         delete variable sShows[tRow]
         put tRow into sRows[tIndex]
       end if
-      xtPlaceRow tRow, tIndex, i, tNew
+      xtPlaceRow tRow, tIndex, tLine, tFrom, tNew
+      if tVaries then
+        put sHeights[tIndex] into tBefore
+        if tNew and xtMeasure(tRow, tIndex) then
+          put true into tChanged
+          -- A first row that starts above the view keeps its end in place,
+          -- or scrolling up would jump.
+          if tBefore is empty then put tHeight into tBefore
+          if tLine is tFirst and tFrom < tTop then put sHeights[tIndex] - tBefore into tAbove
+        end if
+        add sHeights[tIndex] to tFrom
+      else
+        add tHeight to tFrom
+      end if
+      add 1 to tLine
     end repeat
+    if tChanged then
+      xtPlaceList
+      if tAbove is not 0 then set the vScroll of xtMask() to max(0, tTop + tAbove)
+    end if
     xtSpareRows tList, tHigh div tHeight + 2
     if pAgain then xtWiden tList
     repeat for each line tRow in sFree
@@ -263,14 +395,14 @@ part dataGrid plural dataGrids extends group
     return the long id of tRow
   end xtNewRow
 
-  -- A row at its place; filled by its own script if its record is new to it
+  -- A row at its place, pTop below the first one's; filled by its own script if its record is new to it
   -- or may have changed. FillInData comes first, then LayoutControl, so the
   -- layout can depend on what is shown.
-  private command xtPlaceRow pRow, pIndex, pLine, pFill
+  private command xtPlaceRow pRow, pIndex, pLine, pTop, pFill
     local tRect, tHeight
     put xtRowHeight() into tHeight
     put the rect of xtList() into tRect
-    add (pLine - 1) * tHeight to item 2 of tRect
+    add pTop to item 2 of tRect
     put item 2 of tRect + tHeight into item 4 of tRect
     if the topLeft of pRow is not item 1 to 2 of tRect then set the topLeft of pRow to item 1 to 2 of tRect
     if the dgLine of pRow is not pLine then set the dgLine of pRow to pLine
@@ -283,6 +415,8 @@ part dataGrid plural dataGrids extends group
       set the dgControl of pRow to the long id of me
       dispatch "FillInData" to pRow with xtRecord(pIndex)
       dispatch "LayoutControl" to pRow with tRect
+      -- A group that fits its parts may have moved as they did.
+      if xtVaries() and the topLeft of pRow is not item 1 to 2 of tRect then set the topLeft of pRow to item 1 to 2 of tRect
     end if
     if pFill or (the dgHilite of pRow is not (pIndex is among the items of sHilited)) then xtHiliteRow pRow, pIndex is among the items of sHilited, pLine
     if not the visible of pRow then show pRow
@@ -566,6 +700,10 @@ part dataGrid plural dataGrids extends group
     repeat for each line tRow in the keys of sShows
       if sShows[tRow] is pIndex then delete variable sShows[tRow]
     end repeat
+    if sHeights[pIndex] is not empty and sRows[pIndex] is empty then
+      delete variable sHeights[pIndex]
+      put empty into sTops
+    end if
   end xtForget
 
   command SetDataOfLine pLine, pKey, pValue
@@ -649,7 +787,12 @@ part dataGrid plural dataGrids extends group
     xtForget pIndex
     if sRows[pIndex] is empty then exit RefreshIndex
     lock screen
-    xtPlaceRow sRows[pIndex], pIndex, xtLineOf(pIndex), true
+    xtPlaceRow sRows[pIndex], pIndex, xtLineOf(pIndex), xtTopOf(xtLineOf(pIndex)), true
+    if xtVaries() and xtMeasure(sRows[pIndex], pIndex) then
+      xtPlaceList
+      xtKeepScroll
+      xtShow false
+    end if
     unlock screen
   end RefreshIndex
 
@@ -850,11 +993,12 @@ part dataGrid plural dataGrids extends group
   end dgHScroll
 
   getProp dgFormattedHeight
-    return xtCount() * xtRowHeight()
+    xtMeasureAll
+    return xtAllHigh()
   end dgFormattedHeight
 
   private function xtMostScroll
-    return max(0, xtCount() * xtRowHeight() - the height of me)
+    return max(0, xtAllHigh() - the height of me)
   end xtMostScroll
 
   private command xtKeepScroll
@@ -866,8 +1010,8 @@ part dataGrid plural dataGrids extends group
     local tRect
     if xtIndexAt(pLine) is empty then return empty
     put the rect of xtList() into tRect
-    add (pLine - 1) * xtRowHeight() - the vScroll of xtMask() to item 2 of tRect
-    put item 2 of tRect + xtRowHeight() into item 4 of tRect
+    add xtTopOf(pLine) - the vScroll of xtMask() to item 2 of tRect
+    put item 2 of tRect + xtTopOf(pLine + 1) - xtTopOf(pLine) into item 4 of tRect
     return tRect
   end dgRectOfLine
 
@@ -877,8 +1021,8 @@ part dataGrid plural dataGrids extends group
 
   getProp dgVisibleLines
     local tFirst
-    put the vScroll of xtMask() div xtRowHeight() + 1 into tFirst
-    return tFirst & comma & min(xtCount(), (the vScroll of xtMask() + the height of me - 1) div xtRowHeight() + 1)
+    put xtLineAt(the vScroll of xtMask()) into tFirst
+    return tFirst & comma & min(xtCount(), xtLineAt(the vScroll of xtMask() + the height of me - 1))
   end dgVisibleLines
 
   getProp dgDataControlOfIndex[pIndex]
@@ -890,15 +1034,21 @@ part dataGrid plural dataGrids extends group
   end dgDataControlOfLine
 
   command ScrollLineIntoView pLine
-    local tTop
+    local tTop, tEnd
     if xtIndexAt(pLine) is empty then exit ScrollLineIntoView
-    put (pLine - 1) * xtRowHeight() into tTop
-    if tTop < the vScroll of xtMask() then
-      set the dgVScroll of me to tTop
-    else if tTop + xtRowHeight() > the vScroll of xtMask() + the height of me then
-      -- A row higher than the grid shows its top.
-      set the dgVScroll of me to min(tTop, tTop + xtRowHeight() - the height of me)
-    end if
+    -- Rows seen for the first time may be higher than was thought, and move
+    -- the line; a second look puts that right.
+    repeat 3
+      put xtTopOf(pLine) into tTop
+      put xtTopOf(pLine + 1) into tEnd
+      if tTop < the vScroll of xtMask() then
+        set the dgVScroll of me to tTop
+      else if tEnd > the vScroll of xtMask() + the height of me then
+        -- A row higher than the grid shows its top.
+        set the dgVScroll of me to min(tTop, tEnd - the height of me)
+      end if
+      if tTop is xtTopOf(pLine) and tEnd is xtTopOf(pLine + 1) then exit repeat
+    end repeat
   end ScrollLineIntoView
 
   command ScrollIndexIntoView pIndex

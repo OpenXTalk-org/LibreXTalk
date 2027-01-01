@@ -344,7 +344,7 @@
   A form grid, which names no columns, gets a column a key of its rows, sorted; the import notes both.
   Its "Data Grid Templates" substack comes in as an ordinary stack.
   Where the data lives was observed in a grid made and saved in OXT-Beyond 0.2.7 (2026-12-10), reading only its custom properties, never the data grid library's scripts.
-  **DGR-1 to DGR-9 (built 2027-01-01, maintainer: a stand-in, faster than the original, scripts unchanged):** a form grid whose row template's stack is in the file, with rows of one height, comes in as the `dataGrid` part (`stdlib/datagrid.xt`, `live_grids` in `oxt.rs`) and a note; any other grid as GRD-1 says.
+  **DGR-1 to DGR-9 (built 2027-01-01, maintainer: a stand-in, faster than the original, scripts unchanged):** a form grid whose row template's stack is in the file comes in as the `dataGrid` part (`stdlib/datagrid.xt`, `live_grids` in `oxt.rs`) and a note; any other grid as GRD-1 says.
   Rows are made only for the records in view and a spare ahead, kept filled when out of view (DGR-6), as high as the template really is.
   A script choosing a line scrolls it into view and sends no `selectionChanged` (DGR-7); the scrollbars follow `show vscrollbar` and `show hscrollbar` (DGR-8); `dgText` is a line a record (DGR-9).
   `docs/design/datagrid.md` has what was observed and measured.
@@ -356,7 +356,10 @@
   Cells are compared exactly before one is set, so a change of case, or of `3.00` to `3`, shows.
   DGR-13: a column's edge in the header is dragged, within the column's least and greatest width, unless `dgColumnIsResizable` is false.
   DGR-14: a double-click or `EditCell` opens a field over the cell; Return, Tab (on to the next cell), or leaving it keeps the text, Escape doesn't; `CloseFieldEditor` may return "cancel"; a cell's own `EditValue` may edit in another way.
-  A table with columns is imported live, without its white background, whatever its template; grids with rows of different heights, and forms whose template isn't in the file, are still GRD-1's table field.
+  A table with columns is imported live, without its white background, whatever its template; forms whose template isn't in the file are still GRD-1's table field.
+  DGR-16 (2027-01-01, from LiveCode's lesson on forms with variable line heights): with `fixed row height` false, each row of a form is as high as its `LayoutControl` leaves it; a table's rows stay alike, as in LiveCode.
+  A row counts as high as the template until it is first laid out, so opening 5,000 is as fast as before (27 ms); rows that turn out higher while scrolling up don't make the view jump.
+  `dgFormattedHeight` lays out every row not seen yet, to be exact (0.9 s for 5,000, once).
 - **Commands**: `create button "OK" [in card 2]` (reference in `it`), `delete button 1` (cannot delete the last card, the last stack, or a background cards use), `go [to] card 2 | next | previous | first | last | stack "x"` (sends `closeCard` then `openCard`), `send <message> to <object>` (waits for the handler), `pass <message>`, `show`/`hide`, `set the <prop> of <object> to <value>`.
 - **Scripts**: `set the script of <object> to "<handlers>"` compiles at once, handlers only, errors reported at the `set`. Script text can use `;` as newline. Quotes inside a script string need the `quote` constant, which is clumsy (a better syntax is planned).
 - **Message path** (objects only): control, groups, card, the card's background, stack, then engine-level handlers.

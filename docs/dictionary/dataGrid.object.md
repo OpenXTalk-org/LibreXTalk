@@ -4,14 +4,14 @@ type: object
 layer: standard library
 status: partial
 synonyms: dataGrids
-rules: DGR-1, DGR-2, DGR-3, DGR-4, DGR-5, DGR-6, DGR-7, DGR-8, DGR-9, DGR-10, DGR-11, DGR-12, DGR-13, DGR-14, DGR-15
+rules: DGR-1, DGR-2, DGR-3, DGR-4, DGR-5, DGR-6, DGR-7, DGR-8, DGR-9, DGR-10, DGR-11, DGR-12, DGR-13, DGR-14, DGR-15, DGR-16
 compat: LiveCode, OpenXTalk (the DataGrid)
 platforms: all
 ---
 
 # dataGrid
 
-A list of records, each shown by a copy of a group you design: a stand-in for LiveCode's DataGrid. A grid is a form, whose rows are all as high, or a table of columns.
+A list of records, each shown by a copy of a group you design: a stand-in for LiveCode's DataGrid. A grid is a form, whose rows may differ in height, or a table of columns.
 
 ## Syntax
 
@@ -24,11 +24,12 @@ the dgHilitedLine of <grid>
 
 ## Description
 
-A stack from LiveCode or OpenXTalk opens with its grids live, their scripts and templates unchanged, if all rows have one height and, for a form, the row template is in the same file. Any other grid comes in as a table field holding its data.
+A stack from LiveCode or OpenXTalk opens with its grids live, their scripts and templates unchanged, if, for a form, the row template is in the same file. Any other grid comes in as a table field holding its data.
 
 Only the rows in view are made, and they are used again on scrolling, so a grid of thousands of records opens as fast as a short one (DGR-3). A row's script gets:
 
 - `FillInData` with the record, to fill its controls, and `LayoutControl` with its rect, to place them (DGR-4). Coming back into view unchanged, it isn't filled again (DGR-6).
+- With `dgProp["fixed row height"]` false, a form's row is as high as `LayoutControl` leaves it, so one with more text can be higher (DGR-16).
 - `dgHilite`, a property set to true or false as it is chosen or not.
 - In it, `the dgLine of me` is its place, `the dgIndex of me` its record, and `the dgControl of me` the grid.
 
