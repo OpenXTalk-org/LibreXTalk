@@ -283,6 +283,7 @@ REC-3: `record sound <name>`, ours, makes an audioClip; `stop recording` or `set
 REC-4: the person is asked for the microphone (maintainer, 2026-12-31: on all platforms): by macOS (`NSMicrophoneUsageDescription` in the app's Info.plist), by the browser, by the page in the app on other systems, and by `xt` at the terminal; no is an outcome in `the result`, not an error.
 REC-5: `the recordLoudness`, 0 to 100, is the loudest sample just now.
 REC-6: what records: `AVAudioRecorder` on macOS, else `arecord`, `parecord`, `pw-record`; the page takes the samples themselves, with the browser's telephone filters off; the WAV file is made plain again (`tidy_wav`), as a stopped program may not finish its sizes.
+Tried on the maintainer's Mac (macOS 15.8.5, 2027-01-01, with their permission): 3.16 seconds at 44.1 kHz and 16 bits, with a loudness, and nothing left in the temporary folder.
 REC-7: `answer record` is an ordinary `answer` with Voice, Music, and Stereo, in the standard library, so every host has it.
 Not built: Windows.
 

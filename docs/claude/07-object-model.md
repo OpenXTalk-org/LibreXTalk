@@ -112,7 +112,7 @@
   EDT-2 (maintainer, 2026-12-31, from OpenXTalk's Dictionary): `the editBackground` is each stack's (with none named, the current one's), never saved; while true, parts made or pasted with no owner named go on the card's first background, or its first group, or the card when it has neither.
   EDT-1, now built: `start editing <group>` chooses that group, on cards that have it; `stop editing` ends it.
   EDT-3 (maintainer, 2027-01-01: isolated editing, for scrolling groups too): meanwhile the view gives the group's parts as the card's own, so nothing clips or scrolls them, and only they can be selected; what was selected outside is let go, and the page outlines the group's rect (`editRect`); `export snapshot` still draws the whole card; the group's fonts and colors stay, unlike OXT's.
-  EDT-4: the objects' menu has Edit Group and Stop Editing Group.
+  EDT-4: the objects' menu has Edit Group and, first of all while one is edited, Stop Editing Group.
   EVT-26 (2026-12-26): `the mouseColor` is a snapshot of the one pixel under the pointer on the current card; empty off the card.
   TXT-9 (2026-12-26, from LiveCode's Dictionary): a field's `formattedText` has a return at each row's end and two for a real one, laid out by the page (`measurelines`); setting it unwraps. Not yet: a chunk's, and list bullets.
 - **Drag and drop (built 2026-11-29, DRG-1, DRG-2), names as remembered from LiveCode:**

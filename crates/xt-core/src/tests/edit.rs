@@ -2253,24 +2253,24 @@ create button "In" in group "G"
 choose pointer tool
 select group "G"
 xtObjectMenu
-put the last line of the text of button "Items" of stack "Object Menu"
+put ("Edit Group" is among the lines of the text of button "Items" of stack "Object Menu") && line 1 of the text of button "Items" of stack "Object Menu"
 xtPickObjectMenu "Edit Group"
 put the editBackground of this stack && (the selectedObjects is empty)
 select button "In"
 xtObjectMenu
-put the last line of the text of button "Items" of stack "Object Menu"
+put ("Edit Group" is among the lines of the text of button "Items" of stack "Object Menu") && line 1 of the text of button "Items" of stack "Object Menu"
 xtPickObjectMenu "Stop Editing Group"
 put the editBackground of this stack
 xtObjectMenu
-put the last line of the text of button "Items" of stack "Object Menu""#);
+put ("Edit Group" is among the lines of the text of button "Items" of stack "Object Menu") && line 1 of the text of button "Items" of stack "Object Menu""#);
     assert_eq!(
         out,
         [
-            "Edit Group",
+            "true Edit Script",
             "true true",
-            "Stop Editing Group",
+            "false Stop Editing Group",
             "false",
-            "(No Editing Handles"
+            "false Edit Script",
         ]
     );
 }
