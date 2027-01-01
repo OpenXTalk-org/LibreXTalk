@@ -43,7 +43,7 @@ Only the rows in view are made, and they are used again on scrolling, so a grid 
 | Sorting | `dgProp["sort by column"]`, `SortByColumn`, `SortDataByKey` |
 | Settings | `dgProp["row template"]`, `["show vscrollbar"]`, `["show hscrollbar"]`, and the others |
 
-Commands go to the grid: `dispatch "AddData" to group "G" with tRecord`. In a row's script they can be called by name. Choosing a line by hand sends the grid `selectionChanged`; a script choosing one scrolls it into view and sends nothing (DGR-7). `dgText` has a line a record, with tabs between its values (DGR-9). What isn't built says so (DGR-5).
+Commands go to the grid: `dispatch "AddData" to group "G" with tRecord`. In a row's script they can be called by name. Choosing a line by hand sends the grid `selectionChanged`, which its card or stack may handle, with `the target` the grid; a script choosing one scrolls it into view and sends nothing (DGR-7). `dgText` has a line a record, with tabs between its values (DGR-9). What isn't built says so (DGR-5).
 
 A table has the `style` `table` and a line for each column in `dgProp["columns"]`; `dgText[true]` names them from its first line if there are none. A click on a name in the header sorts by it, and another turns the order around. Each cell is a field, or a copy of the row template's control with the column's name, which gets `FillInData` with the value.
 

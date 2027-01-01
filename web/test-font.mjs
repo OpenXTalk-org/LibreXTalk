@@ -2,18 +2,10 @@
 // project: 100 units to the em, and every letter of `letters` a box as wide
 // as the em, which no other font's are.
 
-const words = (...list) => list.flatMap((n) => [(n >> 8) & 255, n & 255]);
+import { fontFile, nameTable, words } from "../tools/font-file.mjs";
 
 export function testFont(family, { first = 65, last = 90, weight = 400 } = {}) {
   const box = [...words(1, 0, 0, 100, 80, 3, 0), 1, 1, 1, 1, ...words(0, 0, 100, 0), ...words(0, 80, 0, -80), 0, 0];
-  const text = (s) => [...s].flatMap((c) => words(c.charCodeAt(0)));
-  const names = [[1, family], [2, "Regular"], [3, family], [4, family], [5, "Version 1"], [6, family.replace(/\W/g, "")]];
-  const records = [];
-  const strings = [];
-  for (const [number, s] of names) {
-    records.push(...words(3, 1, 0x409, number, s.length * 2, strings.length));
-    strings.push(...text(s));
-  }
   const count = last - first + 1;
   const tables = {
     "OS/2": [
@@ -29,23 +21,8 @@ export function testFont(family, { first = 65, last = 90, weight = 400 } = {}) {
     hmtx: words(100, 0, 100, 0),
     loca: words(0, 0, box.length / 2),
     maxp: words(1, 0, 2, 4, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0),
-    name: [...words(0, names.length, 6 + records.length), ...records, ...strings],
+    name: nameTable(family),
     post: [...words(3, 0, 0, 0, 0, 0), ...Array(20).fill(0)],
   };
-  const tags = Object.keys(tables);
-  const head = words(1, 0, tags.length, 128, 3, tags.length * 16 - 128);
-  const body = [];
-  const u32 = (n) => words(Math.floor(n / 65536), n % 65536);
-  const sum = (data) => {
-    let total = 0;
-    for (let i = 0; i < data.length; i += 4) total = (total + (((data[i] ?? 0) << 24) >>> 0) + ((data[i + 1] ?? 0) << 16) + ((data[i + 2] ?? 0) << 8) + (data[i + 3] ?? 0)) % 2 ** 32;
-    return total;
-  };
-  for (const tag of tags) {
-    const data = tables[tag];
-    head.push(...[...tag].map((c) => c.charCodeAt(0)), ...u32(sum(data)), ...u32(12 + 16 * tags.length + body.length), ...u32(data.length));
-    body.push(...data);
-    while (body.length % 4) body.push(0);
-  }
-  return Uint8Array.from([...head, ...body]);
+  return fontFile(tables);
 }

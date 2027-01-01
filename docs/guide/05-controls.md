@@ -190,6 +190,26 @@ Banana
 
 For another icon, set its `iconPath` to any SVG path.
 
+## Lists of records: data grids
+
+A [`dataGrid`](../dictionary/dataGrid.object.md) shows a list of records: as a table with columns, or as a form with a row you design. Stacks from OpenXTalk and LiveCode open with theirs working. To make a table, give it its text, with a tab between columns; `true` says the first line names them:
+
+```xtalk
+create dataGrid "Prices"
+set the dgProp["style"] of dataGrid "Prices" to "table"
+set the dgText[true] of dataGrid "Prices" to "Fruit" & tab & "Price" & return & "Cherry" & tab & "3.00" & return & "Apple" & tab & "0.40"
+set the dgColumnSortType["Price"] of dataGrid "Prices" to "numeric"
+set the dgProp["sort by column"] of dataGrid "Prices" to "Price"
+put the dgDataOfLine[1] of dataGrid "Prices" into tRecord
+put tRecord["Fruit"] && "is the cheapest, at" && tRecord["Price"]
+```
+
+```output
+Apple is the cheapest, at 0.40
+```
+
+A click on a column's name sorts by it, and a double-click on a cell edits it. Thousands of records open as fast as a few, since only the rows in view are made. The Tour's Data grids card shows a table and a form side by side.
+
 ## Scrollbars and graphics
 
 A scrollbar's [`thumbPosition`](../dictionary/thumbPosition.property.md) is its value, between its `startValue` and [`endValue`](../dictionary/endValue.property.md); dragging it sends `scrollbarDrag`.
@@ -315,7 +335,7 @@ The Gradients tab works the same way. Its second and third swatches fade the Too
 
 An icon goes only into a stack you can edit. Palettes, the ones that come with libreXTalk too, take none until you make them ordinary windows with `topLevel stack "Name"`.
 
-## Characters you can't type
+## The Image Library
 
 **Tools > Image Library** shows sets of pictures: the ones that come with libreXTalk, those in your open stacks, and libraries of your own. Double-click a picture to place it in the middle of the front stack, drag it to where you want it, or drag it onto a button to make it the button's icon; the button's stack then keeps a copy in a substack named "Resources". The **Library** menu makes a library, adds picture files or the images you selected, removes one, and saves it. A library saved as `.oxtstack` works in OpenXTalk too.
 
@@ -327,6 +347,8 @@ set the colors of button "Home" to "white" & return & "navy"
 ```
 
 For a picture that must stay black on white, such as a scanned page, set its [`followColors`](../dictionary/followColors.property.md) to false.
+
+## Characters you can't type
 
 **Tools > Unicode Glyph Browser** shows every character of Unicode, a block at a time, in the font you choose. Click a place in one of your fields, then click a character: it is typed there, and copied too, so you can paste it elsewhere.
 

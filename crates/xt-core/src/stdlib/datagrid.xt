@@ -235,6 +235,7 @@ part dataGrid plural dataGrids extends group
   -- shows none; or any.
   private function xtSpareRow pList, pIndex
     local tRow, tAt
+    put 0 into tAt
     repeat for each line tRow in sFree
       add 1 to tAt
       if sShows[tRow] is pIndex then
@@ -387,8 +388,9 @@ part dataGrid plural dataGrids extends group
   end xtKeep
 
   getProp dgData
-    local tAll, tData
+    local tAll, tData, tCount
     put the dgCache["data"] of me into tData
+    put 0 into tCount
     repeat for each item tIndex in xtOrder()
       add 1 to tCount
       put tData[tIndex] into tAll[tCount]
@@ -451,6 +453,7 @@ part dataGrid plural dataGrids extends group
     else
       put the dgProps["columns"] of me into tKeys
     end if
+    put 0 into tIndex
     repeat for each line tLine in pText
       add 1 to tIndex
       put xtRecordFrom(tLine, tKeys) into tData[tIndex]
@@ -576,6 +579,7 @@ part dataGrid plural dataGrids extends group
     local tOrder, tIndex, tData
     put xtOrder() into tOrder
     put the dgCache["highest"] of me into tIndex
+    if tIndex is not a number then put 0 into tIndex
     repeat for each item tUsed in tOrder
       if tUsed is a number then put max(tIndex, tUsed) into tIndex
     end repeat
@@ -749,7 +753,10 @@ part dataGrid plural dataGrids extends group
     if sHilited is not tBefore then dispatch "selectionChanged" to me with sHilited, tBefore
   end xtChooseByHand
 
+  -- The grid's own goes on to its card and stack, as any message does; a
+  -- field's in a row (a caret moved) is no change of the line chosen.
   on selectionChanged
+    if the long id of the target is the long id of me then pass selectionChanged
   end selectionChanged
 
   command SelectAll
@@ -1193,6 +1200,11 @@ part dataGrid plural dataGrids extends group
     return tRow
   end xtNewTableRow
 
+  private function xtDiffer pOne, pOther
+    set the caseSensitive to true
+    return "x" & pOne is not "x" & pOther
+  end xtDiffer
+
   private command xtFillTableRow pRow, pRecord, pRect
     local tCell, tLeft, tRect, tValue, tShown
     put item 1 to 2 of pRect & comma & max(item 3 of pRect, item 1 of pRect + xtTableWidth()) & comma & item 4 of pRect into pRect
@@ -1215,7 +1227,8 @@ part dataGrid plural dataGrids extends group
         dispatch "LayoutControl" to tCell with tRect
       else
         if the textAlign of tCell is not xtOfColumn(tColumn, "alignment") then set the textAlign of tCell to xtOfColumn(tColumn, "alignment")
-        if the text of tCell is not tValue then set the text of tCell to tValue
+        -- Told apart exactly: `is not` takes 3.00 for 3, and Ada for ada.
+        if xtDiffer(the text of tCell, tValue) then set the text of tCell to tValue
       end if
       if not the visible of tCell then show tCell
     end repeat
@@ -1348,7 +1361,7 @@ part dataGrid plural dataGrids extends group
         else put " " & numToCodepoint(9652) after tLabel
       end if
       set the textAlign of tCell to xtOfColumn(tColumn, "alignment")
-      if the text of tCell is not tLabel then set the text of tCell to tLabel
+      if xtDiffer(the text of tCell, tLabel) then set the text of tCell to tLabel
       show tCell
     end repeat
     xtSlideHeader

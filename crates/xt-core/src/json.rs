@@ -28,6 +28,9 @@ pub enum Layout {
     Minified,
     /// Two spaces of indent, one entry per line.
     Prettified,
+    /// Minified, for JavaScript to read: text JavaScript would change as a
+    /// number (`0.40`, or more digits than it keeps) goes as a string (BKD-11).
+    Page,
 }
 
 /// What the outermost value must be, whatever its keys (JSN-3).
@@ -63,9 +66,9 @@ fn is_sequence(array: &Array) -> bool {
 
 fn write_value(value: &Value, layout: Layout, root: Option<Root>, depth: usize, out: &mut String) {
     match value {
-        Value::Text(text) | Value::Typed(text, _) => write_text(text, out),
+        Value::Text(text) | Value::Typed(text, _) => write_text(text, layout, out),
         // Binary data as text, one character per byte (BIN-2).
-        Value::Data(data) => write_text(data.text(), out),
+        Value::Data(data) => write_text(data.text(), layout, out),
         Value::Array(array) => {
             let as_list = match root {
                 Some(Root::Array) => true,
@@ -130,8 +133,9 @@ fn indent(depth: usize, out: &mut String) {
 }
 
 /// Text is a number, a boolean, or a string (JSN-2).
-fn write_text(text: &str, out: &mut String) {
-    if text == "true" || text == "false" || is_json_number(text) {
+fn write_text(text: &str, layout: Layout, out: &mut String) {
+    let number = || is_json_number(text) && (layout != Layout::Page || javascript_keeps(text));
+    if text == "true" || text == "false" || number() {
         out.push_str(text);
     } else {
         write_string(text, out);
@@ -154,6 +158,18 @@ fn write_string(text: &str, out: &mut String) {
         }
     }
     out.push('"');
+}
+
+/// Would JavaScript, reading this JSON number, write it the same way again?
+fn javascript_keeps(text: &str) -> bool {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    // Most are short whole numbers, so they are told without reading them.
+    if digits.len() <= 15 && digits.bytes().all(|b| b.is_ascii_digit()) {
+        return text != "-0";
+    }
+    // From 1e21, and below 1e-6, JavaScript writes an exponent.
+    text.parse::<f64>()
+        .is_ok_and(|n| (1e-6..1e21).contains(&n.abs()) && n.to_string() == text)
 }
 
 /// Is `text` exactly a JSON number: an optional minus, digits with no

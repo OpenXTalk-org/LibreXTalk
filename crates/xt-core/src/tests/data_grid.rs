@@ -387,3 +387,37 @@ put the text of field "DataGridFieldEditor" of g"#,
         ]
     );
 }
+
+// The card hears of a line chosen in a grid on it, and not of a caret moved
+// in a field of a row (found with the Tour's card, 2027-01-01).
+#[test]
+fn dgr_7_a_grids_selection_changed_goes_on_to_the_card() {
+    let out = grid(
+        r#"send "ResetList" to g
+set the script of this card to "on selectionChanged" & return & "put the name of the target && the dgHilitedLine of the target" & return & "end selectionChanged"
+set the dgHilitedLine of g to 2
+send "selectionChanged" to g
+send "selectionChanged" to field 1 of the dgDataControlOfLine[1] of g"#,
+    );
+    assert_eq!(out, [r#"dataGrid "G" 2"#]);
+}
+
+// A cell shows a change that `is not` doesn't see: of case, or of how a
+// number is written.
+#[test]
+fn dgr_10_a_cell_shows_every_change_of_its_text() {
+    let out = table(
+        r#"dispatch "SetDataOfLine" to g with 1, "Name", "3.00"
+send "RefreshLine 1" to g
+put field "Name" of the dgDataControlOfLine[1] of g
+dispatch "SetDataOfLine" to g with 1, "Name", "3"
+send "RefreshLine 1" to g
+put field "Name" of the dgDataControlOfLine[1] of g
+dispatch "SetDataOfLine" to g with 1, "Name", "ada"
+send "RefreshLine 1" to g
+dispatch "SetDataOfLine" to g with 1, "Name", "Ada"
+send "RefreshLine 1" to g
+put field "Name" of the dgDataControlOfLine[1] of g"#,
+    );
+    assert_eq!(out, ["3.00", "3", "Ada"]);
+}

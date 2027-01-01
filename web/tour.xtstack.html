@@ -7,7 +7,7 @@
 <title>Tour</title>
 </head>
 <body>
-<xt-stack id="2" name="Tour" rect="40,50,540,350" resizable="false">
+<xt-stack id="2" name="Tour" rect="40,50,540,350" resizable="false" custompropertysets="xtFonts">
 <script type="text/x-xtalk">
 -- The Tour's own script: a kind of object written in xTalk itself
 -- (part ... end part), and what the buttons do. Every object's messages
@@ -287,6 +287,218 @@ on lookDark
 end lookDark
 
 </script>
+  <xt-prop name="xtfonts" type="array">
+    {
+      "Tour Pixels.ttf": ""
+    }
+  </xt-prop>
+  <xt-prop name="xtfonts" at="[&quot;Tour Pixels.ttf&quot;]" type="data">
+    AAEAAAAKAIAAAwAgT1MvMmIMV7IAAACsAAAAYGNtYXAADACxAAABDAAAACxnbHlmnBTvWQAAATgA
+    ACg4aGVhZGETQtsAAClwAAAANmhoZWEDIgHwAAApqAAAACRobXR4xHwAAAAAKcwAAAGAbG9jYeDt
+    1w4AACtMAAAAwm1heHAAcQBBAAAsEAAAACBuYW1lFH0yfgAALDAAAAEkcG9zdP+fADIAAC1UAAAA
+    IAAEAjABkAAFAAAB9AH0AAAAAAH0AfQAAAAAADIBXgAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAA
+    AABMWFRLAEAAIAB+AyD/OAAAAyAAyAAAAAEAAAAAAfQCvAAAACAAAQAAAAEAAwABAAAADAAEACAA
+    AAAEAAQAAQAAAH7//wAAACD////hAAEAAAAAAAwAAAAAAfQCvAADAAcACwAPABMAFwAbAB8AIwAn
+    ACsALwAAETUhFQU1MxUhNTMVBTUzFSE1MxUFNTMVITUzFQU1MxUhNTMVBTUzFSE1MxUFNSEVAfT+
+    DGQBLGT+DGQBLGT+DGQBLGT+DGQBLGT+DGQBLGT+DAH0AlhkZGRkZGRkZGRkZGRkZGRkZGRkZGRk
+    ZGRkZGRkZGQABgAAAAAAZAK8AAMABwALAA8AEwAXAAARNTMVBzUzFQc1MxUHNTMVBzUzFQc1MxVk
+    ZGRkZGRkZGRkZAJYZGRkZGRkZGRkZGRkZGTIZGQAAAAEAAAB9AEsArwAAwAHAAsADwAAETUzFTM1
+    MxUFNTMVMzUzFWRkZP7UZGRkAlhkZGRkZGRkZGQAAAwAAAAAAfQCvAADAAcACwAPABMAFwAbAB8A
+    IwAnACsALwAAEzUzFTM1MxUFNTMVMzUzFQU1IRUFNTMVMzUzFQU1IRUFNTMVMzUzFQU1MxUzNTMV
+    ZGRkZP7UZGRk/nAB9P5wZGRk/nAB9P5wZGRk/tRkZGQCWGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRk
+    ZGRkZGRkZAAJAAAAAAH0ArwAAwAHAAsADwATABcAGwAfACMAABM1MxUHNSEVBTUzFTM1MxUHNSEV
+    BzUzFTM1MxUFNSEVBzUzFchkyAGQ/gxkZGTIASzIZGRk/gwBkMhkAlhkZGRkZGRkZGRkZGRkZGRk
+    ZGRkZGRkZGQAAAsAAAAAAfQCvAADAAcACwAPABMAFwAbAB8AIwAnACsAABE1MxUzNTMVBTUzFTM1
+    MxUHNTMVBzUzFQc1MxUHNTMVMzUzFQU1MxUzNTMVyMhk/gzIyGTIZMhkyGTIZMjI/gxkyMgCWGRk
+    ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQAAA0AAAAAAfQCvAADAAcACwAPABMAFwAbAB8AIwAn
+    ACsALwAzAAATNTMVBTUzFTM1MxUFNTMVMzUzFQc1MxUHNTMVMzUzFTM1MxUFNTMVMzUzFQU1MxUz
+    NTMVZMj+1GTIZP5wZGRkyGTIZGRkZGT+DGTIZP7UyGRkAlhkZGRkZGRkZGRkZGRkZGRkZGRkZGRk
+    ZGRkZGRkZGRkZAAAAAIAAAH0AGQCvAADAAcAABE1MxUHNTMVZGRkAlhkZGRkZAAAAAcAAAAAAMgC
+    vAADAAcACwAPABMAFwAbAAATNTMVBzUzFQc1MxUHNTMVBzUzFQc1MxUVNTMVZGTIZGRkZGRkZGRk
+    ZAJYZGRkZGRkZGRkZGRkZGRkZGRkZGQAAAAABwAAAAAAyAK8AAMABwALAA8AEwAXABsAABE1MxUV
+    NTMVBzUzFQc1MxUHNTMVBzUzFQc1MxVkZGRkZGRkZGRkyGQCWGRkZGRkZGRkZGRkZGRkZGRkZGRk
+    AAcAAABkASwCWAADAAcACwAPABMAFwAbAAARNTMVMzUzFQc1MxUHNSEVBzUzFQc1MxUzNTMVZGRk
+    yGTIASzIZMhkZGQB9GRkZGRkZGRkZGRkZGRkZGRkZAAFAAAAZAH0AlgAAwAHAAsADwATAAATNTMV
+    BzUzFQU1IRUFNTMVBzUzFchkZGT+1AH0/tRkZGQB9GRkZGRkZGRkZGRkZGRkAAADAAD/nADIAMgA
+    AwAHAAsAADc1MxUHNTMVBzUzFWRkZGTIZGRkZGRkZGRkZAAAAAABAAABLAGQAZAAAwAAETUhFQGQ
+    ASxkZAABAAAAAABkAGQAAwAAMTUzFWRkZAAAAAAHAAAAAAH0ArwAAwAHAAsADwATABcAGwAAATUz
+    FQc1MxUHNTMVBzUzFQc1MxUHNTMVBzUzFQGQZGRkyGTIZMhkyGRkZAJYZGRkZGRkZGRkZGRkZGRk
+    ZGRkZGQAAA0AAAAAAfQCvAADAAcACwAPABMAFwAbAB8AIwAnACsALwAzAAATNSEVBTUzFSE1MxUF
+    NTMVMzUzFQU1MxUzNTMVMzUzFQU1MxUzNTMVBTUzFSE1MxUFNSEVZAEs/nBkASxk/gxkyMj+DGRk
+    ZGRk/gzIyGT+DGQBLGT+cAEsAlhkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZAAHAAAA
+    AAEsArwAAwAHAAsADwATABcAGwAAEzUzFQc1MxUHNTMVBzUzFQc1MxUHNTMVBzUhFWRkyMhkZGRk
+    ZGRkZMgBLAJYZGRkZGRkZGRkZGRkZGRkZGRkZGQAAAgAAAAAAfQCvAADAAcACwAPABMAFwAbAB8A
+    ABM1IRUFNTMVITUzFQc1MxUHNTMVBzUzFQc1MxUHNSEVZAEs/nBkASxkZGTIZMhkyGTIAfQCWGRk
+    ZGRkZGRkZGRkZGRkZGRkZGRkZGQABwAAAAAB9AK8AAMABwALAA8AEwAXABsAABE1IRUVNTMVBzUz
+    FQU1IRUVNTMVBzUzFQU1IRUBkGRkZP5wASxkZGT+DAGQAlhkZGRkZGRkZGRkZGRkZGRkZGRkZAAJ
+    AAAAAAH0ArwAAwAHAAsADwATABcAGwAfACMAAAE1MxUHNTMVBTUzFTM1MxUFNTMVMzUzFQU1IRUH
+    NTMVBzUzFQEsZMjI/tRkZGT+cGTIZP5wAfTIZGRkAlhkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQA
+    AAgAAAAAAfQCvAADAAcACwAPABMAFwAbAB8AABE1IRUFNTMVBzUhFRU1MxUHNTMVBTUzFSE1MxUF
+    NSEVAfT+DGRkAZBkZGT+DGQBLGT+cAEsAlhkZGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAAAAkAAAAA
+    AfQCvAADAAcACwAPABMAFwAbAB8AIwAAEzUhFQU1MxUHNTMVBzUhFQU1MxUhNTMVBTUzFSE1MxUF
+    NSEVZAEs/nBkZGRkAZD+cGQBLGT+DGQBLGT+cAEsAlhkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQA
+    AAcAAAAAAfQCvAADAAcACwAPABMAFwAbAAARNSEVBzUzFQc1MxUHNTMVBzUzFQc1MxUHNTMVAfRk
+    ZMhkyGRkZGRkZGQCWGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAACwAAAAAB9AK8AAMABwALAA8AEwAX
+    ABsAHwAjACcAKwAAEzUhFQU1MxUhNTMVBTUzFSE1MxUFNSEVBTUzFSE1MxUFNTMVITUzFQU1IRVk
+    ASz+cGQBLGT+DGQBLGT+cAEs/nBkASxk/gxkASxk/nABLAJYZGRkZGRkZGRkZGRkZGRkZGRkZGRk
+    ZGRkZGRkZAAACQAAAAAB9AK8AAMABwALAA8AEwAXABsAHwAjAAATNSEVBTUzFSE1MxUFNTMVITUz
+    FQU1IRUHNTMVBzUzFQU1IRVkASz+cGQBLGT+DGQBLGT+cAGQZGRkZP5wASwCWGRkZGRkZGRkZGRk
+    ZGRkZGRkZGRkZGRkZAAAAgAAAAAAZAH0AAMABwAAETUzFQM1MxVkZGQBkGRk/nBkZAAABAAA/5wA
+    yAH0AAMABwALAA8AABM1MxUDNTMVBzUzFQc1MxVkZGRkZGTIZAGQZGT+1GRkZGRkZGRkAAAABwAA
+    AAABkAK8AAMABwALAA8AEwAXABsAAAE1MxUHNTMVBzUzFQc1MxUVNTMVFTUzFRU1MxUBLGTIZMhk
+    yGRkZGQCWGRkZGRkZGRkZGRkZGRkZGRkZGRkAAIAAADIAZAB9AADAAcAABE1IRUFNSEVAZD+cAGQ
+    AZBkZMhkZAAAAAAHAAAAAAGQArwAAwAHAAsADwATABcAGwAAETUzFRU1MxUVNTMVFTUzFQc1MxUH
+    NTMVBzUzFWRkZGTIZMhkyGQCWGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAABwAAAAAB9AK8AAMABwAL
+    AA8AEwAXABsAABM1IRUFNTMVITUzFQc1MxUHNTMVBzUzFQc1MxVkASz+cGQBLGRkZMhkyGRkZAJY
+    ZGRkZGRkZGRkZGRkZGRkZMhkZAAMAAAAAAH0ArwAAwAHAAsADwATABcAGwAfACMAJwArAC8AABM1
+    IRUFNTMVITUzFQU1MxUzNSEVBTUzFTM1MxUzNTMVBTUzFTM1IRUFNTMVFTUhFWQBLP5wZAEsZP4M
+    ZGQBLP4MZGRkZGT+DGRkASz+DGQBLAJYZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAA
+    AAwAAAAAAfQCvAADAAcACwAPABMAFwAbAB8AIwAnACsALwAAEzUhFQU1MxUhNTMVBTUzFSE1MxUF
+    NSEVBTUzFSE1MxUFNTMVITUzFQU1MxUhNTMVZAEs/nBkASxk/gxkASxk/gwB9P4MZAEsZP4MZAEs
+    ZP4MZAEsZAJYZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAAAAsAAAAAAfQCvAADAAcA
+    CwAPABMAFwAbAB8AIwAnACsAABE1IRUFNTMVITUzFQU1MxUhNTMVBTUhFQU1MxUhNTMVBTUzFSE1
+    MxUFNSEVAZD+cGQBLGT+DGQBLGT+DAGQ/nBkASxk/gxkASxk/gwBkAJYZGRkZGRkZGRkZGRkZGRk
+    ZGRkZGRkZGRkZGRkZAAAAAkAAAAAAfQCvAADAAcACwAPABMAFwAbAB8AIwAAEzUhFQU1MxUhNTMV
+    BTUzFQc1MxUHNTMVBzUzFSE1MxUFNSEVZAEs/nBkASxk/gxkZGRkZGRkASxk/nABLAJYZGRkZGRk
+    ZGRkZGRkZGRkZGRkZGRkZGRkAAAAAAwAAAAAAfQCvAADAAcACwAPABMAFwAbAB8AIwAnACsALwAA
+    ETUhFQU1MxUhNTMVBTUzFSE1MxUFNTMVITUzFQU1MxUhNTMVBTUzFSE1MxUFNSEVAZD+cGQBLGT+
+    DGQBLGT+DGQBLGT+DGQBLGT+DGQBLGT+DAGQAlhkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRk
+    ZGQABwAAAAAB9AK8AAMABwALAA8AEwAXABsAABE1IRUFNTMVBzUzFQc1IRUFNTMVBzUzFQc1IRUB
+    9P4MZGRkZAGQ/nBkZGRkAfQCWGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAABwAAAAAB9AK8AAMABwAL
+    AA8AEwAXABsAABE1IRUFNTMVBzUzFQc1IRUFNTMVBzUzFQc1MxUB9P4MZGRkZAGQ/nBkZGRkZAJY
+    ZGRkZGRkZGRkZGRkZGRkZGRkZGQAAAAACwAAAAAB9AK8AAMABwALAA8AEwAXABsAHwAjACcAKwAA
+    EzUhFQU1MxUhNTMVBTUzFQc1MxUzNSEVBTUzFSE1MxUFNTMVITUzFQU1IRVkASz+cGQBLGT+DGRk
+    ZGQBLP4MZAEsZP4MZAEsZP5wASwCWGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQAAAAADQAA
+    AAAB9AK8AAMABwALAA8AEwAXABsAHwAjACcAKwAvADMAABE1MxUhNTMVBTUzFSE1MxUFNTMVITUz
+    FQU1IRUFNTMVITUzFQU1MxUhNTMVBTUzFSE1MxVkASxk/gxkASxk/gxkASxk/gwB9P4MZAEsZP4M
+    ZAEsZP4MZAEsZAJYZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQAAAAHAAAAAAEsArwA
+    AwAHAAsADwATABcAGwAAETUhFQc1MxUHNTMVBzUzFQc1MxUHNTMVBzUhFQEsyGRkZGRkZGRkZMgB
+    LAJYZGRkZGRkZGRkZGRkZGRkZGRkZGQAAAgAAAAAAfQCvAADAAcACwAPABMAFwAbAB8AABM1IRUH
+    NTMVBzUzFQc1MxUHNTMVBTUzFTM1MxUFNTMVyAEsyGRkZGRkZGT+cGTIZP7UyAJYZGRkZGRkZGRk
+    ZGRkZGRkZGRkZGRkZAAADQAAAAAB9AK8AAMABwALAA8AEwAXABsAHwAjACcAKwAvADMAABE1MxUh
+    NTMVBTUzFTM1MxUFNTMVMzUzFQU1MxUHNTMVMzUzFQU1MxUzNTMVBTUzFSE1MxVkASxk/gxkyGT+
+    cGRkZP7UyMhkZGT+1GTIZP5wZAEsZAJYZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQA
+    BwAAAAAB9AK8AAMABwALAA8AEwAXABsAABE1MxUHNTMVBzUzFQc1MxUHNTMVBzUzFQc1IRVkZGRk
+    ZGRkZGRkZGQB9AJYZGRkZGRkZGRkZGRkZGRkZGRkZGQAAAAQAAAAAAH0ArwAAwAHAAsADwATABcA
+    GwAfACMAJwArAC8AMwA3ADsAPwAAETUzFSE1MxUFNTMVMzUzFQU1MxUzNTMVMzUzFQU1MxUzNTMV
+    MzUzFQU1MxUhNTMVBTUzFSE1MxUFNTMVITUzFWQBLGT+DMhkyP4MZGRkZGT+DGRkZGRk/gxkASxk
+    /gxkASxk/gxkASxkAlhkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZAAAAAAQ
+    AAAAAAH0ArwAAwAHAAsADwATABcAGwAfACMAJwArAC8AMwA3ADsAPwAAETUzFSE1MxUFNTMVMzUz
+    FQU1MxUzNTMVMzUzFQU1MxUzNTMVMzUzFQU1MxUzNTMVBTUzFSE1MxUFNTMVITUzFWQBLGT+DMjI
+    ZP4MZGRkZGT+DGRkZGRk/gxkyMj+DGQBLGT+DGQBLGQCWGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRk
+    ZGRkZGRkZGRkZGRkZGRkAAwAAAAAAfQCvAADAAcACwAPABMAFwAbAB8AIwAnACsALwAAEzUhFQU1
+    MxUhNTMVBTUzFSE1MxUFNTMVITUzFQU1MxUhNTMVBTUzFSE1MxUFNSEVZAEs/nBkASxk/gxkASxk
+    /gxkASxk/gxkASxk/gxkASxk/nABLAJYZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAA
+    AAkAAAAAAfQCvAADAAcACwAPABMAFwAbAB8AIwAAETUhFQU1MxUhNTMVBTUzFSE1MxUFNSEVBTUz
+    FQc1MxUHNTMVAZD+cGQBLGT+DGQBLGT+DAGQ/nBkZGRkZAJYZGRkZGRkZGRkZGRkZGRkZGRkZGRk
+    ZGRkAAAAAA4AAAAAAfQCvAADAAcACwAPABMAFwAbAB8AIwAnACsALwAzADcAABM1IRUFNTMVITUz
+    FQU1MxUhNTMVBTUzFSE1MxUFNTMVMzUzFTM1MxUFNTMVMzUzFQU1MxUzNTMVZAEs/nBkASxk/gxk
+    ASxk/gxkASxk/gxkZGRkZP4MZMhk/tTIZGQCWGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRk
+    ZGRkZGQAAAAMAAAAAAH0ArwAAwAHAAsADwATABcAGwAfACMAJwArAC8AABE1IRUFNTMVITUzFQU1
+    MxUhNTMVBTUhFQU1MxUzNTMVBTUzFTM1MxUFNTMVITUzFQGQ/nBkASxk/gxkASxk/gwBkP5wZGRk
+    /tRkyGT+cGQBLGQCWGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZAAAAAcAAAAAAfQCvAAD
+    AAcACwAPABMAFwAbAAATNSEVBTUzFQc1MxUVNSEVFTUzFQc1MxUFNSEVZAGQ/gxkZGQBLGRkZP4M
+    AZACWGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAAAAcAAAAAAfQCvAADAAcACwAPABMAFwAbAAARNSEV
+    BTUzFQc1MxUHNTMVBzUzFQc1MxUHNTMVAfT+1GRkZGRkZGRkZGRkAlhkZGRkZGRkZGRkZGRkZGRk
+    ZGRkZAAADQAAAAAB9AK8AAMABwALAA8AEwAXABsAHwAjACcAKwAvADMAABE1MxUhNTMVBTUzFSE1
+    MxUFNTMVITUzFQU1MxUhNTMVBTUzFSE1MxUFNTMVITUzFQU1IRVkASxk/gxkASxk/gxkASxk/gxk
+    ASxk/gxkASxk/gxkASxk/nABLAJYZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQAAAAN
+    AAAAAAH0ArwAAwAHAAsADwATABcAGwAfACMAJwArAC8AMwAAETUzFSE1MxUFNTMVITUzFQU1MxUh
+    NTMVBTUzFSE1MxUFNTMVMzUzFQU1MxUzNTMVBzUzFWQBLGT+DGQBLGT+DGQBLGT+DGQBLGT+cGRk
+    ZP7UZGRkyGQCWGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAAEAAAAAAB9AK8AAMA
+    BwALAA8AEwAXABsAHwAjACcAKwAvADMANwA7AD8AABE1MxUhNTMVBTUzFSE1MxUFNTMVITUzFQU1
+    MxUzNTMVMzUzFQU1MxUzNTMVMzUzFQU1MxUzNTMVBTUzFSE1MxVkASxk/gxkASxk/gxkASxk/gxk
+    ZGRkZP4MZGRkZGT+DMhkyP4MZAEsZAJYZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRk
+    ZGRkZGQAAAAADQAAAAAB9AK8AAMABwALAA8AEwAXABsAHwAjACcAKwAvADMAABE1MxUhNTMVBTUz
+    FSE1MxUFNTMVMzUzFQc1MxUHNTMVMzUzFQU1MxUhNTMVBTUzFSE1MxVkASxk/gxkASxk/nBkZGTI
+    ZMhkZGT+cGQBLGT+DGQBLGQCWGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAAAAoA
+    AAAAAfQCvAADAAcACwAPABMAFwAbAB8AIwAnAAARNTMVITUzFQU1MxUhNTMVBTUzFTM1MxUHNTMV
+    BzUzFQc1MxUHNTMVZAEsZP4MZAEsZP5wZGRkyGRkZGRkZGQCWGRkZGRkZGRkZGRkZGRkZGRkZGRk
+    ZGRkZGRkAAAHAAAAAAH0ArwAAwAHAAsADwATABcAGwAAETUhFQc1MxUHNTMVBzUzFQc1MxUHNTMV
+    BzUhFQH0ZGTIZMhkyGTIZGQB9AJYZGRkZGRkZGRkZGRkZGRkZGRkZGQAAAcAAAAAAMgCvAADAAcA
+    CwAPABMAFwAbAAARNTMVBzUzFQc1MxUHNTMVBzUzFQc1MxUHNTMVyMhkZGRkZGRkZGRkyAJYZGRk
+    ZGRkZGRkZGRkZGRkZGRkZGQAAAAABwAAAAAB9AK8AAMABwALAA8AEwAXABsAABE1MxUHNTMVFTUz
+    FRU1MxUVNTMVFTUzFQc1MxVkZGRkZGRkZGQCWGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAAAAcAAAAA
+    AMgCvAADAAcACwAPABMAFwAbAAARNTMVBzUzFQc1MxUHNTMVBzUzFQc1MxUHNTMVyGRkZGRkZGRk
+    ZGTIyAJYZGRkZGRkZGRkZGRkZGRkZGRkZGQAAAAABQAAAZAB9AK8AAMABwALAA8AEwAAEzUzFQc1
+    MxUzNTMVBTUzFSE1MxXIZMhkZGT+cGQBLGQCWGRkZGRkZGRkZGRkZAABAAD/nAH0AAAAAwAAFTUh
+    FQH0ZGRkAAACAAAB9ADIArwAAwAHAAARNTMVFTUzFWRkAlhkZGRkZAAAAAAGAAAAAAH0AfQAAwAH
+    AAsADwATABcAABM1IRUVNTMVBTUhFQU1MxUhNTMVBTUhFWQBLGT+cAGQ/gxkASxk/nABkAGQZGRk
+    ZGRkZGRkZGRkZGRkZAAKAAAAAAH0ArwAAwAHAAsADwATABcAGwAfACMAJwAAETUzFQc1MxUHNSEV
+    BTUzFSE1MxUFNTMVITUzFQU1MxUhNTMVBTUhFWRkZGQBkP5wZAEsZP4MZAEsZP4MZAEsZP4MAZAC
+    WGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkAAUAAAAAAZAB9AADAAcACwAPABMAABM1IRUFNTMV
+    BzUzFQc1MxUVNSEVZAEs/nBkZGRkZAEsAZBkZGRkZGRkZGRkZGRkZAAAAAoAAAAAAfQCvAADAAcA
+    CwAPABMAFwAbAB8AIwAnAAABNTMVBzUzFQU1IRUFNTMVITUzFQU1MxUhNTMVBTUzFSE1MxUFNSEV
+    AZBkZGT+cAGQ/gxkASxk/gxkASxk/gxkASxk/nABkAJYZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRk
+    ZGQAAAYAAAAAAfQB9AADAAcACwAPABMAFwAAEzUhFQU1MxUhNTMVBTUhFQU1MxUVNSEVZAEs/nBk
+    ASxk/gwB9P4MZAEsAZBkZGRkZGRkZGRkZGRkZGRkAAcAAAAAAZACvAADAAcACwAPABMAFwAbAAAT
+    NTMVBTUzFQc1IRUFNTMVBzUzFQc1MxUHNTMVyMj+1GTIAZD+1GRkZGRkZGQCWGRkZGRkZGRkZGRk
+    ZGRkZGRkZGRkAAAAAAoAAP84AfQB9AADAAcACwAPABMAFwAbAB8AIwAnAAATNSEVBTUzFSE1MxUF
+    NTMVITUzFQU1MxUhNTMVBTUhFQc1MxUFNSEVZAGQ/gxkASxk/gxkASxk/gxkASxk/nABkGRk/nAB
+    LAGQZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQAAAsAAAAAAfQCvAADAAcACwAPABMAFwAbAB8A
+    IwAnACsAABE1MxUHNTMVBzUhFQU1MxUhNTMVBTUzFSE1MxUFNTMVITUzFQU1MxUhNTMVZGRkZAGQ
+    /nBkASxk/gxkASxk/gxkASxk/gxkASxkAlhkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAA
+    BgAAAAAAZAK8AAMABwALAA8AEwAXAAARNTMVBzUzFQc1MxUHNTMVBzUzFQc1MxVkZGRkZGRkZGRk
+    ZAJYZGTIZGRkZGRkZGRkZGRkZGQAAAAIAAD/OAEsArwAAwAHAAsADwATABcAGwAfAAATNTMVBzUz
+    FQc1MxUHNTMVBzUzFQc1MxUHNTMVBTUzFchkZGRkZGRkZGRkZGRk/tTIAlhkZMhkZGRkZGRkZGRk
+    ZGRkZGRkZGRkZAAAAAsAAAAAAZACvAADAAcACwAPABMAFwAbAB8AIwAnACsAABE1MxUHNTMVBzUz
+    FTM1MxUFNTMVMzUzFQU1MxUHNTMVMzUzFQU1MxUzNTMVZGRkZGTIZP5wZGRk/tTIyGRkZP7UZMhk
+    AlhkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkAAcAAAAAAMgCvAADAAcACwAPABMAFwAbAAAR
+    NTMVBzUzFQc1MxUHNTMVBzUzFQc1MxUVNTMVZGRkZGRkZGRkZGRkAlhkZGRkZGRkZGRkZGRkZGRk
+    ZGRkZAAOAAAAAAH0AfQAAwAHAAsADwATABcAGwAfACMAJwArAC8AMwA3AAARNTMVMzUzFQU1MxUz
+    NTMVMzUzFQU1MxUzNTMVMzUzFQU1MxUzNTMVMzUzFQU1MxUzNTMVMzUzFchkZP5wZGRkZGT+DGRk
+    ZGRk/gxkZGRkZP4MZGRkZGQBkGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAAAAkA
+    AAAAAfQB9AADAAcACwAPABMAFwAbAB8AIwAAETUhFQU1MxUhNTMVBTUzFSE1MxUFNTMVITUzFQU1
+    MxUhNTMVAZD+cGQBLGT+DGQBLGT+DGQBLGT+DGQBLGQBkGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQA
+    CAAAAAAB9AH0AAMABwALAA8AEwAXABsAHwAAEzUhFQU1MxUhNTMVBTUzFSE1MxUFNTMVITUzFQU1
+    IRVkASz+cGQBLGT+DGQBLGT+DGQBLGT+cAEsAZBkZGRkZGRkZGRkZGRkZGRkZGRkZAAACgAA/zgB
+    9AH0AAMABwALAA8AEwAXABsAHwAjACcAABE1IRUFNTMVITUzFQU1MxUhNTMVBTUzFSE1MxUFNSEV
+    BTUzFQc1MxUBkP5wZAEsZP4MZAEsZP4MZAEsZP4MAZD+cGRkZAGQZGRkZGRkZGRkZGRkZGRkZGRk
+    ZGRkZGRkZGQAAAAACgAA/zgB9AH0AAMABwALAA8AEwAXABsAHwAjACcAABM1IRUFNTMVITUzFQU1
+    MxUhNTMVBTUzFSE1MxUFNSEVBzUzFQc1MxVkAZD+DGQBLGT+DGQBLGT+DGQBLGT+cAGQZGRkZAGQ
+    ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQAAAAABgAAAAABkAH0AAMABwALAA8AEwAXAAARNTMV
+    MzUzFQU1MxUHNTMVBzUzFQc1MxVkZMj+cMjIZGRkZGQBkGRkZGRkZGRkZGRkZGRkZGQAAAAFAAAA
+    AAH0AfQAAwAHAAsADwATAAATNSEVBTUzFRU1IRUVNTMVBTUhFWQBkP4MZAEsZP4MAZABkGRkZGRk
+    ZGRkZGRkZGRkAAAHAAAAAAGQArwAAwAHAAsADwATABcAGwAAEzUzFQc1MxUHNSEVBTUzFQc1MxUH
+    NTMVFTUzFWRkZGTIAZD+1GRkZGRkyAJYZGRkZGRkZGRkZGRkZGRkZGRkZGQAAAkAAAAAAfQB9AAD
+    AAcACwAPABMAFwAbAB8AIwAAETUzFSE1MxUFNTMVITUzFQU1MxUhNTMVBTUzFSE1MxUFNSEVZAEs
+    ZP4MZAEsZP4MZAEsZP4MZAEsZP5wAZABkGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQACQAAAAAB9AH0
+    AAMABwALAA8AEwAXABsAHwAjAAARNTMVITUzFQU1MxUhNTMVBTUzFSE1MxUFNTMVMzUzFQc1MxVk
+    ASxk/gxkASxk/gxkASxk/nBkZGTIZAGQZGRkZGRkZGRkZGRkZGRkZGRkZGRkZAAAAAAOAAAAAAH0
+    AfQAAwAHAAsADwATABcAGwAfACMAJwArAC8AMwA3AAARNTMVMzUzFTM1MxUFNTMVMzUzFTM1MxUF
+    NTMVMzUzFTM1MxUFNTMVMzUzFTM1MxUFNTMVMzUzFWRkZGRk/gxkZGRkZP4MZGRkZGT+DGRkZGRk
+    /nBkZGQBkGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAAAAkAAAAAAfQB9AADAAcA
+    CwAPABMAFwAbAB8AIwAAETUzFSE1MxUFNTMVMzUzFQc1MxUHNTMVMzUzFQU1MxUhNTMVZAEsZP5w
+    ZGRkyGTIZGRk/nBkASxkAZBkZGRkZGRkZGRkZGRkZGRkZGRkZGRkAAALAAD/OAH0AfQAAwAHAAsA
+    DwATABcAGwAfACMAJwArAAARNTMVITUzFQU1MxUhNTMVBTUzFSE1MxUFNTMVITUzFQU1IRUHNTMV
+    BTUhFWQBLGT+DGQBLGT+DGQBLGT+DGQBLGT+cAGQZGT+cAEsAZBkZGRkZGRkZGRkZGRkZGRkZGRk
+    ZGRkZGRkZGRkAAUAAAAAAfQB9AADAAcACwAPABMAABE1IRUHNTMVBzUzFQc1MxUHNSEVAfTIZMhk
+    yGTIAfQBkGRkZGRkZGRkZGRkZGRkAAAAAAcAAAAAASwCvAADAAcACwAPABMAFwAbAAATNTMVBzUz
+    FQc1MxUHNTMVFTUzFQc1MxUVNTMVyGTIZGRkyGRkZGRkAlhkZGRkZGRkZGRkZGRkZGRkZGRkZAAH
+    AAAAAABkArwAAwAHAAsADwATABcAGwAAETUzFQc1MxUHNTMVBzUzFQc1MxUHNTMVBzUzFWRkZGRk
+    ZGRkZGRkZGQCWGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAAAAcAAAAAASwCvAADAAcACwAPABMAFwAb
+    AAARNTMVFTUzFQc1MxUVNTMVBzUzFQc1MxUHNTMVZGRkZGTIZGRkyGQCWGRkZGRkZGRkZGRkZGRk
+    ZGRkZGRkAAAEAAABLAH0AfQAAwAHAAsADwAAEzUzFTM1MxUFNTMVMzUzFWRkyGT+DGRkyAGQZGRk
+    ZGRkZGRkAAEAAAABAAAAAAAAXw889QALA+gAAAAAAAAAAAAAAAAAAAAAAAD/OAH0ArwAAAAKAAIA
+    AAAAAAAAAQAAAyD/OAAAAlgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGACWAAAAZAAAADIAAABkAAA
+    AlgAAAJYAAACWAAAAlgAAADIAAABLAAAASwAAAGQAAACWAAAASwAAAH0AAAAyAAAAlgAAAJYAAAB
+    kAAAAlgAAAJYAAACWAAAAlgAAAJYAAACWAAAAlgAAAJYAAAAyAAAASwAAAH0AAAB9AAAAfQAAAJY
+    AAACWAAAAlgAAAJYAAACWAAAAlgAAAJYAAACWAAAAlgAAAJYAAABkAAAAlgAAAJYAAACWAAAAlgA
+    AAJYAAACWAAAAlgAAAJYAAACWAAAAlgAAAJYAAACWAAAAlgAAAJYAAACWAAAAlgAAAJYAAABLAAA
+    AlgAAAEsAAACWAAAAlgAAAEsAAACWAAAAlgAAAH0AAACWAAAAlgAAAH0AAACWAAAAlgAAADIAAAB
+    kAAAAfQAAAEsAAACWAAAAlgAAAJYAAACWAAAAlgAAAH0AAACWAAAAfQAAAJYAAACWAAAAlgAAAJY
+    AAACWAAAAlgAAAGQAAAAyAAAAZAAAAJYAAAAAABMAEwAdACQANoBFAFWAaQBtgHkAhACPAJgAngC
+    hAKQAr4DDgM8A3ADngPYBA4ESgR4BMAE/AUOBSwFWAVsBZgFxgYSBmAGqAbkBzAHYAeQB9gIKghY
+    CIwI2gkICWgJxgoUClAKpgryCyILUAuiC/IMUgyiDOANDg08DWgNlg24DcQN1g4ADkAOZA6mDtAP
+    AA9CD4gPsA/kECYQUhCkEN4RFBFWEZgRwBHkEhISTBKGEtgTEBNWE3oTphPUFAAUHAAAAAEAAABg
+    AEAAEAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAIAGYAAwABBAkAAAAmAAAAAwABBAkAAQAWACYA
+    AwABBAkAAgAOADwAAwABBAkAAwAWAEoAAwABBAkABAAWAGAAAwABBAkABQASAHYAAwABBAkABgAU
+    AIgAAwABBAkADQAiAJwATQBhAGQAZQAgAGYAbwByACAAbABpAGIAcgBlAFgAVABhAGwAawBUAG8A
+    dQByACAAUABpAHgAZQBsAHMAUgBlAGcAdQBsAGEAcgBUAG8AdQByACAAUABpAHgAZQBsAHMAVABv
+    AHUAcgAgAFAAaQB4AGUAbABzAFYAZQByAHMAaQBvAG4AIAAxAFQAbwB1AHIAUABpAHgAZQBsAHMA
+    TQBJAFQAIABPAFIAIABBAHAAYQBjAGgAZQAtADIALgAwAAMAAAAAAAD/nAAyAAAAAAAAAAAAAAAA
+    AAAAAAAAAAA=
+  </xt-prop>
   <xt-background id="1">
     <xt-button id="3" name="Back" label="◀ Back" cantselect="true" rect="16,258,116,284"></xt-button>
     <xt-button id="4" name="Next" label="Next ▶" cantselect="true" rect="384,258,484,284"></xt-button>
@@ -295,12 +507,12 @@ end lookDark
     <xt-field id="5" name="Intro" locktext="true" rect="16,10,484,210" textsize="13" vscrollbar="true">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the View menu, or a link:</p>
-      <p><b>Text:</b> <a href="Styled text">Styled text</a>, <a href="Lists and lines">Lists and lines</a>, <a href="Fields">Fields</a></p>
+      <p><b>Text:</b> <a href="Styled text">Styled text</a>, <a href="Fonts">Fonts</a>, <a href="Lists and lines">Lists and lines</a>, <a href="Fields">Fields</a></p>
       <p><b>Controls:</b> <a href="Choosing and finding">Choosing and finding</a>, <a href="Buttons">Buttons</a>, <a href="Parts">Parts written in xTalk</a></p>
       <p><b>Windows:</b> <a href="Windows">Windows</a>, <a href="Screen and paper">Screen and paper</a></p>
       <p><b>Pictures:</b> <a href="Colors">Colors</a>, <a href="Gradients">Gradients</a>, <a href="Effects">Effects</a>, <a href="Pictures">Pictures</a>, <a href="Image tools">Image tools</a>, <a href="Painting">Painting</a>, <a href="Brushes">Brushes</a>, <a href="Paths">Paths</a>, <a href="Editing">Editing</a>, <a href="Motion">Motion</a></p>
       <p><b>Sound and web:</b> <a href="Music">Music</a>, <a href="Speech">Speech</a>, <a href="Web">Web</a></p>
-      <p><b>Data:</b> <a href="JSON, XML, databases">JSON, XML, databases</a>, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Tables">Tables</a></p>
+      <p><b>Data:</b> <a href="JSON, XML, databases">JSON, XML, databases</a>, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Tables">Tables</a>, <a href="Data grids">Data grids</a></p>
       <p><b>Scripts:</b> <a href="More">Dialogs and timers</a>, <a href="Try the language">Try the language</a></p>
     </xt-field>
     <xt-button id="6" name="Effects" label="Show the visual effects" rect="16,216,236,244"></xt-button>
@@ -327,6 +539,99 @@ end lookDark
       <p></p>
     </xt-field>
     <xt-field id="424" xt-part="arrayEditor" name="Runs" dontwrap="true" listbehavior="true" locktext="true" rect="16,178,484,250" tabstops="160" visible="false" vscrollbar="true"></xt-field>
+  </xt-card>
+  <xt-card id="1000" xt-background="1" name="Fonts">
+    <script type="text/x-xtalk">
+-- Fonts from files (FNT-8) and fonts kept in a stack (FNT-10). Tour Pixels
+-- is in this stack (embed font file), so it is in the fontNames while the
+-- Tour is open, with nothing to run. It was drawn for the Tour
+-- (tools/tour-font.mjs).
+local sPath
+
+on preOpenCard
+  listFonts
+  pass preOpenCard
+end preOpenCard
+
+on listFonts
+  put "Tour Pixels" into tNames
+  repeat for each line tName in the fontNames
+    if tName is not "Tour Pixels" then put return & tName after tNames
+  end repeat
+  set the text of button "Font" to tNames
+end listFonts
+
+on menuPick pFont
+  if the short name of the target is not "Font" then pass menuPick
+  set the textFont of field "Sample" to pFont
+  put "set the textFont of field" && quote & "Sample" & quote && "to" && quote & pFont & quote into field "Said"
+end menuPick
+
+on useFont pFont
+  listFonts
+  set the label of button "Font" to pFont
+  set the textFont of field "Sample" to pFont
+end useFont
+
+on mouseUp
+  switch the short name of the target
+    case "Load"
+      answer file "Choose a font file (.ttf, .otf, or .ttc)"
+      if it is empty then exit mouseUp
+      put it into tPath
+      put the fontNames into tBefore
+      start using font file tPath
+      if the result is not empty then
+        put the result into field "Said"
+        exit mouseUp
+      end if
+      put tPath into sPath
+      -- The new one is the name that wasn't there.
+      repeat for each line tName in the fontNames
+        if tName is not among the lines of tBefore then
+          useFont tName
+          put tName && "is loaded, for this program only: start using font file" into field "Said"
+          exit mouseUp
+        end if
+      end repeat
+      put "That font was there already." into field "Said"
+      break
+    case "Keep"
+      if sPath is empty then
+        put "Load a font first." into field "Said"
+        exit mouseUp
+      end if
+      embed font file sPath in this stack
+      if the result is empty then put "It will be saved with the stack: embed font file. Check that the font's license allows it." into field "Said"
+      else put the result into field "Said"
+      break
+    case "Let go"
+      if sPath is not empty then
+        stop using font file sPath
+        put empty into sPath
+      end if
+      useFont "Tour Pixels"
+      put "stop using font file: back to the Tour's own font." into field "Said"
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+</script>
+    <xt-field id="1001" name="About fonts" locktext="true" leftmargin="4" rightmargin="4" rect="16,8,484,50">
+      <p>A stack can carry its own fonts, and a script can load one from a file, with nothing to install. This text's font is kept in the Tour; choose another, or load your own.</p>
+    </xt-field>
+    <xt-field id="1002" name="Sample" rect="16,56,484,166" textfont="Tour Pixels" textsize="20">
+      <p>The quick brown fox jumps over the lazy dog.</p>
+      <p>ABCDEFGHIJKLM 0123456789</p>
+    </xt-field>
+    <xt-button id="1003" name="Font" label="Tour Pixels" menumode="option" xt-style="menu" text="Tour Pixels" rect="16,174,176,198"></xt-button>
+    <xt-button id="1004" name="Load" label="Load a font..." rect="182,174,292,198"></xt-button>
+    <xt-button id="1005" name="Keep" label="Keep it" rect="298,174,388,198"></xt-button>
+    <xt-button id="1006" name="Let go" rect="394,174,484,198"></xt-button>
+    <xt-field id="1007" name="Said" locktext="true" rect="16,206,484,250">
+      <p>embed font file "Tour Pixels.ttf" in this stack</p>
+    </xt-field>
   </xt-card>
   <xt-card id="920" xt-background="1" name="Lists and lines">
     <script type="text/x-xtalk">
@@ -1855,7 +2160,7 @@ on closeCell pRow, pColumn
 end closeCell
 </script>
     <xt-field id="181" name="About tables" locktext="true" leftmargin="4" rightmargin="4" rect="16,8,484,50">
-      <p>A table: click a cell to edit it, then Tab or Return to move on (Shift-Return breaks a line inside a cell). Data grids in OpenXTalk stacks open as tables like this.</p>
+      <p>A table: click a cell to edit it, then Tab or Return to move on (Shift-Return breaks a line inside a cell).</p>
     </xt-field>
     <xt-field id="182" xt-part="dataSheet" name="Sheet" colnames="Fruit&#10;Color&#10;Price" dontwrap="true" hgrid="true" mediatalkaddressing="true" rect="16,58,316,170" xt-style="table" tabstops="100" textheight="17" vgrid="true">
       <p>Apple	red	0.40</p>
@@ -1887,6 +2192,114 @@ end closeCell
       <p>sr or softReturn: a line break inside a cell (Shift-Return types one)</p>
       <p>on closeCell pRow, pColumn: sent when an edited cell changed</p>
     </xt-field>
+  </xt-card>
+  <xt-card id="1010" xt-background="1" name="Data grids">
+    <script type="text/x-xtalk">
+-- Data grids (DGR-1 to DGR-15): one list of records shown two ways. "Table"
+-- has a column for each part of a record; "Form" has a copy of the hidden
+-- group "Fruit row" for each record, whose own script fills it. Only the
+-- rows in view are made, so 5,000 records open as fast as five.
+on preOpenCard
+  if the dgNumberOfRecords of dataGrid "Table" is 0 then startGrids
+  pass preOpenCard
+end preOpenCard
+
+on startGrids
+  set the dgProp["style"] of dataGrid "Table" to "table"
+  put "Fruit" & tab & "Price" & return & "Apple" & tab & "0.40" & return & "Cherry" & tab & "3.00" & return & "Banana" & tab & "0.25" & return & "Grape" & tab & "2.50" & return & "Lime" & tab & "0.35" into tText
+  -- true: the first line names the columns.
+  set the dgText[true] of dataGrid "Table" to tText
+  set the dgColumnWidth["Fruit"] of dataGrid "Table" to 130
+  set the dgColumnWidth["Price"] of dataGrid "Table" to 80
+  set the dgColumnSortType["Price"] of dataGrid "Table" to "numeric"
+  set the dgColumnAlignment["Price"] of dataGrid "Table" to "right"
+  set the dgProp["hilite color"] of dataGrid "Form" to "#5b8def"
+  set the dgProp["row template"] of dataGrid "Form" to the long id of group "Fruit row"
+  sameRecords
+end startGrids
+
+-- The form shows the table's records, in the table's order.
+on sameRecords
+  set the dgData of dataGrid "Form" to the dgData of dataGrid "Table"
+end sameRecords
+
+on selectionChanged
+  put the dgHilitedLine of the target into tLine
+  if tLine is empty then pass selectionChanged
+  put the dgDataOfLine[tLine] of the target into tRecord
+  put "Line" && tLine & ":" && tRecord["Fruit"] & "," && tRecord["Price"] into field "Told"
+end selectionChanged
+
+-- Sent when a cell's editor closes, before the new text is kept.
+on CloseFieldEditor pField
+  put "You typed" && quote & the text of pField & quote & "." into field "Told"
+  send "sameRecords" to this card in 2 ticks
+end CloseFieldEditor
+
+on mouseUp
+  switch the short name of the target
+    case "Sort by price"
+      set the dgProp["sort by column"] of dataGrid "Table" to "Price"
+      sameRecords
+      put "set the dgProp[" & quote & "sort by column" & quote & "] of dataGrid" && quote & "Table" & quote && "to" && quote & "Price" & quote into field "Told"
+      break
+    case "Add a row"
+      put "Mango" into tRecord["Fruit"]
+      put "1.20" into tRecord["Price"]
+      dispatch "AddData" to dataGrid "Table" with tRecord
+      sameRecords
+      put "dispatch" && quote & "AddData" & quote && "to dataGrid" && quote & "Table" & quote && "with tRecord" into field "Told"
+      break
+    case "5,000 rows"
+      put the milliseconds into tStart
+      repeat with i = 1 to 5000
+        put "Fruit" && i into tData[i]["Fruit"]
+        put format("%.2f", (i * 37 mod 500) / 100) into tData[i]["Price"]
+      end repeat
+      set the dgProp["sort by column"] of dataGrid "Table" to empty
+      set the dgData of dataGrid "Table" to tData
+      set the dgData of dataGrid "Form" to tData
+      put "5,000 records made and shown in both, in" && round(the milliseconds - tStart) && "milliseconds." into field "Told"
+      break
+    case "Start again"
+      set the dgProp["sort by column"] of dataGrid "Table" to empty
+      set the dgVScroll of dataGrid "Table" to 0
+      set the dgVScroll of dataGrid "Form" to 0
+      startGrids
+      put empty into field "Told"
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+</script>
+    <xt-field id="1011" name="About grids" locktext="true" leftmargin="4" rightmargin="4" rect="16,8,484,50">
+      <p>A table, and a form made from a row you design. Click a name in the header to sort by it, double-click a cell to edit it, or drag a column's edge.</p>
+    </xt-field>
+    <xt-group id="1012" xt-part="dataGrid" name="Table" rect="16,56,256,196"></xt-group>
+    <xt-group id="1013" xt-part="dataGrid" name="Form" rect="266,56,484,196"></xt-group>
+    <xt-group id="1014" name="Fruit row" locklocation="true" visible="false" rect="270,60,460,96">
+      <script type="text/x-xtalk">
+-- Sent with each record as its row comes into view.
+on FillInData pRecord
+  put pRecord["Fruit"] into field "Name" of me
+  put pRecord["Price"] && "each" into field "Price" of me
+end FillInData
+
+-- Sent with the row's place, to lay its parts out.
+on LayoutControl pRect
+  set the rect of graphic "Background" of me to pRect
+end LayoutControl
+</script>
+      <xt-graphic id="1015" name="Background" xt-style="rectangle" filled="true" linesize="0" showborder="false" rect="270,60,460,96"></xt-graphic>
+      <xt-field id="1016" name="Name" locktext="true" opaque="false" showborder="false" traversalon="false" textsize="14" textstyle="bold" margins="2" rect="276,60,450,80"></xt-field>
+      <xt-field id="1017" name="Price" locktext="true" opaque="false" showborder="false" traversalon="false" textsize="11" margins="2" rect="276,77,450,95"></xt-field>
+    </xt-group>
+    <xt-button id="1018" name="Sort by price" rect="16,202,128,226"></xt-button>
+    <xt-button id="1019" name="Add a row" rect="134,202,246,226"></xt-button>
+    <xt-button id="1020" name="5,000 rows" rect="252,202,364,226"></xt-button>
+    <xt-button id="1021" name="Start again" rect="370,202,484,226"></xt-button>
+    <xt-field id="1022" name="Told" locktext="true" rect="16,230,484,254"></xt-field>
   </xt-card>
   <xt-card id="26" xt-background="1" name="More">
     <xt-field id="27" name="About more" locktext="true" rect="16,16,484,56">

@@ -127,7 +127,7 @@
   Not yet: out to another program (an `NSDraggingSession` in the Mac app).
   The web page does this for files and text dropped from outside, reading dropped files into its file list; a browser shows only the kinds of data during the drag, so the contents arrive at the drop.
   WebAssembly `xt_drag`, `XtEngine.drag`.
-  Not yet: drags that start inside the stack (`dragStart`, `dragEnd`), native backends.
+  Not yet: native backends.
 - **Libraries and tools (2026-11-29):**
   `start using stack "Lib"` / `stop using stack` put a stack's handlers in the message path after the objects, most recent first, with `me` the library, sending `libraryStack` and `releaseStack`; `the stacksInUse` (LIB-7).
   `insert script of x into front` (or `back`) and `remove script` put any object's script before the objects, or after the libraries; `the frontScripts` and `the backScripts` (LIB-8, 2026-12-04).
@@ -186,7 +186,7 @@
   `create menu` makes the menubar a background on every card.
   Messages go to the card, its backgrounds from front to back, then the stack.
   Saved as `xt-background` for the one at the back and `<xt-placed>` for the others (SFH-14).
-  Not yet: `set the layer`.
+  `set the layer` moves a control forward or back.
 - **Numbers follow the layers (OBJ-34, built 2026-12-04):** imported scripts must run unchanged (maintainer, 2026-12-04), so `button 3`, `the number of buttons`, and a name used twice work as observed in OpenXTalk: every control on the card in layer order, going into groups and backgrounds.
   `bg`/`cd` leave one layer out, and so does `HCAddressing`.
   What a scripted kind is made of isn't counted.
@@ -352,6 +352,8 @@
   DGR-11: sorting by `sort by column`, `SortByColumn`, `SortDataByKey`, or a click on a header; the choice stays with its record.
   DGR-12: a control of the row template named as a column is that column's template.
   DGR-15 (maintainer: readable in dark mode, and the header not like a row): only tints are set, so a table follows `the stackAppearance`; the header has a band, bold names, a line under it and after each name; on a header color a script sets, its text is black or white, whichever can be read.
+  DGR-7 (corrected 2027-01-01): a grid's `selectionChanged` goes on to its card and stack, as any message does; before, the grid swallowed it unless its own script had a handler.
+  Cells are compared exactly before one is set, so a change of case, or of `3.00` to `3`, shows.
   DGR-13: a column's edge in the header is dragged, within the column's least and greatest width, unless `dgColumnIsResizable` is false.
   DGR-14: a double-click or `EditCell` opens a field over the cell; Return, Tab (on to the next cell), or leaving it keeps the text, Escape doesn't; `CloseFieldEditor` may return "cancel"; a cell's own `EditValue` may edit in another way.
   A table with columns is imported live, without its white background, whatever its template; grids with rows of different heights, and forms whose template isn't in the file, are still GRD-1's table field.

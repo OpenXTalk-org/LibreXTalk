@@ -168,7 +168,7 @@ impl Host for WebHost {
     }
 
     fn open_menu(&mut self, button: &str, items: &Value, card: &str, at: Option<(f64, f64)>) {
-        let items = xt_core::json::to_json(items, xt_core::json::Layout::Minified, None);
+        let items = xt_core::json::to_json(items, xt_core::json::Layout::Page, None);
         let mut fields = vec![
             ("ref", Json::from(button)),
             ("menu", Json::Raw(items)),
@@ -493,7 +493,7 @@ impl Host for WebHost {
     /// "part"}`, the part as in the view, answered with `xt_reply_text`
     /// (`width,height`), or `xt_reply_cancel` when it can't.
     fn measure(&mut self, control: &Value) -> Pending<Option<String>> {
-        let part = xt_core::json::to_json(control, xt_core::json::Layout::Minified, None);
+        let part = xt_core::json::to_json(control, xt_core::json::Layout::Page, None);
         self.later(Json::object([
             ("kind", Json::from("measure")),
             ("part", Json::Raw(part)),
@@ -504,7 +504,7 @@ impl Host for WebHost {
     /// what the engine gives (see `Host::snapshot`), answered with the PNG
     /// file as data (`xt_reply_data`), or `xt_reply_failed`.
     fn snapshot(&mut self, request: &Value) -> Pending<Result<Vec<u8>, XtError>> {
-        let what = xt_core::json::to_json(request, xt_core::json::Layout::Minified, None);
+        let what = xt_core::json::to_json(request, xt_core::json::Layout::Page, None);
         self.later(Json::object([
             ("kind", Json::from("snapshot")),
             ("what", Json::Raw(what)),
@@ -514,7 +514,7 @@ impl Host for WebHost {
     /// The page prints (PRN-4): `{"kind": "print", "job"}`, with what the
     /// engine gives (see `Host::print`), answered as `snapshot` is.
     fn print(&mut self, job: &Value) -> Pending<Result<Vec<u8>, XtError>> {
-        let job = xt_core::json::to_json(job, xt_core::json::Layout::Minified, None);
+        let job = xt_core::json::to_json(job, xt_core::json::Layout::Page, None);
         self.later(Json::object([
             ("kind", Json::from("print")),
             ("job", Json::Raw(job)),
@@ -945,7 +945,7 @@ impl Engine {
                 // DRG-11: null unless a script set one.
                 let (interval, near) = self.interp.double_click();
                 let cursor = self.interp.drag_cursor().map_or("null".to_string(), |c| {
-                    xt_core::json::to_json(&c, xt_core::json::Layout::Minified, None)
+                    xt_core::json::to_json(&c, xt_core::json::Layout::Page, None)
                 });
                 self.answer(
                     "drag",
@@ -1116,7 +1116,7 @@ impl Engine {
                     }
                     let json = xt_core::json::to_json(
                         &Value::from(answer),
-                        xt_core::json::Layout::Minified,
+                        xt_core::json::Layout::Page,
                         None,
                     );
                     return Ok(("path", json));
@@ -1138,7 +1138,7 @@ impl Engine {
                         &mut self.host,
                     )?;
                     let json = part.map_or("null".to_string(), |part| {
-                        xt_core::json::to_json(&part, xt_core::json::Layout::Minified, None)
+                        xt_core::json::to_json(&part, xt_core::json::Layout::Page, None)
                     });
                     return Ok(("part", json));
                 }
@@ -1151,7 +1151,7 @@ impl Engine {
                     })
                     .collect();
                 let places = Value::from(xt_core::Array::from_list(places));
-                let json = xt_core::json::to_json(&places, xt_core::json::Layout::Minified, None);
+                let json = xt_core::json::to_json(&places, xt_core::json::Layout::Page, None);
                 return Ok(("places", json));
             }
             let hit = self.interp.edit_event(&card, event, yes("extend"))?;
@@ -1602,7 +1602,7 @@ impl Engine {
             return self.answer("font", None);
         }
         let fonts = Value::from(self.interp.fonts_view().unwrap_or_default());
-        let json = xt_core::json::to_json(&fonts, xt_core::json::Layout::Minified, None);
+        let json = xt_core::json::to_json(&fonts, xt_core::json::Layout::Page, None);
         self.answer("fonts", Some(("fonts", Json::Raw(json))))
     }
 
@@ -1627,7 +1627,7 @@ impl Engine {
         match self.interp.view_with(&mut self.host) {
             Ok(mut view) => {
                 shorten(&mut view);
-                let json = xt_core::json::to_json(&view, xt_core::json::Layout::Minified, None);
+                let json = xt_core::json::to_json(&view, xt_core::json::Layout::Page, None);
                 self.answer("view", Some(("view", Json::Raw(json))))
             }
             Err(e) => self.error(&e),
