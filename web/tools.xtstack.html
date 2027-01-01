@@ -880,6 +880,13 @@ function toolsInk
    return "40,40,40"
 end toolsInk
 
+-- TL-29: behind the tool under the mouse, far enough from its label and icon
+-- to read them: dark on a dark window, light on a light one.
+function toolsHoverColor
+   if the effective stackAppearance of this stack is "dark" then return "70,70,78"
+   return "218,220,226"
+end toolsHoverColor
+
 command toolsApplyInk
    local tDefs, tLine, tA, tInk
    put toolsSwatchDefs() into tDefs
@@ -1098,7 +1105,7 @@ command toolsPaintButtons
             set the backgroundColor of button i of this card to "60,120,210"
             set the opaque of button i of this card to true
          else if tKey is tHover then
-            set the backgroundColor of button i of this card to "70,70,78"
+            set the backgroundColor of button i of this card to toolsHoverColor()
             set the opaque of button i of this card to true
          else
             set the opaque of button i of this card to false

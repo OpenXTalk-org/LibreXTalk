@@ -9747,6 +9747,24 @@ put ready
   assert.equal(await page.eval(inPalette), before, "nothing new in the palette");
 });
 
+test("the tool under the mouse can be read, in light and in dark (TL-29)", { skip }, async () => {
+  for (const look of ["light", "dark"]) {
+    const page = await pageWith(`open stack "tools.xtstack.html"
+set the stackAppearance of stack "Tools" to "${look}"
+palette stack "Tools"
+put ready
+`);
+    await waitForMessage(page, "ready");
+    const tool = `document.querySelector('.xt-button[data-name="field"]')`;
+    const r = JSON.parse(await page.eval(`JSON.stringify(${tool}.getBoundingClientRect())`));
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.x + 60, y: r.y + r.height / 2, button: "none", buttons: 0 });
+    await page.waitFor(`!["rgba(0, 0, 0, 0)", "transparent"].includes(getComputedStyle(${tool}).backgroundColor)`, { what: `the ${look} highlight` });
+    const [back, label] = JSON.parse(await page.eval(`JSON.stringify([getComputedStyle(${tool}).backgroundColor, getComputedStyle(${tool}).color])`))
+      .map((color) => color.match(/[\d.]+/g).slice(0, 3).map(Number).reduce((a, b) => a + b) / 3);
+    assert.ok(Math.abs(back - label) > 120, `${look}: ${back} behind ${label}`);
+  }
+});
+
 test("the Tools palette's Data Grid puts a table on the card, ready to move, size, and use", { skip }, async () => {
   // DGR-17: one press makes one grid, a second soon after no other. It is
   // selected whole, so a drag on a cell moves it and the corner sizes it;
