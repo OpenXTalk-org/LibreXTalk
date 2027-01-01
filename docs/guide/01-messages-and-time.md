@@ -237,6 +237,25 @@ on gotMIDI pPort, pEvent
 end gotMIDI
 ```
 
+To keep what is played, use [`midiStartRecording`](../dictionary/midiStartRecording.command.md) and [`midiStopRecording`](../dictionary/midiStopRecording.function.md). Each message in the take has its time in milliseconds from the start, and [`midiTakeToMIDIData`](../dictionary/midiTakeToMIDIData.function.md) makes a MIDI file of it:
+
+```xtalk norun
+on stopAndSave
+  global gPort
+  put midiStopRecording(gPort) into tTake
+  put midiTakeToMIDIData(tTake) into url "binfile:~/Desktop/My Take.mid"
+end stopAndSave
+```
+
+[`midiPlayTake`](../dictionary/midiPlayTake.command.md) plays a take to an instrument, and [`midiTakeFromMIDIData`](../dictionary/midiTakeFromMIDIData.function.md) makes one of a MIDI file:
+
+```xtalk norun
+on playFile pPort
+  put url "binfile:~/Desktop/My Take.mid" into tData
+  midiPlayTake pPort, midiTakeFromMIDIData(tData)
+end playFile
+```
+
 If a port can't be opened, the answer is 0 and [`midiLastError()`](../dictionary/midiLastError.function.md) says why. On a web page the browser asks the person first, and Safari has no MIDI.
 
 ## Speaking

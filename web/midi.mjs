@@ -6,6 +6,8 @@
 // What messages mean is the engine's business (stdlib/midi.xt). This only
 // carries bytes.
 
+import { after } from "./timer.mjs";
+
 const MOST_MIDI_WAITING = 10000;
 
 const midiCoded = (bytes) => btoa(String.fromCharCode(...bytes));
@@ -20,6 +22,16 @@ function midiData(one = "t") {
   if (one[0] === "b") return bytes;
   const codes = [...midiText(one)].map((c) => c.codePointAt(0));
   return codes.every((c) => c < 256) ? Uint8Array.from(codes) : bytes;
+}
+
+/** What brings up each note and pedal that is down, as messages go by. */
+function keepDown(down, [status, number, value]) {
+  const [kind, channel] = [status & 0xf0, status & 0x0f];
+  const key = `${kind === 0xb0 ? "pedal" : "note"} ${channel} ${number}`;
+  if (kind === 0x90 && value > 0) down.set(key, Uint8Array.of(0x80 | channel, number, 64));
+  else if (kind === 0x90 || kind === 0x80) down.delete(key);
+  else if (kind === 0xb0 && number === 64 && value >= 64) down.set(key, Uint8Array.of(status, 64, 0));
+  else if (kind === 0xb0 && number === 64) down.delete(key);
 }
 
 export class PageMidi {
@@ -57,6 +69,7 @@ export class PageMidi {
     this.#open.delete(number);
     if (this.#native) return this.#native.foreign("midiPorts", "xtMidiClose", midiWire(number)).catch(() => {});
     if (!port) return;
+    this.#hush(port);
     if (port.listener) port.port.removeEventListener("midimessage", port.listener);
     // Another number may have the same port.
     if (![...this.#open.values()].some((p) => p.port === port.port)) port.port.close();
@@ -118,6 +131,25 @@ export class PageMidi {
           .waiting.splice(0)
           .map(([delta, bytes]) => `${delta} ${midiCoded(bytes)}`)
           .join("\n");
+      case "xtMidiRecord":
+        // The clock of the events' own time stamps.
+        this.#find(number, "input").take = { started: this.#page.performance.now(), events: [] };
+        return "";
+      case "xtMidiRecorded": {
+        const port = this.#find(number, "input");
+        const { take } = port;
+        if (!take) throw new Error("Nothing is being recorded from that MIDI port");
+        port.take = null;
+        return take.events.map(([time, bytes]) => `${time} ${midiCoded(bytes)}`).join("\n");
+      }
+      case "xtMidiPlay":
+        this.#play(number, this.#find(number, "output"), text(1), text(2), text(3));
+        return "";
+      case "xtMidiStop":
+        this.#hush(this.#find(number, "output"));
+        return "";
+      case "xtMidiPlaying":
+        return !!this.#open.get(number)?.playing;
       case "xtMidiIgnore": {
         const port = this.#find(number, "input");
         [port.sysex, port.time, port.sensing] = [1, 2, 3].map((n) => text(n) === "true");
@@ -129,6 +161,46 @@ export class PageMidi {
       default:
         throw new Error(`${name} isn't a MIDI function`);
     }
+  }
+
+  /**
+   * Play a take (MID-14): lines of milliseconds and a message in base64. The
+   * browser sends each at its exact moment if it has it a little before, so
+   * every 50 ms it gets those of the next 200.
+   */
+  #play(number, port, take, target, callback) {
+    this.#hush(port);
+    const events = take ? take.split("\n").map((line) => [Number(line.split(" ")[0]), midiBytes(line.split(" ")[1])]) : [];
+    const now = () => this.#page.performance.now();
+    const playing = (port.playing = { started: now(), down: new Map(), last: 0, cancel: null });
+    let next = 0;
+    const step = () => {
+      for (; next < events.length && playing.started + events[next][0] < now() + 200; next++) {
+        const [time, bytes] = events[next];
+        playing.last = playing.started + time;
+        port.port.send(bytes, playing.last);
+        keepDown(playing.down, bytes);
+      }
+      const left = playing.last - now();
+      if (next < events.length || left > 0) {
+        playing.cancel = after(next < events.length ? 50 : left, step);
+        return;
+      }
+      port.playing = null;
+      if (callback) this.#tell(target, callback, number, 0, "");
+    };
+    step();
+  }
+
+  /** Stop what plays to a port, and bring up the notes it left down, after
+   *  those the browser has already been given. */
+  #hush(port) {
+    const { playing } = port;
+    if (!playing) return;
+    port.playing = null;
+    playing.cancel?.();
+    const at = Math.max(this.#page.performance.now(), playing.last);
+    for (const bytes of playing.down.values()) port.port.send(bytes, at);
   }
 
   async #openPort(kind, which, target, callback) {
@@ -153,6 +225,8 @@ export class PageMidi {
     if ((first === 0xf0 && port.sysex) || ((first === 0xf1 || first === 0xf8) && port.time) || (first === 0xfe && port.sensing)) return;
     const delta = Math.max(0, (timeStamp - (port.before ?? timeStamp)) / 1000);
     port.before = timeStamp;
+    // MID-11: a take has all of them, wherever else they go.
+    if (port.take) port.take.events.push([Math.max(0, Math.round((timeStamp - port.take.started) * 1000) / 1000), data]);
     if (callback) return this.#tell(target, callback, number, delta, midiCoded(data));
     if (port.waiting.length >= MOST_MIDI_WAITING) port.waiting.shift();
     port.waiting.push([delta, data]);

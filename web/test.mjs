@@ -2646,7 +2646,7 @@ test("REC-6: a WAV file of two channels", () => {
 function midiPage({ refuse = false } = {}) {
   const seen = { asked: 0, closed: 0, sent: [] };
   const input = Object.assign(new EventTarget(), { type: "input", name: "Keys", open: async () => {}, close: () => seen.closed++ });
-  const arrive = (data, timeStamp = 0) => input.dispatchEvent(Object.assign(new Event("midimessage"), { data: Uint8Array.from(data), at: timeStamp }));
+  const arrive = (data, timeStamp = 0) => input.dispatchEvent(Object.defineProperties(new Event("midimessage"), { data: { value: Uint8Array.from(data) }, timeStamp: { value: timeStamp } }));
   const output = { type: "output", name: "Synth", open: async () => {}, close: () => seen.closed++, send: (data) => (seen.sent.push([...data]), arrive(data)) };
   const requestMIDIAccess = async () => {
     seen.asked++;
@@ -2705,6 +2705,67 @@ send "mouseUp" to button "Player"`);
   arrive([0x90, 64, 64]);
   await h.tick();
   assert.equal(ui.out.length, 2);
+});
+
+test("MID-11: a take in the page counts from its start, and the callback hears too", async () => {
+  const { h, ui } = await host({});
+  const { arrive, page } = midiPage();
+  page.performance = { now: () => 5000 };
+  h.midi = new PageMidi({ page, arrived: (event) => h.engine.hostEvent(event) });
+  await h.run(`create button "Player"
+set the script of button "Player" to "on mouseUp; get midiOpenInput(0, " & quote & "gotMIDI" & quote & "); end mouseUp; on gotMIDI pPort, pEvent; put pEvent[" & quote & "data1" & quote & "]; end gotMIDI"
+send "mouseUp" to button "Player"
+midiStartRecording 1`);
+  arrive([0x90, 60, 64], 5250);
+  arrive([0x80, 60, 64], 5750.5);
+  await h.tick();
+  await h.run(`put midiStopRecording(1) into t
+put t[1]["time"] && t[2]["time"] && t[2]["text"]
+put (midiStopRecording(1) is empty) && midiLastError()`);
+  assert.deepEqual(ui.out.slice(0, 3), ["60", "60", "250 750.5 noteOff C4 velocity 64 channel 1"]);
+  assert.match(ui.out[3], /Nothing is being recorded/);
+});
+
+/** A take of a script's own: `kind number value time` for each message. */
+const takeOf = (...events) =>
+  events.map((e, i) => e.split(" ").map((v, n) => `put "${v}" into tTake[${i + 1}]["${["kind", "data1", "data2", "time"][n]}"]`).join("\n")).join("\n");
+
+test("MID-14: a take played in the page, each message at its moment", async () => {
+  const { h, ui } = await host({});
+  const { page } = midiPage();
+  page.performance = performance;
+  const sent = [];
+  h.midi = new PageMidi({ page, arrived: (event) => h.engine.hostEvent(event) });
+  const access = await page.navigator.requestMIDIAccess();
+  [...access.outputs.values()][0].send = (data, at) => sent.push([[...data], at]);
+  await h.run(`create button "Player"
+set the script of button "Player" to "on mouseUp; get midiOpenOutput(0); ${takeOf("noteOn 60 90 0", "noteOff 60 64 300").replaceAll("\n", "; ").replaceAll('"', '" & quote & "')}; midiPlayTake 1, tTake, " & quote & "over" & quote & "; end mouseUp; on over pPort; put " & quote & "over" & quote & " && pPort && midiTakeIsPlaying(pPort); end over"
+send "mouseUp" to button "Player"
+put midiTakeIsPlaying(1)`);
+  for (let i = 0; i < 100 && ui.out.length < 2; i++) {
+    await new Promise((r) => setTimeout(r, 20));
+    await h.tick();
+  }
+  assert.deepEqual(ui.out, ["true", "over 1 false"]);
+  assert.deepEqual(sent.map((s) => s[0]), [[0x90, 60, 90], [0x80, 60, 64]]);
+  assert.ok(Math.abs(sent[1][1] - sent[0][1] - 300) < 0.01);
+});
+
+test("MID-14: stopping a take in the page ends its notes", async () => {
+  const { h, ui } = await host({});
+  const { page } = midiPage();
+  page.performance = performance;
+  const sent = [];
+  h.midi = new PageMidi({ page });
+  const access = await page.navigator.requestMIDIAccess();
+  [...access.outputs.values()][0].send = (data) => sent.push([...data]);
+  await h.run(`get midiOpenOutput(0)
+${takeOf("noteOn 60 90 0", "noteOn 64 90 0", "controlChange 64 127 0", "noteOff 60 64 1", "noteOff 64 64 60000")}
+midiPlayTake 1, tTake
+midiStopTake 1
+put midiTakeIsPlaying(1)`);
+  assert.deepEqual(ui.out, ["false"]);
+  assert.deepEqual(sent.slice(4), [[0x80, 64, 64], [0xb0, 64, 0]]);
 });
 
 test("MID-3: MIDI that isn't allowed, or isn't there, says so", async () => {

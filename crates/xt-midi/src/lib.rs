@@ -19,6 +19,7 @@ mod sentence;
 mod smf;
 #[cfg(feature = "system")]
 mod system;
+mod take;
 
 #[cfg(feature = "system")]
 pub use length::length;
@@ -120,6 +121,33 @@ pub fn register(interp: &mut Interpreter) {
         };
         let song = read_on(args[0].text(), tempo, number, channel);
         Ok(Value::from(write(&song)))
+    });
+    // MID-13: a take of midiStopRecording's, a tempo, and whether it starts
+    // at the first message.
+    interp.register_native("midiTakeToMIDIData", |args| {
+        let given = |at: usize| {
+            args.get(at)
+                .map(|v| v.text().trim())
+                .filter(|t| !t.is_empty())
+        };
+        let tempo = given(1).map_or(Ok(TEMPO), |t| {
+            t.parse::<f64>().ok().filter(|t| *t > 0.0).ok_or_else(|| {
+                XtError::new(format!("The tempo must be a number above 0, not \"{t}\""))
+            })
+        })?;
+        let take = args.first().cloned().unwrap_or_default();
+        let from_first = given(2).is_some_and(|t| t.eq_ignore_ascii_case("true"));
+        Ok(Value::from(take::write(&take, tempo, from_first)?))
+    });
+    // For the handlers in stdlib/midi.xt: a take to a port's lines (MID-14),
+    // and a file to them (MID-15).
+    interp.register_native("xtMidiTakeLines", |args| {
+        Ok(take::lines(&args.first().cloned().unwrap_or_default())?.into())
+    });
+    interp.register_native("xtMidiFileLines", |args| {
+        let file = args.first().cloned().unwrap_or_default();
+        let lines = take::read(&file.bytes())?;
+        Ok(lines.into())
     });
     let text = |args: &[Value], at: usize| {
         args.get(at)
