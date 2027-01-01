@@ -250,6 +250,8 @@ SCK-8 (2027-01-01): sockets in the native app, as in `xt`: both use `crates/xt-s
   A read without a message holds up the app's other socket commands until it is done, as it does in `xt`.
   Closing a listening port frees it at once (it stayed taken before).
 No secure servers: OpenXTalk has no form for them, and none is made up (maintainer, 2027-01-01: no new syntax unless it is really needed).
+  Possible later (maintainer, 2027-01-01), if a stack must accept encrypted connections, as an https or FTPS server does: it was built and taken out the same day, as `accept secure connections on port p with message m using certificate c and key k`, with rustls's server side in `xt-tls`.
+  SFTP is another matter: it runs over SSH, not TLS, and would need its own library.
 Not yet: `the defaultNetworkInterface`, `return ... for value`.
 Example: `examples/sockets.xt`, a server and a client in one script.
 

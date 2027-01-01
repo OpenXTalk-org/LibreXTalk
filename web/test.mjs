@@ -862,7 +862,7 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     return ui.out.pop().trim();
   };
   assert.equal(await card("Last Card"), "29 dark");
-  assert.equal(await card("Previous Card"), "26 dark");
+  assert.equal(await card("Previous Card"), "28 dark");
   assert.equal(await card("First Card"), "1 dark");
   assert.equal(await card("Next Card"), "2 dark");
   await menu("View", "First Card");
