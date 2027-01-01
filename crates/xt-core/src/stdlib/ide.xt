@@ -1628,7 +1628,7 @@ on xtEditorAdd pEd, pObj, pText, pApplied
   set the cObjects of stack pEd to tList
   set the cTexts[pObj] of stack pEd to pText
   set the cApplied[pObj] of stack pEd to pApplied
-  set the cBreaks[pObj] of stack pEd to xtBreakLines(pObj)
+  set the cBreaks[pObj] of field "Breakpoints" of stack pEd to xtBreakLines(pObj)
 end xtEditorAdd
 
 -- Whether each script has a window of its own (IDE-10); given true or
@@ -1689,7 +1689,7 @@ end xtArrangeScripts
 
 on xtEditorMove pObj, pFrom, pTo
   xtEditorAdd pTo, pObj, the cTexts[pObj] of stack pFrom, the cApplied[pObj] of stack pFrom
-  set the cBreaks[pObj] of stack pTo to the cBreaks[pObj] of stack pFrom
+  set the cBreaks[pObj] of field "Breakpoints" of stack pTo to the cBreaks[pObj] of field "Breakpoints" of stack pFrom
   put the cObjects of stack pFrom into tList
   delete line xtLineNumber(pObj, tList) of tList
   if tList ends with return then delete the last char of tList
@@ -1935,10 +1935,12 @@ private function xtScriptLineCount pEd
 end xtScriptLineCount
 
 -- ----- breakpoints beside the script (DBG-17) -----------------------------------
--- cBreaks[<long id>] of the editor has each open script's lines with one,
+-- cBreaks[<long id>] of the column has each open script's lines with one,
 -- by commas. They are the lines of the text as it is edited, so they move
 -- with it; the engine (`the breakpoints`) knows the script as it was
 -- applied, so it gets them while the two are the same, and at Apply.
+-- They are the field's and not the stack's, as is the count of lines: a
+-- change to the stack draws the whole window again, and typing loses its undo.
 
 -- The engine's, for one object.
 private function xtBreakLines pObj
@@ -1954,7 +1956,7 @@ private on xtSendBreaks pEd, pObj
   repeat for each line tOne in the breakpoints
     if item 1 to -2 of tOne is not pObj then put tOne & return after tList
   end repeat
-  repeat for each item n in the cBreaks[pObj] of stack pEd
+  repeat for each item n in the cBreaks[pObj] of field "Breakpoints" of stack pEd
     put pObj & comma & n & return after tList
   end repeat
   set the breakpoints to tList
@@ -1970,11 +1972,11 @@ on xtToggleBreak
   put the cCurrent of stack tEd into tObj
   if n is not a number or tObj is empty or n > xtScriptLineCount(tEd) then exit xtToggleBreak
   put empty into tKept
-  repeat for each item tLine in the cBreaks[tObj] of stack tEd
+  repeat for each item tLine in the cBreaks[tObj] of field "Breakpoints" of stack tEd
     if tLine is not n then put tLine & comma after tKept
   end repeat
-  if n is not among the items of the cBreaks[tObj] of stack tEd then put n & comma after tKept
-  set the cBreaks[tObj] of stack tEd to tKept
+  if n is not among the items of the cBreaks[tObj] of field "Breakpoints" of stack tEd then put n & comma after tKept
+  set the cBreaks[tObj] of field "Breakpoints" of stack tEd to tKept
   if xtEditorChanged(tObj) then put "The breakpoints count once the script is applied." into field "Status" of stack tEd
   else xtSendBreaks tEd, tObj
   xtSyncBreaks tEd
@@ -1985,19 +1987,20 @@ end xtToggleBreak
 on xtShiftBreaks
   put xtEditor() into tEd
   put xtScriptLineCount(tEd) into n
-  put n - the cCounted of stack tEd into tMore
-  set the cCounted of stack tEd to n
+  put n - the cCounted of field "Breakpoints" of stack tEd into tMore
+  if tMore is 0 then exit xtShiftBreaks
+  set the cCounted of field "Breakpoints" of stack tEd to n
   put the cCurrent of stack tEd into tObj
-  if tMore is 0 or the cBreaks[tObj] of stack tEd is empty then exit xtShiftBreaks
+  if the cBreaks[tObj] of field "Breakpoints" of stack tEd is empty then exit xtShiftBreaks
   put word 2 of the selectedLine into tCaret
   if tCaret is not a number then exit xtShiftBreaks
   put min(tCaret, tCaret - tMore) into tFrom
   put empty into tMoved
-  repeat for each item tLine in the cBreaks[tObj] of stack tEd
+  repeat for each item tLine in the cBreaks[tObj] of field "Breakpoints" of stack tEd
     if tLine > tFrom then put max(tFrom, tLine + tMore) into tLine
     if tLine is not among the items of tMoved then put tLine & comma after tMoved
   end repeat
-  set the cBreaks[tObj] of stack tEd to tMoved
+  set the cBreaks[tObj] of field "Breakpoints" of stack tEd to tMoved
 end xtShiftBreaks
 
 -- Draw the column: a dot for each, and an arrow where a script stands.
@@ -2005,7 +2008,7 @@ end xtShiftBreaks
 private on xtSyncBreaks pEd
   if there is not a field "Breakpoints" of stack pEd then exit xtSyncBreaks
   put the cCurrent of stack pEd into tObj
-  put the cBreaks[tObj] of stack pEd into tBreaks
+  put the cBreaks[tObj] of field "Breakpoints" of stack pEd into tBreaks
   put empty into tStopped
   put the cStopped of stack pEd into tAt
   if tAt is not empty and tObj is not empty then
@@ -2066,7 +2069,7 @@ on xtEditorShow n, pEd
   set the defaultStack to tWas
   unlock messages
   set the cFound of stack pEd to empty
-  set the cCounted of stack pEd to xtScriptLineCount(pEd)
+  set the cCounted of field "Breakpoints" of stack pEd to xtScriptLineCount(pEd)
   xtEditorCompletes pEd
   xtListHandlers pEd
 end xtEditorShow

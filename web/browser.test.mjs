@@ -112,6 +112,16 @@ go stack "Work"
   // DBG-17: a dot beside line 5, by a click, stops there too.
   await page.click('[data-name="Breakpoints"] [data-line="5"]');
   await page.waitFor(`document.querySelector('[data-name="Breakpoints"]').innerText.includes("●")`, { what: "the dot" });
+  // A line typed above moves the dot, and the field keeps its undo.
+  const script = `document.querySelector('[data-name="Script"]')`;
+  await page.click('[data-name="Script"]');
+  const before = await page.eval(`(() => { const f = ${script}; f.setSelectionRange(0, 0); window.kept = f; return f.value; })()`);
+  await page.press("-- a\n");
+  await page.waitFor(`document.querySelector('[data-name="Breakpoints"] [data-line="6"]').innerText.includes("●")`, { what: "the dot a line lower" });
+  assert.ok(await page.eval(`${script} === window.kept`), "the field was not drawn again");
+  for (let i = 0; i < 8 && (await page.eval(`${script}.value`)) !== before; i++) await page.eval(`document.execCommand("undo")`);
+  assert.equal(await page.eval(`${script}.value`), before);
+  await page.waitFor(`document.querySelector('[data-name="Breakpoints"] [data-line="5"]').innerText.includes("●")`, { what: "the dot back" });
   await page.click('[data-name="Continue"]');
   await shows("Handlers", "line 5");
   if (process.env.SHOT) writeFileSync(process.env.SHOT, Buffer.from((await page.send("Page.captureScreenshot")).data, "base64"));
