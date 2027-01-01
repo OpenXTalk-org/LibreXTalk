@@ -190,7 +190,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `midiOutputPorts`, `midiOpenOutput`, `midiNoteOn`, `midiPoll`, `midiDecode`, ... | Seth Morrow's midixt 2 (`org.openxtalk.library.midi`), in OXT-Beyond | Live MIDI in and out | built; the callback of `midiOpenInput` is ours | MID-1 to MID-8 |
 | `midiStartRecording`, `midiStopRecording`, `midiEventText`, `midiTakeToMIDIData`, `midiTakeFromMIDIData`, `midiPlayTake`, `midiStopTake`, `midiTakeIsPlaying` | libreXTalk (the maintainer, 2027-01-01) | A take of live MIDI, timed from its start, to and from a file, and played to a port | built | MID-11 to MID-15 |
 | `midiPanic` | libreXTalk (the maintainer, 2027-01-01) | Silences stuck notes | built | MID-16 |
-| `dataGrid`, `dgData`, `dgText`, `dgHilitedLine`, `dgProp`, `AddData`, `RefreshList`, ... | LiveCode 4 (the DataGrid) | A list of records shown by copies of a group | built | DGR-1 to DGR-15 |
+| `dataGrid`, `dgData`, `dgText`, `dgHilitedLine`, `dgProp`, `AddData`, `RefreshList`, ... | LiveCode 4 (the DataGrid) | A list of records shown by copies of a group | built | DGR-1 to DGR-16 |
 | `preOpenControl`, `openControl`, `closeControl` | LiveCode | A group's card opens or closes | built | EVT-29 |
 | `doubleClickInterval`, `doubleClickDelta`, `navigationArrows`, `hideConsoleWindows`, `fileType` | LiveCode | Settings of the mouse, the arrow keys, and files | built; the last two are only kept | EVT-30, KEY-16, SET-8 |
 | `lock screen for visual effect in rect` | LiveCode | An effect in part of a card | built | VFX-16 |
@@ -224,6 +224,11 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 |---|---|---|---|---|
 | `open process`, `read from process`, `write to process` | MetaCard 1.0 (OXT dictionary: "Introduced in 1.0") | Run a program with pipes; read waits, or times out with `in <time>` | built in `xt`; planned in the native app | STR-3 |
 | `read from socket ... with message` | LiveCode (OXT dictionary) | A background read whose data is sent to a handler | built | SCK-2 |
+| `open datagram socket`, `accept datagram connections` | LiveCode (OXT dictionary) | Datagrams (UDP) | built in `xt` and the native app | SCK-6 |
+| `open secure socket`, `secure socket`, `the sslCertificates` | LiveCode (OXT dictionary) | Encrypted (TLS) connections | built in `xt` and the native app | SCK-3 |
+| `hostAddress`, `peerAddress`, `hostNameToAddress`, `hostAddressToName` | LiveCode (OXT dictionary) | Addresses of a socket's two ends, of a name, and the name of an address | built in `xt` and the native app | SCK-5 |
+| `accept secure connections ... using certificate` | libreXTalk, 2027-01-01 | A server with encrypted connections | built in `xt` and the native app | SCK-7 |
+| `the defaultNetworkInterface` | LiveCode (OXT dictionary) | Which network to use | planned | |
 | `read from file/process ... with message` | libreXTalk (by analogy with sockets; not in the OXT dictionary) | One background read, sent to a handler | built in `xt` | STR-6 |
 | `open process ... with callback` (or `with message`) | libreXTalk, 2026-12-13 | Output sent to a handler as it arrives, then `eof` | built in `xt` | STR-8 |
 

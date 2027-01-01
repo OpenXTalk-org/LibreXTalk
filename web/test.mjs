@@ -4,6 +4,8 @@
 //   cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
 //   node --test web/test.mjs
 
+import { testFont } from "./test-font.mjs";
+import { tourFont } from "../tools/tour-font.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -288,7 +290,7 @@ send "mouseUp" to button "Next"
 put the short name of this card
 lookDark
 put the stackAppearance of this stack`);
-  assert.deepEqual(ui.out, ["Tour 27", "2", "Windows", "dark"]);
+  assert.deepEqual(ui.out, ["Tour 29", "2", "Windows", "dark"]);
 });
 
 test("the Tour's cards are in groups, and its Welcome card links to them in that order", async () => {
@@ -297,12 +299,12 @@ test("the Tour's cards are in groups, and its Welcome card links to them in that
   const cards = [...tour.matchAll(/<xt-card id="\d+"[^>]* name="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(cards, [
     "Welcome",
-    "Styled text", "Lists and lines", "Fields",
+    "Styled text", "Fonts", "Lists and lines", "Fields",
     "Choosing and finding", "Buttons", "Parts",
     "Windows", "Screen and paper",
     "Colors", "Gradients", "Effects", "Pictures", "Image tools", "Painting", "Brushes", "Paths", "Editing", "Motion",
     "Music", "Speech", "Web",
-    "JSON, XML, databases", "Lists and dictionaries", "Tables",
+    "JSON, XML, databases", "Lists and dictionaries", "Tables", "Data grids",
     "More", "Try the language",
   ]);
   const intro = tour.slice(tour.indexOf('name="Intro"'), tour.indexOf("</xt-field>", tour.indexOf('name="Intro"')));
@@ -484,6 +486,71 @@ put the colNames of field "Sheet"`);
     "split t by column, combine t by column (or by row): a table to an array and back",
     'Row 2, column 3 is now "1.00".',
     "Fruit\nColor\nPrice",
+  ]);
+});
+
+test("the Tour's Data grids card works", async () => {
+  // DGR-1 to DGR-11: a table and a form showing the same records.
+  const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
+  const { h, ui, library } = await host({});
+  library.addPicked("tour.xtstack.html", tour);
+  await h.run(`open stack "tour.xtstack.html"
+go card "Data grids"
+put the dgNumberOfRecords of dataGrid "Table" && the dgNumberOfRecords of dataGrid "Form"
+put field "Name" of the dgDataControlOfLine[2] of dataGrid "Form" && "-" && field "Price" of the dgDataControlOfLine[2] of dataGrid "Form"
+send "mouseUp" to button "Sort by price"
+put field "Name" of the dgDataControlOfLine[1] of dataGrid "Form"
+send "mouseUp" to button "Add a row"
+put the dgNumberOfRecords of dataGrid "Table" && the dgNumberOfRecords of dataGrid "Form"
+send "mouseUp" to button "5,000 rows"
+put the dgNumberOfRecords of dataGrid "Form" && word 1 to 6 of field "Told"
+set the dgVScroll of dataGrid "Form" to 90000
+put field "Name" of the dgDataControlOfLine[2501] of dataGrid "Form"
+set the dgHilitedLine of dataGrid "Table" to 3
+send "selectionChanged" to dataGrid "Table"
+put field "Told"
+send "mouseUp" to button "Start again"
+put the dgNumberOfRecords of dataGrid "Table" && field "Name" of the dgDataControlOfLine[1] of dataGrid "Form"`);
+  assert.deepEqual(ui.out, [
+    "5 5",
+    "Cherry - 3.00 each",
+    "Banana",
+    "6 6",
+    "5000 5,000 records made and shown in",
+    "Fruit 2501",
+    "Line 3: Fruit 3, 1.11",
+    "5 Apple",
+  ]);
+});
+
+test("the Tour's Fonts card has its own font, and loads, keeps, and lets go of another", async () => {
+  // FNT-8, FNT-10. The font is the one tools/tour-font.mjs makes.
+  const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
+  const held = tour.match(/at="\[&quot;Tour Pixels\.ttf&quot;\]" type="data">([^<]*)</)[1];
+  assert.deepEqual(new Uint8Array(Buffer.from(held, "base64")), tourFont());
+  const { h, ui, library } = await host({ file: { name: "runes.ttf", text: "", bytes: testFont("Test Runes") } });
+  library.addPicked("tour.xtstack.html", tour);
+  await h.run(`open stack "tour.xtstack.html"
+go card "Fonts"
+put ("Tour Pixels" is among the lines of the fontNames) && line 1 of button "Font"
+send "mouseUp" to button "Keep"
+put field "Said"
+send "menuPick serif" to button "Font"
+put the textFont of field "Sample"
+send "mouseUp" to button "Load"
+put the textFont of field "Sample" && "-" && field "Said"
+send "mouseUp" to button "Keep"
+put the customKeys["xtFonts"] of this stack
+remove font file "runes.ttf" from this stack
+send "mouseUp" to button "Let go"
+put the textFont of field "Sample" && ("Test Runes" is among the lines of the fontNames)`);
+  assert.deepEqual(ui.out, [
+    "true Tour Pixels",
+    "Load a font first.",
+    "serif",
+    "Test Runes - Test Runes is loaded, for this program only: start using font file",
+    "Tour Pixels.ttf\nrunes.ttf",
+    "Tour Pixels false",
   ]);
 });
 
@@ -794,8 +861,8 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     await h.run('put the number of this card of stack "Tour" && the stackAppearance of stack "Tour" && the menubar of stack "Tour"');
     return ui.out.pop().trim();
   };
-  assert.equal(await card("Last Card"), "27 dark");
-  assert.equal(await card("Previous Card"), "26 dark");
+  assert.equal(await card("Last Card"), "29 dark");
+  assert.equal(await card("Previous Card"), "28 dark");
   assert.equal(await card("First Card"), "1 dark");
   assert.equal(await card("Next Card"), "2 dark");
   await menu("View", "First Card");
@@ -1065,7 +1132,7 @@ send "mouseUp" to button "Run" of card 1 of stack "Message Box"`);
   const shown = (ui.out.at(-1) ?? "").split("\n");
   assert.equal(shown[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
   assert.ok(shown.includes("Hello, libreXTalk!"), ui.out.join(" | "));
-  assert.ok(shown.includes("The Tour has 27 cards"), ui.out.join(" | "));
+  assert.ok(shown.includes("The Tour has 29 cards"), ui.out.join(" | "));
   assert.ok(shown.includes("Six times seven is 42.") && shown.includes("Month 12 of 2026"), ui.out.join(" | "));
   assert.ok(shown.includes("An empty item plus 5 is 5"), ui.out.join(" | "));
 });
@@ -2691,6 +2758,42 @@ put midiLastError()`);
   assert.deepEqual(seen.sent, [[144, 60, 64], [248], [248]]);
   assert.equal(seen.asked, 1);
   assert.equal(seen.closed, 2);
+});
+
+test("SCK-8: the app's sockets answer the engine, and a page has none", async () => {
+  const { h, ui } = await host({});
+  await h.run(`put "[" & the openSockets & "]"
+try
+open socket to "a.org:80"
+catch e
+put e
+end try`);
+  assert.deepEqual(ui.out, ["[]", "A web page has no sockets; the libreXTalk app and xt do"]);
+  const calls = [];
+  const words = (wire) => wire.split(",").map((w) => atob(w.slice(1)));
+  const text = (s) => new TextEncoder().encode(s);
+  h.native = {
+    socket: async (call) => {
+      const [name, , callback, about] = words(call);
+      calls.push([name, callback, about]);
+      return text(name === "read" ? "hello" : name === "accept" ? "8080" : "");
+    },
+    closeSockets: () => calls.push("closed"),
+  };
+  await h.run(`accept connections on port 0 with message "newClient"
+put it
+open socket to "a.org:80" with message "opened"
+read from socket "a.org:80"
+put it
+create button "Net"
+set the script of button "Net" to "on opened pSocket; put pSocket && the short name of me; end opened"`);
+  assert.deepEqual(ui.out.slice(2), ["8080", "hello"]);
+  assert.deepEqual(calls, [["accept", "newClient", "0"], ["open", "opened", "a.org:80"], ["read", "", "a.org:80"]]);
+  h.native.onSocket({ target: 'button "Net"', message: "opened", args: `t${btoa("a.org:80")}` });
+  await h.tick();
+  assert.equal(ui.out.at(-1), "a.org:80 Net");
+  h.stopLoads();
+  assert.equal(calls.at(-1), "closed");
 });
 
 test("MID-6: a message that comes to the page is sent to the callback", async () => {

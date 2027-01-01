@@ -1,0 +1,20 @@
+[package]
+name = "xt-sockets"
+description = "Sockets for libreXTalk: TCP, UDP, and secure connections"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+xt-core = { path = "../xt-core" }
+xt-tls = { path = "../xt-tls", optional = true }
+# What Rust's library can't do: choose this side's address of a connection
+# (socket2), and find the name of an address (dns-lookup). Both MIT OR
+# Apache-2.0.
+socket2 = "0.6"
+dns-lookup = "4"
+
+# Secure sockets (SCK-3)
+[features]
+default = ["secure"]
+secure = ["dep:xt-tls"]

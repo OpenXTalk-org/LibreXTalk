@@ -77,8 +77,8 @@ pub use interp::{
     format_number, is_oxt_name, long_version, take_amount, url_decode, url_encode, url_parts,
     CountUnit, DebugPlace, DebugScope, DebugStep, DebugVariable, DialogRequest, EditEvent,
     FileInfo, Host, HostEvent, HostReply, Interpreter, LaunchKind, Modifiers, NativeFn, OpenMode,
-    Pending, PickRequest, PreviewFrame, ProcessCall, ProcessRequest, ReadAmount, SocketCall,
-    SocketRequest, Sound, Status, StreamReply, SystemFact, Warning,
+    Pending, PickRequest, PreviewFrame, ProcessCall, ProcessRequest, ReadAmount, SecureOptions,
+    SocketCall, SocketKind, SocketRequest, Sound, Status, StreamReply, SystemFact, Warning,
 };
 pub use objects::{PartNode, ICONS, PLACED};
 pub use paint::{ImageCodec, Pixels};

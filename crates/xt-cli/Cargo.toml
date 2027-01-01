@@ -26,12 +26,15 @@ xt-database = { path = "../xt-database", optional = true }
 # 120 KB gzipped in the web engine; build with --no-default-features to
 # leave it out.
 xt-outline = { path = "../xt-outline", optional = true }
+xt-sockets = { path = "../xt-sockets", default-features = false }
 rustyline = "18"
 
 # Add-in modules a build may leave out (OUT-5). On by default.
 [features]
-default = ["outlines", "databases", "midi"]
+default = ["outlines", "databases", "midi", "secure"]
 outlines = ["dep:xt-outline"]
 databases = ["dep:xt-database"]
 # Live MIDI (MID-10).
 midi = ["xt-midi-ports/ports"]
+# Secure sockets (SCK-3)
+secure = ["xt-sockets/secure"]

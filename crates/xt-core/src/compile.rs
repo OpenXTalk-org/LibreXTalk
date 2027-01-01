@@ -1631,9 +1631,31 @@ impl Compiler {
             StmtKind::Seq(stmts) => self.stmts(stmts),
             StmtKind::Socket(cmd) => {
                 let (kind, until, count, message) = match cmd {
-                    SocketStmt::Open { to, message } => {
+                    SocketStmt::Open {
+                        to,
+                        from,
+                        datagram,
+                        secure,
+                        message,
+                    } => {
                         self.expr(to);
-                        (SocketOp::Open, None, None, message)
+                        match from {
+                            Some(from) => self.expr(from),
+                            None => {
+                                self.emit(Op::Push(String::new()));
+                            }
+                        }
+                        let secure = secure.as_deref().map(|how| self.secure(how));
+                        let open = SocketOp::Open {
+                            datagram: *datagram,
+                            secure,
+                        };
+                        (open, None, None, message)
+                    }
+                    SocketStmt::Secure { socket, how } => {
+                        self.expr(socket);
+                        let verify = self.secure(how);
+                        (SocketOp::Secure { verify }, None, None, &None)
                     }
                     SocketStmt::Close { socket } => {
                         self.expr(socket);
@@ -1657,10 +1679,20 @@ impl Compiler {
                         self.expr(socket);
                         (SocketOp::Read, until.as_ref(), count.as_ref(), message)
                     }
-                    SocketStmt::Accept { port, message } => {
+                    SocketStmt::Accept {
+                        port,
+                        datagram,
+                        secure,
+                        message,
+                    } => {
                         self.expr(port);
+                        let secure = secure.as_deref().map(|how| self.secure(how));
                         self.expr(message);
-                        (SocketOp::Accept, None, None, &None)
+                        let accept = SocketOp::Accept {
+                            datagram: *datagram,
+                            secure,
+                        };
+                        (accept, None, None, &None)
                     }
                 };
                 if let Some(u) = until {
@@ -1672,15 +1704,17 @@ impl Compiler {
                 if let Some(m) = message {
                     self.expr(m);
                 }
+                let accepts = matches!(kind, SocketOp::Accept { .. });
                 let reads_now = kind == SocketOp::Read && message.is_none();
                 self.emit(Op::Socket {
                     kind,
                     has_until: until.is_some(),
                     has_count: count.is_some(),
-                    has_message: message.is_some() || kind == SocketOp::Accept,
+                    has_message: message.is_some() || accepts,
                 });
-                // A read that waits for its data puts it in `it`.
-                if reads_now {
+                // A read that waits for its data puts it in `it`, and accept
+                // the port it got.
+                if reads_now || accepts {
                     self.emit(Op::Store("it".to_string()));
                 }
             }
@@ -3175,14 +3209,38 @@ pub enum StreamOp {
 /// Which socket command an `Op::Socket` is (SCK-1).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SocketOp {
-    Open,
+    /// `secure` says whether the other side is verified.
+    Open {
+        datagram: bool,
+        secure: Option<bool>,
+    },
+    Secure {
+        verify: bool,
+    },
     Close,
     Write,
     Read,
-    Accept,
+    Accept {
+        datagram: bool,
+        secure: Option<bool>,
+    },
 }
 
 impl Compiler {
+    /// Push the host to verify, the certificate, and the key, empty where
+    /// not given (SCK-3); true if the other side is verified.
+    fn secure(&mut self, how: &SecureStmt) -> bool {
+        for given in [&how.host, &how.certificate, &how.key] {
+            match given {
+                Some(e) => self.expr(e),
+                None => {
+                    self.emit(Op::Push(String::new()));
+                }
+            }
+        }
+        !how.unverified
+    }
+
     /// Push a stream's file or process name, and say which kind it is.
     fn stream_target(&mut self, target: &StreamTarget) -> TargetKind {
         match target {

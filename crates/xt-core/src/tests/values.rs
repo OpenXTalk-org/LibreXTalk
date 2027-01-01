@@ -2033,3 +2033,41 @@ end repeat",
         ]
     );
 }
+
+// The page reads what it draws as JSON, and JavaScript writes the number
+// 0.40 as 0.4, so a field showed a price without its last digit (found with
+// the Tour's Data grids card, 2027-01-01).
+#[test]
+fn bkd_11_text_javascript_would_change_as_a_number_goes_as_a_string() {
+    use crate::json::{to_json, Layout};
+    let page = |text: &str| to_json(&Value::from(text.to_string()), Layout::Page, None);
+    for kept in [
+        "0",
+        "-7",
+        "0.4",
+        "-1.25",
+        "123456789012345",
+        "true",
+        "1234567.5",
+    ] {
+        assert_eq!(page(kept), kept);
+    }
+    for changed in [
+        "0.40",
+        "3.00",
+        "-0",
+        "0.0",
+        "1e3",
+        "0.0000001",
+        "12345678901234567890",
+        "1e400",
+        "0.12345678901234567890",
+    ] {
+        assert_eq!(page(changed), format!("\"{changed}\""));
+    }
+    // A script's own JSON keeps the number as it was written (JSN-2).
+    assert_eq!(
+        to_json(&Value::from("0.40".to_string()), Layout::Minified, None),
+        "0.40"
+    );
+}

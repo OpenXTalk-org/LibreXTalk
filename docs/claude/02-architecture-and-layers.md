@@ -79,7 +79,7 @@ Today's code puts loose `on` handlers at the engine level and keeps built-ins in
   An array put whole in a property is not a set, and is saved in OpenXTalk's format as one value; before, every array was saved as a set.
   Ours alone: such an array's elements can be read and set by key, and a set can be read whole, where OXT gives empty.
   Setting an unknown global property with no handler is still an error.
-  Not yet: the array-key form (`getProp p[k]` / `the p[k] of x`), and `lockMessages`.
+  Not yet: the array-key form (`getProp p[k]` / `the p[k] of x`).
   **PRP-15 (2026-12-26):** a property's name may be in a variable: `set the pProp of tObj to v`, `the pProp of tObj`, as in OXT-Beyond 9.7.1 (observed; before, this made a custom property called `pProp`). A property the engine or the object's kind has is always that property; an empty variable sets nothing.
 - **Native standard-library functions (built 2026-11-29, LIB-6):**
   `Interpreter::register_native(name, fn)` adds a Rust function to the library layer: found after the message path, loaded handlers, and the library's xTalk handlers, before the built-ins, so a script's own handler still wins; it takes whole values and works as a function or as a command (setting `the result`); `native_functions()` lists them, and `:library` prints them.
@@ -238,8 +238,22 @@ A read without a message waits (the script's `it`; a timeout is an error `try` c
 **Host events (SCK-2), new:**
 `Host::poll_events()` hands the engine `HostEvent`s (object, message, arguments) that happened on their own: data for a `read ... with message`, a new connection, a closed socket.
 The run loop files them with the messages sent `in` some time, due at once, so they run only when nothing else does; `Host::expects_events()` keeps a run idle instead of finished while a read or accept waits, so `xt run server.xt` keeps serving.
-`xt` has real TCP (`crates/xt-cli/src/sockets.rs`, `std::net` and a reader thread per connection, no dependency); the web page has none (browsers offer no TCP; WebSockets would be a different command).
-Not yet: datagram (UDP) sockets (an error), `secure` (TLS) sockets, `hostAddress`/`peerAddress`, `hostNameToAddress`, `return ... for value`.
+`xt` has real TCP (`crates/xt-sockets`, `std::net` and a reader thread per connection); the web page has none (browsers offer no TCP; WebSockets would be a different command).
+SCK-3 (2027-01-01): secure sockets, `open secure socket` and `secure socket s`, with `without verification`, `with verification [for host h]`, and `using certificate c and key k`; `the sslCertificates` adds to what the system trusts.
+  The encryption is `crates/xt-tls` (rustls with aws-lc-rs, trust from the system through `rustls-platform-verifier`), a small crate that only turns bytes into bytes, so its tests need no network; `xt`'s `secure` feature leaves it out, and then a script is told there is none.
+  rustls marks its `ring` backend deprecated (no post-quantum key exchange), so aws-lc-rs is used.
+SCK-4 (2027-01-01): a socket that can't open or be made secure is no longer an error: `the result` says why and its owner gets `socketError`, as OpenXTalk's dictionary has it; ours still waits for the connection (up to 10 s), where OpenXTalk connects in the background.
+SCK-5 (2027-01-01): `hostAddress(s)`, `peerAddress(s)`, `hostNameToAddress(name [, message])`, `hostAddressToName(address)`; a name or address not found is empty with the reason in `the result`.
+SCK-6 (2027-01-01): datagrams (UDP), `open datagram socket [from ":port"]` and `accept datagram connections`, whose message has the sender and the contents; `accept` puts the port in `it`, a free one for port 0.
+SCK-7 (2027-01-01): `accept secure connections on port p with message m using certificate c and key k`, our own form from words the language has, as OpenXTalk documents none; the message comes once the connection is secure.
+SCK-8 (2027-01-01): sockets in the native app, as in `xt`: both use `crates/xt-sockets`, and in the app it runs on a thread of its own (`Background`), which sleeps until a command or data comes.
+  The engine in the page writes a command as one line (`SocketCall::to_wire`), the page passes it on, and events come back as `xtNative.socket`; a new engine closes the last one's sockets.
+  A read without a message holds up the app's other socket commands until it is done, as it does in `xt`.
+  Closing a listening port frees it at once (it stayed taken before).
+  Each connection has a number besides its name, so late news of a closed one doesn't close another opened to the same address at once (it did before).
+To do later, if a stack needs to be a server of other kinds (maintainer, 2027-01-01): SFTP, which runs over SSH, not TLS, and needs its own library; asking those who connect for a certificate.
+New syntax only where it is really needed (maintainer, 2027-01-01).
+Not yet: `the defaultNetworkInterface`, `return ... for value`.
 Example: `examples/sockets.xt`, a server and a client in one script.
 
 **The system's error number (SYS-1, maintainer 2026-12-18):** `the sysError` and `sysError()`, as MetaCard and OpenXTalk have it, give `Host::sys_error()`: the operating system's error number from the host's last file request (`errno` on Unix, `GetLastError` on Windows), 0 when it worked.

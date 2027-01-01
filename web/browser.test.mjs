@@ -7083,6 +7083,53 @@ test("the Tour's Pictures card shows its classic Mac picture", { skip }, async (
   assert.deepEqual(sky, [110, 170, 235, 255]);
 });
 
+/** The page with the Tour open, at the card its Welcome card links to. */
+async function tourCard(name, { dark = false } = {}) {
+  const file = join(dir, `tour-${name.replace(/\W/g, "")}${dark ? "-dark" : ""}.html`);
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  if (dark) {
+    await page.click({ selector: ".xt-menubar-item", text: "View" });
+    await page.click({ selector: ".xt-menu-item", text: "Dark Appearance" });
+  }
+  await page.click({ selector: ".xt-top [data-link]", text: name });
+  return page;
+}
+
+async function photograph(page, name) {
+  if (!process.env.XT_SHOT) return;
+  await new Promise((r) => setTimeout(r, 800));
+  const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+  writeFileSync(`${process.env.XT_SHOT}-${name}.png`, Buffer.from(data, "base64"));
+}
+
+test("the Tour's Fonts card is drawn in the font the Tour carries", { skip }, async () => {
+  // FNT-10: Chrome reads the font tools/tour-font.mjs makes.
+  const page = await tourCard("Fonts");
+  await page.waitFor(`[...document.fonts].some((f) => f.status === "loaded") && /Tour Pixels/.test(getComputedStyle(document.querySelector('[data-name="Sample"]')).fontFamily)`, { what: "the font" });
+  await photograph(page, "fonts");
+});
+
+test("the Tour's Data grids card: a line chosen is told, and 5,000 rows are shown", { skip }, async () => {
+  // DGR-3, DGR-7: selectionChanged goes on to the card.
+  for (const dark of [false, true]) {
+    const page = await tourCard("Data grids", { dark });
+    const row = `[...document.querySelectorAll('[data-name="Form"] [data-name="Name"]')].find((e) => e.offsetParent && (e.value ?? e.textContent) === "Cherry")`;
+    await page.waitFor(`!!${row}`, { what: "the form's rows" });
+    await new Promise((r) => setTimeout(r, 800)); // the card's push effect ends
+    const [x, y] = await page.eval(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(${row}.getBoundingClientRect())`);
+    for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    const told = `(document.querySelector('[data-name="Told"]').value ?? document.querySelector('[data-name="Told"]').textContent)`;
+    await page.waitFor(`${told} === "Line 2: Cherry, 3.00"`, { what: "the line chosen" });
+    // BKD-11: text like a number, as it was written.
+    assert.equal(await page.eval(`document.querySelector('[data-name="Table"] [data-name="dgList"] [data-name="Price"]').value`), "0.40");
+    await photograph(page, dark ? "grids-dark" : "grids");
+    await page.click('[data-name="5,000 rows"]');
+    await page.waitFor(`/^5,000 records/.test(${told})`, { what: "the 5,000 records" });
+  }
+});
+
 test("the Tour shows styled text as the array it is", { skip }, async () => {
   // STY-5, TRV-1: the Array button opens the styledText in an arrayEditor.
   const file = join(dir, "tour-runs.html");

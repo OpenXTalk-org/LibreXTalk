@@ -15,6 +15,8 @@ mod kept;
 mod paint;
 mod picture;
 mod print;
+mod sockets;
+pub(crate) use sockets::address_word;
 
 mod debugger;
 mod internet;
@@ -38,8 +40,7 @@ pub use crate::ast::{CountUnit, LaunchKind, OpenMode};
 use crate::builtins;
 use crate::chunk::{self, Selector};
 use crate::compile::{
-    compile_handler, AmountKind, Handler, MenuOp, ObjShape, Op, SelShape, SocketOp, StreamOp,
-    TargetKind,
+    compile_handler, AmountKind, Handler, MenuOp, ObjShape, Op, SelShape, StreamOp, TargetKind,
 };
 use crate::error::XtError;
 use crate::history::History;
@@ -1149,8 +1150,18 @@ struct Timer {
 #[derive(Debug, Clone, PartialEq)]
 pub enum SocketRequest {
     /// Connect to `host:port`; the socket's name is the text as given.
+    /// `from` is this side's `host:port`, or empty. The answer is empty, or
+    /// what went wrong, which also goes to the owner as `socketError`
+    /// (SCK-4); an error only when the host has no sockets at all.
     Open {
         to: String,
+        from: String,
+        kind: SocketKind,
+    },
+    /// Make an open one secure from here on (SCK-3); answered as `Open` is.
+    Secure {
+        socket: String,
+        how: SecureOptions,
     },
     Close {
         socket: String,
@@ -1168,12 +1179,50 @@ pub enum SocketRequest {
         timeout: Duration,
     },
     /// Listen on a port; each new connection sends the callback with the
-    /// new socket's name.
+    /// new socket's name, or each datagram with its contents too. The
+    /// answer is the port, which the system picks for port 0, or what went
+    /// wrong.
     Accept {
         port: u16,
+        kind: SocketKind,
+    },
+    /// The address of this side of a socket, or of its `peer` (SCK-5).
+    Address {
+        socket: String,
+        peer: bool,
+    },
+    /// The addresses of a computer's name, one a line; an error if none.
+    Resolve {
+        name: String,
+    },
+    /// The name of the computer with an address; an error if none.
+    NameOf {
+        address: String,
     },
     /// The open sockets, for `the openSockets`.
     List,
+}
+
+/// What kind of socket to open (SCK-1, SCK-3).
+#[derive(Debug, Clone, PartialEq)]
+pub enum SocketKind {
+    Stream,
+    Datagram,
+    Secure(SecureOptions),
+}
+
+/// How a socket is made secure (SCK-3).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SecureOptions {
+    /// Is the other side to show that it is who it says?
+    pub verify: bool,
+    /// The name it must have; empty for the one the socket was opened to.
+    pub host: String,
+    /// Files or folders of certificates to trust besides the system's.
+    pub trusted: Vec<String>,
+    /// Files with this side's own certificate and its key; empty for none.
+    pub certificate: String,
+    pub key: String,
 }
 
 /// A socket request, who made it, and what to send when it is done.
@@ -1246,6 +1295,8 @@ struct ClipPlay {
 
 /// What the VM is waiting for, with what it needs to finish the job.
 enum Waiting {
+    /// A socket command or function, done in another program (SCK-8).
+    Socket(sockets::SocketGives),
     Answer {
         labels: Vec<String>,
     },
@@ -1398,6 +1449,7 @@ impl Waiting {
             Waiting::MakeFolder | Waiting::DeletePath | Waiting::RenamePath => {
                 "whether it was done (HostReply::Saved)"
             }
+            Waiting::Socket(_) => "what the socket command gave (HostReply::Read)",
             Waiting::SystemFact { .. } => "what the system says (HostReply::Script)",
             Waiting::OpenFile { .. } => "the file's contents (HostReply::Read)",
             Waiting::CloseFile => "whether it was written (HostReply::Saved)",
@@ -1443,6 +1495,7 @@ impl Waiting {
                 | (Waiting::DeletePath, HostReply::Saved(_))
                 | (Waiting::RenamePath, HostReply::Saved(_))
                 | (Waiting::SystemFact { .. }, HostReply::Script(_))
+                | (Waiting::Socket(_), HostReply::Read(_))
                 | (Waiting::OpenFile { .. }, HostReply::Read(_))
                 | (Waiting::CloseFile, HostReply::Saved(_))
                 | (Waiting::ListFolder, HostReply::Read(_))
@@ -3296,17 +3349,9 @@ impl Interpreter {
                 }
                 // The open sockets, one per line (SCK-1).
                 "opensockets" => {
-                    let owner = self.event_owner();
-                    let call = SocketCall {
-                        request: SocketRequest::List,
-                        owner,
-                        callback: None,
-                    };
-                    let list = match host.socket(call) {
-                        Pending::Ready(Ok(bytes)) => String::from_utf8_lossy(&bytes).into_owned(),
-                        _ => String::new(),
-                    };
-                    self.push(list);
+                    if let Some(flow) = self.open_sockets(host)? {
+                        return Ok(flow);
+                    }
                 }
                 // How long a read waits, in milliseconds (SCK-1).
                 "sockettimeoutinterval" => {
@@ -3318,8 +3363,8 @@ impl Interpreter {
                     self.push(v);
                 }
                 // Sent with each web request (URL-14).
-                "httpheaders" => {
-                    let v = self.hints.get("httpheaders").cloned();
+                word @ ("httpheaders" | "sslcertificates") => {
+                    let v = self.hints.get(word).cloned();
                     self.push(v.unwrap_or_default());
                 }
                 "cursor" | "lockcursor" => {
@@ -3859,7 +3904,7 @@ impl Interpreter {
                         )));
                     }
                     self.hints.insert(name.clone(), ms.to_string());
-                } else if name == "httpheaders" {
+                } else if name == "httpheaders" || name == "sslcertificates" {
                     self.hints.insert(name.clone(), value.text().to_string());
                 } else if name == "cursor" || name == "lockcursor" {
                     // CUR-2: each time, the ball turns a little.
@@ -4832,77 +4877,8 @@ impl Interpreter {
                 has_count,
                 has_message,
             } => {
-                let callback = if has_message { Some(self.pop()?) } else { None };
-                let count = if has_count {
-                    let n = self.pop()?;
-                    Some(n.trim().parse::<usize>().map_err(|_| {
-                        XtError::new(format!("read for needs a number of bytes, not \"{n}\""))
-                    })?)
-                } else {
-                    None
-                };
-                let until = if has_until {
-                    Some(crate::value::text_bytes(&self.pop()?).into_owned())
-                } else {
-                    None
-                };
-                let request = match kind {
-                    SocketOp::Open => SocketRequest::Open { to: self.pop()? },
-                    SocketOp::Close => SocketRequest::Close {
-                        socket: self.pop()?,
-                    },
-                    SocketOp::Write => {
-                        let socket = self.pop()?;
-                        let data = self.pop_value()?.bytes().into_owned();
-                        SocketRequest::Write { socket, data }
-                    }
-                    SocketOp::Read => {
-                        let ms = self
-                            .hints
-                            .get("sockettimeoutinterval")
-                            .and_then(|t| t.parse::<f64>().ok())
-                            .unwrap_or(10_000.0);
-                        SocketRequest::Read {
-                            socket: self.pop()?,
-                            until,
-                            count,
-                            timeout: Duration::from_millis(ms as u64),
-                        }
-                    }
-                    SocketOp::Accept => {
-                        let p = self.pop()?;
-                        let port = p.trim().parse::<u16>().map_err(|_| {
-                            XtError::new(format!("accept needs a port number, not \"{p}\""))
-                        })?;
-                        SocketRequest::Accept { port }
-                    }
-                };
-                self.require(Capability::Network, host)?;
-                let call = SocketCall {
-                    request,
-                    owner: self.event_owner(),
-                    callback,
-                };
-                let reads_now = kind == SocketOp::Read && !has_message;
-                match host.socket(call) {
-                    Pending::Ready(done) => {
-                        let bytes = done?;
-                        self.result = Value::default();
-                        if reads_now {
-                            self.push(Value::from(bytes));
-                        }
-                    }
-                    Pending::Later if reads_now => {
-                        return Ok(self.wait_for(Waiting::ReadUrl {
-                            binary: true,
-                            file: false,
-                        }))
-                    }
-                    Pending::Later => {
-                        return Err(XtError::new(
-                            "Internal error: a host must finish this socket command at once",
-                        ))
-                    }
+                if let Some(flow) = self.socket_op(kind, has_until, has_count, has_message, host)? {
+                    return Ok(flow);
                 }
             }
             Op::Stream(op) => {
@@ -7895,6 +7871,10 @@ impl Interpreter {
                     self.call_wait = self.system_fact(word, index, host);
                     return Ok(());
                 }
+                if let Some(word) = address_word(name).filter(|_| wants_value) {
+                    self.call_wait = self.address(word, args.as_slice(), host)?;
+                    return Ok(());
+                }
                 // EVT-24
                 if wants_value && name.eq_ignore_ascii_case("flushevents") {
                     let [kind] = args.as_slice() else {
@@ -10626,6 +10606,7 @@ impl Interpreter {
             (Waiting::MakeFolder, HostReply::Saved(done)) => self.folder_made(done, host),
             (Waiting::DeletePath, HostReply::Saved(done)) => self.path_deleted(done, host),
             (Waiting::RenamePath, HostReply::Saved(done)) => self.path_renamed(done, host),
+            (Waiting::Socket(gives), HostReply::Read(done)) => self.socket_done(gives, done)?,
             (Waiting::SystemFact { list, index }, HostReply::Script(said)) => {
                 self.finish_fact(list, index, said.unwrap_or_default());
             }

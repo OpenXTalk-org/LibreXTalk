@@ -104,11 +104,14 @@ export class NativeApp {
     this.onPlace = () => {};
     /** Called with a MIDI message that came in for a callback (MID-6). */
     this.onMidi = () => {};
+    /** Called with what happened on a socket, an event for the engine (SCK-8). */
+    this.onSocket = () => {};
     page.xtNative = {
       reply: (id, answer) => this.#reply(id, answer),
       webProgress: (id, got, total) => this.#loads.get(id)?.(got, total),
       placed: (place) => this.onPlace(place),
       midi: (...news) => this.onMidi(...news),
+      socket: (target, message, args) => this.onSocket({ target, message, args }),
       windowMoved: (seq, content) => this.onWindowMoved(seq, content),
       windowFocused: (seq) => this.onWindowFocused(seq),
       windowCloseAsked: (seq) => this.onWindowCloseAsked(seq),
@@ -195,6 +198,16 @@ export class NativeApp {
   /** FGN-1: call a library in the app, such as the database's. */
   foreign(library, name, args) {
     return this.#ask("foreign", { library, name, args });
+  }
+
+  /** SCK-8: a socket command, as the engine wrote it; its answer's bytes. */
+  async socket(call) {
+    return Uint8Array.from(atob(await this.#ask("socket", { call })), (c) => c.charCodeAt(0));
+  }
+
+  /** Close every socket: the scripts that opened them are gone. */
+  closeSockets() {
+    this.#send({ op: "closeSockets" });
   }
 
   /** What wants to know how much has come of a load, by its request. */

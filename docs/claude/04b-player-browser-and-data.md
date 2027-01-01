@@ -305,7 +305,7 @@ The Tour's Painting card does the same by script: its oval is painted again from
   HyperCard's card and background pictures (planned, MHC step 3) are images, so `drag` with a paint tool (EVT-8) will paint in them once this is built.
 **Clear pixels let the mouse through (IMG-4, maintainer 2026-12-18, as OpenXTalk does):** where an image's pixel is fully transparent, the point belongs to what is under it: `controlAtLoc` gives that control (observed in OXT-Beyond 9.7.1, 2026-12-18: the button under an image's clear half, the image on its opaque half), a click and `click at` go to it, and the pointer tool selects it; paint tools still paint in those pixels (maintainer, 2026-12-18).
   The page checks the picture's alpha under the mouse as it moves (an image clear there gets `xt-see-through`, `pointer-events: none`); the engine reads its pixels, so an SVG picture it hasn't drawn as pixels counts as opaque there, which matters only in edit mode.
-Not yet: compression, `put` into a byte of wide text, putting a file's bytes into an image.
+Not yet: `put` into a byte of wide text, putting a file's bytes into an image.
 
 **The proposal it came from:**
 
@@ -335,7 +335,7 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
 - **Play sentences as MIDI (PLY-14, 2026-12-26), in the crate `xt-midi`** (a native function, LIB-6; no dependency): `playSentenceToMIDIData` reads the General Music library's notation (`docs/design/play-notation.md`) and gives a format 0 MIDI file, and `makeSMF` (`stdlib/media.xt`) writes one.
   Taken as proposed in the design's open questions, for the maintainer to confirm: capitals don't matter, the tempo is exactly 60,000,000 microseconds over the beats, and both names are the library's own.
   Other differences on purpose: instruments count from 1 in every bank (128 is the last of the first bank), a note ends before the same one begins again, no SMPTE offset is written, and a seventeenth part shares a channel.
-  Not yet: reading MIDI files, and the timed event list.
+  MIDI files are read into takes (MID-15).
 - **`play` with instruments (PLY-15, maintainer, 2026-12-27):** `with instrument`, `from soundBank`, and `on channel` make the parser call `xtPlayMusic` (`stdlib/media.xt`), as `move` calls `xtMove`; without them `play` is as it was.
   The notes become MIDI data, which goes to the host as a foreign call (FGN-1, library `music`).
   An instrument is a name, part of a name (the first with it, as in the General Music library), or a number from 1.
@@ -440,7 +440,6 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   **Step 4 (STY-6, STY-7, 2026-12-03):**
   `the RTFText` (`rtf.rs`) and `the markdownText` (`markdown.rs`, GitHub-flavored; the name is ours) of a field or a chunk, read and set; each block becomes lines (a heading bold and larger, a list item with a bullet, code in `monospace`).
   Checked on 7,622 fields of the maintainer's stacks: both keep every text exactly.
-  Not yet: the other paragraph styles (alignment, lists, borders, tab stops of single lines), `textFont` and `textSize` inherited from groups, cards, and stacks.
   **Link colors (STY-10, maintainer 2026-12-22):** the global settings `linkColor`, `linkHiliteColor`, `linkVisitedColor`, and `underlineLinks` (defaults the page's usual link colors, to check against OpenXTalk), each overridden by a stack's own when not empty; the card's view carries the ones in force and the page draws links by CSS from them; a clicked link stays in the visited color while the page is open.
   A stack drawn dark has lighter link colors (#7DB0FF, #FF8A80 pressed, #C9A6F5 visited) where nobody set one, as the default dark blue could not be read there (2026-12-27); the properties still report the defaults.
   **Settings of single lines (PAR-1 to PAR-6, 2026-12-25, observed in OXT-Beyond 9.7.1; design in `docs/design/paragraph-settings.md`):**

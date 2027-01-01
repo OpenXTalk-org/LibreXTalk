@@ -300,6 +300,8 @@ pub struct App {
     pub music: Arc<Mutex<xt_midi::Music>>,
     /// URL-17: what is loading in the background, by its request's id.
     pub loads: Arc<Mutex<HashMap<String, xt_web::Running>>>,
+    /// SCK-8: the sockets, from the first command on.
+    pub sockets: Option<xt_sockets::Background>,
 }
 
 /// SHL-2: a standalone built with `--allow-shell` starts with this. Only at
@@ -312,7 +314,7 @@ pub fn page_allows_shell(page: &str) -> bool {
 }
 
 impl App {
-    fn request(&self, body: &str, request: Value, toolkit: &mut dyn Toolkit, page: &Page) {
+    fn request(&mut self, body: &str, request: Value, toolkit: &mut dyn Toolkit, page: &Page) {
         let id = field(&request, "id").parse().unwrap_or(0);
         let page = page.clone();
         match field(&request, "op") {
@@ -491,6 +493,23 @@ impl App {
                     running.stop();
                 }
             }
+            // SCK-8: a socket command, done on the sockets' own thread; the
+            // answer is its bytes. What happens later is told to the page.
+            "socket" => match xt_core::SocketCall::from_wire(field(&request, "call")) {
+                Ok(call) => {
+                    let tell = page.clone();
+                    let sockets = self.sockets.get_or_insert_with(|| {
+                        xt_sockets::Background::start(move |event| tell(socket_news(&event)))
+                    });
+                    let answer = move |done: Result<Vec<u8>, xt_core::XtError>| {
+                        let coded = done.map(|b| js_string(&xt_core::base64::encode(&b)));
+                        page(reply(id, coded.map_err(|e| e.message)));
+                    };
+                    sockets.call(call, Box::new(answer));
+                }
+                Err(e) => page(reply(id, Err(e.message))),
+            },
+            "closeSockets" => self.sockets = None,
             // FGN-1: a call to a library outside the engine, on another
             // thread, since a query can take a while.
             "foreign" => {
@@ -555,6 +574,16 @@ impl App {
             op => page(reply(id, Err(format!("This app can't do \"{op}\"")))),
         }
     }
+}
+
+/// SCK-8: what happened on a socket, for the page to hand the engine.
+fn socket_news(event: &xt_core::HostEvent) -> String {
+    format!(
+        "window.xtNative?.socket({},{},{})",
+        js_string(&event.target),
+        js_string(&event.message),
+        js_string(&xt_core::foreign::to_wire(&event.args)),
+    )
 }
 
 /// MID-6: a MIDI message that came in, for the page to hand the engine.
@@ -731,6 +760,7 @@ mod tests {
             midi: Default::default(),
             music: Default::default(),
             loads: Default::default(),
+            sockets: None,
         }
         .message(body, &mut fake, &page);
         let scripts = scripts.lock().unwrap().clone();
@@ -959,6 +989,7 @@ mod tests {
             midi: Default::default(),
             music: Default::default(),
             loads: Default::default(),
+            sockets: None,
         };
         let mut ask = |id: u32, name: &str, args: &[xt_core::Value], want: &str| {
             let args = to_wire(args);
@@ -997,6 +1028,57 @@ mod tests {
         );
     }
 
+    /// SCK-8: an address that can't be read, so nothing touches the network.
+    #[test]
+    fn a_socket_that_cannot_open_tells_the_page() {
+        let page_got = Arc::new(Mutex::new(Vec::new()));
+        let seen = page_got.clone();
+        let page: Page = Arc::new(move |s| seen.lock().unwrap().push(s));
+        let mut app = App {
+            key: "k".into(),
+            shell: Arc::new(AtomicBool::new(false)),
+            databases: Default::default(),
+            speech: Default::default(),
+            recorder: Default::default(),
+            midi: Default::default(),
+            music: Default::default(),
+            loads: Default::default(),
+            sockets: None,
+        };
+        let call = xt_core::SocketCall {
+            request: xt_core::SocketRequest::Open {
+                to: "no port".into(),
+                from: String::new(),
+                kind: xt_core::SocketKind::Stream,
+            },
+            owner: "card id 1".into(),
+            callback: None,
+        };
+        let body = format!(
+            r#"{{"key":"k","id":1,"op":"socket","call":"{}"}}"#,
+            call.to_wire()
+        );
+        app.message(&body, &mut Fake::default(), &page);
+        for _ in 0..500 {
+            if page_got.lock().unwrap().len() == 2 {
+                break;
+            }
+            thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let got = page_got.lock().unwrap().clone();
+        assert!(got[0].contains("reply(1,{ok:true,value:"), "{got:?}");
+        assert!(
+            got[1].contains(r#"socket("card id 1","socketError","#),
+            "{got:?}"
+        );
+        app.message(
+            r#"{"key":"k","id":2,"op":"closeSockets"}"#,
+            &mut Fake::default(),
+            &page,
+        );
+        assert!(app.sockets.is_none());
+    }
+
     #[test]
     fn databases_answer_the_page() {
         // FGN-1: the answer comes from another thread. The arguments are
@@ -1013,6 +1095,7 @@ mod tests {
             midi: Default::default(),
             music: Default::default(),
             loads: Default::default(),
+            sockets: None,
         };
         let mut ask = |body: &str| {
             app.message(body, &mut Fake::default(), &page);

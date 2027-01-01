@@ -68,7 +68,7 @@ This section is the short version.
   `repeat for each key k in a` and `repeat for each element e in a` walk a snapshot taken when the loop starts, so changing the array inside the loop does not change the walk; `next repeat` and `exit repeat` work; text has no elements, so the loop runs zero times (ARR-7).
   Storing into an element changes the array in place (the variable is taken out, changed, and put back, so `Rc::make_mut` finds one owner and copies nothing).
   `[` and `]` are now tokens.
-  Not yet: `keys(a)` as a function, `repeat for each line|word|item|char` of text, `delete local`/`delete global`.
+  Not yet: `keys(a)` as a function.
 - **Literals (built 2026-11-28, step 3 of 5), following LiveCode Script 10+.**
   `{"name": "Ada", "age": 36}` makes an array (ARR-8); `["red", "green", "blue"]` makes one with keys 1, 2, 3 (ARR-9).
   Keys and values are any expressions (`{tPrefix & "me": n * 2}`); a key's text is its key, so `{1: "a"}` gives `a[1]` and `a["1"]`; a key given twice keeps its last value; `{}` and `[]` are empty arrays; literals nest; `put` of a literal replaces the whole variable.

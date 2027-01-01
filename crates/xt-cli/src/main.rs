@@ -6,7 +6,6 @@
 mod fonts;
 mod processes;
 mod screens;
-mod sockets;
 mod sound;
 mod system;
 mod system_colors;
@@ -56,7 +55,7 @@ struct StdoutHost {
     /// The local offset from UTC in seconds, read once (DAT-6).
     utc_offset: Option<i64>,
     /// Open sockets and listening ports (SCK-1).
-    sockets: sockets::Sockets,
+    sockets: xt_sockets::Sockets,
     /// The system's error number from the last file request, 0 when it
     /// worked: `the sysError` (SYS-1).
     os_error: i64,
@@ -998,7 +997,7 @@ fn run_file(path: &str, arguments: Vec<String>, allow_shell: bool, warnings: boo
         system_colors: None,
         fonts: None,
         utc_offset: None,
-        sockets: sockets::Sockets::default(),
+        sockets: xt_sockets::Sockets::default(),
         os_error: 0,
         processes: processes::Processes::default(),
         speaker: sound::Speaker::default(),
@@ -1115,7 +1114,7 @@ fn repl(max_level: u8) {
         system_colors: None,
         fonts: None,
         utc_offset: None,
-        sockets: sockets::Sockets::default(),
+        sockets: xt_sockets::Sockets::default(),
         os_error: 0,
         processes: processes::Processes::default(),
         speaker: sound::Speaker::default(),
@@ -1473,7 +1472,7 @@ put url (tSite & "/behind") && the URLStatus of (tSite & "/behind") into tLoaded
             system_colors: None,
             fonts: None,
             utc_offset: None,
-            sockets: sockets::Sockets::default(),
+            sockets: xt_sockets::Sockets::default(),
             os_error: 0,
             processes: processes::Processes::default(),
             speaker: sound::Speaker::default(),

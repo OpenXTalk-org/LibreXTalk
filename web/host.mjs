@@ -123,8 +123,21 @@ export class BrowserHost {
     return new PageMidi({ native: this.native, arrived });
   }
 
-  /** Stop every load: this engine is done. */
+  /** SCK-8: a socket command, which the app does; what happens on the
+   *  sockets later is an event for the engine. */
+  #socket(call) {
+    this.usesSockets = true;
+    this.native.onSocket = (event) => {
+      if (this.engine.stopped) return;
+      this.engine.hostEvent(event);
+      this.onNews?.();
+    };
+    return this.native.socket(call);
+  }
+
+  /** Stop every load, and close the sockets: this engine is done. */
   stopLoads() {
+    if (this.usesSockets) this.native.closeSockets();
     for (const stop of this.#loads.values()) stop.abort();
   }
 
@@ -440,6 +453,8 @@ export class BrowserHost {
         if (!this.native) throw new Error(`${req.name}: a web page has no ${req.library} library; the libreXTalk app and xt do`);
         return this.native.foreign(req.library, req.name, req.args);
       },
+      // SCK-8: only the app has sockets.
+      ...(this.native ? { socket: (req) => this.#socket(req.call) } : {}),
       // SHL-1: a shell command, run by the native app, which checks it
       // is allowed: its status, a line break, and its output.
       shell: async (req) => {

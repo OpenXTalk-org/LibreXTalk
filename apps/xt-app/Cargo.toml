@@ -12,9 +12,11 @@ publish = false
 
 # Add-in modules a build may leave out. On by default.
 [features]
-default = ["midi"]
+default = ["midi", "secure"]
 # Live MIDI (MID-10).
 midi = ["xt-midi-ports/ports"]
+# Secure sockets (SCK-3).
+secure = ["xt-sockets/secure"]
 
 [dependencies]
 # The engine's own JSON and base64, for talking to the page.
@@ -26,6 +28,8 @@ xt-record = { path = "../../crates/xt-record" }
 xt-midi-ports = { path = "../../crates/xt-midi-ports", default-features = false, features = ["system"] }
 xt-speech = { path = "../../crates/xt-speech" }
 xt-midi = { path = "../../crates/xt-midi" }
+# Sockets for scripts (SCK-8).
+xt-sockets = { path = "../../crates/xt-sockets", default-features = false }
 # Web addresses, by the system's curl (URL-12).
 xt-web = { path = "../../crates/xt-web" }
 # MAF-18: StuffIt archives the engine can't read open with the user's unar.
