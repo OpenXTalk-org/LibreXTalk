@@ -2845,6 +2845,7 @@ name = "xt-app"
 version = "26.0.0-beta.4"
 dependencies = [
  "gtk",
+ "libc",
  "muda",
  "objc2",
  "objc2-app-kit",

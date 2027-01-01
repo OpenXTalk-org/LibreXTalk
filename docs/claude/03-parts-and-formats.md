@@ -160,6 +160,8 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   HCI-3: the Image Library has them as "HyperCard Icons", searched by name too (`xtPackName`); one dropped on a button keeps its number.
   Sounds (2026-12-23, MHC-18): `snd ` resources become the stack's audioClips (WAV: 8- and 16-bit, mu-law; MACE and IMA noted, not decoded).
   MHC-29 (2026-12-24): each `snd` header's base note and loop go into its WAV's `smpl` chunk (MED-3); the maintainer's Monty Python Sounds stacks mark their speech as note 72 with no loop.
+  MHC-30 (2026-12-31, from Apple's New Features stack): `show groups` and `hide groups` call the stand-ins `xtShowGroups` and `xtHideGroups` (`stdlib/externals.xt`), which do nothing: the gray line under grouped text isn't drawn.
+  MHC-31 (2026-12-31, same stack): `the heapSpace` is always 2147483647; stacks only ask whether there is enough.
   Pictures (2026-12-23, MHC-19): `PICT` resources become images in a "Pictures" substack, a card each; `xt_image::decode_pict` reads QuickDraw pictures (versions 1 and 2, bitmaps, pixel maps, QuickTime JPEG, shapes); text isn't drawn and is noted.
   HyperCard 1.x stacks (2026-12-24, MHC-21) and HyperCard IIGS stacks (2026-12-24, MHC-26: the Mac's blocks little-endian; cards, parts, texts, and scripts; MHC-28: their 640-mode pictures in their color sets), the latter also straight from a ProDOS disk image (`.po`, `.2mg`, MAF-21).
   Not yet: styled text, palettes (`PLTE`) and other resources, IIGS parts' colors and resources, and some HyperTalk forms their scripts use.

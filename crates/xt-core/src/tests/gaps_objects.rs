@@ -1285,3 +1285,20 @@ fn groups_and_backgrounds_tell_the_inspector_the_same_properties() {
     background.retain(|name| *name != "showPict");
     assert_eq!(declared("group"), background);
 }
+
+#[test]
+fn the_selected_button_of_a_family_of_a_card() {
+    // SEL-24, as HyperCard stacks write it.
+    let out = run(r#"create button "a"
+set the family of button "a" to 1
+set the hilite of button "a" to true
+put the selectedButton of family 1 of this card
+get the selectedButton of family 1 of this card
+if it is not empty then set the hilight of it to false
+put "[" & the selectedButton of card family 1 of card 1 & "]"
+set the hilite of button "a" to true
+create card
+put "[" & the selectedButton of family 1 of this card & "]"
+put the short name of the selectedButton of family 1 of card 1"#);
+    assert_eq!(out, ["card button 1", "[]", "[]", "a"]);
+}

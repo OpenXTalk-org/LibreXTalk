@@ -235,6 +235,13 @@ It is made once and opened again and brought forward after that; as an IDE stack
   STA-31 (2026-12-27): `tools/standalone.mjs` signs a finished Mac app ad hoc (`codesign --sign -`, no Apple account), standalones too: before, only the Apple Silicon program had the linker's signature, which did not cover the page in Resources, and `spctl` said "no usable signature" of a downloaded copy.
   The IDE app carries "© 2026 Paul McClernan and contributors" (maintainer, 2026-12-27) for the Finder's Get Info, as does its About box; a standalone, its maker's app, has no such line.
   It is still not notarized, so macOS asks the first time (Control-click, Open; from macOS 15, Open Anyway in System Settings, Privacy & Security).
+  STA-32 (maintainer, 2026-12-31: "add the memory limit first"): on macOS the app ends its page's process when that uses too much memory: a quarter of the computer's, at least 3 GB and at most 8 GB (`toolkit/memory.rs`).
+  Why: that day the page's process grew to 152 GB with a HyperCard stack open, and the whole Mac stopped answering; the cause isn't known yet.
+  A thread looks at the process's footprint (which counts compressed memory, unlike its resident size) ten times a second, as a page that runs away can hold up the main thread.
+  The process's number comes from `_webProcessIdentifier`, which WebKit doesn't publish: where a macOS lacks it, there is no limit.
+  However the page's process ends, by the limit or a crash, the app says so and offers Start Again or Quit; before, its windows stayed, dead.
+  `XT_APP_PAGE_LIMIT_MB` sets another limit, for tests or a stack that needs more.
+  Not limited: WebKit's graphics process, which is separate, and the apps on Windows and Linux.
 
 **The Tour's order (maintainer, 2026-12-27):** cards about the same thing are next to each other: text, controls, windows, pictures, sound and web, data, scripts; the Welcome card's links are grouped the same way.
 Speech is a card of its own beside Music, and JSON, XML, and a database share one beside the lists and tables; 27 cards. A new card goes in its group, and in the list in `web/test.mjs`.

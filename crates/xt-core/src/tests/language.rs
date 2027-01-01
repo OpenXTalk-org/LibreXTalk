@@ -3969,3 +3969,15 @@ put \"done\"";
         .run_source("set the allowInterrupts to maybe", &mut host)
         .is_err());
 }
+
+// MHC-30, MHC-31: what HyperCard stacks do as they open and are resumed.
+#[test]
+fn show_groups_and_the_heap_space_let_hypercard_stacks_open() {
+    assert_eq!(
+        run("show groups\nhide groups\nif true then show groups else hide groups\nput \"ok\" && (the heapSpace > 200000) && (heapSpace() is an integer)"),
+        ["ok true true"]
+    );
+    // A stack can have its own, and a group still shows and hides.
+    let out = run("set the script of this stack to \"on xtShowGroups\" & return & \"put 1\" & return & \"end xtShowGroups\"\nshow groups\ncreate button \"B\"\ngroup button \"B\"\nhide group 1\nput the visible of group 1");
+    assert_eq!(out, ["1", "false"]);
+}

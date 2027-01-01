@@ -5,7 +5,7 @@ layer: standard library
 status: built
 synonyms:
 helpers: xtSelectedButton
-rules: SEL-18
+rules: SEL-18, SEL-24
 compat: HyperCard, LiveCode, OpenXTalk
 platforms: all
 ---
@@ -17,12 +17,14 @@ The hilited button of a family.
 ## Syntax
 
 ```syntax
-the selectedButton of [card | background] family <number>
+the selectedButton of [card | background] family <number> [of <card>]
 ```
 
 ## Description
 
 `card button 3` or `bkgnd button 2`, numbered among the buttons of that layer of the card; empty when none is hilited. Without `card` or `background`, card buttons are meant. A group is of the card until it is a background.
+
+With `of <card>`, as HyperCard stacks write it, the button is looked for on that card; on a card other than this one, the answer names the card too.
 
 ## Examples
 

@@ -226,7 +226,9 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `revSpeak` (ours: `speak`), `revStopSpeech`, `revIsSpeaking`, `revSpeechVoices`, `revSetSpeechVoice`, `...Speed`, `...Pitch`, `...Volume`, `revGetSpeechVolume`, `revUnloadSpeech` | LC (Revolution 2.0; the volume 2.8.1), OXT | Text to speech | built | TTS-1 to TTS-3 |
 | `the speech`, `the voices` | OX (says HC 2.2) | What is spoken, and the voices | to check | |
 | `revSetSpeechProvider`, `revLoadSpeech` | LC, OXT | Which speech software to use | not planned | |
-| `the heapSpace`, `the serialPorts`, `the soundChannel` | OX (says HC 2.2) | Memory and hardware details of a Mac | to check | |
+| `the heapSpace` | HC (used by Apple's New Features stack, 2.4); OX says 2.2 | HyperCard's free memory in bytes | built (always the largest number) | MHC-31 |
+| `show groups`, `hide groups` | HC 2 (Apple's New Features stack) | Show or hide the line under grouped text | stand-ins that do nothing yet | MHC-30 |
+| `the serialPorts`, `the soundChannel` | OX (says HC 2.2) | Memory and hardware details of a Mac | to check | |
 | `is equal to`, `does not equal`, `is greater than`, `is less than`, `is more than`, `is bigger than`, `is smaller than`, `is fewer than` (and their `not` forms) | OX (says HC 2.2) | Comparisons in words | to check | |
 | `comes before`, `comes after`, `is before`, `is after` | OX (says HC 2.2) | Text ordering in words | to check | |
 | `is of`, `isa`, `are` | OX (says HC 2.2) | Type and plural comparisons | to check | |

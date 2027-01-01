@@ -13,3 +13,13 @@
 on addColor pWhat
   return empty
 end addColor
+
+-- MHC-30: `show groups` and `hide groups` (HyperCard 2; OpenXTalk has them
+-- too) show or hide a gray line under grouped text. It isn't drawn, so
+-- they do nothing, and stacks that call them, often in openStack and
+-- resumeStack, run. A stack can handle them.
+on xtShowGroups
+end xtShowGroups
+
+on xtHideGroups
+end xtHideGroups

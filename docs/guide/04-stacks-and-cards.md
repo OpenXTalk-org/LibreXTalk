@@ -191,6 +191,8 @@ close printing
 
 Closing a stack hides its window, but it stays in memory, so it opens again as it was. File > Close and Remove from Memory also takes the front stack's file (its mainstack and substacks) out of memory; File > Close Stack only closes it. A stack whose [`destroyStack`](../dictionary/destroyStack.property.md) is true leaves memory by itself when it and the other stacks of its file are closed:
 
+On a Mac, the app stops if a stack makes it use far too much memory (a quarter of the computer's, between 3 and 8 GB), so the rest of the Mac keeps running. It says so and offers to start again; changes that weren't saved are lost.
+
 ```xtalk
 create stack "Scratch"
 set the destroyStack of stack "Scratch" to true
