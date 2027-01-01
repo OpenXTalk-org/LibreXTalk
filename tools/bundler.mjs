@@ -90,6 +90,11 @@ export async function buildPage(pagePath, globals = {}, { engine = true } = {}) 
     if (/<\/style/i.test(css)) throw new Error(`${m[1]} contains </style`);
     page = page.replace(m[0], `<style>\n${css}</style>`);
   }
+  // The browser tab's icon (STA-33) goes inside too.
+  for (const m of [...page.matchAll(/<link rel="icon" href="([^":]+\.png)">/g)]) {
+    const png = await readFile(resolve(dirname(at(pagePath)), m[1]), "base64");
+    page = page.replace(m[0], `<link rel="icon" href="data:image/png;base64,${png}">`);
+  }
   // The page's own module script: the last <script type="module"> block.
   const open = page.lastIndexOf('<script type="module">');
   const close = page.indexOf("</script>", open);

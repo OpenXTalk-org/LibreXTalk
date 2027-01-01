@@ -83,6 +83,12 @@ test("a standalone carries only the pictures its stack uses", () => {
   assert.ok(html.includes("__XT_PICTURES__"));
 });
 
+test("the page carries the browser tab's icon, and a stack's own page has none (STA-33)", () => {
+  const png = readFileSync(new URL("./icon/favicon.png", import.meta.url)).toString("base64");
+  assert.ok(readFileSync(out, "utf8").includes(`<link rel="icon" href="data:image/png;base64,${png}">`));
+  assert.ok(!readFileSync(new URL("./player.html", import.meta.url), "utf8").includes('rel="icon"'));
+});
+
 const program = fileURLToPath(new URL("../apps/xt-app/target/release/xt-app", import.meta.url));
 test("a Mac app's signature covers the whole bundle", { skip: process.platform !== "darwin" || !existsSync(program) }, () => {
   // STA-31: without it, macOS calls a downloaded copy damaged.
@@ -91,6 +97,12 @@ test("a Mac app's signature covers the whole bundle", { skip: process.platform !
   execFileSync(process.execPath, [path("../tools/standalone.mjs"), "--native", path("./tour.xtstack.html"), app], { stdio: "pipe" });
   // It exits with an error, and so throws, if anything isn't covered.
   execFileSync("codesign", ["--verify", "--deep", "--strict", app], { stdio: "pipe" });
+  // STA-33: the icon without letters, or one its maker gives.
+  const icon = () => readFileSync(join(app, "Contents", "Resources", "icon.icns"));
+  assert.deepEqual(icon(), readFileSync(path("./icon/librextalk-small.icns")));
+  assert.match(readFileSync(join(app, "Contents", "Info.plist"), "utf8"), /<key>CFBundleIconFile<\/key><string>icon<\/string>/);
+  execFileSync(process.execPath, [path("../tools/standalone.mjs"), "--native", "--icon", path("./icon/librextalk.icns"), path("./tour.xtstack.html"), app], { stdio: "pipe" });
+  assert.deepEqual(icon(), readFileSync(path("./icon/librextalk.icns")));
 });
 
 test("the native IDE carries the bigger icon sets with their licenses, and the page for browsers doesn't (SVI-6)", async () => {

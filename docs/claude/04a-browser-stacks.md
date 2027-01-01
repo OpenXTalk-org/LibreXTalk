@@ -244,6 +244,10 @@ It is made once and opened again and brought forward after that; as an IDE stack
   However the page's process ends, by the limit or a crash, the app says so and offers Start Again or Quit; before, its windows stayed, dead.
   `XT_APP_PAGE_LIMIT_MB` sets another limit, for tests or a stack that needs more.
   Not limited: WebKit's graphics process, which is separate, and the apps on Windows and Linux.
+  STA-33 (maintainer, 2027-01-01): libreXTalk's icon is the maintainer's OpenXTalk icon, a hand writing on a stack of cards, with the letters LXT; up to 32 points it has no letters, as they can't be read.
+  The two drawings are `web/icon/librextalk.svg` and `librextalk-small.svg`; `node tools/app-icon.mjs` (on a Mac) makes the other forms from them, and those are in the repository too.
+  The IDE's Mac app has it in its bundle, the Windows program in its resources (`apps/xt-app/build.rs` writes the `.res` file, so no crate or resource compiler is needed), windows on Windows and Linux at run time, and the IDE's page as the browser tab's icon.
+  A standalone has the one without letters; `--icon picture.icns` gives a Mac one its maker's (Windows and Linux: not yet), and a standalone web page has none.
 
 **The Tour's order (maintainer, 2026-12-27):** cards about the same thing are next to each other: text, controls, windows, pictures, sound and web, data, scripts; the Welcome card's links are grouped the same way.
 Speech is a card of its own beside Music, and JSON, XML, and a database share one beside the lists and tables; 27 cards. A new card goes in its group, and in the list in `web/test.mjs`.

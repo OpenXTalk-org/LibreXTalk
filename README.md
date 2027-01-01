@@ -1,5 +1,7 @@
 # libreXTalk
 
+<img src="web/icon/librextalk-256.png" alt="A hand writing on a stack of cards, with the letters LXT" width="128">
+
 A clean-room, permissively licensed xTalk interpreter and runtime written in Rust: a headless engine with a command prompt, a WebAssembly build that runs in web pages, and a design for pluggable GUI backends.
 
 **Try it in a browser:** https://openxtalk-org.github.io/LibreXTalk/ (a test build of `main`; `librextalk.html` there is the same page as one file for offline use).
@@ -159,6 +161,7 @@ Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its
 
     cargo build --release --manifest-path apps/xt-app/Cargo.toml
     node tools/standalone.mjs --native Game.xtstack.html   # Game.app, Game.exe, or Game
+    node tools/standalone.mjs --native --icon Game.icns Game.xtstack.html   # a Mac app with its own icon
     node tools/standalone.mjs --ide                        # the IDE itself: libreXTalk.app
     node tools/standalone.mjs --ide --one-window           # the IDE in one window: libreXTalk One Window.app
 
