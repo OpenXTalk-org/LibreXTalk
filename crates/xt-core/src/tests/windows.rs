@@ -4285,8 +4285,8 @@ hypercard\t2002\tBill\t<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" he
 
 #[test]
 fn ide_30_an_icon_numbered_below_0_is_renumbered_only_outside_hypercard_stacks() {
-    // IMG-25: an ordinary stack can't hold the number, so its button gets
-    // the one the copy has.
+    // IMG-25: an ordinary stack can't hold the number, so there it loses
+    // its sign.
     let out = run("create stack \"Jam\"\n\
          set the HCAddressing of stack \"Jam\" to true\n\
          create button \"B\"\n\
@@ -4303,7 +4303,7 @@ fn ide_30_an_icon_numbered_below_0_is_renumbered_only_outside_hypercard_stacks()
          xtPictureAsIcon p, the long id of button \"B\" of stack s\n\
          put the icon of button \"B\" of stack s && the id of image 1 of card 1 of stack \"Resources\" of stack s\n\
          end repeat");
-    assert_eq!(out, ["200001 200001", "-3970 -3970"]);
+    assert_eq!(out, ["3970 3970", "-3970 -3970"]);
 }
 
 #[test]

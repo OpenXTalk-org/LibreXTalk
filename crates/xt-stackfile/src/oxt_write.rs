@@ -9,6 +9,7 @@
 //! a widget. So this writes that one, format 8100, whose text is Unicode.
 
 use crate::oxt_play;
+use std::collections::{BTreeMap, BTreeSet};
 use xt_core::styles::{Runs, Style};
 use xt_core::{color, styles, Array, PartNode, Value, XtError};
 
@@ -81,16 +82,27 @@ pub fn write_stack(stack: &PartNode, version: u32) -> Result<(Vec<u8>, Vec<Strin
 }
 
 /// OXT-38: OpenXTalk's ids are from 1, and a HyperCard stack's icon can be
-/// numbered below 0 (IMG-25). The stack with such images numbered after all
-/// its other objects, and its buttons' icons with them; `None` if it has none.
+/// numbered below 0 (IMG-25). The stack with such images numbered without the
+/// sign (maintainer, 2027-01-01), so -3970 is 3970, and its buttons' icons
+/// with them; `None` if it has none. Where that number is an object's or a
+/// button's icon already, or is one OpenXTalk keeps for its own pictures (1
+/// to 1000), the image gets a number after all others.
 fn images_from_one(stack: &PartNode, notes: &mut Vec<String>) -> Option<PartNode> {
-    fn look(node: &PartNode, below: &mut Vec<i64>, largest: &mut i64) {
-        *largest = node.id.max(*largest);
+    fn look(node: &PartNode, below: &mut BTreeSet<i64>, taken: &mut BTreeSet<i64>) {
         if node.kind == "image" && node.id < 0 {
-            below.push(node.id);
+            below.insert(node.id);
+        } else {
+            taken.insert(node.id);
+        }
+        if node.kind == "button" {
+            let icons = node
+                .props
+                .iter()
+                .filter(|(k, _)| xt_core::ICONS.contains(&k.as_str()));
+            taken.extend(icons.filter_map(|(_, v)| v.text().trim().parse::<i64>().ok()));
         }
         for child in &node.children {
-            look(child, below, largest);
+            look(child, below, taken);
         }
     }
     fn renumber(node: &mut PartNode, to: &impl Fn(i64) -> Option<i64>) {
@@ -110,27 +122,38 @@ fn images_from_one(stack: &PartNode, notes: &mut Vec<String>) -> Option<PartNode
             renumber(child, to);
         }
     }
-    let (mut below, mut largest) = (Vec::new(), 0);
-    look(stack, &mut below, &mut largest);
-    below.sort_unstable();
-    below.dedup();
+    let (mut below, mut taken) = (BTreeSet::new(), BTreeSet::new());
+    look(stack, &mut below, &mut taken);
     if below.is_empty() {
         return None;
     }
-    let new = |old: i64| {
-        let at = below.binary_search(&old).ok()?;
-        Some(largest + 1 + i64::try_from(at).ok()?)
-    };
-    let list: Vec<String> = below
+    let free = |id: &i64| *id > 1000 && !taken.contains(id);
+    let largest = taken
         .iter()
-        .filter_map(|old| Some(format!("{old} is {}", new(*old)?)))
+        .copied()
+        .chain(below.iter().map(|id| -id))
+        .max();
+    let mut next = largest.unwrap_or(0).max(1000);
+    let new: BTreeMap<i64, i64> = below
+        .into_iter()
+        .map(|old| {
+            let id = Some(-old).filter(free).unwrap_or_else(|| {
+                next += 1;
+                next
+            });
+            (old, id)
+        })
+        .collect();
+    let list: Vec<String> = new
+        .iter()
+        .map(|(old, id)| format!("{old} is {id}"))
         .collect();
     notes.push(format!(
         "OpenXTalk has no image ids below 0, so its images have new ones, and a script that names the old ones needs them: {}",
         list.join(", ")
     ));
     let mut stack = stack.clone();
-    renumber(&mut stack, &new);
+    renumber(&mut stack, &|old| new.get(&old).copied());
     Some(stack)
 }
 

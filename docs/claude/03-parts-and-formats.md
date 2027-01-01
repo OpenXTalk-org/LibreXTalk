@@ -178,7 +178,8 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   MHC-31 (2026-12-31, same stack): `the heapSpace` is always 2147483647; stacks only ask whether there is enough.
   MHC-32, IMG-25 (maintainer, 2027-01-01, from their HyperJam): an icon or picture numbered below 0, as classic Mac resources could be (-32768 to 32767), keeps its number as the image's id; `image id -16491` finds it, and a button's icon and a script can name it. Only 0 gets a new one, as an icon of 0 is none.
   In any other stack, setting an image's id to 0 or below is ignored without an error, as OXT-Beyond does, so no OXT script sees a difference; only an image can have such an id.
-  OXT-38: a stack saved for OXT has those images numbered after its other objects, its buttons' icons with them, and a note of each.
+  OXT-38 (maintainer, 2027-01-01): a stack saved for OXT has those images numbered without the sign (-3970 is 3970), its buttons' icons with them, and a note of each; where that number is taken or is 1 to 1000, one after all others.
+  The Image Library does the same for an icon dropped on a button of a stack not from HyperCard.
   MHC-33 (maintainer, 2027-01-01: "color cicn should win"): where a `cicn` and an `ICON` or `ICN#` have one number, the color icon keeps it and the other gets a new one, with a note; before, the `ICON` kept it.
   OXT-Beyond 9.7.1 (observed 2027-01-01): setting an image's id to 0 or -5 is ignored without an error, and 128, 1011, and 70000 are taken; a button's `icon` takes -16491, which no image can have.
   OXT's Dictionary reserves image ids 1 to 100 (cursors) and 301 to 1000 (its icons), so HyperCard's 1, 2, 3, and 766 need a check there before the icon set has them.
