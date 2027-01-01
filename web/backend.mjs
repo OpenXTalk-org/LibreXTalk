@@ -3099,12 +3099,19 @@ function groupText(part) {
  * group are from the group's corner, so moving a group changes nothing in it.
  */
 function drawnText(d) {
-  const { source, children, box, visible, scroll, ...rest } = d;
-  return JSON.stringify(rest);
+  const { source, children, box, visible, scroll, style, ...rest } = d;
+  const plain = !d.gradients && !d.textFill;
+  return JSON.stringify([rest, plain ? { ...style, ...Object.fromEntries(RECOLORED.map((k) => [k, undefined])) } : style]);
 }
 
-/** Put a part's element where it is now, shown or not, as it is. */
-function movePart(el, d) {
+/** What can be set again on a drawn element as it is (BKD-14): `build` only
+ *  puts these on it, and makes nothing else from them. */
+const RECOLORED = ["color", "caretColor", "accentColor", "background"];
+
+/** Put a part's element where it is now, shown or not, in its colors now,
+ *  and else as it `was`. */
+function movePart(el, d, was) {
+  for (const k of RECOLORED) if (was.style[k] !== d.style[k]) el.style[k] = d.style[k] ?? "";
   Object.assign(el.style, { left: `${d.box.left}px`, top: `${d.box.top}px`, width: `${d.box.width}px`, height: `${d.box.height}px` });
   el.hidden = !d.visible;
   if (d.source) sources.set(el, d.source);
@@ -3193,7 +3200,7 @@ function drawnBeside(container, last, now, events) {
       if (was && elements.has(d.ref) && !d.scriptColors && !d.effects && drawnText(was) === drawnText(d)) {
         const sized = was.box.width !== d.box.width || was.box.height !== d.box.height;
         if (d.kind === "group" || (!sized && was.scroll === d.scroll)) {
-          moved.push([elements.get(d.ref), d]);
+          moved.push([elements.get(d.ref), d, was]);
           continue;
         }
       }
@@ -3202,7 +3209,7 @@ function drawnBeside(container, last, now, events) {
       if (!ref && pressing?.ref === d.ref) return false;
       if (!ref) {
         if ((w.editing || w.creating || w.painting) && !d.browse) return false;
-        if (d.editPoints || d.gradients || /"editmode":"[a-z]/i.test(b.parts.get(d.ref) ?? "")) return false;
+        if (d.editPoints || d.gradientEdit || /"editmode":"(?!none")[a-z]/i.test(b.parts.get(d.ref) ?? "")) return false;
       }
       const old = elements.get(d.ref);
       // Its colors are drawn in a layer of their own beside it (IDE-8).
@@ -3212,7 +3219,7 @@ function drawnBeside(container, last, now, events) {
   }
   // Something not on a card, such as a menu in a menubar.
   if (changed.size) return false;
-  for (const [el, d] of moved) movePart(el, d);
+  for (const [el, d, was] of moved) movePart(el, d, was);
   for (const [old, d] of found) {
     const drawn = build(doc, d, events);
     drawn.inert = old.inert;

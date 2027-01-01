@@ -84,6 +84,15 @@ pub struct PartDef {
     pub file: Option<String>,
 }
 
+/// What an object's parts take their look from (`World::passes_on`).
+#[derive(Clone, PartialEq)]
+pub struct PassedOn {
+    /// In the order of `COLOR_PROPS`.
+    pub colors: [Option<String>; 8],
+    /// Whether there is any pattern.
+    pub patterned: bool,
+}
+
 struct Slot {
     gen: u32,
     /// The world's `clock` when this object may last have changed (BKD-6).
@@ -153,6 +162,9 @@ pub struct World {
     /// looks depend on: a group, card, stack, or image, or what is where
     /// (BKD-6).
     pub wide: u64,
+    /// How often a group's own color has changed: only what is in the group
+    /// may take it (BKD-14).
+    pub tints: u64,
     /// Scripted kinds, by lowercase name (PRT-1).
     pub parts: HashMap<String, Rc<PartDef>>,
     /// The built-in kinds' properties, as data (PRT-9).
@@ -364,6 +376,11 @@ impl KindRegistry {
     }
 
     /// Is `key` a built-in property of this kind, which only holds text?
+    /// Whether any kind declares a property by this name.
+    fn is_known(&self, key: &str) -> bool {
+        self.props.values().any(|p| p.iter().any(|d| d.name == key))
+    }
+
     /// The ones every object has, the rect and its parts, the colors, and
     /// the kind's own.
     pub fn is_builtin(&self, kind: ObjKind, key: &str) -> bool {
@@ -1467,6 +1484,43 @@ impl World {
             self.wide = clock;
         }
         Some(object)
+    }
+
+    /// To change what is never drawn nor read by another object: its script
+    /// locals. It counts as no change (BKD-15).
+    pub fn get_unseen(&mut self, id: ObjId) -> Option<&mut Object> {
+        let slot = self.slots.get_mut(id.index);
+        slot.filter(|slot| slot.gen == id.gen)?.obj.as_mut()
+    }
+
+    /// To change a property that no other object's look depends on, except
+    /// by its color (BKD-14).
+    fn get_mut_alone(&mut self, id: ObjId) -> Option<&mut Object> {
+        let wide = self.wide;
+        self.get_mut(id)?;
+        self.wide = wide;
+        // Got above, so it is there.
+        self.slots.get_mut(id.index)?.obj.as_mut()
+    }
+
+    /// A group that isn't a scripted part, whose look only what is in it has.
+    fn is_plain_group(&self, id: ObjId) -> bool {
+        self.get(id)
+            .is_some_and(|o| is_group(o.kind) && o.part.is_none())
+    }
+
+    /// The colors, or with `patterns` the patterns too, that what is in
+    /// this object takes where it has none itself: each slot's nearest.
+    pub fn passes_on(&self, id: ObjId) -> PassedOn {
+        let chain = self.color_chain(id);
+        let nearest = |key: &str| {
+            let set = |o: &ObjId| Some(self.get(*o)?.props.get(key)?.text().to_string());
+            chain.iter().filter_map(set).find(|v| !v.is_empty())
+        };
+        PassedOn {
+            colors: COLOR_PROPS.map(nearest),
+            patterned: PATTERN_PROPS.iter().any(|p| nearest(p).is_some()),
+        }
     }
 
     /// When this object may last have changed, by a clock that only goes on.
@@ -4841,13 +4895,11 @@ impl World {
         if self.opening || self.chosen_set(id, &key).is_some() {
             return;
         }
-        let Some(obj) = self.get_mut(id) else { return };
-        if !matches!(
-            obj.kind,
-            ObjKind::Image | ObjKind::AudioClip | ObjKind::VideoClip
-        ) {
+        let clips = [ObjKind::Image, ObjKind::AudioClip, ObjKind::VideoClip];
+        if !self.get(id).is_some_and(|o| clips.contains(&o.kind)) {
             return;
         }
+        let Some(obj) = self.get_mut(id) else { return };
         // SVG set as an image's text is kept as its svgXML (DRW-3).
         let has = |k: &str| obj.props.get(k).is_some_and(|v| !v.bytes().is_empty());
         let given = match key.as_str() {
@@ -6203,10 +6255,10 @@ impl World {
             let others = ICONS
                 .iter()
                 .any(|other| *other != key && self.get_prop(id, other).is_ok_and(|v| has(&v)));
-            if has(value) || !others {
+            let show = has(value).to_string();
+            if (has(value) || !others) && !self.holds(id, "showicon", &show) {
                 if let Some(obj) = self.get_mut(id) {
-                    obj.props
-                        .insert("showicon".to_string(), Value::from(has(value).to_string()));
+                    obj.props.insert("showicon".to_string(), Value::from(show));
                 }
             }
         }
@@ -6460,6 +6512,9 @@ impl World {
         }
         // A field's text: its styles follow the change (STY-2).
         if key == "text" && kind == ObjKind::Field {
+            if self.holds(id, &key, value) {
+                return Ok(());
+            }
             let old = self.get_prop(id, "text")?;
             if let Some(obj) = self.get_mut(id) {
                 obj.styles = obj.styles.adjust(&old, value);
@@ -6510,9 +6565,12 @@ impl World {
                 .and_then(|r| parse_rect(r.text()))
                 .unwrap_or([0.0; 4]);
             let updated = changed_rect(&key, current, value)?;
+            let rect = format_rect(updated);
+            if self.holds(id, "rect", &rect) {
+                return Ok(());
+            }
             if let Some(obj) = self.get_mut(id) {
-                obj.props
-                    .insert("rect".to_string(), Value::from(format_rect(updated)));
+                obj.props.insert("rect".to_string(), Value::from(rect));
             }
             // An SVG picture is drawn again at its new size (DRW-4).
             let size = |r: [f64; 4]| (r[2] - r[0], r[3] - r[1]);
@@ -6710,7 +6768,14 @@ impl World {
             if pattern.is_none() && self.holds(id, &key, text) {
                 return Ok(());
             }
-            if let Some(obj) = self.get_mut(id) {
+            let plain = self.is_plain_group(id) && pattern.is_none();
+            let object = if plain {
+                self.tints += 1;
+                self.get_mut_alone(id)
+            } else {
+                self.get_mut(id)
+            };
+            if let Some(obj) = object {
                 if text.is_empty() {
                     obj.props.remove(&key);
                 } else {
@@ -6771,7 +6836,21 @@ impl World {
         if self.holds(id, &key, &stored) {
             return Ok(());
         }
-        if let Some(obj) = self.get_mut(id) {
+        // Lists of names are kept until something changes widely.
+        if key == "name" {
+            self.changed_widely();
+        }
+        // A group's custom property is no one else's affair (BKD-14), unless
+        // it means something to other kinds: a group's cantSelect does to
+        // what is in it.
+        // Its visible isn't either: a backend hides it with all it holds.
+        let own = self.is_custom_prop(id, &key) && !self.kinds.is_known(&key);
+        let object = if self.is_plain_group(id) && (own || key == "visible") {
+            self.get_mut_alone(id)
+        } else {
+            self.get_mut(id)
+        };
+        if let Some(obj) = object {
             obj.props.insert(key, Value::from(stored));
         }
         Ok(())

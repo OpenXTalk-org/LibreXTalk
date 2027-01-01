@@ -74,6 +74,15 @@ The same copy of the Drum Grid, two measures in view, 60 steps of `dgVScroll` by
 | libreXTalk in headless Chrome, before | 59 ms, 53 of it work |
 | libreXTalk in headless Chrome, now | 13.4 ms, 6.8 of it work |
 
+Choosing the other measure and `RefreshList`, 60 times each with the same pause. The original's own work is 11.3 and 11.6 ms; with the pause, as a step of scrolling has it, that makes about 17.
+
+| | Choosing | Refreshing |
+|---|---|---|
+| DataGrid 2 in OXT-Beyond | about 17 ms | about 17 ms |
+| libreXTalk in headless Chrome, before | 67 ms or more | 68 ms or more |
+| libreXTalk in headless Chrome, now | 13.6 ms | 16.3 ms |
+
+- **Choosing and refreshing (BKD-14 to BKD-16):** a script local written in the grid, a row's color, and a group shown in it each had the whole card described again; the page drew the window again for a graphic with a gradient; and each of a row's 384 buttons was looked for by name in a new list.
 - **The cause (BKD-12):** each row was given the `dgHilite` it had, which counted as a change to a group, so the engine described the whole card again at every step: 36 ms of the 53, now 2.5.
 - **The page (BKD-13)** described every part several times for each redraw; it now keeps the description of a part that is the same object: 10 ms, now under 5.
 - Ours draws to no real screen there, so the Mac app may differ.
