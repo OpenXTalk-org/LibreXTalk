@@ -32,7 +32,7 @@
 // the person turns them on, with File > Allow Shell Commands.
 //
 // --icon picture.icns gives the Mac app an icon of its own (STA-33); without
-// it a standalone has libreXTalk's, without the letters. On Windows and Linux
+// it a standalone has a plain one, a hand writing on cards. On Windows and Linux
 // the program always has libreXTalk's.
 //
 // The app carries only those of MetaCard's icons, patterns, and cursors that
@@ -160,9 +160,9 @@ async function macApp(out, program, html) {
   const exeName = stem.replace(/[^A-Za-z0-9 _.-]/g, "") || "Stack";
   await copyFile(program, join(out, "Contents", "MacOS", exeName));
   await writeFile(join(out, "Contents", "Resources", "stack.html"), html);
-  // STA-33: the IDE's icon has the letters LXT; a standalone is its maker's
-  // app, so it has its own, or the one without them.
-  const picture = icon ? resolve(icon) : at(ide ? "web/icon/librextalk.icns" : "web/icon/librextalk-small.icns");
+  // STA-33: the IDE has libreXTalk's icon; a standalone is its maker's app,
+  // so it has its own, or a plain one.
+  const picture = icon ? resolve(icon) : at(ide ? "web/icon/librextalk.icns" : "web/icon/standalone.icns");
   await copyFile(picture, join(out, "Contents", "Resources", "icon.icns"));
   // The IDE has an id of its own; a standalone's comes from its name.
   const id = ide

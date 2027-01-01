@@ -1,6 +1,6 @@
 # libreXTalk
 
-<img src="web/icon/librextalk-256.png" alt="A hand writing on a stack of cards, with the letters LXT" width="128">
+<img src="web/icon/librextalk-256.png" alt="A robot's hand writing on a stack of cards, with the letters LXT in neon" width="128">
 
 A clean-room, permissively licensed xTalk interpreter and runtime written in Rust: a headless engine with a command prompt, a WebAssembly build that runs in web pages, and a design for pluggable GUI backends.
 

@@ -244,10 +244,11 @@ It is made once and opened again and brought forward after that; as an IDE stack
   However the page's process ends, by the limit or a crash, the app says so and offers Start Again or Quit; before, its windows stayed, dead.
   `XT_APP_PAGE_LIMIT_MB` sets another limit, for tests or a stack that needs more.
   Not limited: WebKit's graphics process, which is separate, and the apps on Windows and Linux.
-  STA-33 (maintainer, 2027-01-01): libreXTalk's icon is the maintainer's OpenXTalk icon, a hand writing on a stack of cards, with the letters LXT; up to 32 points it has no letters, as they can't be read.
-  The two drawings are `web/icon/librextalk.svg` and `librextalk-small.svg`; `node tools/app-icon.mjs` (on a Mac) makes the other forms from them, and those are in the repository too.
+  STA-33 (maintainer, 2027-01-01): libreXTalk's icon is a robot's hand writing on a stack of cards in neon, with the letters LXT, from the picture the maintainer made with Adobe Firefly out of their OpenXTalk icon (OpenXTalk DPE RC7's splash screen).
+  Its picture is `web/icon/librextalk.jpg`; `node tools/app-icon.mjs` (on a Mac) makes the other forms from it, lighting the letters up to 64 points and adding contrast up to 32, and those are in the repository too.
+  `web/icon/hand.svg` is the other icon, drawn, with a person's hand; `hand-small.svg`, without letters, is for the apps people build.
   The IDE's Mac app has it in its bundle, the Windows program in its resources (`apps/xt-app/build.rs` writes the `.res` file, so no crate or resource compiler is needed), windows on Windows and Linux at run time, and the IDE's page as the browser tab's icon.
-  A standalone has the one without letters; `--icon picture.icns` gives a Mac one its maker's (Windows and Linux: not yet), and a standalone web page has none.
+  A standalone has the plain hand; `--icon picture.icns` gives a Mac one its maker's (Windows and Linux: not yet), and a standalone web page has none.
 
 **The Tour's order (maintainer, 2026-12-27):** cards about the same thing are next to each other: text, controls, windows, pictures, sound and web, data, scripts; the Welcome card's links are grouped the same way.
 Speech is a card of its own beside Music, and JSON, XML, and a database share one beside the lists and tables; 27 cards. A new card goes in its group, and in the list in `web/test.mjs`.
@@ -327,7 +328,7 @@ A double-click on a picture, or on an icon in the SVG Icon Browser, places it in
   Quitting no longer counts the IDE's palettes as stacks with changes not saved.
 **The Unicode Glyph Browser (IDE-28, maintainer, 2026-12-31):** Tools > Unicode Glyph Browser shows `web/ide/unicode.xtstack.html`, the maintainer's own stack: a block of Unicode in any font and size, 128 characters a page.
   A click copies a character and types it at the insertion point of an unlocked field, in whichever stack that is. The blocks of surrogates are left out, as there is nothing to show.
-**The About box (IDE-21, maintainer, 2026-12-22):** Help > About libreXTalk calls `xtShowAbout` (`ide.xt`), which shows `web/ide/about.xtstack.html` as a modeless window: the maintainer's LXT logo (from their LXT stack, a placeholder until the logo is designed, which comes later), libreXTalk's mascot, a cartoon axolotl (an original SVG drawing, the image's `svgXML`), and the name, `the version`, and the license.
+**The About box (IDE-21, maintainer, 2026-12-22):** Help > About libreXTalk calls `xtShowAbout` (`ide.xt`), which shows `web/ide/about.xtstack.html` as a modeless window: the app icon's picture made wide (STA-33; maintainer, 2027-01-01: to match the icon; `tools/app-icon.mjs` writes it into the stack), libreXTalk's mascot, a cartoon axolotl (an original SVG drawing, the image's `svgXML`), and the name, `the version`, and the license.
 **The objects' menu (IDE-12, maintainer, 2026-12-16: modular and extensible, as the rest of the IDE):** in edit mode a right click selects what is under the mouse and sends `xtObjectMenu` to the card; the library shows a hidden button's text with `popup button` (MNU-30).
   Its items are a list any stack adds to with `xtAddObjectMenuItem`, and the IDE's own are in the same list.
 **Find and Replace, Go to Line (IDE-13, 2026-12-16):** the Edit menu's items, on the front Script Editor, with a bar above the script.

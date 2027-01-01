@@ -97,9 +97,9 @@ test("a Mac app's signature covers the whole bundle", { skip: process.platform !
   execFileSync(process.execPath, [path("../tools/standalone.mjs"), "--native", path("./tour.xtstack.html"), app], { stdio: "pipe" });
   // It exits with an error, and so throws, if anything isn't covered.
   execFileSync("codesign", ["--verify", "--deep", "--strict", app], { stdio: "pipe" });
-  // STA-33: the icon without letters, or one its maker gives.
+  // STA-33: a plain icon, or one its maker gives.
   const icon = () => readFileSync(join(app, "Contents", "Resources", "icon.icns"));
-  assert.deepEqual(icon(), readFileSync(path("./icon/librextalk-small.icns")));
+  assert.deepEqual(icon(), readFileSync(path("./icon/standalone.icns")));
   assert.match(readFileSync(join(app, "Contents", "Info.plist"), "utf8"), /<key>CFBundleIconFile<\/key><string>icon<\/string>/);
   execFileSync(process.execPath, [path("../tools/standalone.mjs"), "--native", "--icon", path("./icon/librextalk.icns"), path("./tour.xtstack.html"), app], { stdio: "pipe" });
   assert.deepEqual(icon(), readFileSync(path("./icon/librextalk.icns")));
