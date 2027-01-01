@@ -1,8 +1,12 @@
-//! Where this program was built without MIDI ports: each call says so.
+//! A program built without MIDI ports (MID-10), or for a system nobody has
+//! written them for yet: each call says so.
 
 use super::Which;
 
-const NONE: &str = "This program was built without MIDI ports";
+const NONE: &str = match cfg!(feature = "ports") {
+    true => "libreXTalk has no MIDI ports on this system yet",
+    false => "This program was built without MIDI (the midi module)",
+};
 
 pub(crate) fn names(_inputs: bool) -> Result<Vec<String>, String> {
     Err(NONE.into())

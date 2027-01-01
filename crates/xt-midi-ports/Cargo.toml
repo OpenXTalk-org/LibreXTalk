@@ -11,20 +11,22 @@ xt-core = { path = "../xt-core" }
 # Without `system` there is only the list of functions, for an engine whose
 # host has the ports some other way, as a web page does.
 [features]
-default = ["system"]
+default = ["ports"]
 system = []
-# Linux's ports are reached through ALSA's library, and a program linked with
-# it won't start where that isn't installed. So a program for Linux asks for
-# it (the native app does); without it, opening a port says why it can't.
-alsa = ["system", "dep:midir"]
+# The ports themselves (MID-10). Without them the handlers are still there,
+# and say that this program was built without MIDI.
+ports = ["system", "dep:midir", "dep:libc", "dep:core-foundation"]
 
 # MIT, with parts from RtMidi (MIT).
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
-midir = "0.11.2"
-
-[target.'cfg(target_os = "linux")'.dependencies]
 midir = { version = "0.11.2", optional = true }
+
+# Not midir: it links ALSA's library, and a program linked with that doesn't
+# start where it isn't installed. `linux.rs` loads it when it is needed
+# (MID-9). libc is MIT OR Apache-2.0.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = { version = "0.2", optional = true }
 
 # Hearing of ports that come and go (MID-2). MIT OR Apache-2.0; midir has it.
 [target.'cfg(target_os = "macos")'.dependencies]
-core-foundation = "0.10.1"
+core-foundation = { version = "0.10.1", optional = true }

@@ -6,19 +6,19 @@
 // What messages mean is the engine's business (stdlib/midi.xt). This only
 // carries bytes.
 
-const MOST_WAITING = 10000;
+const MOST_MIDI_WAITING = 10000;
 
-const coded = (bytes) => btoa(String.fromCharCode(...bytes));
-const wire = (text) => `t${btoa(String.fromCharCode(...new TextEncoder().encode(String(text))))}`;
-const bytesOf = (code) => Uint8Array.from(atob(code), (c) => c.charCodeAt(0));
-const textOf = (one = "t") => new TextDecoder().decode(bytesOf(one.slice(1)));
+const midiCoded = (bytes) => btoa(String.fromCharCode(...bytes));
+const midiWire = (text) => `t${btoa(String.fromCharCode(...new TextEncoder().encode(String(text))))}`;
+const midiBytes = (code) => Uint8Array.from(atob(code), (c) => c.charCodeAt(0));
+const midiText = (one = "t") => new TextDecoder().decode(midiBytes(one.slice(1)));
 
 /** The bytes of a value, as the engine counts them (BIN-3): data is itself,
  *  and text one byte a character, or UTF-8 where that can't be. */
-function dataOf(one = "t") {
-  const bytes = bytesOf(one.slice(1));
+function midiData(one = "t") {
+  const bytes = midiBytes(one.slice(1));
   if (one[0] === "b") return bytes;
-  const codes = [...textOf(one)].map((c) => c.codePointAt(0));
+  const codes = [...midiText(one)].map((c) => c.codePointAt(0));
   return codes.every((c) => c < 256) ? Uint8Array.from(codes) : bytes;
 }
 
@@ -44,7 +44,7 @@ export class PageMidi {
 
   #tell(target, callback, port, delta, code) {
     // One closed meanwhile has nothing more to say.
-    if (this.#open.has(port)) this.#arrived({ target, message: "xtMidiArrived", args: [callback, port, delta, code].map(wire).join(",") });
+    if (this.#open.has(port)) this.#arrived({ target, message: "xtMidiArrived", args: [callback, port, delta, code].map(midiWire).join(",") });
   }
 
   /** Close every port: the scripts that opened them are gone. */
@@ -55,7 +55,7 @@ export class PageMidi {
   #close(number) {
     const port = this.#open.get(number);
     this.#open.delete(number);
-    if (this.#native) return this.#native.foreign("midiPorts", "xtMidiClose", wire(number)).catch(() => {});
+    if (this.#native) return this.#native.foreign("midiPorts", "xtMidiClose", midiWire(number)).catch(() => {});
     if (!port) return;
     if (port.listener) port.port.removeEventListener("midimessage", port.listener);
     // Another number may have the same port.
@@ -64,21 +64,21 @@ export class PageMidi {
 
   async call(name, args) {
     const given = args ? args.split(",") : [];
-    const number = Number(textOf(given[0]));
+    const number = Number(midiText(given[0]));
     if (this.#native) {
-      if (name === "xtMidiClose") return (await this.#close(number)) ?? wire("");
+      if (name === "xtMidiClose") return (await this.#close(number)) ?? midiWire("");
       const answer = await this.#native.foreign("midiPorts", name, args);
-      if (name === "xtMidiOpen" && textOf(answer) !== "0") this.#open.set(Number(textOf(answer)), {});
+      if (name === "xtMidiOpen" && midiText(answer) !== "0") this.#open.set(Number(midiText(answer)), {});
       return answer;
     }
-    if (name === "xtMidiError") return wire(this.#error);
+    if (name === "xtMidiError") return midiWire(this.#error);
     this.#error = "";
     try {
-      return wire(await this.#answer(name, given, number));
+      return midiWire(await this.#answer(name, given, number));
     } catch (e) {
       // MID-3: a failure is an outcome, which midiLastError tells.
       this.#error = e?.message || String(e);
-      return wire({ xtMidiOpen: 0, xtMidiSend: false }[name] ?? "");
+      return midiWire({ xtMidiOpen: 0, xtMidiSend: false }[name] ?? "");
     }
   }
 
@@ -104,19 +104,19 @@ export class PageMidi {
   }
 
   async #answer(name, given, number) {
-    const text = (n) => textOf(given[n]);
+    const text = (n) => midiText(given[n]);
     switch (name) {
       case "xtMidiPorts":
         return (await this.#ports(text(0))).map((p) => p.name ?? "").join("\n");
       case "xtMidiOpen":
         return this.#openPort(text(0), text(1), text(2), text(3));
       case "xtMidiSend":
-        this.#find(number, "output").port.send(dataOf(given[1]));
+        this.#find(number, "output").port.send(midiData(given[1]));
         return true;
       case "xtMidiWaiting":
         return this.#find(number, "input")
           .waiting.splice(0)
-          .map(([delta, bytes]) => `${delta} ${coded(bytes)}`)
+          .map(([delta, bytes]) => `${delta} ${midiCoded(bytes)}`)
           .join("\n");
       case "xtMidiIgnore": {
         const port = this.#find(number, "input");
@@ -153,8 +153,8 @@ export class PageMidi {
     if ((first === 0xf0 && port.sysex) || ((first === 0xf1 || first === 0xf8) && port.time) || (first === 0xfe && port.sensing)) return;
     const delta = Math.max(0, (timeStamp - (port.before ?? timeStamp)) / 1000);
     port.before = timeStamp;
-    if (callback) return this.#tell(target, callback, number, delta, coded(data));
-    if (port.waiting.length >= MOST_WAITING) port.waiting.shift();
+    if (callback) return this.#tell(target, callback, number, delta, midiCoded(data));
+    if (port.waiting.length >= MOST_MIDI_WAITING) port.waiting.shift();
     port.waiting.push([delta, data]);
   }
 }

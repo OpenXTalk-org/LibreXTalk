@@ -10,6 +10,12 @@ edition = "2021"
 license = "MIT OR Apache-2.0"
 publish = false
 
+# Add-in modules a build may leave out. On by default.
+[features]
+default = ["midi"]
+# Live MIDI (MID-10).
+midi = ["xt-midi-ports/ports"]
+
 [dependencies]
 # The engine's own JSON and base64, for talking to the page.
 xt-core = { path = "../../crates/xt-core" }
@@ -17,7 +23,7 @@ xt-core = { path = "../../crates/xt-core" }
 xt-database = { path = "../../crates/xt-database" }
 # Speech where the web view has none (TTS-1), as on Linux.
 xt-record = { path = "../../crates/xt-record" }
-xt-midi-ports = { path = "../../crates/xt-midi-ports", features = ["alsa"] }
+xt-midi-ports = { path = "../../crates/xt-midi-ports", default-features = false, features = ["system"] }
 xt-speech = { path = "../../crates/xt-speech" }
 xt-midi = { path = "../../crates/xt-midi" }
 # Web addresses, by the system's curl (URL-12).

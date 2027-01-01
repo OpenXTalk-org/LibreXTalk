@@ -1221,6 +1221,7 @@ name = "xt-midi-ports"
 version = "26.0.0-beta.4"
 dependencies = [
  "core-foundation",
+ "libc",
  "midir",
  "xt-core",
 ]

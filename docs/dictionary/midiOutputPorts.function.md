@@ -23,7 +23,7 @@ midiOutputPorts()
 
 An array of names, numbered from 1. Ports themselves are numbered from 0, so the first name is port 0 for [`midiOpenOutput`](midiOpenOutput.function.md). Instruments plugged in later are in the list the next time. Empty when there are none.
 
-A web page has the browser's ports: Chrome, Edge, and Firefox ask first, and Safari has none. The `xt` program for Linux is built without MIDI ports; the app has them.
+A web page has the browser's ports: Chrome, Edge, and Firefox ask first, and Safari has none. On Linux, ALSA's library (libasound) is needed; [`midiLastError`](midiLastError.function.md) says when it is missing.
 
 ## Examples
 

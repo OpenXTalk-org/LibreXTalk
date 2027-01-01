@@ -939,7 +939,7 @@ mod tests {
 
     /// MID-6: between two ports of our own, so nothing plugged in is heard.
     #[test]
-    #[cfg(target_os = "macos")]
+    #[cfg(all(target_os = "macos", feature = "midi"))]
     fn a_midi_message_reaches_the_page() {
         use xt_core::foreign::to_wire;
         let page_got = Arc::new(Mutex::new(Vec::new()));

@@ -356,7 +356,8 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   MID-6 (ours): `midiOpenInput(port, callback)` sends `<callback> pPort, pEvent` to the object that opened it, by the callback standard. `xt` looks every 2 ms while such a port is open (a round trip took 2.9 ms on the maintainer's Mac); the app and pages are told at once, by `xt_host_event`.
   MID-7: SysEx, time, and sensing are ignored until `midiIgnoreTypes` says otherwise, as in RtMidi.
   MID-8: `midiVersion` is 2, and `midiLoadNativeLib` answers 1 and loads nothing.
-  ALSA is linked only in the native app on Linux (feature `alsa`), as a program linked with it doesn't start where it isn't installed; `xt` there says it was built without MIDI ports.
+  MID-9 (maintainer, 2027-01-01: report a missing library when a port is asked for, rather than not start): on Linux `linux.rs` loads ALSA's library (`libasound.so.2`) with `dlopen` at the first use, and talks to its sequencer itself, as `midir` links it; virtual ports work there too.
+  MID-10 (maintainer, 2027-01-01: not every stack needs MIDI): the ports are the `midi` Cargo feature of `xt-cli` and `xt-app`, on by default; built without it, the handlers give 0 and `midiLastError` says so. Nothing is loaded, opened, or asked until a script uses one.
   Not tried yet: Windows, Linux, real instruments, and the app's window on a Mac.
 - **revXML built (2026-12-26, XML-1 to XML-10), in the crate `xt-xml`** (native functions, LIB-6; its parser is hand-written, no dependency; the web engine grew by about 90 KB). Matched from the Dictionary and from OXT-Beyond 9.7.1's results.
   XML-1: `revXMLCreateTree`, `...WithNamespaces`, and both `...FromFile` (in `stdlib/xml.xt`, as native functions can't read files); UTF-8, UTF-16 by its byte order mark, and ISO-8859-1 by its first line.

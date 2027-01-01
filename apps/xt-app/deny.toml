@@ -338,9 +338,11 @@ allow = [
     "xt-midi",
     "xt-record",
     "xt-midi-ports",
-    # Its ports (MIT; alsa MIT OR Apache-2.0).
-    "alsa-sys@0.6.1",
+    # midir names these for Linux, where we don't use it (MID-9), so they are
+    # never built. MIT, and alsa Apache-2.0 OR MIT.
     "alsa@0.12.2",
+    "alsa-sys@0.6.1",
+    # Its ports (MIT).
     "coremidi-sys@3.2.1",
     "coremidi@0.9.2",
     "midir@0.11.2",

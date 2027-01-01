@@ -6,17 +6,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use xt_core::foreign::{self, ForeignCall, Handles};
 use xt_core::{HostEvent, Value, XtError};
 
-#[cfg(any(
-    target_os = "macos",
-    target_os = "windows",
-    all(target_os = "linux", feature = "alsa")
-))]
+#[cfg(all(feature = "ports", any(target_os = "macos", target_os = "windows")))]
 #[path = "system.rs"]
 mod backend;
-#[cfg(not(any(
-    target_os = "macos",
-    target_os = "windows",
-    all(target_os = "linux", feature = "alsa")
+#[cfg(all(feature = "ports", target_os = "linux"))]
+#[path = "linux.rs"]
+mod backend;
+#[cfg(not(all(
+    feature = "ports",
+    any(target_os = "macos", target_os = "windows", target_os = "linux")
 )))]
 #[path = "none.rs"]
 mod backend;
@@ -399,7 +397,11 @@ mod tests {
     /// Between two ports of our own: nothing plugged in, no sound made.
     /// Needs the system's MIDI service, which a test machine may not have.
     #[test]
-    #[cfg(target_os = "macos")]
+    #[cfg(all(unix, feature = "ports"))]
+    #[cfg_attr(
+        not(target_os = "macos"),
+        ignore = "needs ALSA's sequencer, which CI starts for it"
+    )]
     fn mid_4_a_virtual_port_carries_messages() {
         let mut ports = Ports::default();
         let name = format!("xt test {}", std::process::id());

@@ -1,4 +1,4 @@
-//! Ports by the system: CoreMIDI, Windows' multimedia service, or ALSA, by
+//! Ports by the system: CoreMIDI or Windows' multimedia service, by
 //! the crate `midir`.
 
 use midir::{MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
