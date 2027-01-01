@@ -131,6 +131,37 @@ async function drawIn({ picture, size, square, lit, contrast, pixels, edge }) {
     c.drawImage(rim, 0, 0);
     c.globalAlpha = 1;
   }
+  if (contrast) {
+    // Shrinking this far softens everything, so the small sizes are
+    // sharpened (each pixel moved away from the average of those around it),
+    // and their blues made lighter: the hand and cards are mostly blue, and
+    // a deep blue looks nearly black at this size.
+    const image = c.getImageData(0, 0, size, size);
+    const old = image.data.slice();
+    // Less at 16 pixels, where it would turn the thin ring into speckles.
+    const amount = size < 24 ? 0.4 : 0.55 + 0.35 * contrast;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const i = (y * size + x) * 4;
+        if (!old[i + 3]) continue;
+        const now = [0, 1, 2].map((k) => {
+          let sum = 0;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const j = ((y + dy) * size + x + dx) * 4;
+            const inside = x + dx >= 0 && x + dx < size && y + dy >= 0 && y + dy < size && old[j + 3] > 127;
+            sum += old[(inside ? j : i) + k];
+          }
+          return Math.min(255, Math.max(0, old[i + k] + amount * (old[i + k] - sum / 4)));
+        });
+        const [r, , b] = now;
+        // How blue it is; the background, blue but dark, hardly counts.
+        const blue = (Math.max(0, b - r) / 255) * Math.min(1, b / 170);
+        const light = [120, 225, 255];
+        for (let k = 0; k < 3; k++) image.data[i + k] = now[k] + (Math.max(light[k], now[k]) - now[k]) * blue * 0.5;
+      }
+    }
+    c.putImageData(image, 0, 0);
+  }
   const bytes = pixels ? new Uint8Array(c.getImageData(0, 0, size, size).data) : new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
   let text = "";
   for (const b of bytes) text += String.fromCharCode(b);
