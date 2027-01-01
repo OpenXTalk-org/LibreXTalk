@@ -6114,7 +6114,7 @@ test("in the native IDE, the Tour's window replaces the first stack's, which sta
     ),
   );
   const page = await browser.open(pathToFileURL(file).href);
-  const windows = `sent.filter((m) => m.op === "stackWindow" || m.op === "closeStackWindow").map((m) => m.op + " " + (m.dataset.toolTip ?? m.seq))`;
+  const windows = `sent.filter((m) => m.op === "stackWindow" || m.op === "closeStackWindow").map((m) => m.op + " " + (m.title ?? m.seq))`;
   await page.waitFor(`${windows}.includes("stackWindow Tour")`, { what: "the Tour's window" });
   // Long enough for a late focus to have done its harm.
   await new Promise((r) => setTimeout(r, 1500));
@@ -6201,7 +6201,7 @@ put "set up"`);
   );
   const page = await browser.open(url);
   await waitForMessage(page, "set up");
-  const told = (title) => `sent.findLast((m) => m.op === "stackWindow" && m.dataset.toolTip === ${JSON.stringify(title)})`;
+  const told = (title) => `sent.findLast((m) => m.op === "stackWindow" && m.title === ${JSON.stringify(title)})`;
   await page.waitFor(`${told("Tools")} && ${told("Main")}`, { what: "the app to hear of the windows" });
   assert.equal(await page.eval(`${told("Tools")}.kind`), "palette");
   assert.equal(await page.eval(`${told("Main")}.kind`), "normal");
@@ -6227,7 +6227,7 @@ put "set up"`);
   await page.waitFor(`${told("Main")}.content === "130,150,340,200"`, { what: "Main to take the last size" });
   // The app sends each size as a script of its own, faster than a stack may
   // answer them: those that wait are skipped, not worked out in turn.
-  const sizes = `sent.filter((m) => m.op === "stackWindow" && m.dataset.toolTip === "Main").length`;
+  const sizes = `sent.filter((m) => m.op === "stackWindow" && m.title === "Main").length`;
   const sizesBefore = await page.eval(sizes);
   await page.eval(`(() => { const { port1, port2 } = new MessageChannel(); port1.onmessage = ({ data: w }) => xtNative.windowMoved(${await page.eval(seq("Main"))}, "130,150," + w + ",200"); for (let w = 341; w <= 380; w++) port2.postMessage(w); })()`);
   await page.waitFor(`${told("Main")}.content === "130,150,380,200"`, { what: "Main to take the last of many sizes" });
@@ -6236,7 +6236,7 @@ put "set up"`);
   // A stack that puts its size back on a resize (the Tools palette fitting
   // itself to its tools) tells the app again, though it told it that size
   // before.
-  const toolsSent = `sent.filter((m) => m.op === "stackWindow" && m.dataset.toolTip === "Tools").length`;
+  const toolsSent = `sent.filter((m) => m.op === "stackWindow" && m.title === "Tools").length`;
   const before = await page.eval(toolsSent);
   await page.eval(`xtNative.windowMoved(${await page.eval(seq("Tools"))}, "500,120,260,180")`);
   await page.waitFor(`${toolsSent} > ${before} && ${told("Tools")}.content === "500,120,200,100"`, { what: "Tools to put its size back" });
@@ -6288,7 +6288,7 @@ put the rect of stack "Show"`);
   const page = await browser.open(url);
   await waitForMessage(page, "1400,0,2400,800");
   assert.ok((await messages(page)).includes("1000,800"), "resizeStack has the second screen's size");
-  const told = `sent.findLast((m) => m.op === "stackWindow" && m.dataset.toolTip === "Show")`;
+  const told = `sent.findLast((m) => m.op === "stackWindow" && m.title === "Show")`;
   await page.waitFor(`${told}.kind === "fullscreen"`, { what: "the app to be asked" });
   assert.equal(await page.eval(`${told}.content`), "1400,0,1000,800");
   // A place the app reports on the way doesn't move the stack.
@@ -6347,7 +6347,7 @@ put "done"`);
   // the Message Box's, which `put` shows.
   const palettes = await page.eval(`new Set(sent.filter((m) => m.op === "stackWindow" && m.kind === "palette").map((m) => m.seq)).size`);
   assert.equal(await page.eval("panels"), palettes);
-  const windows = JSON.parse(await page.eval(`JSON.stringify(sent.filter((m) => m.op === "stackWindow" && m.dataset.toolTip === "Later").map((m) => [m.seq, m.kind]))`));
+  const windows = JSON.parse(await page.eval(`JSON.stringify(sent.filter((m) => m.op === "stackWindow" && m.title === "Later").map((m) => [m.seq, m.kind]))`));
   const [first, last] = [windows[0][0], windows.at(-1)[0]];
   assert.deepEqual(windows[0], [first, "normal"]);
   assert.notEqual(last, first);
@@ -6410,7 +6410,7 @@ put "set up"`);
   );
   const page = await browser.open(url);
   await waitForMessage(page, "set up");
-  const told = (title) => `sent.findLast((m) => m.op === "stackWindow" && m.dataset.toolTip === ${JSON.stringify(title)})`;
+  const told = (title) => `sent.findLast((m) => m.op === "stackWindow" && m.title === ${JSON.stringify(title)})`;
   await page.waitFor(told("Main"), { what: "Main's window" });
   const count = `sent.filter((m) => m.op === "closeStackWindow").length`;
   const shown = async () => {
@@ -7399,7 +7399,7 @@ send "edit" to this card in 700 milliseconds`);
     window.ipc = { postMessage(text) {
       let req;
       try { req = JSON.parse(text); } catch { return; }
-      if (req.op === "menubar") window.edits.push(req.menus.find((m) => m.dataset.toolTip === "Edit")?.objects === true);
+      if (req.op === "menubar") window.edits.push(req.menus.find((m) => m.title === "Edit")?.objects === true);
       if (req.id) queueMicrotask(() => xtNative.reply(req.id, { ok: false, error: "no" }));
     } };
   </script>`,
@@ -7433,13 +7433,13 @@ test("in a native app, the Windows menu lists the windows, and the View menu che
       if (req.op === "menubar") { window.menus = req.menus; window.sent++; }
       if (req.id) queueMicrotask(() => xtNative.reply(req.id, { ok: false, error: "no" }));
     } };
-    window.listed = (title) => (window.menus.find((m) => m.dataset.toolTip === title)?.items ?? []).map((i) => (i.separator ? "-" : (i.checked === true || i.checked === "true" ? "*" : "") + i.label));
+    window.listed = (title) => (window.menus.find((m) => m.title === title)?.items ?? []).map((i) => (i.separator ? "-" : (i.checked === true || i.checked === "true" ? "*" : "") + i.label));
   </script>`,
     ),
   );
   const page = await browser.open(pathToFileURL(file).href);
   const pick = (title, label) =>
-    page.eval(`(() => { const m = menus.find((m) => m.dataset.toolTip === ${JSON.stringify(title)}); const i = m.items.find((i) => i.label === ${JSON.stringify(label)}); xtNative.menu(m.ref, String(i.line)); return 0; })()`);
+    page.eval(`(() => { const m = menus.find((m) => m.title === ${JSON.stringify(title)}); const i = m.items.find((i) => i.label === ${JSON.stringify(label)}); xtNative.menu(m.ref, String(i.line)); return 0; })()`);
   await page.waitFor(`listed("Windows").includes("*Tour")`, { what: "the Tour in the Windows menu", timeout: 10000 });
   await pick("File", "New Stack");
   await page.waitFor(`listed("Windows").includes("*Untitled 1") && listed("Windows").includes("Tour")`, { what: "the new stack in front, and the Tour" });
