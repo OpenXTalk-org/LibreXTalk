@@ -262,6 +262,29 @@ put "done [" & tResult & "]" && tBefore && tAfter && ("Test Runes" is among the 
   assert.ok((await wide("B")) < 90);
 });
 
+test("a font embedded in a stack is there while the stack is open (FNT-10)", { skip }, async () => {
+  const data = Buffer.from(testFont("Test Ogham")).toString("base64");
+  const page = await pageWith(`hide message box
+put base64Decode("${data}") into url "binfile:/ogham.ttf"
+create stack "Lang"
+embed font file "/ogham.ttf" in stack "Lang"
+delete file "/ogham.ttf"
+save stack "Lang" as "/lang.xtstack.html"
+delete stack "Lang"
+put the number of lines of the fontNames into tBefore
+open stack "/lang.xtstack.html"
+create field "F"
+set the textFont of field "F" to "Test Ogham"
+set the textSize of field "F" to 20
+put "ABCDE" into field "F"
+put (the number of lines of the fontNames) - tBefore && the formattedWidth of field "F" into tSaid
+put tSaid`);
+  const [more, width] = (await messages(page)).at(-1).split(" ").map(Number);
+  assert.equal(more, 1);
+  assert.ok(width >= 100 && width <= 125, `${width}`);
+  assert.equal(await page.eval(`document.fonts.size`), 1);
+});
+
 test("the card isn't left when the button under the pointer is drawn again (BKD-8)", { skip }, async () => {
   const page = await pageWith(`create button "B"
 set the rect of button "B" to 20,80,220,140

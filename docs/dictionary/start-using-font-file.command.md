@@ -31,7 +31,7 @@ Several files can share a family, as a regular and a bold one do; each `textStyl
 
 `globally` gives the font to every program in LiveCode, outside Linux. Here it is loaded for this program only, and a warning says so.
 
-Reading the file needs the same permission as `url "file:..."`. Not yet: web fonts (WOFF), and fonts kept inside a stack.
+Reading the file needs the same permission as `url "file:..."`. Not yet: web fonts (WOFF). To keep a font in a stack, see [`embed font file`](embed-font-file.command.md).
 
 ## Examples
 

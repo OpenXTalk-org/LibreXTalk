@@ -353,6 +353,40 @@ fn bad_xt_prop_elements_are_reported() {
 }
 
 #[test]
+fn binary_data_in_an_array_stays_binary() {
+    // SFH-15
+    let bytes: Vec<u8> = (0..=255).collect();
+    let mut inner = xt_core::Array::new();
+    inner.set("say \"hi\" & <go>", Value::from(bytes.clone()));
+    inner.set("plain", Value::from("text"));
+    let mut outer = xt_core::Array::new();
+    outer.set("first", Value::from(bytes));
+    outer.set("2", Value::from(inner));
+    outer.set("last", Value::from("end"));
+    let stack = PartNode {
+        kind: "stack".into(),
+        id: 1,
+        props: vec![("fonts".into(), Value::from(outer))],
+        ..PartNode::default()
+    };
+    let html = html::write(&stack);
+    let back = html::read(&html).unwrap();
+    assert_eq!(back.props, stack.props);
+    let Value::Array(read) = &back.props[0].1 else {
+        panic!("not an array")
+    };
+    let keys: Vec<&str> = read.iter().map(|(key, _)| key).collect();
+    assert_eq!(keys, ["first", "2", "last"]);
+    assert!(read.get("first").unwrap().is_data());
+    assert_eq!(html::write(&back), html);
+    // A place that isn't there is an error, not lost data.
+    let bad = html.replace("&quot;first&quot;", "&quot;third&quot;");
+    assert_ne!(bad, html);
+    let error = html::read(&bad).unwrap_err().message;
+    assert!(error.contains("no item"), "{error}");
+}
+
+#[test]
 fn binary_data_round_trips_as_base64() {
     let bytes: Vec<u8> = (0..=255).collect();
     let card = PartNode {

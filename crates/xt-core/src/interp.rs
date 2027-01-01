@@ -14443,6 +14443,11 @@ impl Interpreter {
             item.set("browse", Value::from("true"));
         }
         let mut props = self.world.properties(id)?;
+        // BKD-9: a script's custom property sets say nothing of how it looks,
+        // and may be large: a stack's fonts (FNT-10), a grid's data.
+        for set in self.world.prop_sets(id) {
+            props.remove(&set.to_lowercase());
+        }
         // EFF-7: the page draws with the text font and size the object uses:
         // its own, else the nearest set along its groups, card, and stack,
         // as `the effective textFont` gives them, so a button in a Courier

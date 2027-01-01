@@ -3209,6 +3209,30 @@ impl Parser {
             {
                 self.parse_image_command()
             }
+            // `embed font file <path> [in <stack>]`, `remove font file <name>
+            // [from <stack>]` (FNT-10): the standard library does the work.
+            word @ ("embed" | "remove")
+                if self.is_word_at(1, "font") && self.is_word_at(2, "file") =>
+            {
+                let (name, joint) = match word {
+                    "embed" => ("xtEmbedFont", "in"),
+                    _ => ("xtRemoveFont", "from"),
+                };
+                self.pos += 3;
+                let path = self.parse_expr()?;
+                let mut args = vec![path];
+                if self.is_word(joint) {
+                    self.pos += 1;
+                    args.push(Expr::Prop {
+                        name: "long id".to_string(),
+                        of: self.parse_object_operand()?,
+                    });
+                }
+                Ok(StmtKind::Call {
+                    name: name.to_string(),
+                    args,
+                })
+            }
             // `embed <object> from file <path>` (MED-7) and `reference
             // <object> from file <path>` (MED-8): only in this form, so
             // handlers of these names still work; `embed <object>` is one,

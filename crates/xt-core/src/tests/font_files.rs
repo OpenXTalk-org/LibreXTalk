@@ -192,3 +192,80 @@ fn fnt_8_globally_is_only_for_this_program() {
     assert_eq!(host.warnings.len(), 1);
     assert!(host.warnings[0].contains("for this program only"));
 }
+
+#[test]
+fn fnt_10_a_font_goes_with_its_stack() {
+    let (mut interp, mut host) = with_fonts(
+        r#"embed font file "/f/runes.ttf" in this stack
+put "[" & the result & "]" && the customKeys["xtFonts"] of this stack
+embed font file "/f/ogham.otf"
+remove font file "ogham.otf" from this stack
+remove font file "ogham.otf"
+put the result
+put "Runes" is among the lines of the fontNames
+put "Ogham" is among the lines of the fontNames
+put "[" & the fontFilesInUse & "]"
+try
+  embed font file "/f/notes.txt"
+catch tError
+  put tError
+end try
+try
+  embed font file "/f/runes.ttf" in this card
+catch tError
+  put tError
+end try
+save this stack as "runes.xtstack""#,
+    );
+    assert_eq!(
+        host.out,
+        [
+            "[] runes.ttf",
+            "The stack has no font file ogham.otf",
+            "true",
+            "false",
+            "[]",
+            "embed font file: \"/f/notes.txt\" isn't a font file libreXTalk knows",
+            "embed font file: a font is kept in a stack, not in card id 2 of stack \"Untitled\"",
+        ]
+    );
+    let view = crate::json::to_json(&interp.view().unwrap(), crate::json::Layout::Minified, None);
+    assert!(view.contains(r#""family":"Runes""#), "{view}");
+    // The font itself isn't in the view, which is made for every redraw.
+    assert!(!view.contains("runes.ttf"), "{view}");
+    // The same address as long as the font is the same.
+    assert_eq!(interp.fonts_view(), interp.fonts_view());
+    assert!(!interp.fonts_view().unwrap().is_empty());
+    // In another program, where there is no such file.
+    host.data_files.clear();
+    host.out.clear();
+    interp = Interpreter::new();
+    assert!(interp.fonts_view().is_none());
+    interp
+        .run_source(
+            r#"open stack "runes.xtstack"
+put "Runes" is among the lines of the fontNames
+set the destroyStack of this stack to true
+close this stack"#,
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["true"]);
+    // It goes when the stack leaves memory.
+    assert!(interp.fonts_view().is_none());
+}
+
+#[test]
+fn fnt_10_a_font_not_to_be_embedded_says_so() {
+    let mut font = tables(&[(3, 0x409, 1, "Mine")], 400, false);
+    font[0].1[9] = 2;
+    let mut host = Capture::default();
+    host.data_files.insert("/f/mine.ttf".into(), file(&[font]));
+    let mut interp = Interpreter::new();
+    let script = "embed font file \"/f/mine.ttf\"\nput the result";
+    interp.run_source(script, &mut host).unwrap();
+    assert_eq!(
+        host.out,
+        ["The font in mine.ttf is marked as not to be embedded without its maker's permission"]
+    );
+}

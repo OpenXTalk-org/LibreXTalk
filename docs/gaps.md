@@ -27,7 +27,7 @@ The sections are in the order suggested for building: first what stacks are like
 - **Files and system:** `aliasReference`, `create alias`, `longFilePath`, `revCopyFile`, `revMail`, `revGoURL`, `umask`, and the Windows registry (`queryRegistry`, `setRegistry`, `deleteRegistry`).
 - **Other programs:** Apple events (`request appleEvent`), `revRunAppleScript`, `the alternateLanguages`. `do ... as` runs shells, and JavaScript in the page; other languages aren't built.
 - **Serial ports:** `open driver`, `the serialControlString`.
-- **Fonts** (maintainer, 2027-01-01: wanted, for language research and preservation, where a script is often in no installed font): a font kept inside a stack, so that it travels with it, in the page too; `textOutlines` of joined and right-to-left letters.
+- **Fonts** (maintainer, 2027-01-01: wanted, for language research and preservation, where a script is often in no installed font): web fonts (WOFF); `textOutlines` of joined and right-to-left letters.
 - **XML and databases:** messages while reading XML; databases other than SQLite; `revZip...` names for archives.
 - **Animation library:** `revRotatePoly` and its relations.
 - **Processes in the Mac app:** `open process` and `read from process` work in `xt` only.

@@ -39,7 +39,8 @@
 //! HTML elements, which it skips (their `xt-` children still count).
 
 use crate::{PartNode, XtError};
-use xt_core::{styles, Value};
+use std::rc::Rc;
+use xt_core::{styles, Array, Value};
 
 /// The version of the text form this crate writes. A reader refuses files
 /// from a newer version rather than guess at them (SFH-9). Version 2 added
@@ -284,10 +285,15 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
 /// that is harmless, and the planned preview script can hide it.
 fn write_array_prop(key: &str, value: &Value, indent: &str, out: &mut String) {
     if value.is_data() {
-        write_data_prop(key, value, indent, out);
+        write_data_prop(key, None, value, indent, out);
         return;
     }
-    let json = xt_core::json::to_json(value, xt_core::json::Layout::Prettified, None);
+    // JSON has no binary data, so that follows, each with its place in the
+    // array (SFH-15).
+    let mut array = value.clone();
+    let mut found = Vec::new();
+    take_data(&mut array, &mut Vec::new(), &mut found);
+    let json = xt_core::json::to_json(&array, xt_core::json::Layout::Prettified, None);
     out.push_str(&format!(
         "{indent}  <xt-prop name=\"{}\" type=\"array\">\n",
         escape_attr(key)
@@ -296,15 +302,65 @@ fn write_array_prop(key: &str, value: &Value, indent: &str, out: &mut String) {
         out.push_str(&format!("{indent}    {}\n", escape_text(line)));
     }
     out.push_str(&format!("{indent}  </xt-prop>\n"));
+    for (place, data) in found {
+        write_data_prop(key, Some(&place), &data, indent, out);
+    }
+}
+
+/// Binary data taken out of an array: the keys it is under, and the data.
+type Taken = (Vec<String>, Value);
+
+/// Leave each item of binary data in an array empty, and give it in `found`.
+fn take_data(value: &mut Value, keys: &mut Vec<String>, found: &mut Vec<Taken>) {
+    let Value::Array(array) = value else {
+        return;
+    };
+    // Most have none, and aren't copied.
+    if !holds_data(array) {
+        return;
+    }
+    for (key, item) in Rc::make_mut(array).iter_mut() {
+        keys.push(key.to_string());
+        if item.is_data() {
+            found.push((keys.clone(), std::mem::take(item)));
+        } else {
+            take_data(item, keys, found);
+        }
+        keys.pop();
+    }
+}
+
+fn holds_data(array: &Array) -> bool {
+    array.iter().any(|(_, item)| match item {
+        Value::Array(inner) => holds_data(inner),
+        _ => item.is_data(),
+    })
 }
 
 /// Binary data (an image's picture, a sound) as base64 inside an
 /// `<xt-prop type="data">` element, 76 characters a line (SFH-10). Plain
-/// text, so the file stays a valid web page and a diff shows a change.
-fn write_data_prop(key: &str, value: &Value, indent: &str, out: &mut String) {
+/// text, so the file stays a valid web page and a diff shows a change. One
+/// of an array's has its keys, from the outermost, as a JSON list (SFH-15).
+fn write_data_prop(
+    key: &str,
+    place: Option<&[String]>,
+    value: &Value,
+    indent: &str,
+    out: &mut String,
+) {
+    let at = place.map(|keys| {
+        let mut list = Array::new();
+        for (n, key) in keys.iter().enumerate() {
+            list.set(&(n + 1).to_string(), Value::from(key.as_str()));
+        }
+        let json =
+            xt_core::json::to_json(&Value::from(list), xt_core::json::Layout::Minified, None);
+        format!(" at=\"{}\"", escape_attr(&json))
+    });
     out.push_str(&format!(
-        "{indent}  <xt-prop name=\"{}\" type=\"data\">\n",
-        escape_attr(key)
+        "{indent}  <xt-prop name=\"{}\"{} type=\"data\">\n",
+        escape_attr(key),
+        at.unwrap_or_default()
     ));
     for line in xt_core::base64::encode(&value.bytes()).lines() {
         out.push_str(&format!("{indent}    {line}\n"));
@@ -769,6 +825,7 @@ impl<'a> Reader<'a> {
                 "Unknown <xt-prop> type \"{kind}\" (expected type=\"array\" or type=\"data\")"
             )));
         }
+        let at = attr(attrs, "at").map(str::to_string);
         let start = self.pos;
         let end = find_ci(self.rest(), "</xt-prop")
             .ok_or_else(|| self.error("An <xt-prop> is never closed"))?;
@@ -796,7 +853,25 @@ impl<'a> Reader<'a> {
             .open
             .last_mut()
             .ok_or_else(|| XtError::new("An <xt-prop> must be inside the object it belongs to"))?;
-        open.node.props.push((name, value));
+        let Some(at) = at else {
+            open.node.props.push((name, value));
+            return Ok(());
+        };
+        // SFH-15: into the array of this name, read already.
+        let keys = xt_core::json::from_json(&at).map_err(located)?;
+        let lost = || located(XtError::new(format!("There is no item {at} in the array")));
+        let array = open.node.props.iter_mut().rev().find(|(n, _)| *n == name);
+        let mut item = &mut array.ok_or_else(lost)?.1;
+        let Value::Array(keys) = keys else {
+            return Err(lost());
+        };
+        for (_, key) in keys.iter() {
+            let Value::Array(inner) = item else {
+                return Err(lost());
+            };
+            item = Rc::make_mut(inner).get_mut(key.text()).ok_or_else(lost)?;
+        }
+        *item = value;
         Ok(())
     }
 

@@ -83,6 +83,15 @@ fn face(tables: &[(&[u8], &[u8])]) -> Option<Face> {
     })
 }
 
+/// Does a font in the file ask not to be embedded in documents without its
+/// maker's permission? (OS/2's fsType: only its strictest setting does.)
+pub fn is_restricted(file: &[u8]) -> bool {
+    starts(file).into_iter().any(|start| {
+        let style = tables(file, start).and_then(|t| table(&t, b"OS/2"));
+        style.and_then(|t| be16(t, 8)).unwrap_or(0) & 0xF == 2
+    })
+}
+
 /// A variable font's range of weights, if it has one.
 fn weights(fvar: &[u8]) -> Option<(u16, u16)> {
     let first = usize::from(be16(fvar, 4)?);
@@ -126,8 +135,10 @@ fn name(table: &[u8], number: u16) -> Option<String> {
                 .collect()
         } else {
             let units: Vec<u16> = bytes
-                .chunks_exact(2)
-                .map(|two| u16::from_be_bytes([two[0], two[1]]))
+                .as_chunks()
+                .0
+                .iter()
+                .map(|two| u16::from_be_bytes(*two))
                 .collect();
             String::from_utf16_lossy(&units)
         };
