@@ -175,6 +175,7 @@ async function macApp(out, program, html) {
   <key>CFBundleVersion</key><string>${ide ? numbers : "1"}</string>
   <key>CFBundleShortVersionString</key><string>${numbers}</string>${copyright}
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>A stack wants to record sound.</string>
 </dict>
 </plist>
 `;

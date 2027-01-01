@@ -336,6 +336,7 @@ allow = [
     "xt-macfile",
     "xt-mhc-stak",
     "xt-midi",
+    "xt-record",
     "xt-synth",
     "xt-web",
     # Sound banks (xt-synth): MIT, no dependencies.

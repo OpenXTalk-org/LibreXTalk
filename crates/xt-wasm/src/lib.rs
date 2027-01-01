@@ -357,7 +357,6 @@ impl Host for WebHost {
             DialogForm::AnswerProgram => "answer program",
             DialogForm::AnswerColor => "answer color",
             DialogForm::AnswerEffect => "answer effect",
-            DialogForm::AnswerRecord => "answer record",
         };
         self.later(Json::object([
             ("kind", Json::from("dialog")),
@@ -616,6 +615,7 @@ impl Default for Engine {
         xt_midi::register(&mut interp);
         xt_database::register(&mut interp);
         xt_speech::register(&mut interp);
+        xt_record::register(&mut interp);
         // OUT-5: text outlines are an add-in a build may leave out (the
         // `outlines` feature); without it, `textOutlines` says so.
         #[cfg(feature = "outlines")]

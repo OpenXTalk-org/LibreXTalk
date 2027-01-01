@@ -28,6 +28,8 @@ use xt_core::{
 /// The host for a terminal: the message box is standard output, and a wait
 /// really sleeps (the default `sleep` in the `Host` trait).
 struct StdoutHost {
+    /// Recording sound (REC-6).
+    recorder: xt_record::Recorder,
     /// Text to speech (TTS-1).
     speech: xt_speech::Speech,
     /// Web addresses, by the system's curl (URL-12).
@@ -276,7 +278,6 @@ impl StdoutHost {
             DialogForm::AnswerProgram => "Program",
             DialogForm::AnswerColor => "Color",
             DialogForm::AnswerEffect => "Visual effect",
-            DialogForm::AnswerRecord => "Recording settings",
         };
         if !request.prompt.is_empty() {
             println!("{}", request.prompt);
@@ -304,6 +305,23 @@ impl StdoutHost {
             }
         }
     }
+}
+
+/// REC-4: a Mac asks the person itself; elsewhere a program just gets the
+/// microphone, so `xt` asks, once. With nobody at the terminal it's no.
+fn microphone_allowed() -> bool {
+    use std::io::IsTerminal;
+    static ANSWER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    cfg!(target_os = "macos")
+        || *ANSWER.get_or_init(|| {
+            if !io::stdin().is_terminal() {
+                return false;
+            }
+            eprint!("This script wants to record sound with the microphone. Allow it? [y/N] ");
+            let mut line = String::new();
+            let _ = io::stdin().read_line(&mut line);
+            line.trim().to_lowercase().starts_with('y')
+        })
 }
 
 impl Host for StdoutHost {
@@ -450,6 +468,12 @@ impl Host for StdoutHost {
             xt_database::LIBRARY => self.databases.call(call),
             xt_midi::LIBRARY => self.music.call(call),
             xt_web::LIBRARY => self.web.call(call),
+            xt_record::LIBRARY => {
+                if call.name == "startRecording" && !microphone_allowed() {
+                    return Pending::Ready(Ok("The microphone isn't allowed".into()));
+                }
+                self.recorder.call(call)
+            }
             _ => self.speech.call(call),
         })
     }
@@ -950,6 +974,7 @@ fn run_file(path: &str, arguments: Vec<String>, allow_shell: bool, warnings: boo
     register_modules(&mut interp);
     let mut host = StdoutHost {
         speech: Default::default(),
+        recorder: Default::default(),
         web: Default::default(),
         loads: Default::default(),
         music: Default::default(),
@@ -1065,6 +1090,7 @@ fn repl(max_level: u8) {
     // At the prompt you are the one typing, so shell commands are allowed.
     let mut host = StdoutHost {
         speech: Default::default(),
+        recorder: Default::default(),
         web: Default::default(),
         loads: Default::default(),
         music: Default::default(),
@@ -1304,6 +1330,7 @@ fn register_modules(interp: &mut Interpreter) {
     xt_xml::register(interp);
     xt_midi::register(interp);
     xt_speech::register(interp);
+    xt_record::register(interp);
     #[cfg(feature = "databases")]
     xt_database::register(interp);
     // OUT-5: text outlines are an add-in a build may leave out (the
@@ -1419,6 +1446,7 @@ put url (tSite & "/behind") && the URLStatus of (tSite & "/behind") into tLoaded
     fn test_host() -> StdoutHost {
         StdoutHost {
             speech: Default::default(),
+            recorder: Default::default(),
             web: Default::default(),
             loads: Default::default(),
             music: Default::default(),

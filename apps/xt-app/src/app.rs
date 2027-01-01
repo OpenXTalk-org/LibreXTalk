@@ -292,6 +292,8 @@ pub struct App {
     pub databases: Arc<Mutex<Databases>>,
     /// TTS-1: what is being spoken, and how.
     pub speech: Arc<Mutex<Speech>>,
+    /// Recording sound (REC-6).
+    pub recorder: Arc<Mutex<xt_record::Recorder>>,
     pub music: Arc<Mutex<xt_midi::Music>>,
     /// URL-17: what is loading in the background, by its request's id.
     pub loads: Arc<Mutex<HashMap<String, xt_web::Running>>>,
@@ -493,6 +495,7 @@ impl App {
                     ["library", "name", "args"].map(|f| field(&request, f).to_string());
                 let databases = self.databases.clone();
                 let (speech, music) = (self.speech.clone(), self.music.clone());
+                let recorder = self.recorder.clone();
                 thread::spawn(move || {
                     // A lock is "poisoned" when a thread failed while it had
                     // it; what it guards is still good to use.
@@ -508,6 +511,10 @@ impl App {
                         // Each request is a curl of its own, so they need
                         // not wait for one another.
                         xt_web::LIBRARY => xt_web::Web::default().call_by_wire(&name, &args),
+                        xt_record::LIBRARY => recorder
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .call_by_wire(&name, &args),
                         xt_speech::LIBRARY => speech
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
@@ -698,6 +705,7 @@ mod tests {
             shell: Arc::new(AtomicBool::new(false)),
             databases: Default::default(),
             speech: Default::default(),
+            recorder: Default::default(),
             music: Default::default(),
             loads: Default::default(),
         }
@@ -919,6 +927,7 @@ mod tests {
             shell: Arc::new(AtomicBool::new(false)),
             databases: Default::default(),
             speech: Default::default(),
+            recorder: Default::default(),
             music: Default::default(),
             loads: Default::default(),
         };

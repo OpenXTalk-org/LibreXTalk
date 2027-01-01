@@ -16,6 +16,7 @@ xt-core = { path = "../../crates/xt-core" }
 # Databases for scripts (DB-1): SQLite, which is C and needs a C compiler.
 xt-database = { path = "../../crates/xt-database" }
 # Speech where the web view has none (TTS-1), as on Linux.
+xt-record = { path = "../../crates/xt-record" }
 xt-speech = { path = "../../crates/xt-speech" }
 xt-midi = { path = "../../crates/xt-midi" }
 # Web addresses, by the system's curl (URL-12).

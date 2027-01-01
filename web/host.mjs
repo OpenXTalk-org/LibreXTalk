@@ -23,7 +23,6 @@
 //   the person's folders.
 // - `save stack` keeps the stack in the browser's storage under its name;
 //   the page offers it as a download from there.
-// - `answer record` has no recording yet; it says so and cancels.
 // - Shell commands only in the native app, which runs them while the person
 //   allows it (SHL-1, SHL-2); in a browser the engine refuses them.
 //
@@ -32,6 +31,7 @@
 
 import { databaseModuleBytes, databaseModuleText, databaseTextOf, PageDatabases } from "./database.mjs";
 import { bankModuleText, BankMusic, PageMusic } from "./music.mjs";
+import { PageRecorder } from "./recording.mjs";
 import { PageSpeech } from "./speech.mjs";
 import { webLoad, webRequest } from "./fetch.mjs";
 import { after } from "./timer.mjs";
@@ -78,6 +78,16 @@ export class BrowserHost {
     this.startMusic = () => PageMusic.start();
     /** The same for music with a sound bank (SBK-2). */
     this.startBankMusic = async () => BankMusic.start(await databaseModuleBytes((await bankModuleText()).split("\n").pop()));
+  }
+
+  /**
+   * REC-4: on a Mac the system asks the person; elsewhere an app just gets
+   * the microphone, so the page asks, until someone says yes.
+   */
+  async #microphoneAllowed() {
+    if (/^Mac/.test(globalThis.navigator?.platform ?? "")) return true;
+    this.microphone ||= (await this.ui.answer("This stack wants to record sound with the microphone.", ["Don't Allow", "Allow"])) === 1;
+    return this.microphone;
   }
 
   /** The loads going on (URL-17), by number: each can be stopped. */
@@ -402,6 +412,11 @@ export class BrowserHost {
           if (this.speech) return this.speech.call(req.name, req.args);
           if (!this.native) return PageSpeech.none(req.name);
         }
+        // REC-4, REC-6: the browser records, and asks for the microphone.
+        if (req.library === "recording") {
+          if (!this.native) return (this.recorder ??= new PageRecorder()).call(req.name, req.args);
+          if (req.name === "startRecording" && !(await this.#microphoneAllowed())) return `t${btoa("The microphone isn't allowed")}`;
+        }
         // SBK-1, SBK-14: the app's system plays MIDI, or the page does.
         if (req.library === "music") return this.#music(req);
         // URL-12: the app's curl, or the browser's fetch.
@@ -629,9 +644,6 @@ export class BrowserHost {
         return ui.color(req.prompt || "Choose a color:", req.default);
       case "answer effect":
         return ui.choose("Choose a visual effect:", EFFECTS);
-      case "answer record":
-        await ui.notice("Sound recording isn't available in the browser host yet.");
-        return null;
       default:
         await ui.notice(`This page can't show "${req.form}" yet.`);
         return null;

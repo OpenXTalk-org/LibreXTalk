@@ -1,8 +1,20 @@
 //! Sound recording (REC-1 to REC-6), a library outside the engine (FGN-1).
-//! What records is the host's: here only the list of functions, for now.
+//! It uses whatever the system has: Apple's recorder on a Mac, or a recording
+//! program on Linux. A web page records in `web/recording.mjs`.
 
 use xt_core::foreign::ForeignFn;
 use xt_core::Interpreter;
+
+#[cfg(all(feature = "system", target_os = "macos"))]
+mod apple;
+#[cfg(feature = "system")]
+mod programs;
+#[cfg(feature = "system")]
+mod system;
+mod wav;
+#[cfg(feature = "system")]
+pub use system::Recorder;
+pub use wav::tidy_wav;
 
 /// The library's name in a `ForeignCall`.
 pub const LIBRARY: &str = "recording";

@@ -18,6 +18,7 @@ import { fontStack, setPseudoFonts } from "./fonts.mjs";
 import { linkedUrl, NativeApp, systemMenus } from "./native.mjs";
 import { databaseText } from "../tools/database.mjs";
 import { BankMusic, PageMusic, readMidi, usesInstruments, usesSoundBanks } from "./music.mjs";
+import { PageRecorder, wavFile } from "./recording.mjs";
 import { PageSpeech } from "./speech.mjs";
 import { describeWindows, findShortcut } from "./backend.mjs";
 import { withoutNativeFrame } from "./screen.mjs";
@@ -182,13 +183,10 @@ test("the other dialog forms", async () => {
       "put it",
       'ask file "Save as:" with "a.txt"',
       "put it",
-      "answer record",
-      "put the result",
     ].join("\n"),
   );
-  assert.deepEqual(ui.out, ["#336699", "dissolve", "notes.txt", "Cancel"]);
+  assert.deepEqual(ui.out, ["#336699", "dissolve", "notes.txt"]);
   assert.deepEqual(ui.seen[1], ["choose", "Choose a visual effect:", EFFECTS]);
-  assert.equal(ui.seen[3][0], "notice");
 });
 
 test("a page can't choose a program, so answer program cancels (DLG-10)", async () => {
@@ -2596,4 +2594,49 @@ closeDatabase d`);
   assert.equal(ui.out[0], "7");
   assert.match(ui.out[1], /file is not a database/);
   assert.match(new TextDecoder().decode(library.readFile("text.db")), /^Just a note/);
+});
+
+/** A page whose microphone gives these blocks of samples, 44100 a second. */
+function microphone(blocks, refuse) {
+  const seen = { stopped: 0 };
+  class AudioContext {
+    sampleRate = 44100;
+    resume = async () => {};
+    close = async () => {};
+    createMediaStreamSource = () => ({ connect: () => blocks.forEach((b) => seen.tap.onaudioprocess({ inputBuffer: { numberOfChannels: 1, getChannelData: () => Float32Array.from(b) } })) });
+    createScriptProcessor = () => (seen.tap = { connect() {} });
+  }
+  const getUserMedia = async (asked) => {
+    seen.asked = asked;
+    if (refuse) throw Object.assign(new Error("no"), { name: refuse });
+    return { getTracks: () => [{ stop: () => seen.stopped++ }] };
+  };
+  return { seen, page: { navigator: { mediaDevices: { getUserMedia } }, AudioContext } };
+}
+
+test("REC-1, REC-3 to REC-5: recording in the page", async () => {
+  const { h, ui } = await host({});
+  const { seen, page } = microphone([[0, 0.5], [-1, 1]]);
+  h.recorder = new PageRecorder(page);
+  await h.run('set the recordRate to 44.1\nrecord sound "Me"\nput the result & the recording && the recordLoudness\nstop recording\nput the recording && the length of audioClip "Me"\nput byteToNum(byte 45 of the text of audioClip "Me") && byteToNum(byte 46 of the text of audioClip "Me") && byteToNum(byte 47 of the text of audioClip "Me")'.replace("the length of audioClip \"Me\"", "length(the text of audioClip \"Me\")"));
+  assert.deepEqual(ui.out, ["true 100", "false 48", "128 192 0"]);
+  assert.equal(seen.stopped, 1);
+  assert.equal(seen.asked.audio.noiseSuppression, false);
+});
+
+test("REC-4: a microphone that isn't allowed is in the result", async () => {
+  for (const [refuse, want] of [["NotAllowedError", /isn't allowed/], ["NotFoundError", /no microphone/]]) {
+    const { h, ui } = await host({});
+    h.recorder = new PageRecorder(microphone([], refuse).page);
+    await h.run('record sound "Me"\nput the result\nput the recording');
+    assert.match(ui.out[0], want);
+    assert.equal(ui.out[1], "false");
+  }
+});
+
+test("REC-6: a WAV file of two channels", () => {
+  const file = wavFile([Float32Array.of(0, 1), Float32Array.of(-1, 0)], 8000, 16);
+  const view = new DataView(file.buffer);
+  assert.equal(file.length, 52);
+  assert.deepEqual([44, 46, 48, 50].map((at) => view.getInt16(at, true)), [0, -32768, 32767, 0]);
 });

@@ -3145,6 +3145,14 @@ impl Parser {
                     args: vec![Expr::Literal(kind.to_string()), name],
                 })
             }
+            // REC-7: choices for the settings.
+            "answer" if self.is_word_at(1, "record") && self.is_line_end_at(2) => {
+                self.pos += 2;
+                Ok(StmtKind::Call {
+                    name: "xtAnswerRecord".to_string(),
+                    args: Vec::new(),
+                })
+            }
             "stop" if self.is_word_at(1, "recording") => {
                 self.pos += 2;
                 Ok(StmtKind::Call {
@@ -6993,7 +7001,6 @@ impl Parser {
             (false, "program") => DialogForm::AnswerProgram,
             (false, "color" | "colour") => DialogForm::AnswerColor,
             (false, "effect") => DialogForm::AnswerEffect,
-            (false, "record") => DialogForm::AnswerRecord,
             _ => return None,
         };
         let takes_prompt = matches!(
@@ -7050,10 +7057,7 @@ impl Parser {
         };
         let typed =
             |p: &Self| p.is_word("with") && (p.is_word_at(1, "type") || p.is_word_at(1, "filter"));
-        let default = if self.is_word("with")
-            && !typed(self)
-            && !matches!(form, DialogForm::AnswerEffect | DialogForm::AnswerRecord)
-        {
+        let default = if self.is_word("with") && !typed(self) && form != DialogForm::AnswerEffect {
             self.pos += 1;
             Some(self.parse_expr()?)
         } else {

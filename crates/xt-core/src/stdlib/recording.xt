@@ -51,6 +51,27 @@ on xtSetRecording pOn
   end if
 end xtSetRecording
 
+-- REC-7: `answer record`. Cancelled, it changes nothing.
+on xtAnswerRecord
+  answer "How should sound be recorded?" & return & "Voice: 22.05 kHz, 8-bit, mono" & return & "Music: 44.1 kHz, 16-bit, mono" & return & "Stereo: 44.1 kHz, 16-bit, stereo" with "Cancel" or "Voice" or "Music" or "Stereo"
+  if it is "Cancel" or it is empty then return "Cancel"
+  set the recordRate to item 1 of xtRecordAs(it)
+  set the recordSampleSize to item 2 of xtRecordAs(it)
+  set the recordChannels to item 3 of xtRecordAs(it)
+  return empty
+end xtAnswerRecord
+
+private function xtRecordAs pChoice
+  switch pChoice
+    case "Voice"
+      return "22.05,8,1"
+    case "Music"
+      return "44.1,16,1"
+    default
+      return "44.1,16,2"
+  end switch
+end xtRecordAs
+
 function recordFormats
   return "wave"
 end recordFormats

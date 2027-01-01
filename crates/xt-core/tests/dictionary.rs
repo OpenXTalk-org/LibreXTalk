@@ -211,6 +211,7 @@ fn engine_with_modules() -> Interpreter {
     xt_outline::register(&mut engine);
     xt_database::register(&mut engine);
     xt_speech::register(&mut engine);
+    xt_record::register(&mut engine);
     engine
 }
 

@@ -6,6 +6,8 @@ use crate::foreign::{ForeignCall, ForeignFn};
 
 #[derive(Default)]
 struct Studio {
+    /// The button `answer` gets.
+    press: usize,
     said: Vec<String>,
     target: String,
     refuses: bool,
@@ -18,6 +20,10 @@ impl Host for Studio {
     }
     fn warn(&mut self, warning: &crate::interp::Warning) {
         self.said.push(format!("warning: {}", warning.message));
+    }
+    fn answer(&mut self, _: &str, buttons: &[String]) -> Pending<usize> {
+        self.said.push(buttons.join("/"));
+        Pending::Ready(self.press)
     }
     fn write_url(&mut self, url: &str, data: &[u8], _: bool) -> Pending<Result<(), XtError>> {
         self.written.push((url.to_string(), data.to_vec()));
@@ -134,4 +140,22 @@ fn rec_4_a_refusal_is_in_the_result() {
 fn rec_1_a_script_s_own_record_still_works() {
     let host = studio("record 3\non record n\nput n + 1\nend record", false).unwrap();
     assert_eq!(host.said, ["4"]);
+}
+
+#[test]
+fn rec_7_answer_record() {
+    let script = "answer record\nput the result & \"|\" & the recordRate && the recordSampleSize && the recordChannels";
+    for (press, want) in [
+        (0, "Cancel|22.05 8 1"),
+        (2, "|44.1 16 1"),
+        (3, "|44.1 16 2"),
+    ] {
+        let mut interp = Interpreter::new();
+        let mut host = Studio {
+            press,
+            ..Studio::default()
+        };
+        interp.run_source(script, &mut host).unwrap();
+        assert_eq!(host.said, ["Cancel/Voice/Music/Stereo", want]);
+    }
 }
