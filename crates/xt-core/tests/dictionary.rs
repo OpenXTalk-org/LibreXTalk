@@ -292,7 +292,10 @@ fn everything_the_engine_knows_has_an_entry() {
         want("property", &name);
     }
     let engine = engine_with_modules();
-    for name in engine.library_handlers() {
+    // Helpers are `private`, but one sent as a message can't be.
+    let sent = ["xtWatchMusic"];
+    let handlers = engine.library_handlers().into_iter();
+    for name in handlers.filter(|n| !sent.contains(&n.as_str())) {
         want("library handler", &name);
     }
     // `xt...` ones are only for the library's own handlers.
