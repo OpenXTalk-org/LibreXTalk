@@ -275,6 +275,28 @@ put "ready"`);
   assert.ok(await page.eval(`document.querySelector('[data-ref][data-name="In"]').textContent.includes("42")`));
 });
 
+test("a data grid's table: its header sorts, a row is chosen, neither takes the focus (DGR-10, DGR-11, DGR-15, FOC-3)", { skip }, async () => {
+  const page = await pageWith(`set the stackAppearance of this stack to dark
+create dataGrid "T"
+put the long id of it into g
+set the rect of g to 20,60,420,260
+set the dgProp["style"] of g to "table"
+set the dgText[true] of g to "Name" & tab & "Age" & return & "Cy" & tab & "5" & return & "ann" & tab & "34" & return & "Bob" & tab & "27"
+set the script of g to "on selectionChanged; put the dgHilitedLine of me; end selectionChanged"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const names = `[...document.querySelectorAll('[data-name="dgList"] [data-name="Name"]')].filter((e) => e.offsetParent).sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y).map((e) => e.value).join()`;
+  await page.waitFor(`${names} === "Cy,ann,Bob"`, { what: "the rows" });
+  await page.click('[data-name="xtHeader"] [data-name="Name"]');
+  await page.waitFor(`${names} === "ann,Bob,Cy"`, { what: "the sort" });
+  await page.click('[data-name="dgList"] [data-name="Age"]');
+  await page.waitFor(`(window.xtUi?.puts ?? []).some((m) => /^[123]$/.test(m))`, { what: "selectionChanged" });
+  assert.equal(await page.eval(`document.activeElement?.matches("textarea[data-no-keys]") ?? false`), false);
+  // Light text on a dark header, as the stack is dark.
+  const light = await page.eval(`getComputedStyle(document.querySelector('[data-name="xtHeader"] [data-name="Name"]')).color`);
+  assert.ok(Math.min(...light.match(/\d+/g).slice(0, 3).map(Number)) > 200, light);
+});
+
 test("a font from a font file is drawn, measured, and let go of (FNT-9)", { skip }, async () => {
   const data = Buffer.from(testFont("Test Runes")).toString("base64");
   const page = await pageWith(`create field "F"

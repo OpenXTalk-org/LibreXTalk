@@ -8973,7 +8973,11 @@ impl Interpreter {
         let (args, wants_value) = match (call.kind, key) {
             (PropHandler::Get, None) => (Vec::new(), true),
             (PropHandler::Get, Some(k)) => (vec![k], true),
-            (PropHandler::Set, Some(k)) if handler.keyed => (vec![k, call.value.clone()], false),
+            // With no key in the script, a bracketed one is empty (observed in
+            // OXT-Beyond, 2027-01-01).
+            (PropHandler::Set, k) if handler.keyed => {
+                (vec![k.unwrap_or_default(), call.value.clone()], false)
+            }
             (PropHandler::Set, _) => (vec![call.value.clone()], false),
         };
         let depth = self.frames.len();

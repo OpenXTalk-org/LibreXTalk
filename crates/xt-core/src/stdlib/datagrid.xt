@@ -56,6 +56,12 @@ part dataGrid plural dataGrids extends group
   private function xtRowHeight
     local tHeight, tTemplate
     if sHigh is not empty then return sHigh
+    if xtIsTable() then
+      put the dgProps["row height"] of me into tHeight
+      if tHeight is not a number or tHeight < 1 then put 21 into tHeight
+      put tHeight into sHigh
+      return sHigh
+    end if
     put the dgProps["row template"] of me into tTemplate
     if tTemplate is not empty and exists(tTemplate) then
       put max(1, the height of tTemplate) into sHigh
@@ -87,6 +93,7 @@ part dataGrid plural dataGrids extends group
     repeat with i = the number of groups of tList down to 1
       delete group i of tList
     end repeat
+    if there is a group "xtHeader" of me then delete group "xtHeader" of me
     unlock messages
     put empty into sRows
     put empty into sFree
@@ -112,6 +119,7 @@ part dataGrid plural dataGrids extends group
     put the rect of me into tRect
     put xtMask() into tMask
     put xtList() into tList
+    put xtHeader(tRect) into item 2 of tRect
     set the lockLoc of tMask to true
     put the dgProps["show vscrollbar"] of me is not false into tBar
     if the vScrollbar of tMask is not tBar then set the vScrollbar of tMask to tBar
@@ -123,6 +131,7 @@ part dataGrid plural dataGrids extends group
     if the scrollbarWidth of tMask is not tBar then set the scrollbarWidth of tMask to tBar
     subtract the scrollbarWidth of tMask from tWide
     set the lockLoc of tList to true
+    -- The list starts where the scrolling group does.
     put item 2 of tRect + max(1, xtCount() * xtRowHeight()) into item 4 of tRect
     put tWide into item 3 of tRect
     if the rect of tList is not tRect then set the rect of tList to tRect
@@ -131,6 +140,7 @@ part dataGrid plural dataGrids extends group
   on scrollbarDrag
     if the long id of the target is not xtMask() then pass scrollbarDrag
     xtShow false
+    xtSlideHeader
   end scrollbarDrag
 
   ------------------------------------------------------------------- rows --
@@ -142,7 +152,7 @@ part dataGrid plural dataGrids extends group
     put xtList() into tList
     put xtRowHeight() into tHeight
     put the vScroll of xtMask() into tTop
-    put the height of me into tHigh
+    put the height of xtMask() into tHigh
     put xtOrder() into tOrder
     put tTop div tHeight + 1 into tFirst
     put min(the number of items of tOrder, (tTop + tHigh - 1) div tHeight + 1) into tLast
@@ -233,6 +243,7 @@ part dataGrid plural dataGrids extends group
 
   private function xtNewRow pList
     local tRow, tTemplate
+    if xtIsTable() then return xtNewTableRow(pList)
     put the dgProps["row template"] of me into tTemplate
     if tTemplate is empty or not exists(tTemplate) then return empty
     lock messages
@@ -253,7 +264,11 @@ part dataGrid plural dataGrids extends group
     put item 2 of tRect + tHeight into item 4 of tRect
     if the topLeft of pRow is not item 1 to 2 of tRect then set the topLeft of pRow to item 1 to 2 of tRect
     if the dgLine of pRow is not pLine then set the dgLine of pRow to pLine
-    if pFill then
+    if pFill and xtIsTable() then
+      set the dgIndex of pRow to pIndex
+      set the dgControl of pRow to the long id of me
+      xtFillTableRow pRow, xtRecord(pIndex), tRect
+    else if pFill then
       set the dgIndex of pRow to pIndex
       set the dgControl of pRow to the long id of me
       dispatch "FillInData" to pRow with xtRecord(pIndex)
@@ -267,6 +282,10 @@ part dataGrid plural dataGrids extends group
   -- behind it is the grid's.
   private command xtHiliteRow pRow, pOn, pLine
     local tColor
+    if xtIsTable() then
+      xtTintRow pRow, pOn, pLine
+      exit xtHiliteRow
+    end if
     if there is a graphic "Background" of pRow then
       if pOn then
         put the dgProps["hilite color"] of me into tColor
@@ -417,6 +436,9 @@ part dataGrid plural dataGrids extends group
       put line 1 of pText into tKeys
       replace tab with return in tKeys
       delete line 1 of pText
+      if xtIsTable() and the dgProps["columns"] of me is empty then
+        set the dgProp["columns"] of me to tKeys
+      end if
     else
       put the dgProps["columns"] of me into tKeys
     end if
@@ -730,6 +752,10 @@ part dataGrid plural dataGrids extends group
   on mouseDown pButton
     local tRow, tIndex, tAt, tMany
     put xtRowOf(the long id of the target) into tRow
+    if tRow is empty and pButton is 1 and xtColumnOfHeader(the long id of the target) is not empty then
+      SortByColumn xtColumnOfHeader(the long id of the target)
+      exit mouseDown
+    end if
     if tRow is empty then
       if the long id of the target is the long id of me then xtChooseByHand empty
       pass mouseDown
@@ -876,8 +902,13 @@ part dataGrid plural dataGrids extends group
 
   setProp dgProp[pName] pValue
     set the dgProps[pName] of me to pValue
-    if pName is "row template" then ResetList
-    else RefreshList
+    if pName is "sort by column" and pValue is not empty then
+      xtSortByColumn
+    else if pName is among the items of "row template,columns,style,row height,show header" then
+      ResetList
+    else
+      RefreshList
+    end if
   end dgProp
 
   ------------------------------------------------------------- not yet --
@@ -899,11 +930,413 @@ part dataGrid plural dataGrids extends group
     xtNotYet "edit cells"
   end EditFieldText
 
-  command SortByColumn
-    xtNotYet "sort by column"
+  --------------------------------------------------------------- tables --
+
+  -- DGR-10: a table's rows are made here, not by a template: a field for
+  -- each column, or a copy of the template's control of that name (DGR-12).
+  private function xtIsTable
+    return the dgProps["style"] of me is "table"
+  end xtIsTable
+
+  -- A column's setting, as LiveCode keeps it; what a new one has otherwise
+  -- was observed in OXT-Beyond (2027-01-01).
+  private function xtOfColumn pColumn, pName
+    local tAll, tValue
+    put the dgProps["column properties"] of me into tAll
+    put tAll[pColumn][pName] into tValue
+    if tValue is not empty then return tValue
+    switch pName
+      case "width"
+        return 100
+      case "min width"
+        return 40
+      case "max width"
+        return 1000
+      case "alignment"
+        return "left"
+      case "sort type"
+        return "text"
+      case "sort direction"
+        return "ascending"
+      case "visible"
+      case "resizable"
+        return true
+      case "sort is case sensitive"
+        return false
+    end switch
+    return empty
+  end xtOfColumn
+
+  private command xtSetColumn pColumn, pName, pValue
+    local tAll
+    if pColumn is not among the lines of the dgProps["columns"] of me then throw "The data grid has no column" && quote & pColumn & quote
+    put the dgProps["column properties"] of me into tAll
+    if tAll is not an array then put empty into tAll
+    put pValue into tAll[pColumn][pName]
+    set the dgProps["column properties"] of me to tAll
+  end xtSetColumn
+
+  private function xtShownColumns
+    local tShown
+    repeat for each line tColumn in the dgProps["columns"] of me
+      if xtOfColumn(tColumn, "visible") is not false then put tColumn & return after tShown
+    end repeat
+    return char 1 to -2 of tShown
+  end xtShownColumns
+
+  private function xtTableWidth
+    local tWidth
+    put 0 into tWidth
+    repeat for each line tColumn in xtShownColumns()
+      add xtOfColumn(tColumn, "width") to tWidth
+    end repeat
+    return tWidth
+  end xtTableWidth
+
+  private function xtTemplateOf pColumn
+    local tTemplate
+    put the dgProps["row template"] of me into tTemplate
+    if tTemplate is empty or not exists(tTemplate) then return empty
+    if there is a control pColumn of tTemplate then return the long id of control pColumn of tTemplate
+    return empty
+  end xtTemplateOf
+
+  -- No color is set that the grid's own settings don't give, so a table
+  -- follows its stack's light or dark look (maintainer, 2027-01-01).
+  private command xtPlainField pField
+    set the lockText of pField to true
+    set the traversalOn of pField to false
+    set the showBorder of pField to false
+    set the opaque of pField to false
+    set the dontWrap of pField to true
+    set the margins of pField to 4
+  end xtPlainField
+
+  private function xtNewTableRow pList
+    local tRow, tCell, tTemplate
+    lock messages
+    create group in pList
+    put the long id of it into tRow
+    set the lockLoc of tRow to true
+    create graphic "Background" in tRow
+    set the style of graphic "Background" of tRow to "rectangle"
+    set the showBorder of graphic "Background" of tRow to false
+    set the lineSize of graphic "Background" of tRow to 0
+    repeat for each line tColumn in the dgProps["columns"] of me
+      put xtTemplateOf(tColumn) into tTemplate
+      if tTemplate is empty then
+        create field tColumn in tRow
+        put the long id of it into tCell
+        xtPlainField tCell
+      else
+        copy tTemplate to tRow
+        put it into tCell
+        set the name of tCell to tColumn
+        set the xtOwn of tCell to true
+      end if
+      set the dgColumn of tCell to tColumn
+    end repeat
+    unlock messages
+    return tRow
+  end xtNewTableRow
+
+  private command xtFillTableRow pRow, pRecord, pRect
+    local tCell, tLeft, tRect, tValue, tShown
+    put item 1 to 2 of pRect & comma & max(item 3 of pRect, item 1 of pRect + xtTableWidth()) & comma & item 4 of pRect into pRect
+    set the rect of pRow to pRect
+    set the rect of graphic "Background" of pRow to pRect
+    put item 1 of pRect into tLeft
+    put xtShownColumns() into tShown
+    repeat for each line tColumn in the dgProps["columns"] of me
+      put the long id of control tColumn of pRow into tCell
+      if tColumn is not among the lines of tShown then
+        hide tCell
+        next repeat
+      end if
+      put tLeft & comma & item 2 of pRect & comma & tLeft + xtOfColumn(tColumn, "width") & comma & item 4 of pRect into tRect
+      put item 3 of tRect into tLeft
+      if the rect of tCell is not tRect then set the rect of tCell to tRect
+      put pRecord[tColumn] into tValue
+      if the xtOwn of tCell is true then
+        dispatch "FillInData" to tCell with tValue
+        dispatch "LayoutControl" to tCell with tRect
+      else
+        if the textAlign of tCell is not xtOfColumn(tColumn, "alignment") then set the textAlign of tCell to xtOfColumn(tColumn, "alignment")
+        if the text of tCell is not tValue then set the text of tCell to tValue
+      end if
+      if not the visible of tCell then show tCell
+    end repeat
+  end xtFillTableRow
+
+  -- Tints one can see through suit a light and a dark table alike.
+  private command xtTintRow pRow, pOn, pLine
+    local tColor
+    if pOn then
+      put the dgProps["hilite color"] of me into tColor
+      if tColor is empty then
+        put "#2F7CF666" into tColor
+      end if
+    else if the dgProps["alternate row colors"] of me is not false and pLine mod 2 is 0 then
+      put the dgProps["alternate row color"] of me into tColor
+      if tColor is empty then
+        put "#8080802B" into tColor
+      end if
+    else
+      put the dgProps["row color"] of me into tColor
+    end if
+    if tColor is empty then
+      if the visible of graphic "Background" of pRow then
+        hide graphic "Background" of pRow
+      end if
+    else
+      set the filled of graphic "Background" of pRow to true
+      if the backgroundColor of graphic "Background" of pRow is not tColor then set the backgroundColor of graphic "Background" of pRow to tColor
+      if not the visible of graphic "Background" of pRow then show graphic "Background" of pRow
+    end if
+    repeat for each line tColumn in xtShownColumns()
+      if the xtOwn of control tColumn of pRow is true then set the dgHilite of control tColumn of pRow to pOn
+    end repeat
+  end xtTintRow
+
+  -- The names above the columns; returns where the rows start. It scrolls
+  -- across with them, never down.
+  private function xtHeader pRect
+    local tHeader, tLeft, tRect, tLabel, tCell, tColor, tInk
+    if not xtIsTable() or the dgProps["show header"] of me is false or the dgProps["columns"] of me is empty then
+      if there is a group "xtHeader" of me then hide group "xtHeader" of me
+      return item 2 of pRect
+    end if
+    put item 2 of pRect + 19 into item 4 of pRect
+    lock messages
+    if there is no group "xtHeader" of me then
+      create group "xtHeader" in me
+      set the lockLoc of group "xtHeader" of me to true
+      -- A band behind the names and a line under them, and one after each, so
+      -- that they don't look like a row (DGR-15, maintainer, 2027-01-01).
+      repeat for each item tPart in "xtBand,xtRule"
+        create graphic tPart in group "xtHeader" of me
+        put the long id of it into tCell
+        set the style of tCell to "rectangle"
+        set the filled of tCell to true
+        set the showBorder of tCell to false
+        set the lineSize of tCell to 0
+      end repeat
+      set the backgroundColor of graphic "xtRule" of group "xtHeader" of me to "#808080CC"
+      repeat for each line tColumn in the dgProps["columns"] of me
+        create graphic ("xtEdge" && tColumn) in group "xtHeader" of me
+        put the long id of it into tCell
+        set the style of tCell to "rectangle"
+        set the filled of tCell to true
+        set the showBorder of tCell to false
+        set the lineSize of tCell to 0
+        set the backgroundColor of tCell to "#80808099"
+      end repeat
+      repeat for each line tColumn in the dgProps["columns"] of me
+        create field tColumn in group "xtHeader" of me
+        put the long id of it into tCell
+        xtPlainField tCell
+        set the textStyle of tCell to "bold"
+        set the margins of tCell to 3
+      end repeat
+    end if
+    unlock messages
+    put the long id of group "xtHeader" of me into tHeader
+    set the hScroll of tHeader to 0
+    set the rect of tHeader to pRect
+    if not the visible of tHeader then show tHeader
+    put item 1 to 2 of pRect & comma & max(item 3 of pRect, item 1 of pRect + xtTableWidth()) & comma & item 4 of pRect into tRect
+    set the rect of graphic "xtBand" of tHeader to tRect
+    put item 4 of pRect - 1 into item 2 of tRect
+    set the rect of graphic "xtRule" of tHeader to tRect
+    -- A grid from OpenXTalk has two grays here, for light mode alone; only a
+    -- single color is somebody's choice. Its text is then black or white,
+    -- whichever can be read on it.
+    put the dgProps["header background color"] of me into tColor
+    if tColor is empty or the number of lines of tColor > 1 then
+      put "#80808059" into tColor
+      put empty into tInk
+    else
+      put xtInkOn(tColor) into tInk
+    end if
+    set the backgroundColor of graphic "xtBand" of tHeader to tColor
+    put item 1 of pRect into tLeft
+    repeat for each line tColumn in the dgProps["columns"] of me
+      put the long id of field tColumn of tHeader into tCell
+      if xtOfColumn(tColumn, "visible") is false then
+        hide tCell
+        hide graphic ("xtEdge" && tColumn) of tHeader
+        next repeat
+      end if
+      put tLeft & comma & item 2 of pRect & comma & tLeft + xtOfColumn(tColumn, "width") & comma & item 4 of pRect into tRect
+      put item 3 of tRect into tLeft
+      set the rect of tCell to tRect
+      set the textColor of tCell to tInk
+      set the rect of graphic ("xtEdge" && tColumn) of tHeader to tLeft - 1, item 2 of tRect, tLeft, item 4 of tRect
+      show graphic ("xtEdge" && tColumn) of tHeader
+      put xtOfColumn(tColumn, "label") into tLabel
+      if tLabel is empty then put tColumn into tLabel
+      if the dgProps["sort by column"] of me is tColumn then
+        if xtOfColumn(tColumn, "sort direction") is "descending" then put " " & numToCodepoint(9662) after tLabel
+        else put " " & numToCodepoint(9652) after tLabel
+      end if
+      set the textAlign of tCell to xtOfColumn(tColumn, "alignment")
+      if the text of tCell is not tLabel then set the text of tCell to tLabel
+      show tCell
+    end repeat
+    xtSlideHeader
+    return item 4 of pRect
+  end xtHeader
+
+  -- Black or white, whichever is easier to read on a color of three numbers.
+  private function xtInkOn pColor
+    if the number of items of pColor is not 3 then return empty
+    if item 1 of pColor * 0.299 + item 2 of pColor * 0.587 + item 3 of pColor * 0.114 > 140 then return "black"
+    return "white"
+  end xtInkOn
+
+  private command xtSlideHeader
+    if there is no group "xtHeader" of me then exit xtSlideHeader
+    if the hScroll of group "xtHeader" of me is not the hScroll of xtMask() then set the hScroll of group "xtHeader" of me to the hScroll of xtMask()
+  end xtSlideHeader
+
+  private function xtColumnOfHeader pControl
+    if there is no group "xtHeader" of me then return empty
+    if the long id of the owner of pControl is not the long id of group "xtHeader" of me then return empty
+    return the short name of pControl
+  end xtColumnOfHeader
+
+  -- The settings of a column by their own names.
+  getProp dgColumnWidth[pColumn]
+    return xtOfColumn(pColumn, "width")
+  end dgColumnWidth
+
+  -- Within what the column allows.
+  setProp dgColumnWidth[pColumn] pWidth
+    if pWidth is not a number then throw "A column's width must be a number, not" && quote & pWidth & quote
+    xtSetColumn pColumn, "width", max(xtOfColumn(pColumn, "min width"), min(xtOfColumn(pColumn, "max width"), round(pWidth)))
+    RefreshList
+  end dgColumnWidth
+
+  getProp dgColumnMinWidth[pColumn]
+    return xtOfColumn(pColumn, "min width")
+  end dgColumnMinWidth
+
+  setProp dgColumnMinWidth[pColumn] pWidth
+    xtSetColumn pColumn, "min width", pWidth
+  end dgColumnMinWidth
+
+  getProp dgColumnMaxWidth[pColumn]
+    return xtOfColumn(pColumn, "max width")
+  end dgColumnMaxWidth
+
+  setProp dgColumnMaxWidth[pColumn] pWidth
+    xtSetColumn pColumn, "max width", pWidth
+  end dgColumnMaxWidth
+
+  getProp dgColumnLabel[pColumn]
+    return xtOfColumn(pColumn, "label")
+  end dgColumnLabel
+
+  setProp dgColumnLabel[pColumn] pLabel
+    xtSetColumn pColumn, "label", pLabel
+    RefreshList
+  end dgColumnLabel
+
+  getProp dgColumnAlignment[pColumn]
+    return xtOfColumn(pColumn, "alignment")
+  end dgColumnAlignment
+
+  setProp dgColumnAlignment[pColumn] pAlign
+    xtSetColumn pColumn, "alignment", pAlign
+    RefreshList
+  end dgColumnAlignment
+
+  getProp dgColumnVisible[pColumn]
+    return xtOfColumn(pColumn, "visible")
+  end dgColumnVisible
+
+  setProp dgColumnVisible[pColumn] pOn
+    xtSetColumn pColumn, "visible", pOn
+    RefreshList
+  end dgColumnVisible
+
+  getProp dgColumnIsResizable[pColumn]
+    return xtOfColumn(pColumn, "resizable")
+  end dgColumnIsResizable
+
+  setProp dgColumnIsResizable[pColumn] pOn
+    xtSetColumn pColumn, "resizable", pOn
+  end dgColumnIsResizable
+
+  getProp dgColumnSortType[pColumn]
+    return xtOfColumn(pColumn, "sort type")
+  end dgColumnSortType
+
+  setProp dgColumnSortType[pColumn] pType
+    xtSetColumn pColumn, "sort type", pType
+    if the dgProps["sort by column"] of me is pColumn then xtSortByColumn
+  end dgColumnSortType
+
+  getProp dgColumnSortDirection[pColumn]
+    return xtOfColumn(pColumn, "sort direction")
+  end dgColumnSortDirection
+
+  setProp dgColumnSortDirection[pColumn] pDirection
+    xtSetColumn pColumn, "sort direction", pDirection
+    if the dgProps["sort by column"] of me is pColumn then xtSortByColumn
+  end dgColumnSortDirection
+
+  getProp dgFormattedWidth
+    if xtIsTable() then return xtTableWidth()
+    return the width of xtList()
+  end dgFormattedWidth
+
+  -- DGR-11: as a click on the column's header; on the one sorted by, the
+  -- other way around.
+  command SortByColumn pColumn
+    if the dgProps["sort by column"] of me is not pColumn then
+      if pColumn is not among the lines of the dgProps["columns"] of me then throw "The data grid has no column" && quote & pColumn & quote
+      set the dgProps["sort by column"] of me to pColumn
+      xtSortByColumn
+    else if xtOfColumn(pColumn, "sort direction") is "descending" then
+      set the dgColumnSortDirection[pColumn] of me to "ascending"
+    else
+      set the dgColumnSortDirection[pColumn] of me to "descending"
+    end if
   end SortByColumn
 
-  command SortDataByKey
-    xtNotYet "sort by key"
+  private command xtSortByColumn
+    local tColumn
+    put the dgProps["sort by column"] of me into tColumn
+    SortDataByKey tColumn, xtOfColumn(tColumn, "sort type"), xtOfColumn(tColumn, "sort direction"), xtOfColumn(tColumn, "sort is case sensitive")
+  end xtSortByColumn
+
+  -- What is chosen is kept by its record, so it moves along.
+  command SortDataByKey pKey, pType, pDirection, pCase
+    local tData, tOrder
+    put the dgCache["data"] of me into tData
+    put xtOrder() into tOrder
+    set the caseSensitive to pCase is true
+    if pType is "numeric" then
+      if pDirection is "descending" then
+        sort items of tOrder descending numeric by tData[each][pKey]
+      else
+        sort items of tOrder numeric by tData[each][pKey]
+      end if
+    else if pType is among the items of "date,dateTime,system date" then
+      if pDirection is "descending" then
+        sort items of tOrder descending dateTime by tData[each][pKey]
+      else
+        sort items of tOrder dateTime by tData[each][pKey]
+      end if
+    else
+      if pDirection is "descending" then
+        sort items of tOrder descending by tData[each][pKey]
+      else
+        sort items of tOrder by tData[each][pKey]
+      end if
+    end if
+    xtKeep tData, tOrder
+    RefreshList
   end SortDataByKey
 end part

@@ -5399,6 +5399,8 @@ function fieldMessages(el, ref, events, { property = "text", onReturn = null, wi
     const pressed = pressedText;
     pressedText = null;
     if (pressed?.ref !== ref || pressed.el === el || el.ownerDocument.activeElement === el) return;
+    // Not one that a press gives no focus (FOC-3).
+    if (el.readOnly && el.dataset.noKeys !== undefined) return;
     el.focus();
     const at = el.ownerDocument.caretPositionFromPoint?.(e.clientX, e.clientY);
     if (at?.offsetNode === el) el.setSelectionRange?.(at.offset, at.offset);
@@ -7782,6 +7784,12 @@ function build(doc, d, events) {
   // FOC-1: Tab passes it by; FOC-2: no ring while it has the focus.
   if (d.traversal === false) {
     el.dataset.noKeys = "";
+    // FOC-3: nor does a click give a locked field the focus, its caret, and
+    // its ring, as in the cells of a data grid's table; it still sends its
+    // mouse messages. Text to be selected needs traversalOn.
+    el.addEventListener("mousedown", (e) => {
+      if (el.matches("textarea") && el.readOnly) e.preventDefault();
+    });
     for (const f of [el, ...el.querySelectorAll("input, textarea, button, [tabindex]")]) f.tabIndex = -1;
   }
   if (!d.focusRing) el.classList.add("xt-no-focus-ring");
