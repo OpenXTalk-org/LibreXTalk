@@ -35,12 +35,19 @@ part dataGrid plural dataGrids extends group
     pass resizeControl
   end resizeControl
 
+  -- A new grid has neither of the groups its rows go in.
   private function xtMask
+    if there is no group "dgListMask" of me then
+      lock messages
+      create group "dgListMask" in me
+      create group "dgList" in group "dgListMask" of me
+      unlock messages
+    end if
     return the long id of group "dgListMask" of me
   end xtMask
 
   private function xtList
-    return the long id of group "dgList" of group "dgListMask" of me
+    return the long id of group "dgList" of xtMask()
   end xtList
 
   -- As high as the template, as LiveCode placed its rows, whatever the
