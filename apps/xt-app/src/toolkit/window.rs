@@ -279,6 +279,17 @@ fn start_again() {
     }
 }
 
+/// The window's icon (STA-33), for Windows and Linux, which show one in the
+/// title bar and the list of open windows. A Mac app's is in its bundle.
+fn icon() -> Option<tao::window::Icon> {
+    if cfg!(target_os = "macos") {
+        return None;
+    }
+    // Bare pixels, so the program needs no PNG reader to start.
+    let pixels = include_bytes!("../../../../web/icon/window.rgba");
+    tao::window::Icon::from_rgba(pixels.to_vec(), 64, 64).ok()
+}
+
 /// Open a window showing `html`, and pass on what happens until it closes.
 pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String> {
     let debug = std::env::var_os("XT_APP_DEBUG").is_some();
@@ -286,6 +297,7 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
     let window = WindowBuilder::new()
         .with_title("libreXTalk")
         .with_inner_size(LogicalSize::new(800.0, 600.0))
+        .with_window_icon(icon())
         .build(&event_loop)
         .map_err(|e| format!("can't open a window: {e}"))?;
 

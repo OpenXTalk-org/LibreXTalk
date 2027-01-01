@@ -201,6 +201,16 @@ jobs:
           cat app.log
           grep -q 'page says' app.log
           grep -q 'Hello App' app.log
+      # STA-33: asks Windows itself for the program's own icon. (Its usual
+      # way of asking gives a stand-in when a program has none.)
+      - name: The Windows program has its icon
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-Type -Namespace Win -Name Shell -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern uint ExtractIconExW(string file, int index, IntPtr[] large, IntPtr[] small, uint count);'
+          $count = [Win.Shell]::ExtractIconExW("$PWD\hello.exe", -1, $null, $null, 0)
+          Write-Output "icons: $count"
+          if ($count -ne 1) { exit 1 }
 
   native-app-deny:
     runs-on: ubuntu-latest
