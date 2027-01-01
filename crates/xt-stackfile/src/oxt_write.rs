@@ -1371,6 +1371,7 @@ impl Writer {
         // GRC-15 and GRC-31: see `read_control` for what the bits are.
         on(&mut f, 17, props.is("markerdrawn", false));
         on(&mut f, 18, props.is("markerfilled", false));
+        on(&mut f, 24, props.is("antialiased", true));
         let (cap, join) = (props.text("capstyle"), props.text("joinstyle"));
         on(&mut f, 14, !matches!(cap.as_str(), "butt" | "square"));
         on(&mut f, 26, cap == "square");

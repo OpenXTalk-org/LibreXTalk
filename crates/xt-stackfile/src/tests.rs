@@ -1701,6 +1701,23 @@ end repeat",
 }
 
 #[test]
+fn a_graphics_smooth_edges_are_copied_for_openxtalk() {
+    // GRC-34: both ways, as the bit is set for the usual case.
+    for smooth in ["true", "false"] {
+        let data = copied_for_oxt(&format!(
+            "create graphic \"G\"\nset the antialiased of graphic \"G\" to {smooth}\ncopy graphic \"G\""
+        ));
+        let objects = crate::oxt::read_objects(&data).expect("reads");
+        let kept = objects[0].props.iter().any(|(k, _)| k == "antialiased");
+        assert_eq!(kept, smooth == "false", "only what isn't the default");
+        assert_eq!(
+            pasted(data, "put the antialiased of the last graphic"),
+            [smooth]
+        );
+    }
+}
+
+#[test]
 fn a_card_is_copied_for_openxtalk() {
     // CPY-11: its shared groups come with it, and what it keeps for their
     // controls.

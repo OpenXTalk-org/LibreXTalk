@@ -414,7 +414,8 @@ A click's hilite (checkbox, radio button, family) is set through the page's queu
   GRC-16 (2026-12-18): a graphic's `filled` (synonym `showFill`) is its `opaque`, false for a new graphic, as in OpenXTalk's dictionary; the global `the filled` stays the paint tools' setting; graphics are still drawn filled from their backColor alone, not yet from `opaque`.
   GRC-17 (maintainer, 2026-12-25: "the arrows line endings on ours looks much bigger than in OXT"; measured in OXT-Beyond 9.7.1 from the rects of 132 lines and seven pictures): an arrowhead's tip is `arrowSize + 2 + lineSize * (1 + arrowSize / 8)` pixels past the line's end, rounded down, and its two back corners are 0.707 of that, rounded down, behind the end and to each side; a line of size 0 has none.
   GRC-33 (maintainer, 2027-01-01): the objects' menu (IDE-12) has Edit Points, Edit Fill Gradient, Edit Line Gradient, and No Editing Handles for their editMode: checked when all have it, off again when chosen then, and gray when anything but graphics is selected or none of them has anything for it to show.
-  GRC-34 (2027-01-01): `antialiased` (true by default); false draws with SVG's `crispEdges`, in the page and in snapshots.
+  GRC-34 (2027-01-01): `antialiased` (true by default); false draws with SVG's `crispEdges`, in the page and in snapshots (ovals and round rectangles too, which CSS can't draw so).
+  It is bit 24 of a graphic in OXT's files, read and written; before, graphics written for OXT lacked it, so they were jagged there.
   PRT-20 (2027-01-01): `layerMode` is kept and changes nothing; the `effective layerMode` is `static`, as OXT's Dictionary says for no compositor.
   TIP-2 (2027-01-01): the page draws tool tips itself, after `the toolTipDelay` with the mouse still, as a browser's own can't be timed.
   Before, it was ten fifths of the arrowSize times the lineSize, so at lineSize 5 it was twice as big as OXT's.

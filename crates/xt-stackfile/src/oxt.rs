@@ -2272,6 +2272,10 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                     set(&mut node, prop, "true");
                 }
             }
+            // GRC-34: set when the edges are smooth.
+            if !bit(f, 24) {
+                set(&mut node, "antialiased", "false");
+            }
             match (bit(f, 14), bit(f, 26)) {
                 (true, _) => {} // round
                 (_, true) => set(&mut node, "capstyle", "square"),
