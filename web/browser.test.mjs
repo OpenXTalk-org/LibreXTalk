@@ -453,7 +453,12 @@ put "ready"`);
 });
 
 test("sound is recorded from Chrome's beeping stand-in for a microphone (REC-6)", { skip }, async () => {
-  const page = await pageWith(`set the recordRate to 16
+  // A Chrome of its own: in one that had recorded here, a player of a later
+  // test never started (2027-01-01), though recording and then playing works
+  // in a page, and in a new page of the same Chrome, when tried by itself.
+  const own = await Browser.launch({ chrome });
+  try {
+    const page = await own.open(autorunPage(`set the recordRate to 16
 set the recordSampleSize to 16
 record sound "Beeps"
 put "started:" & the result
@@ -464,9 +469,12 @@ repeat 15 times
 end repeat
 stop recording
 put the text of audioClip "Beeps" into tSound
-put "heard:" && (tLoudest > 0) && byte 1 to 4 of tSound && (length(tSound) > 30000) && (length(tSound) < 80000)`);
-  await waitForMessage(page, "started:");
-  await waitForMessage(page, "heard: true RIFF true true");
+put "heard:" && (tLoudest > 0) && byte 1 to 4 of tSound && (length(tSound) > 30000) && (length(tSound) < 80000)`));
+    await waitForMessage(page, "started:");
+    await waitForMessage(page, "heard: true RIFF true true");
+  } finally {
+    await own.close();
+  }
 });
 
 test("a script pauses at a breakpoint, and the Debugger's buttons carry it on (DBG-16)", { skip }, async () => {
