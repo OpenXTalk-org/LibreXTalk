@@ -168,6 +168,8 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   HCI-2: as a HyperCard stack opens, the icons of the pack that its buttons use, or that a script line saying `icon` names by number or in quotes, and that the stack doesn't hold, go in a "Resources" substack under their numbers (`Pictures::add_hypercard_icons`); the stack's own always win, and the note names only what is still missing.
   Buttons of other stacks don't find the pack's icons by number, as those numbers are free for their own images; pictures the import makes are numbered above 32767, past any icon's number.
   HCI-3: the Image Library has them as "HyperCard Icons", searched by name too (`xtPackName`); one dropped on a button keeps its number.
+  HCI-4 (maintainer, 2027-01-01): buttons with icon 1 or 2, the Mac system's note and caution alerts, get MetaCard's pictures 997 and 995 under those numbers, in color; one drawn for the number in the HyperCard set wins.
+  Only a button's own icon asks for them, not a number in a script, where 1 and 2 are mostly button numbers.
   The palette's hidden image is found by its id (2027-01-01): 13 of the icons have no name but their number, and placing one failed halfway and left the palette stuck ("There is no image Carrier").
   Sounds (2026-12-23, MHC-18): `snd ` resources become the stack's audioClips (WAV: 8- and 16-bit, mu-law; MACE and IMA noted, not decoded).
   MHC-29 (2026-12-24): each `snd` header's base note and loop go into its WAV's `smpl` chunk (MED-3); the maintainer's Monty Python Sounds stacks mark their speech as note 72 with no loop.

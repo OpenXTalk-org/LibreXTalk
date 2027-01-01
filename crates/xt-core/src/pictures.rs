@@ -36,6 +36,11 @@ pub(crate) struct Picture {
     pub spot: String,
 }
 
+/// HCI-4 (maintainer, 2027-01-01): icons of the Mac's own system file that
+/// HyperCard buttons use, and MetaCard's pictures (ICN-2) that stand in for
+/// them: the note and the caution alert.
+const SYSTEM_ICONS: [(i64, i64); 2] = [(1, 997), (2, 995)];
+
 #[derive(Debug, Default)]
 pub(crate) struct Pictures(HashMap<(PictureKind, i64), Picture>);
 
@@ -89,6 +94,15 @@ impl Pictures {
         self.0.get(&(kind, number))
     }
 
+    /// The picture for one of HyperCard's icon numbers: the one drawn for it,
+    /// or else the one that stands in (HCI-4).
+    fn hypercard_icon(&self, number: i64) -> Option<&Picture> {
+        self.get(PictureKind::HyperCard, number).or_else(|| {
+            let (_, other) = SYSTEM_ICONS.iter().find(|(n, _)| *n == number)?;
+            self.get(PictureKind::Icon, *other)
+        })
+    }
+
     /// HCI-2: the icons a stack read from a HyperCard file uses and doesn't
     /// hold, from the pack, as images in a "Resources" substack with their
     /// numbers as ids, where its buttons find them. A stack's own icon
@@ -107,7 +121,7 @@ impl Pictures {
         let found: Vec<(i64, &Picture)> = wanted
             .iter()
             .filter(|n| !held.contains(n))
-            .filter_map(|&n| Some((n, self.get(PictureKind::HyperCard, n)?)))
+            .filter_map(|&n| Some((n, self.hypercard_icon(n)?)))
             .collect();
         let Some(last) = found.last().map(|f| f.0) else {
             return;
@@ -135,11 +149,19 @@ impl Pictures {
         let rows = found.len().div_ceil(COLUMNS);
         let images = found.iter().enumerate().map(|(i, (number, picture))| {
             let (x, y) = (8 + i % COLUMNS * CELL, 8 + i / COLUMNS * CELL);
+            let rect = format!("{x},{y},{},{}", x + 32, y + 32);
+            if self.get(PictureKind::HyperCard, *number).is_none() {
+                // One of MetaCard's: a color picture, and no name.
+                let mut image = node("image", *number, &[("rect", rect)], Vec::new());
+                let bytes = Value::from(picture.bytes.clone());
+                image.props.push(("text".to_string(), bytes));
+                return image;
+            }
             // Properties are sorted by name.
             let props = [
                 ("followcolors", "true".to_string()), // TWO-3
                 ("name", picture.spot.clone()),
-                ("rect", format!("{x},{y},{},{}", x + 32, y + 32)),
+                ("rect", rect),
                 ("svgxml", String::from_utf8_lossy(&picture.bytes).into()),
             ];
             // One without a name has none, rather than an empty one.
@@ -156,7 +178,8 @@ impl Pictures {
     }
 
     /// The pack's icons that scripts name, by number or in quotes, in a line
-    /// that says `icon`: an animation sets each of its frames so.
+    /// that says `icon`: an animation sets each of its frames so. Not the
+    /// system's 1 and 2 (HCI-4), which are mostly `button 1` and the like.
     fn icons_in_scripts(&self, node: &PartNode, out: &mut BTreeSet<i64>) {
         for line in node.script.lines() {
             if !line.to_lowercase().contains("icon") {
