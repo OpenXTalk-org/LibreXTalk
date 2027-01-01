@@ -17,6 +17,7 @@ mod edit;
 mod files;
 mod functions;
 mod gaps_objects;
+mod kept_views;
 mod language;
 mod locks;
 mod midi;

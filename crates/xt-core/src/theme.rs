@@ -74,6 +74,7 @@ pub const ROLES: [Role; 12] = [
 /// The look to draw with (THM-3): whether the system is dark, and the
 /// color of every role in light and in dark, taken from the host's system
 /// colors where it has them and from the built-in theme where it doesn't.
+#[derive(Clone, PartialEq)]
 pub struct Look {
     pub system_dark: bool,
     /// By role, in `ROLES` order: [light, dark], as `#RRGGBB[AA]`.

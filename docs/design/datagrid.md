@@ -52,6 +52,10 @@ The maintainer's "My MIDI Data Grid", a step sequencer, in several generations: 
 - **The page** (headless Chrome, 384 plain buttons sharing a behavior, no icons), from the click to the drawn change: one row filled again about 50 ms, moved 5 pixels 42 to 49 ms, a second copy made and filled 87 ms.
 - **Every row on the card slows every change**, by about 40 ms each: with four rows a 5-pixel move takes 155 ms. Of that, 100 ms is the engine describing the whole card again, and about 40 the page comparing and drawing it.
 - So a new measure meets the goal, and smooth scrolling doesn't, with even one row. Before the grid, the engine should keep the description of a part that hasn't changed, and the page should skip a group whose description is the same; that would help every card with many controls.
+- **Done (BKD-5):** the front card's parts were described, written, and read twice. Once is a third faster: one row moved in 28 ms, filled again in 33; with four rows, 95 and 102.
+- **What is left** (1,536 buttons, native, optimized): 37 ms to describe them and 11 to write 4 MB, 2.6 KB a button, with no one costly place. So the next step is to skip, not to tune: the engine notes which objects changed since the page last asked, describes only those, and names the rest as unchanged, and the page keeps what it drew. A change to something others take their look from (a group, card, stack, theme, selection, or setting) describes everything again, so nothing stale is shown; tests compare each short answer with a full one.
+- **Scrolling** should move one layer: a group's `vScroll`, not its `top`, which changes the rect of every part in it.
+- **Goal** (maintainer, 2027-01-01): faster than the original at drawing and scrolling, measured with the same stack in OXT-Beyond.
 - `cache controls` (a copy for each record) is the wrong way here: it is kept as a setting, and only the rows in view have copies.
 
 ## 5. To watch in OXT-Beyond

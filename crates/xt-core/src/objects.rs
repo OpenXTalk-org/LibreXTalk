@@ -86,6 +86,8 @@ pub struct PartDef {
 
 struct Slot {
     gen: u32,
+    /// The world's `clock` when this object may last have changed (BKD-6).
+    stamp: u64,
     obj: Option<Object>,
 }
 
@@ -145,6 +147,12 @@ pub struct World {
     /// Goes up whenever an object may have changed, so that what depends on
     /// the objects is worked out again only then (PUB-2).
     pub revision: u64,
+    /// Like `revision`, but never set back, as `unmake` sets that.
+    clock: u64,
+    /// The `clock` when something may last have changed that other objects'
+    /// looks depend on: a group, card, stack, or image, or what is where
+    /// (BKD-6).
+    pub wide: u64,
     /// Scripted kinds, by lowercase name (PRT-1).
     pub parts: HashMap<String, Rc<PartDef>>,
     /// The built-in kinds' properties, as data (PRT-9).
@@ -1436,14 +1444,43 @@ impl World {
 
     pub fn get_mut(&mut self, id: ObjId) -> Option<&mut Object> {
         self.revision += 1;
-        self.slots
+        self.clock += 1;
+        let clock = self.clock;
+        let slot = self
+            .slots
             .get_mut(id.index)
-            .filter(|slot| slot.gen == id.gen)
-            .and_then(|slot| slot.obj.as_mut())
+            .filter(|slot| slot.gen == id.gen)?;
+        slot.stamp = clock;
+        let object = slot.obj.as_mut()?;
+        if object.part.is_some() || !crate::interp::stands_alone(object.kind) {
+            self.wide = clock;
+        }
+        Some(object)
+    }
+
+    /// When this object may last have changed, by a clock that only goes on.
+    pub fn stamp(&self, id: ObjId) -> u64 {
+        self.slots.get(id.index).map_or(0, |slot| slot.stamp)
+    }
+
+    /// This object's own look changed, and no other's, by something kept
+    /// outside it, such as its scroll (BKD-6).
+    fn touch(&mut self, id: ObjId) {
+        self.clock += 1;
+        if let Some(slot) = self.slots.get_mut(id.index) {
+            slot.stamp = self.clock;
+        }
+    }
+
+    /// Something other than one control's own properties changed.
+    fn changed_widely(&mut self) {
+        self.revision += 1;
+        self.clock += 1;
+        self.wide = self.clock;
     }
 
     fn insert(&mut self, object: Object) -> ObjId {
-        self.revision += 1;
+        self.changed_widely();
         if let Some(index) = self.free.pop() {
             let slot = &mut self.slots[index];
             slot.obj = Some(object);
@@ -1454,6 +1491,7 @@ impl World {
         } else {
             self.slots.push(Slot {
                 gen: 0,
+                stamp: 0,
                 obj: Some(object),
             });
             ObjId {
@@ -1650,7 +1688,7 @@ impl World {
 
     /// Delete an object and everything inside it.
     pub fn delete(&mut self, id: ObjId) {
-        self.revision += 1;
+        self.changed_widely();
         let Some(obj) = self.get(id) else { return };
         let children = obj.children.clone();
         let parent = obj.parent;
@@ -3232,12 +3270,14 @@ impl World {
         *at = at.min(most).max(0.0);
         self.scroll_count += 1;
         self.scrolled.insert(id, (x, y));
+        self.touch(id);
         self.script_scrolls.insert(id, (x, y, self.scroll_count));
         Ok(())
     }
 
     pub fn person_scrolled(&mut self, field: ObjId, x: f64, y: f64) {
         self.scrolled.insert(field, (x, y));
+        self.touch(field);
     }
 
     pub fn scrolled_by_script(&self, field: ObjId) -> Option<(f64, f64, u64)> {
@@ -5423,11 +5463,13 @@ impl World {
 
     /// Mark a button as clicked, or not (BTN-19).
     pub fn set_visited(&mut self, id: ObjId, on: bool) {
-        self.revision += 1;
-        if on {
-            self.visited.insert(id);
-        } else {
-            self.visited.remove(&id);
+        let changed = match on {
+            true => self.visited.insert(id),
+            false => self.visited.remove(&id),
+        };
+        if changed {
+            self.revision += 1;
+            self.touch(id);
         }
     }
 
@@ -6303,6 +6345,7 @@ impl World {
             *(if key == "hscroll" { &mut x } else { &mut y }) = to;
             self.scroll_count += 1;
             self.scrolled.insert(id, (x, y));
+            self.touch(id);
             self.script_scrolls.insert(id, (x, y, self.scroll_count));
             return Ok(());
         }
@@ -6348,10 +6391,12 @@ impl World {
                 .filter(|(x, y)| x.is_finite() && y.is_finite())
                 .ok_or_else(|| XtError::new("Expected two numbers, like 100,80"))?;
             self.scrolled.insert(id, to);
+            self.touch(id);
             // Kept within the card now, so a later change of size can't bring
             // back a scroll that was never possible.
             let kept = self.scroll_of(id);
             self.scrolled.insert(id, kept);
+            self.touch(id);
             return Ok(());
         }
         if key == "iconic" && kind == ObjKind::Stack {

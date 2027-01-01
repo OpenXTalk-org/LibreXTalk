@@ -10,6 +10,7 @@
 
 mod apart;
 mod edit;
+mod kept;
 mod paint;
 mod picture;
 mod print;
@@ -20,6 +21,7 @@ pub use debugger::{DebugPlace, DebugScope, DebugStep, DebugVariable};
 
 use crate::foreign::{ForeignCall, ForeignFn};
 use crate::pictures::PictureKind;
+pub(crate) use kept::stands_alone;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -1727,6 +1729,8 @@ pub struct Interpreter {
     shown_png: std::cell::RefCell<MadePictures>,
     /// Pictures the backend reads by themselves (IMG-23).
     apart: std::cell::RefCell<apart::Apart>,
+    /// BKD-6
+    kept_views: std::cell::RefCell<kept::KeptViews>,
     /// The stroke the page is showing while the mouse is down (PNT-15).
     paint_preview: Option<paint::PaintPreview>,
     /// What the select tool chose (PNT-21).
@@ -2053,6 +2057,7 @@ impl Interpreter {
             replayed: Default::default(),
             shown_png: Default::default(),
             apart: Default::default(),
+            kept_views: Default::default(),
             paint_preview: None,
             selected_paint: None,
             timers: Vec::new(),
@@ -13598,6 +13603,8 @@ impl Interpreter {
     /// of` gives them), and, for a group, its `parts`.
     /// Add a pack of icons, patterns, and cursors (PIC-1).
     pub fn add_pictures(&mut self, pack: &str) -> Result<(), XtError> {
+        // BKD-6: icons come from packs.
+        *self.kept_views.get_mut() = Default::default();
         self.pictures.add(pack)
     }
 
@@ -13634,6 +13641,7 @@ impl Interpreter {
     }
 
     fn view_in(&self, dark: &Look) -> Result<Value, XtError> {
+        self.check_kept_views(dark);
         // The front stack's card, whichever stack is the default (WIN-14);
         // a palette in front of it doesn't count (WIN-19).
         let front = self.world.top_stack();
@@ -13648,8 +13656,22 @@ impl Interpreter {
         let mut view = Array::new();
         view.set("stack", self.view_of(stack, false, dark)?);
         view.set("card", self.view_of(card, false, dark)?);
-        view.set("parts", self.parts_shown(stack, card, None, dark)?);
-        view.set("windows", self.windows_view(dark)?);
+        // BKD-5: the front card's parts are its window's too, so they are
+        // described once; not when that window draws a menubar group apart
+        // (MNU-4), as they differ then.
+        let windows = self.windows_view(dark)?;
+        let parts = match self.menubar_of(stack, card) {
+            None => self.window_parts(&windows, stack),
+            Some(_) => None,
+        };
+        view.set(
+            "parts",
+            match parts {
+                Some(parts) => parts,
+                None => self.parts_shown(stack, card, None, dark)?,
+            },
+        );
+        view.set("windows", windows);
         // The menus the page shows at its top, as a desktop's menu bar
         // (MNU-16).
         if let Some(group) = self
@@ -13722,6 +13744,18 @@ impl Interpreter {
             view.set("transitionSeq", Value::from(n.to_string()));
         }
         Ok(Value::from(view))
+    }
+
+    /// The parts in a stack's window of `windows_view`, if it has one.
+    fn window_parts(&self, windows: &Value, stack: ObjId) -> Option<Value> {
+        let Value::Array(windows) = windows else {
+            return None;
+        };
+        let name = self.world.ref_string(stack)?;
+        windows.iter().find_map(|(_, w)| match w {
+            Value::Array(w) if w.get("ref")?.text() == name => w.get("parts").cloned(),
+            _ => None,
+        })
     }
 
     /// The open stacks as windows, back to front (WIN-6): each with its
@@ -14322,7 +14356,13 @@ impl Interpreter {
         Ok(completion::offer(script, caret, &others, &snippets))
     }
 
+    /// An object as the backend draws it; a control that hasn't changed as it
+    /// was described before (BKD-6).
     fn view_of(&self, id: ObjId, with_parts: bool, dark: &Look) -> Result<Value, XtError> {
+        self.kept_view(id, || self.new_view_of(id, with_parts, dark))
+    }
+
+    fn new_view_of(&self, id: ObjId, with_parts: bool, dark: &Look) -> Result<Value, XtError> {
         let obj = self.world.get(id).ok_or_else(object_gone)?;
         let mut item = Array::new();
         item.set(

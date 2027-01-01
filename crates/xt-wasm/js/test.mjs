@@ -329,3 +329,19 @@ test("a running script is stopped from outside, unless it may not be", async () 
   await e.runScript('set the allowInterrupts to false\nrepeat until the interrupt\nend repeat\nput "told"', handlers);
   assert.deepEqual(out.splice(0), [false, "told"]);
 });
+
+test("the front card's parts are sent once, and are in the view and its window (BKD-5)", async () => {
+  const { e, message } = await engine();
+  await e.runScript('create button "A"\ncreate field "B"', { message });
+  const view = e.view();
+  const names = (parts) => Object.values(parts).map((p) => p.props.name);
+  assert.deepEqual(names(view.parts), ["A", "B"]);
+  const front = Object.values(view.windows).find((w) => w.top === true || w.top === "true");
+  assert.equal(front.parts, view.parts);
+  assert.equal(view.partsOf, undefined);
+  // A window draws a menubar group apart, so the two differ.
+  await e.runScript('create group "Bar"\nset the menubar of this stack to "Bar"', { message });
+  const barred = e.view();
+  assert.deepEqual(names(barred.parts), ["A", "B", "Bar"]);
+  assert.deepEqual(names(Object.values(barred.windows).find((w) => w.ref === front.ref).parts), ["A", "B"]);
+});

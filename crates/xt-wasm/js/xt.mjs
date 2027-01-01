@@ -116,7 +116,13 @@ export class XtEngine {
 
   /** What the page should show now: the stack, the card, and its parts. */
   view() {
-    return this.#call("xt_view").view;
+    const view = this.#call("xt_view").view;
+    // BKD-5: said once, in their window.
+    if (view?.partsOf) {
+      view.parts = Object.values(view.windows).find((w) => w.ref === view.partsOf).parts;
+      delete view.partsOf;
+    }
+    return view;
   }
 
   /**

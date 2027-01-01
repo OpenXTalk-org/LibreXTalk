@@ -29,6 +29,7 @@
 //! out, and the engine reads its own buffer afterwards.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use xt_core::foreign::{self, ForeignCall};
 use xt_core::{
@@ -1563,7 +1564,8 @@ impl Engine {
     /// What the page should show now (BKD-3), as `view` in the answer.
     pub fn view(&mut self) -> String {
         match self.interp.view_with(&mut self.host) {
-            Ok(view) => {
+            Ok(mut view) => {
+                say_parts_once(&mut view);
                 let json = xt_core::json::to_json(&view, xt_core::json::Layout::Minified, None);
                 self.answer("view", Some(("view", Json::Raw(json))))
             }
@@ -2110,6 +2112,33 @@ impl Engine {
             .request
             .as_deref()
             .is_some_and(|r| r.starts_with(&format!("{{\"kind\":\"{kind}\"")))
+    }
+}
+
+/// BKD-5: the front card's parts are usually the very same as its window's,
+/// and a big card's take a while to write and to read: then the view has
+/// that window's `ref` as `partsOf` instead, and `js/xt.mjs` puts them back.
+fn say_parts_once(view: &mut Value) {
+    let Value::Array(view) = view else {
+        return;
+    };
+    let Some(Value::Array(parts)) = view.get("parts") else {
+        return;
+    };
+    let Some(Value::Array(windows)) = view.get("windows") else {
+        return;
+    };
+    let same = windows.iter().find_map(|(_, w)| match w {
+        Value::Array(w) => match w.get("parts")? {
+            Value::Array(p) if Rc::ptr_eq(p, parts) => w.get("ref").cloned(),
+            _ => None,
+        },
+        _ => None,
+    });
+    if let Some(window) = same {
+        let view = Rc::make_mut(view);
+        view.remove("parts");
+        view.set("partsOf", window);
     }
 }
 
