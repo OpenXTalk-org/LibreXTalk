@@ -139,6 +139,7 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   CUR-2: names are the system's cursors, `busy` turns at each set, and a number is an image of the card's stack, then MetaCard's, then other stacks'.
   CUR-3: an image's `hotSpot`, kept in OXT files (two u16 after its picture).
   CUR-4 (2026-12-31, maintainer reported a cursor that kept spinning): a script that stops with an error lets go of the cursor and the locks at once, as one that ends does; before, they stayed until another script ran.
+  CUR-5 (2027-01-01): in a stack from HyperCard the cursor numbers 1 to 4 are HyperCard's iBeam, cross, plus, and watch, never an image: its icons' numbers were apart from its cursors'.
   MetaCard's patterns: 137 to 240 are in its IDE too, in the Patterns stack, so that license covers those (corrected 2026-12-20; PAT-5); its Brushes stack has 101 to 136. The rest, up to 300, are only in the engine, and not ours.
   Icon ids that name no image in the stack (often LiveCode's own icon set) are kept and listed in the notes.
   **Substacks (2026-12-02, SUB-1 to SUB-3):** a substack is a stack whose parent is its mainstack (not one of its children, so cards and controls are found and counted as before): messages go on from it to the mainstack; `the mainStack` (settable, by name) and `the substacks`; saving one saves its mainstack's file, where it is a nested `<xt-stack>` after the mainstack's own objects; opening loads it without opening it; deleting the mainstack deletes it; no substacks of substacks.
@@ -170,7 +171,7 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   HCI-3: the Image Library has them as "HyperCard Icons", searched by name too (`xtPackName`); one dropped on a button keeps its number.
   HCI-4 (maintainer, 2027-01-01): buttons with icon 1 or 2, the Mac system's note and caution alerts, get MetaCard's pictures 997 and 995 under those numbers, in color; one drawn for the number in the HyperCard set wins.
   Only a button's own icon asks for them, not a number in a script, where 1 and 2 are mostly button numbers.
-  OXT-Beyond 9.7.1 (observed 2027-01-01) lets an image have the ids 1, 2, and 766, which its Dictionary reserves, and a button's icon with that number shows the image; so they need no new numbers when saved for it.
+  OXT-Beyond 9.7.1 (observed 2027-01-01) lets an image have the ids 1, 2, and 766, which its Dictionary reserves, and a button's icon with that number shows the image; so 766 needs no new number when saved for it (1 and 2 get one for the cursors' sake, OXT-38).
   The palette's hidden image is found by its id (2027-01-01): 13 of the icons have no name but their number, and placing one failed halfway and left the palette stuck ("There is no image Carrier").
   Sounds (2026-12-23, MHC-18): `snd ` resources become the stack's audioClips (WAV: 8- and 16-bit, mu-law; MACE and IMA noted, not decoded).
   MHC-29 (2026-12-24): each `snd` header's base note and loop go into its WAV's `smpl` chunk (MED-3); the maintainer's Monty Python Sounds stacks mark their speech as note 72 with no loop.
@@ -179,6 +180,7 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   MHC-32, IMG-25 (maintainer, 2027-01-01, from their HyperJam): an icon or picture numbered below 0, as classic Mac resources could be (-32768 to 32767), keeps its number as the image's id; `image id -16491` finds it, and a button's icon and a script can name it. Only 0 gets a new one, as an icon of 0 is none.
   In any other stack, setting an image's id to 0 or below is ignored without an error, as OXT-Beyond does, so no OXT script sees a difference; only an image can have such an id.
   OXT-38 (maintainer, 2027-01-01): a stack saved for OXT has those images numbered without the sign (-3970 is 3970), its buttons' icons with them, and a note of each; where that number is taken or is 1 to 1000, one after all others.
+  A HyperCard stack's icons from 1 to 100 get new ones too, as OXT keeps those for cursors and looks for a cursor's number in the stack first.
   The Image Library does the same for an icon dropped on a button of a stack not from HyperCard.
   MHC-33 (maintainer, 2027-01-01: "color cicn should win"): where a `cicn` and an `ICON` or `ICN#` have one number, the color icon keeps it and the other gets a new one, with a note; before, the `ICON` kept it.
   OXT-Beyond 9.7.1 (observed 2027-01-01): setting an image's id to 0 or -5 is ignored without an error, and 128, 1011, and 70000 are taken; a button's `icon` takes -16491, which no image can have.

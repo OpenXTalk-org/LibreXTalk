@@ -14365,6 +14365,20 @@ impl Interpreter {
         if names.contains(&name.as_str()) {
             return Some(Value::from(name));
         }
+        // CUR-5: HyperCard's four cursors had numbers too, apart from its
+        // icons' numbers. Here both are image ids, and in a stack from
+        // HyperCard an image numbered so is an icon, such as an alert's.
+        if self.world.is_from_hypercard(card) {
+            let known = [
+                ("1", "ibeam"),
+                ("2", "cross"),
+                ("3", "plus"),
+                ("4", "watch"),
+            ];
+            if let Some((_, known)) = known.iter().find(|(n, _)| *n == name) {
+                return Some(Value::from(*known));
+            }
+        }
         let number: i64 = match name.as_str() {
             "busy" => 16 + self.busy_turn,
             _ => name.parse().ok()?,

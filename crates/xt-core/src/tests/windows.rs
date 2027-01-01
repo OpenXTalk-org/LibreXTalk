@@ -4307,6 +4307,29 @@ fn ide_30_an_icon_numbered_below_0_is_renumbered_only_outside_hypercard_stacks()
 }
 
 #[test]
+fn cur_5_hypercards_cursor_numbers_are_not_its_icons() {
+    let cursor = |hypercard: bool| {
+        let mut interp = Interpreter::new();
+        let script = format!(
+            "set the HCAddressing of this stack to {hypercard}\n\
+             create image \"Alert\"\n\
+             set the svgXML of image \"Alert\" to \"<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/>\"\n\
+             set the id of image \"Alert\" to 4\n\
+             put the id of image \"Alert\"\n\
+             lock cursor\n\
+             set the cursor to 4"
+        );
+        let mut host = Capture::default();
+        interp.run_source(&script, &mut host).unwrap();
+        assert_eq!(host.out, ["4"]);
+        let view = interp.view().unwrap();
+        crate::json::to_json(&view, crate::json::Layout::Minified, None)
+    };
+    assert!(cursor(true).contains("\"cursor\":\"watch\""));
+    assert!(!cursor(false).contains("\"cursor\":\"watch\""));
+}
+
+#[test]
 fn hci_4_metacards_pictures_stand_in_for_the_alert_icons() {
     let node = |kind: &str, id: i64, props: &[(&str, &str)]| crate::PartNode {
         kind: kind.to_string(),

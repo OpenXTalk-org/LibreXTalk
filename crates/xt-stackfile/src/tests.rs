@@ -3222,6 +3222,19 @@ fn oxt_38_an_image_numbered_below_0_gets_a_number_openxtalk_has() {
     let sub = read.children.iter().find(|c| c.kind == "stack").unwrap();
     let ids: Vec<i64> = sub.children[0].children.iter().map(|i| i.id).collect();
     assert_eq!(ids, [16491, 128, 16493, 2000, 16492, 16494]);
+
+    // A HyperCard stack's alert icon leaves the numbers of OpenXTalk's
+    // cursors; an image another stack numbered so is a cursor, and stays.
+    let low = |props: Vec<(&str, &str)>| {
+        let card = node("card", 9, vec![], vec![button(3, "2"), image(2)]);
+        let stack = node("stack", 1, props, vec![card]);
+        let (written, _) = crate::oxt_write::write_stack(&stack, 7000).unwrap();
+        let read = decode(&written).unwrap();
+        let parts = &read.children[0].children;
+        (icon(&parts[0]), parts[1].id)
+    };
+    assert_eq!(low(vec![("hcaddressing", "true")]), ("1001".into(), 1001));
+    assert_eq!(low(vec![]), ("2".into(), 2));
 }
 
 #[test]

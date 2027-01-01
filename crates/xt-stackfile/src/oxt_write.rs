@@ -87,9 +87,15 @@ pub fn write_stack(stack: &PartNode, version: u32) -> Result<(Vec<u8>, Vec<Strin
 /// with them; `None` if it has none. Where that number is an object's or a
 /// button's icon already, or is one OpenXTalk keeps for its own pictures (1
 /// to 1000), the image gets a number after all others.
+///
+/// So does a HyperCard stack's icon from 1 to 100, such as an alert's
+/// (HCI-4): those are OpenXTalk's cursors, which it looks for in the stack
+/// first, so `set the cursor to 2` would show the icon.
 fn images_from_one(stack: &PartNode, notes: &mut Vec<String>) -> Option<PartNode> {
-    fn look(node: &PartNode, below: &mut BTreeSet<i64>, taken: &mut BTreeSet<i64>) {
-        if node.kind == "image" && node.id < 0 {
+    let hypercards = (stack.props.iter()).any(|(k, v)| k == "hcaddressing" && v.text() == "true");
+    let lowest = if hypercards { 101 } else { 1 };
+    fn look(node: &PartNode, lowest: i64, below: &mut BTreeSet<i64>, taken: &mut BTreeSet<i64>) {
+        if node.kind == "image" && node.id < lowest {
             below.insert(node.id);
         } else {
             taken.insert(node.id);
@@ -102,7 +108,7 @@ fn images_from_one(stack: &PartNode, notes: &mut Vec<String>) -> Option<PartNode
             taken.extend(icons.filter_map(|(_, v)| v.text().trim().parse::<i64>().ok()));
         }
         for child in &node.children {
-            look(child, below, taken);
+            look(child, lowest, below, taken);
         }
     }
     fn renumber(node: &mut PartNode, to: &impl Fn(i64) -> Option<i64>) {
@@ -123,7 +129,7 @@ fn images_from_one(stack: &PartNode, notes: &mut Vec<String>) -> Option<PartNode
         }
     }
     let (mut below, mut taken) = (BTreeSet::new(), BTreeSet::new());
-    look(stack, &mut below, &mut taken);
+    look(stack, lowest, &mut below, &mut taken);
     if below.is_empty() {
         return None;
     }
@@ -149,7 +155,7 @@ fn images_from_one(stack: &PartNode, notes: &mut Vec<String>) -> Option<PartNode
         .map(|(old, id)| format!("{old} is {id}"))
         .collect();
     notes.push(format!(
-        "OpenXTalk has no image ids below 0, so its images have new ones, and a script that names the old ones needs them: {}",
+        "OpenXTalk has no image ids below 0, and keeps 1 to 100 for cursors, so these images have new ones, and a script that names the old ones needs them: {}",
         list.join(", ")
     ));
     let mut stack = stack.clone();
