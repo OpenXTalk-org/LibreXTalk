@@ -30,8 +30,6 @@ blindtyping
 blinkrate
 boundingbox
 brush
-brushcolor
-brushpattern
 bufferhiddenimages
 buffermode
 callbacks
@@ -200,9 +198,6 @@ passkey
 password
 pattern
 paused
-pencolor
-penpat
-penpattern
 pixelscale
 pixmapid
 plaintext

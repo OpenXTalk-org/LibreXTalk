@@ -329,3 +329,10 @@ on commandKeyDown pKey
   else pass commandKeyDown
 end commandKeyDown
 ```
+
+On Windows and Linux, a button can also have an underlined letter that clicks it with Alt. Its [`mnemonic`](../dictionary/mnemonic.property.md) says which letter of its label:
+
+```xtalk
+create button "Save"
+set the mnemonic of button "Save" to 1
+```
