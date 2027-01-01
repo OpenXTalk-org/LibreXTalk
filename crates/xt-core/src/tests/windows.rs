@@ -1839,6 +1839,23 @@ fn vfx_16_a_lock_inside_keeps_the_rect() {
     );
 }
 
+// As OXT-Beyond does (run 2027-01-01).
+#[test]
+fn btn_25_icons_by_name_and_when_they_show() {
+    let out = run("create image \"[\"
+create button \"B\"
+put the showIcon of button \"B\"
+set the hilitedIcon of button \"B\" to \"[\"
+put the showIcon of button \"B\" && (the hilitedIcon of button \"B\" is the short id of image \"[\")
+set the hilitedIcon of button \"B\" to 0
+put the showIcon of button \"B\"
+set the disabledIcon of button \"B\" to the short id of image 1
+put the showIcon of button \"B\"
+set the icon of button \"B\" to \"nothing of that name\"
+put the icon of button \"B\" && the showIcon of button \"B\"");
+    assert_eq!(out, ["false", "true true", "false", "true", "0 true"]);
+}
+
 #[test]
 fn vfx_15_of_two_effect_names_the_last_is_used() {
     let effect = crate::effects::parse("scroll reveal right very fast").unwrap();

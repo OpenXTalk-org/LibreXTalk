@@ -160,3 +160,25 @@ fn dgr_5_what_it_cannot_do_says_so() {
     let out = grid("try\n  send \"SortByColumn 1\" to g\ncatch e\n  put e\nend try");
     assert_eq!(out, ["libreXTalk's data grid can't sort by column yet"]);
 }
+
+// The sorted keys, observed in OXT-Beyond with a maintainer's form (2027-01-01).
+#[test]
+fn dgr_9_records_as_text() {
+    let out = grid(
+        r#"put "b" into tData[1]["age"]
+set the dgData of g to tData
+put the dgText of g
+put the dgText[true] of g
+set the dgText[true] of g to "name" & tab & "age" & return & "Ann" & tab & "7"
+put the dgNumberOfLines of g && field 1 of the dgDataControlOfLine[1] of g
+dispatch "AddLine" to g with "Bob" & tab & "8", "name" & return & "age", 1
+put the result && the dgText of g"#,
+    );
+    let expected = [
+        "b\tr1\n\tr2\n\tr3",
+        "age\tname\nb\tr1\n\tr2\n\tr3",
+        "1 Ann",
+        "2 8\tBob\n7\tAnn",
+    ];
+    assert_eq!(out, expected);
+}

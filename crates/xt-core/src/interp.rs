@@ -6244,6 +6244,8 @@ impl Interpreter {
                         self.fit_fullscreen(id, host)?;
                     }
                     self.stack_resized(id, old)?;
+                } else if let Some(image) = self.icon_by_name(id, &name, value.text()) {
+                    self.world.set_prop_value(id, &name, Value::from(image))?;
                 } else {
                     self.world.set_prop_value(id, &name, value)?;
                 }
@@ -14429,6 +14431,23 @@ impl Interpreter {
             .find_map(|stack| self.world.find_by_id(ObjKind::Image, n, Some(stack)))
     }
 
+    /// BTN-25: an icon given by an image's name is that image's id, and 0
+    /// when there is none, as OXT-Beyond keeps it. `None` if this isn't an
+    /// icon set by a name.
+    fn icon_by_name(&self, button: ObjId, prop: &str, value: &str) -> Option<String> {
+        let name = value.trim();
+        let by_name = !name.is_empty() && name.parse::<f64>().is_err();
+        let is_icon =
+            crate::objects::ICONS.contains(&crate::objects::canonical_prop(prop).as_str());
+        let is_button = || self.world.get(button).map(|o| o.kind) == Some(ObjKind::Button);
+        if !by_name || !is_icon || !is_button() {
+            return None;
+        }
+        let image = self.image_by_name(button, name);
+        let id = image.and_then(|i| self.world.get(i)).map_or(0, |o| o.id);
+        Some(id.to_string())
+    }
+
     /// The first image of this name, looked for in the same order (IMG-8).
     fn image_by_name(&self, owner: ObjId, name: &str) -> Option<ObjId> {
         fn within(world: &World, holder: ObjId, name: &str) -> Option<ObjId> {
@@ -14687,15 +14706,7 @@ impl Interpreter {
         // A button's icons (ICN-1): each one's picture, found by image id.
         if obj.kind == ObjKind::Button {
             let mut icons = Array::new();
-            for prop in [
-                "icon",
-                "armedicon",
-                "hiliteicon",
-                "disabledicon",
-                "visitedicon",
-                // BTN-9: shown while the pointer is over it.
-                "hovericon",
-            ] {
+            for prop in crate::objects::ICONS {
                 let n = self.world.get_prop(id, prop)?;
                 let n = n.trim().parse::<i64>().ok().filter(|n| *n > 0);
                 // An image in a stack first, then a picture pack's (ICN-2).

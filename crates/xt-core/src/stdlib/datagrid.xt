@@ -379,6 +379,83 @@ part dataGrid plural dataGrids extends group
     unlock screen
   end xtNewData
 
+  -- The records as text (DGR-9): a line each, with tabs between the values,
+  -- in the order of the columns, or of the sorted keys where a form has
+  -- none; dgText[true] has the keys as its first line.
+  getProp dgText[pNamed]
+    local tText, tKeys, tData, tLine, tValue
+    put the dgCache["data"] of me into tData
+    put xtColumns(tData) into tKeys
+    if pNamed is true then
+      put tKeys into tText
+      replace return with tab in tText
+      put return after tText
+    end if
+    repeat for each item tIndex in xtOrder()
+      put empty into tLine
+      repeat for each line tKey in tKeys
+        put tData[tIndex][tKey] into tValue
+        replace return with space in tValue
+        replace tab with space in tValue
+        put tValue & tab after tLine
+      end repeat
+      put char 1 to -2 of tLine & return after tText
+    end repeat
+    return char 1 to -2 of tText
+  end dgText
+
+  setProp dgText[pNamed] pText
+    local tKeys, tData, tIndex, tOrder
+    if pNamed is true then
+      put line 1 of pText into tKeys
+      replace tab with return in tKeys
+      delete line 1 of pText
+    else
+      put the dgProps["columns"] of me into tKeys
+    end if
+    repeat for each line tLine in pText
+      add 1 to tIndex
+      put xtRecordFrom(tLine, tKeys) into tData[tIndex]
+      if tOrder is not empty then put comma after tOrder
+      put tIndex after tOrder
+    end repeat
+    xtNewData tData, tOrder
+  end dgText
+
+  private function xtColumns pData
+    local tKeys, tSeen
+    put the dgProps["columns"] of me into tKeys
+    if tKeys is not empty then return tKeys
+    repeat for each item tIndex in xtOrder()
+      if pData[tIndex] is an array then
+        repeat for each line tKey in the keys of pData[tIndex]
+          put true into tSeen[tKey]
+        end repeat
+      end if
+    end repeat
+    put the keys of tSeen into tKeys
+    sort lines of tKeys
+    return tKeys
+  end xtColumns
+
+  -- A line's values by their keys; `Label 1`, `Label 2`, ... without any.
+  private function xtRecordFrom pLine, pKeys
+    local tRecord, tKey, tAt
+    split pLine by tab
+    repeat with tAt = 1 to the number of lines of the keys of pLine
+      put line tAt of pKeys into tKey
+      if tKey is empty then put "Label" && tAt into tKey
+      put pLine[tAt] into tRecord[tKey]
+    end repeat
+    return tRecord
+  end xtRecordFrom
+
+  command AddLine pText, pKeys, pLine
+    if pKeys is empty then put the dgProps["columns"] of me into pKeys
+    AddData xtRecordFrom(pText, pKeys), pLine
+    return the result
+  end AddLine
+
   getProp dgNumberOfRecords
     return xtCount()
   end dgNumberOfRecords
