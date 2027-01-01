@@ -3060,6 +3060,25 @@ impl Parser {
                 let language = self.take_word()?.to_lowercase();
                 Ok(StmtKind::Do { script, language })
             }
+            // `start using font file "x.ttf" [globally]` (FNT-8)
+            "start" | "stop"
+                if self.is_word_at(1, "using")
+                    && self.is_word_at(2, "font")
+                    && self.is_word_at(3, "file") =>
+            {
+                let start = self.is_word("start");
+                self.pos += 4;
+                let path = self.parse_expr()?;
+                let globally = self.is_word("globally");
+                if globally {
+                    self.pos += 1;
+                }
+                Ok(StmtKind::UsingFont {
+                    path,
+                    start,
+                    globally,
+                })
+            }
             // `start using file "x.xtpart"`, `stop using file ...` (PRT-7)
             // `start using stack "Lib"` (LIB-7)
             "start" | "stop" if self.is_word_at(1, "using") && !self.is_word_at(2, "file") => {
@@ -3189,6 +3208,30 @@ impl Parser {
                 if self.image_command_next() =>
             {
                 self.parse_image_command()
+            }
+            // `embed font file <path> [in <stack>]`, `remove font file <name>
+            // [from <stack>]` (FNT-10): the standard library does the work.
+            word @ ("embed" | "remove")
+                if self.is_word_at(1, "font") && self.is_word_at(2, "file") =>
+            {
+                let (name, joint) = match word {
+                    "embed" => ("xtEmbedFont", "in"),
+                    _ => ("xtRemoveFont", "from"),
+                };
+                self.pos += 3;
+                let path = self.parse_expr()?;
+                let mut args = vec![path];
+                if self.is_word(joint) {
+                    self.pos += 1;
+                    args.push(Expr::Prop {
+                        name: "long id".to_string(),
+                        of: self.parse_object_operand()?,
+                    });
+                }
+                Ok(StmtKind::Call {
+                    name: name.to_string(),
+                    args,
+                })
             }
             // `embed <object> from file <path>` (MED-7) and `reference
             // <object> from file <path>` (MED-8): only in this form, so
@@ -8532,6 +8575,7 @@ impl Parser {
                 | "selectgroupedcontrols"
                 | "selectionmode"
                 | "stacksinuse"
+                | "fontfilesinuse"
                 | "executioncontexts"
                 | "breakpoints"
                 | "debugcontext"

@@ -12,6 +12,7 @@ import { systemDateForms } from "./dates.mjs";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { PictureUrls } from "./picture-urls.mjs";
+import { LoadedFonts } from "./loaded-fonts.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { VFS_MOUNT } from "./native.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts, applyTextZoom } from "./fonts.mjs";
@@ -305,15 +306,17 @@ export class Screen {
     this.shownWindows = new Set();
     // The last engine's pictures go once the page no longer shows them.
     this.host?.pictureUrls?.close();
+    this.host?.loadedFonts?.close();
     this.host?.stopLoads();
     this.host?.recorder?.stop();
     this.host?.midi?.stop();
     this.host = new BrowserHost(engine, this.ui, this.library);
     this.host.pictureUrls = new PictureUrls(engine, () => this.#documents());
+    this.host.loadedFonts = new LoadedFonts(engine, () => this.#documents(), () => this.enqueue(() => {}));
     this.host.browserParts = runInBrowserPart;
     this.host.measure = (part) => measurePart(this.#measuringBox(), part);
-    this.host.snapshot = (what) => snapshotPart(this.#measuringBox(), what);
-    this.host.print = (job) => (job.pdf ? printPdf(this.#measuringBox(), job) : this.#print(job));
+    this.host.snapshot = (what) => snapshotPart(this.#measuringBox(), this.#withFonts(what));
+    this.host.print = (job) => (job.pdf ? printPdf(this.#measuringBox(), this.#withFonts(job)) : this.#print(job));
     this.host.native = this.native;
     // URL-17: news of a load may have a message to send.
     this.host.onNews = () => this.enqueue(() => this.host.tick());
@@ -416,6 +419,12 @@ export class Screen {
     const sys = windows.find((s) => s.container.ownerDocument.hasFocus()) ?? windows.at(-1);
     const byApp = this.native?.windows ? () => this.native.print(sys?.seq) : undefined;
     return printPages(sys?.container ?? this.#measuringBox(), job, byApp);
+  }
+
+  /** FNT-9: what to make a picture of, with the fonts for it. */
+  #withFonts(what) {
+    this.host.loadedFonts.use(this.host.engine.fonts());
+    return { ...what, fontCss: (markup) => this.host.loadedFonts.css(markup) };
   }
 
   /** Every document stacks are drawn in: this page's and system windows'. */

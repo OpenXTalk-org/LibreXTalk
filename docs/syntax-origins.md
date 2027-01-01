@@ -347,6 +347,8 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `embed <object> [from file]`, `reference <object> from file` | libreXTalk (2026-12-30) | Keeps an image's or a clip's file in the stack, or links to it | built | MED-7, MED-8 |
 | `prepare image [file]` | LC 6.0, OXT | Decodes a picture early | built (checks only; the page decodes) | IMG-7 |
 | `resolve image [id] ... relative to` | LC 6.5, OXT | The image an icon id means | built | IMG-8 |
+| `start using font file <path> [globally]`, `stop using font file`, `the fontFilesInUse` | LC 6.5, OXT | Use the fonts of a font file without installing it | built; `globally` is for this program only | FNT-8, FNT-9 |
+| `embed font file <path> [in <stack>]`, `remove font file <name> [from <stack>]` | libreXTalk (2027-01-01) | Keeps a font in the stack, in use while it is open | built | FNT-10 |
 | `crop <image> to <rect>` | MC 2.0, LC, OXT | Cuts an image, or adds clear pixels around it | built | IMG-9 |
 | `flip [<image>] horizontal\|vertical` | MC 1.1, LC, OXT | Turns an image over | built; with no image named, turns what the select tool or the lasso chose | IMG-10, PNT-21 |
 | `rotate [<image>] by <degrees>` | MC 1.1, LC, OXT | Turns an image | built; with no image named, turns what the select tool or the lasso chose | IMG-11, PNT-21 |

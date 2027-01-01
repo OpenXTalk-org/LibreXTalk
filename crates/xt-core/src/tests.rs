@@ -15,6 +15,7 @@ mod completion;
 mod debugger;
 mod edit;
 mod files;
+mod font_files;
 mod functions;
 mod gaps_objects;
 mod kept_views;
@@ -62,6 +63,8 @@ struct Capture {
     later: bool,
     /// Plain files for `url` and `start using file`, by path.
     disk: HashMap<String, String>,
+    /// The same, for files that aren't text.
+    data_files: HashMap<String, Vec<u8>>,
     /// Warnings (WRN-1), as `handler|line|message`.
     warnings: Vec<String>,
     /// Text handed to the system's clipboard (CPY-4).
@@ -104,6 +107,9 @@ impl Host for Capture {
 
     fn read_url(&mut self, url: &str) -> Pending<Result<Vec<u8>, XtError>> {
         let (_, path) = crate::url_parts(url).unwrap();
+        if let Some(data) = self.data_files.get(path) {
+            return Pending::Ready(Ok(data.clone()));
+        }
         Pending::Ready(
             self.disk
                 .get(path)

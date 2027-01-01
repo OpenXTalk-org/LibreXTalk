@@ -146,6 +146,19 @@ put the textFont of field "Story"
 (Text)
 ```
 
+A font that isn't installed can come from a file: [`start using font file`](../dictionary/start-using-font-file.command.md) loads it for your program only, and then any `textFont` can name it. That is how to show a language whose letters no installed font has:
+
+```xtalk
+start using font file "nowhere.ttf"
+if the result is not empty then put "Choose another font file"
+```
+
+```output
+Choose another font file
+```
+
+To send a stack to someone who doesn't have the font, keep the font in it with [`embed font file`](../dictionary/embed-font-file.command.md), if the font's license allows that.
+
 A field the user shouldn't type into has its [`lockText`](../dictionary/lockText.property.md) set to true. The Tools palette's **Label Field** comes that way; clear `lockText` in the Inspector to unlock it. With [`listBehavior`](../dictionary/listBehavior.property.md) set to true, a field is locked and becomes a list: clicking a line chooses it, and `the hilitedLine` says which line is chosen.
 
 ```xtalk

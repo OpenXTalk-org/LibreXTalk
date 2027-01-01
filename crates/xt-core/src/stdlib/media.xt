@@ -135,6 +135,43 @@ on xtEmbedFrom pObject, pFile
   return empty
 end xtEmbedFrom
 
+-- FNT-10: `embed font file <path> [in <stack>]`: the font goes with the
+-- stack, in its custom property set xtFonts by the file's name, and works
+-- wherever the stack is open. The result says so when the font's maker
+-- asks that it not be embedded.
+on xtEmbedFont pFile, pStack
+  local tData, tKind, tFonts, tName
+  if pStack is empty then put the long id of this stack into pStack
+  if word 1 of pStack is not "stack" then throw "embed font file: a font is kept in a stack, not in" && pStack
+  put xtReadMedia(xtLinkedPath(pStack, pFile)) into tData
+  if the result is not empty then throw "embed font file: can't open file" && quote & pFile & quote
+  put xtFontKind(tData) into tKind
+  if tKind is empty then throw "embed font file:" && quote & pFile & quote && "isn't a font file libreXTalk knows"
+  put xtFileNameOf(pFile) into tName
+  put the customProperties["xtFonts"] of pStack into tFonts
+  put tData into tFonts[tName]
+  set the customProperties["xtFonts"] of pStack to tFonts
+  if tKind is "restricted" then return "The font in" && tName && "is marked as not to be embedded without its maker's permission"
+  return empty
+end xtEmbedFont
+
+on xtRemoveFont pFile, pStack
+  local tFonts, tName
+  if pStack is empty then put the long id of this stack into pStack
+  put xtFileNameOf(pFile) into tName
+  put the customProperties["xtFonts"] of pStack into tFonts
+  if tName is not among the lines of the keys of tFonts then return "The stack has no font file" && tName
+  delete variable tFonts[tName]
+  set the customProperties["xtFonts"] of pStack to tFonts
+  return empty
+end xtRemoveFont
+
+private function xtFileNameOf pPath
+  replace "\" with "/" in pPath
+  set the itemDelimiter to "/"
+  return the last item of pPath
+end xtFileNameOf
+
 -- MED-8: `reference <object> from file <path>`: the opposite. The file is
 -- there already and is never written. Setting the filename drops what is
 -- embedded (MED-6), so the file is read first: one that is missing, or that
