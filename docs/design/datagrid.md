@@ -31,11 +31,11 @@ The maintainer's "My MIDI Data Grid", a step sequencer, in several generations: 
 
 ## 3. Design
 
-- **GRD-2: a part, not a stack.** The standard library defines the grid's handlers as a part over `group`, used by any group whose `dgProps["control type"]` is `Data Grid`. Its handlers come after the group's own script, where a behavior's do, so a row's `SetDataOfLine ...` finds them. The behavior an imported grid names, in a stack libreXTalk doesn't have, is kept for writing the file back.
-- **GRD-3: records.** `dgCache` stays as it is saved, so a stack goes back to OpenXTalk with its data. An index is never used again while the grid is open.
-- **GRD-4: rows.** Only the rows in view have copies, which are used again on scrolling. `cache controls` is kept, and makes a copy for each record only if measuring shows that it helps.
-- **GRD-5: scripts do the filling.** The library calls `FillInData`, then `LayoutControl`, with the screen locked. The order is to be confirmed by watching a grid in OXT-Beyond.
-- **GRD-6: names nobody has built** give an error that says so, never silence.
+- **DGR-1: a part, not a stack.** The standard library defines the grid's handlers as a part over `group`, used by any group whose `dgProps["control type"]` is `Data Grid`. Its handlers come after the group's own script, where a behavior's do, so a row's `SetDataOfLine ...` finds them. The behavior an imported grid names, in a stack libreXTalk doesn't have, is kept for writing the file back.
+- **DGR-2: records.** `dgCache` stays as it is saved, so a stack goes back to OpenXTalk with its data. An index is never used again while the grid is open.
+- **DGR-3: rows.** Only the rows in view have copies, which are used again on scrolling. `cache controls` is kept, and makes a copy for each record only if measuring shows that it helps.
+- **DGR-4: scripts do the filling.** The library calls `FillInData`, then `LayoutControl`, with the screen locked. The order is to be confirmed by watching a grid in OXT-Beyond.
+- **DGR-5: names nobody has built** give an error that says so, never silence.
 - Import makes a live grid when its template is there and its behavior compiles; otherwise GRD-1's table field, and a note says why.
 
 ## 4. Steps
