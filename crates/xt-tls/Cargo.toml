@@ -1,0 +1,12 @@
+[package]
+name = "xt-tls"
+description = "Secure (TLS) connections for libreXTalk's sockets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# rustls, with the system's own list of trusted certificates. Without this
+# crate (`xt-cli`'s `secure` feature) there are plain sockets only.
+[dependencies]
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-platform-verifier = "0.7"

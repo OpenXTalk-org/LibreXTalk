@@ -5273,14 +5273,52 @@ impl Parser {
             // The socket commands (SCK-1), each only with `socket` (or,
             // for accept, `connections`) where it belongs, so handlers with
             // these names still work.
-            "open" if self.is_word_at(1, "socket") => {
-                self.pos += 2;
+            "open"
+                if self.is_word_at(1, "socket")
+                    || ((self.is_word_at(1, "datagram") || self.is_word_at(1, "secure"))
+                        && self.is_word_at(2, "socket")) =>
+            {
+                self.pos += 1;
+                let datagram = self.is_word("datagram");
+                let mut secure = self.is_word("secure").then(Box::default);
+                if datagram || secure.is_some() {
+                    self.pos += 1;
+                }
+                self.pos += 1;
+                let mut from = None;
+                if self.is_word("from") {
+                    self.pos += 1;
+                    from = Some(self.parse_expr()?);
+                }
                 if self.is_word("to") {
                     self.pos += 1;
                 }
                 let to = self.parse_expr()?;
-                let message = self.with_message()?;
-                Ok(StmtKind::Socket(SocketStmt::Open { to, message }))
+                // The message and the other clauses, in any order.
+                let mut message = None;
+                loop {
+                    if let Some(m) = self.with_message()? {
+                        message = Some(m);
+                    } else if !self.secure_clause(secure.as_deref_mut())? {
+                        break;
+                    }
+                }
+                Ok(StmtKind::Socket(SocketStmt::Open {
+                    to,
+                    from,
+                    datagram,
+                    secure,
+                    message,
+                }))
+            }
+            // SCK-3: a handler may be named secure, so only with `socket`
+            // and something after it.
+            "secure" if self.is_word_at(1, "socket") && !self.is_line_end_at(2) => {
+                self.pos += 2;
+                let socket = self.parse_expr()?;
+                let mut how = Box::default();
+                while self.secure_clause(Some(&mut how))? {}
+                Ok(StmtKind::Socket(SocketStmt::Secure { socket, how }))
             }
             "close" if self.is_word_at(1, "socket") => {
                 self.pos += 2;
@@ -5337,12 +5375,8 @@ impl Parser {
                 if self.is_word_at(1, "connections")
                     || (self.is_word_at(1, "datagram") && self.is_word_at(2, "connections")) =>
             {
-                if self.is_word_at(1, "datagram") {
-                    return Err(self.err_here(
-                        "Datagram (UDP) sockets aren't built yet; accept connections uses TCP",
-                    ));
-                }
-                self.pos += 2;
+                let datagram = self.is_word_at(1, "datagram");
+                self.pos += 2 + usize::from(datagram);
                 if !(self.is_word("on") && self.is_word_at(1, "port")) {
                     return Err(self.err_here("Expected 'on port' here, as in: accept connections on port 8080 with message \"newClient\""));
                 }
@@ -5351,7 +5385,11 @@ impl Parser {
                 let Some(message) = self.with_message()? else {
                     return Err(self.err_here("Expected 'with message' here: accept needs a message to send for each connection"));
                 };
-                Ok(StmtKind::Socket(SocketStmt::Accept { port, message }))
+                Ok(StmtKind::Socket(SocketStmt::Accept {
+                    port,
+                    datagram,
+                    message,
+                }))
             }
             "open" if self.is_word_at(1, "stack") => {
                 self.pos += 2;
@@ -7342,6 +7380,36 @@ impl Parser {
         Ok(ReadAmountExpr::Count(n, unit))
     }
 
+    /// One of the clauses that say how a socket is made secure (SCK-3), if
+    /// one is here.
+    fn secure_clause(&mut self, how: Option<&mut SecureStmt>) -> Result<bool, XtError> {
+        let Some(how) = how else {
+            return Ok(false);
+        };
+        if self.is_word("without") && self.is_word_at(1, "verification") {
+            self.pos += 2;
+            how.unverified = true;
+        } else if self.is_word("with") && self.is_word_at(1, "verification") {
+            self.pos += 2;
+            if self.is_word("for") && self.is_word_at(1, "host") {
+                self.pos += 2;
+                how.host = Some(self.parse_expr()?);
+            }
+        } else if self.is_word("using") && self.is_word_at(1, "certificate") {
+            self.pos += 2;
+            // Above `and`, which goes with the key.
+            how.certificate = Some(self.parse_binary(2)?);
+            if !(self.is_word("and") && self.is_word_at(1, "key")) {
+                return Err(self.err_here("Expected 'and key' here, after the certificate"));
+            }
+            self.pos += 2;
+            how.key = Some(self.parse_expr()?);
+        } else {
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
     fn with_message(&mut self) -> Result<Option<Expr>, XtError> {
         if self.is_word("with") && self.is_word_at(1, "message") {
             self.pos += 2;
@@ -8438,6 +8506,19 @@ impl Parser {
             self.pos += 1;
             return Ok(Expr::The(name));
         }
+        // SCK-5: `the hostAddress of "example.org:80"`, a function's argument;
+        // an object's own property of that name is still that.
+        if crate::interp::address_word(&name).is_some()
+            && self.is_word_at(1, "of")
+            && !self.object_at(2)
+        {
+            self.pos += 2;
+            let of = self.parse_primary()?;
+            return Ok(Expr::Call {
+                name,
+                args: vec![of],
+            });
+        }
         // SYS-3: facts about the system. `the machine of button 1` is still
         // that button's own property.
         if let Some(word) = crate::interp::system_word(&name) {
@@ -8611,6 +8692,7 @@ impl Parser {
                 | "folders"
                 | "openprocesses"
                 | "sockettimeoutinterval"
+                | "sslcertificates"
                 | "httpheaders"
                 | "dragdata"
                 | "fulldragdata"

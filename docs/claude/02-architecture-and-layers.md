@@ -239,7 +239,13 @@ A read without a message waits (the script's `it`; a timeout is an error `try` c
 `Host::poll_events()` hands the engine `HostEvent`s (object, message, arguments) that happened on their own: data for a `read ... with message`, a new connection, a closed socket.
 The run loop files them with the messages sent `in` some time, due at once, so they run only when nothing else does; `Host::expects_events()` keeps a run idle instead of finished while a read or accept waits, so `xt run server.xt` keeps serving.
 `xt` has real TCP (`crates/xt-cli/src/sockets.rs`, `std::net` and a reader thread per connection, no dependency); the web page has none (browsers offer no TCP; WebSockets would be a different command).
-Not yet: datagram (UDP) sockets (an error), `secure` (TLS) sockets, `hostAddress`/`peerAddress`, `hostNameToAddress`, `return ... for value`.
+SCK-3 (2027-01-01): secure sockets, `open secure socket` and `secure socket s`, with `without verification`, `with verification [for host h]`, and `using certificate c and key k`; `the sslCertificates` adds to what the system trusts.
+  The encryption is `crates/xt-tls` (rustls with aws-lc-rs, trust from the system through `rustls-platform-verifier`), a small crate that only turns bytes into bytes, so its tests need no network; `xt`'s `secure` feature leaves it out, and then a script is told there is none.
+  rustls marks its `ring` backend deprecated (no post-quantum key exchange), so aws-lc-rs is used.
+SCK-4 (2027-01-01): a socket that can't open or be made secure is no longer an error: `the result` says why and its owner gets `socketError`, as OpenXTalk's dictionary has it; ours still waits for the connection (up to 10 s), where OpenXTalk connects in the background.
+SCK-5 (2027-01-01): `hostAddress(s)`, `peerAddress(s)`, `hostNameToAddress(name [, message])`.
+SCK-6 (2027-01-01): datagrams (UDP), `open datagram socket [from ":port"]` and `accept datagram connections`, whose message has the sender and the contents; `accept` puts the port in `it`, a free one for port 0.
+Not yet: `hostAddressToName` (Rust's library has no such lookup), `from` on TCP sockets (`the result` says so), accepting secure connections, `the defaultNetworkInterface`, sockets in the native app, `return ... for value`.
 Example: `examples/sockets.xt`, a server and a client in one script.
 
 **The system's error number (SYS-1, maintainer 2026-12-18):** `the sysError` and `sysError()`, as MetaCard and OpenXTalk have it, give `Host::sys_error()`: the operating system's error number from the host's last file request (`errno` on Unix, `GetLastError` on Windows), 0 when it worked.

@@ -1279,8 +1279,17 @@ pub struct ChildDecl {
 /// command goes on in the background and sends that message when done.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SocketStmt {
-    /// `open socket [to] "host:port" [with message m]`
-    Open { to: Expr, message: Option<Expr> },
+    /// `open [datagram | secure] socket [from "host:port"] [to] "host:port"
+    /// [with message m]`, and how a secure one is made.
+    Open {
+        to: Expr,
+        from: Option<Expr>,
+        datagram: bool,
+        secure: Option<Box<SecureStmt>>,
+        message: Option<Expr>,
+    },
+    /// `secure socket s`, one already open (SCK-3).
+    Secure { socket: Expr, how: Box<SecureStmt> },
     /// `close socket s`
     Close { socket: Expr },
     /// `write data to socket s [with message m]`
@@ -1298,7 +1307,21 @@ pub enum SocketStmt {
         message: Option<Expr>,
     },
     /// `accept [datagram] connections on port p with message m`
-    Accept { port: Expr, message: Expr },
+    Accept {
+        port: Expr,
+        datagram: bool,
+        message: Expr,
+    },
+}
+
+/// How a socket is made secure (SCK-3): `without verification`, `with
+/// verification [for host h]`, `using certificate c and key k`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SecureStmt {
+    pub unverified: bool,
+    pub host: Option<Expr>,
+    pub certificate: Option<Expr>,
+    pub key: Option<Expr>,
 }
 
 /// What a stream command works on (STR-1).

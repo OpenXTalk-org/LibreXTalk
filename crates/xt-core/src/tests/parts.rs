@@ -45,7 +45,10 @@ impl Host for EchoNet {
     fn socket(&mut self, call: crate::SocketCall) -> Pending<Result<Vec<u8>, XtError>> {
         use crate::SocketRequest as R;
         let done = match call.request {
-            R::Open { to } => {
+            R::Open { to, from, kind } => {
+                if !from.is_empty() || kind != crate::SocketKind::Stream {
+                    self.out.push(format!("{to} from [{from}] {kind:?}"));
+                }
                 self.open.push(to.clone());
                 if let Some(m) = call.callback {
                     self.events.push(crate::HostEvent {
@@ -54,8 +57,20 @@ impl Host for EchoNet {
                         args: vec![to.clone().into()],
                     });
                 }
-                Ok(to.into_bytes())
+                // As a host says that no one answered (SCK-4).
+                Ok(if to.contains("nowhere") {
+                    b"no one".to_vec()
+                } else {
+                    Vec::new()
+                })
             }
+            R::Secure { socket, how } => {
+                self.out.push(format!("{socket} {how:?}"));
+                Ok(Vec::new())
+            }
+            R::Address { socket, peer } => Ok(format!("{socket} {peer}").into_bytes()),
+            R::Resolve { name } if name == "nowhere" => Err(XtError::new("no such name")),
+            R::Resolve { name } => Ok(format!("10.0.0.1\n{name}").into_bytes()),
             R::Write { socket, data } => {
                 self.buffered
                     .entry(socket.clone())
@@ -84,7 +99,9 @@ impl Host for EchoNet {
                 self.open.retain(|s| *s != socket);
                 Ok(Vec::new())
             }
-            R::Accept { .. } => Ok(Vec::new()),
+            R::Accept { port, datagram } => {
+                Ok(format!("{}", port + u16::from(datagram)).into_bytes())
+            }
             R::List => Ok(self.open.join("\n").into_bytes()),
         };
         Pending::Ready(done)
@@ -696,6 +713,88 @@ put the socketTimeoutInterval";
     );
 }
 
+fn echo_net(script: &str) -> Vec<String> {
+    let mut host = EchoNet::default();
+    let mut engine = Interpreter::new();
+    engine.load(script).expect("loads");
+    engine.run_to_end(&mut host).expect("runs");
+    host.out
+}
+
+#[test]
+fn sck_3_secure_sockets_say_how_they_are_verified() {
+    let out = echo_net(
+        r#"put "/certs/ours.pem" into tFile
+set the sslCertificates to tFile
+open secure socket to "a.org:443"
+set the sslCertificates to empty
+open secure socket "b.org:443" without verification
+open secure socket from ":99" to "c.org:443" with verification for host "d.org" using certificate "c" & ".pem" and key "k.pem"
+open socket to "e.org:25"
+secure socket "e.org:25" with verification for host "f.org"
+open datagram socket from ":8080" to "g.org:53"
+put the openSockets"#,
+    );
+    let how = |verify: bool, host: &str, trusted: &str, c: &str, k: &str| {
+        format!("SecureOptions {{ verify: {verify}, host: \"{host}\", trusted: [{trusted}], certificate: \"{c}\", key: \"{k}\" }}")
+    };
+    assert_eq!(
+        out,
+        [
+            format!(
+                "a.org:443 from [] Secure({})",
+                how(true, "", "\"/certs/ours.pem\"", "", "")
+            ),
+            format!("b.org:443 from [] Secure({})", how(false, "", "", "", "")),
+            format!(
+                "c.org:443 from [:99] Secure({})",
+                how(true, "d.org", "", "c.pem", "k.pem")
+            ),
+            format!("e.org:25 {}", how(true, "f.org", "", "", "")),
+            "g.org:53 from [:8080] Datagram".to_string(),
+            "a.org:443\nb.org:443\nc.org:443\ne.org:25\ng.org:53".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn sck_4_a_socket_that_cannot_open_leaves_the_result() {
+    let out = echo_net(
+        r#"open socket to "nowhere:1"
+put "[" & the result & "]"
+open socket to "a.org:1"
+put "[" & the result & "]"
+accept connections on port 80 with message "x"
+put it
+accept datagram connections on port 80 with message "x"
+put it"#,
+    );
+    assert_eq!(out, ["[no one]", "[]", "80", "81"]);
+}
+
+#[test]
+fn sck_5_addresses_of_sockets_and_names() {
+    let out = echo_net(
+        r#"set the script of this card to "on found pAddress" & return & "put line 1 of pAddress" & return & "end found"
+put the hostAddress of "a.org:1" && "and" && peerAddress("a.org:1")
+put hostNameToAddress("a.org")
+get hostNameToAddress("nowhere")
+put "[" & it & "]" && the result
+get hostNameToAddress("b.org", "found")
+put "[" & it & "]""#,
+    );
+    assert_eq!(
+        out,
+        [
+            "a.org:1 false and a.org:1 true",
+            "10.0.0.1\na.org",
+            "[] no such name",
+            "[]",
+            "10.0.0.1"
+        ]
+    );
+}
+
 #[test]
 fn sockets_need_a_host_that_has_them() {
     assert!(run_err("open socket to \"a:1\"")
@@ -708,6 +807,9 @@ fn handlers_named_like_socket_commands_still_work() {
     let src = "on read x
   put \"read\" && x
 end read
+on secure x
+  put \"secure\" && x
+end secure
 on accept x
   put \"accept\" && x
 end accept
