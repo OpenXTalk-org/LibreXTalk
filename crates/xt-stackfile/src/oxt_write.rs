@@ -585,7 +585,14 @@ impl Writer {
         };
         // A stack always has the block (observed in OXT-Beyond's files).
         let clips = k.record == 5 && props.is("clipstorect", false); // OXT-32
-        let has_block = clips || has_font || miter != 10.0 || k.record == 3;
+                                                                     // PRT-20
+        let layer = match props.text("layermode").to_lowercase().as_str() {
+            "dynamic" => 1u8,
+            "scrolling" => 2,
+            "container" => 3,
+            _ => 0,
+        };
+        let has_block = clips || layer != 0 || has_font || miter != 10.0 || k.record == 3;
         on(&mut more, 4, has_block);
         out.u16(more as usize | patterns.len());
         for (_, id) in &patterns {
@@ -628,9 +635,15 @@ impl Writer {
                 block.u32(0x0401);
                 block.u32((miter as f32).to_bits());
             }
-            if has_font {
-                block.u32(0x0110);
-                block.u8(own);
+            // A tag for the two: their flags, and how many bytes follow.
+            let parts = [(layer != 0, 0x08, layer), (has_font, 0x10, own)];
+            let parts = parts.iter().filter(|(there, _, _)| *there);
+            let tag: u32 = parts.clone().map(|(_, flag, _)| 0x100 + flag).sum();
+            if tag != 0 {
+                block.u32(tag);
+            }
+            for (_, _, value) in parts {
+                block.u8(*value);
             }
             out.data(&block.0);
         }

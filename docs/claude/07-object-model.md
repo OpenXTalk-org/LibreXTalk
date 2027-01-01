@@ -416,7 +416,7 @@ A click's hilite (checkbox, radio button, family) is set through the page's queu
   GRC-33 (maintainer, 2027-01-01): the objects' menu (IDE-12) has Edit Points, Edit Fill Gradient, Edit Line Gradient, and No Editing Handles for their editMode: checked when all have it, off again when chosen then, and gray when anything but graphics is selected or none of them has anything for it to show.
   GRC-34 (2027-01-01): `antialiased` (true by default); false draws with SVG's `crispEdges`, in the page and in snapshots (ovals and round rectangles too, which CSS can't draw so).
   It is bit 24 of a graphic in OXT's files, read and written; before, graphics written for OXT lacked it, so they were jagged there.
-  PRT-20 (2027-01-01): `layerMode` is kept and changes nothing; the `effective layerMode` is `static`, as OXT's Dictionary says for no compositor.
+  PRT-20 (2027-01-01): `layerMode` is kept and changes nothing; the `effective layerMode` is `static`, as OXT's Dictionary says for no compositor; it is kept in OXT's files both ways.
   TIP-2 (2027-01-01): the page draws tool tips itself, after `the toolTipDelay` with the mouse still, as a browser's own can't be timed.
   Before, it was ten fifths of the arrowSize times the lineSize, so at lineSize 5 it was twice as big as OXT's.
   A scrollbar has its own `numberFormat` (MetaCard).

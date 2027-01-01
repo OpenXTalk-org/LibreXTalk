@@ -1717,6 +1717,70 @@ fn a_graphics_smooth_edges_are_copied_for_openxtalk() {
     }
 }
 
+/// Every object of a tree with this property, as `name=value`.
+fn all_with(node: &PartNode, property: &str, found: &mut Vec<String>) {
+    if let Some((_, v)) = node
+        .props
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(property))
+    {
+        found.push(format!("{}={}", prop(node, "name"), v.text()));
+    }
+    for child in &node.children {
+        all_with(child, property, found);
+    }
+}
+
+#[test]
+fn prt_20_layer_modes_are_read_from_openxtalks_stacks() {
+    // Saved by OXT-Beyond 2027-01-01: one graphic with a behavior, a drop
+    // shadow, and a dynamic layerMode; groups with the two others.
+    let files: [(&[u8], &str, &[&str]); 3] = [
+        (
+            include_bytes!("../tests/oxt2/layerMode-after-effects.oxtstack"),
+            "layermode",
+            &["G=dynamic", "Gr=container"],
+        ),
+        (
+            include_bytes!("../tests/oxt2/layerMode-scrolling.oxtstack"),
+            "layermode",
+            &["Gr=scrolling"],
+        ),
+        (
+            include_bytes!("../tests/oxt2/graphic-antialiased-false.oxtstack"),
+            "antialiased",
+            &["G=false"],
+        ),
+    ];
+    for (bytes, property, wanted) in files {
+        let stack = decode(bytes).expect("reads");
+        let mut found = Vec::new();
+        all_with(&stack, property, &mut found);
+        found.sort();
+        assert_eq!(found, wanted);
+        assert!(stack.notes.is_empty(), "{:?}", stack.notes);
+    }
+}
+
+#[test]
+fn prt_20_layer_modes_are_copied_for_openxtalk() {
+    for (mode, size) in [
+        ("dynamic", ""),
+        ("container", "20"),
+        ("static", "20"),
+        ("static", ""),
+    ] {
+        let data = copied_for_oxt(&format!(
+            "create button \"B\"\nset the layerMode of button \"B\" to \"{mode}\"\nset the textSize of button \"B\" to \"{size}\"\ncopy button \"B\""
+        ));
+        let out = pasted(
+            data,
+            "put the layerMode of the last button & the textSize of the last button",
+        );
+        assert_eq!(out, [format!("{mode}{size}")]);
+    }
+}
+
 #[test]
 fn a_card_is_copied_for_openxtalk() {
     // CPY-11: its shared groups come with it, and what it keeps for their

@@ -7,7 +7,7 @@
 //
 // Without Chrome the tests are skipped, unless REQUIRE_CHROME is set (CI).
 
-import { test, after } from "node:test";
+import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -36,6 +36,10 @@ after(async () => {
   // A run writes most of a gigabyte of pages.
   rmSync(dir, { recursive: true, force: true });
 });
+
+// Left open, the pages of all the tests took 16 GB, and GitHub stopped the
+// computer they ran on (2027-01-01).
+afterEach(() => browser?.closePages());
 
 let count = 0;
 /** A page file that runs `script` at once (`#autorun`), and its address. */

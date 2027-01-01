@@ -1191,7 +1191,8 @@ fn gradient_array(bytes: &[u8]) -> Option<(Array, usize)> {
 }
 
 /// The object section of an extended block: the object's behavior
-/// (OXT-25) and its graphic effects (FX-5).
+/// (OXT-25), its graphic effects (FX-5), its layerMode (PRT-20), and which
+/// parts of its font are its own, in that order, each with a flag.
 fn read_object_section(r: &mut Reader, cx: &mut Cx) -> Result<Vec<(String, Value)>, XtError> {
     if r.peek().is_none() || r.pos + 4 > r.bytes.len() {
         return Ok(Vec::new());
@@ -1207,13 +1208,34 @@ fn read_object_section(r: &mut Reader, cx: &mut Cx) -> Result<Vec<(String, Value
             ),
         }
     }
+    // PRT-20: a byte after the behavior and effects, whose lengths differ,
+    // so it is counted from the end, past the font's byte. With a flag
+    // nobody knows, only one that comes first is sure.
+    let font = usize::from(flags & (1 << 4) != 0);
+    let layered = usize::from(flags & (1 << 3) != 0);
+    if layered == 1 {
+        let at = match flags {
+            _ if flags & 0b110 == 0 => Some(0),
+            0..=0x1F => section.len().checked_sub(1 + font),
+            _ => None,
+        };
+        let mode = match at.and_then(|at| section.get(at)) {
+            Some(1) => "dynamic",
+            Some(2) => "scrolling",
+            Some(3) => "container",
+            _ => "",
+        };
+        if !mode.is_empty() {
+            found.push(("layermode".to_string(), Value::from(mode)));
+        }
+    }
     if flags & (1 << 2) == 0 {
         return Ok(found);
     }
     match read_effects(section) {
-        Some((effects, more)) => {
+        Some((effects, extra)) => {
             found.extend(effects);
-            if more {
+            if extra > layered + font {
                 cx.notes.push(
                     "Some objects' settings after their graphic effects couldn't be read"
                         .to_string(),
@@ -1319,13 +1341,13 @@ mod effects_tests {
         let (effects, more) = read_effects(&overlay).expect("reads");
         assert_eq!(effects.len(), 1);
         assert_eq!(effects[0].0, "colorOverlay");
-        assert!(!more);
+        assert_eq!(more, 0);
         for extra in 1..=3 {
             let mut section = overlay.to_vec();
             section.extend(vec![0; extra]);
             let (after, more) = read_effects(&section).expect("reads");
             assert_eq!(after[0].1.text(), effects[0].1.text());
-            assert!(more, "the bytes after them are told");
+            assert!(more > 0, "the bytes after them are told");
         }
         let mut section = overlay.to_vec();
         section.extend([0; 4]);
@@ -1342,7 +1364,7 @@ mod effects_tests {
 /// and blue bytes, then its other settings packed in bits, high bit first.
 /// What comes before the effects (a behavior) has no fixed size, so the
 /// effects are found as the end of the section whose length and mask agree.
-fn read_effects(section: &[u8]) -> Option<(Vec<(String, Value)>, bool)> {
+fn read_effects(section: &[u8]) -> Option<(Vec<(String, Value)>, usize)> {
     const ORDER: [(u16, &str); 5] = [
         (1, "dropShadow"),
         (4, "outerGlow"),
@@ -1385,7 +1407,7 @@ fn read_effects(section: &[u8]) -> Option<(Vec<(String, Value)>, bool)> {
         at += record.len();
         found.push((name.to_string(), Value::from(effect_array(bit, record))));
     }
-    Some((found, extra > 0))
+    Some((found, extra))
 }
 
 /// One effect's settings from its saved record (FX-5).
