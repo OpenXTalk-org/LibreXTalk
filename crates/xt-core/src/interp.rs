@@ -59,6 +59,12 @@ pub use paint::PreviewFrame;
 /// not a crash.
 const MAX_DEPTH: usize = 1000;
 
+/// HND-33: `the recursionLimit` is in bytes of OpenXTalk's stack, 400,000 at
+/// first, which libreXTalk counts as its own usual limit: 400 a handler. It
+/// can't go under what the library's own handlers need, nor over this.
+const DEPTHS: std::ops::RangeInclusive<usize> = 50..=10_000;
+const DEPTH_BYTES: usize = 400;
+
 /// SND-11: how long a script that asks for `the sound` while one plays
 /// gives the host, so a sound can start and its end be heard.
 const SOUND_POLL: Duration = Duration::from_millis(10);
@@ -1758,6 +1764,8 @@ pub struct Interpreter {
     twelve_hour: bool,
     /// `the idleRate` (IDL-2): milliseconds between `idle` messages.
     idle_rate: u64,
+    /// How many handlers may be running at once (HND-33).
+    max_depth: usize,
     /// INT-1: `run` gives the host a turn after this many instructions; 0
     /// for never. And how many have run since the last one.
     turn_length: u32,
@@ -2062,6 +2070,7 @@ impl Interpreter {
             default_delims: chunk::Delims::default(),
             twelve_hour: true,
             idle_rate: 200,
+            max_depth: MAX_DEPTH,
             turn_length: 0,
             turn_used: 0,
             stop_asked: false,
@@ -3525,6 +3534,14 @@ impl Interpreter {
                     let v = self.frame_mut().text_rules.case_sensitive;
                     self.push(bool_text(v));
                 }
+                "convertoctals" => {
+                    let v = self.frame_mut().text_rules.octals;
+                    self.push(bool_text(v));
+                }
+                "usesystemdate" => {
+                    let v = self.frame_mut().text_rules.system_date;
+                    self.push(bool_text(v));
+                }
                 "wholematches" => {
                     let v = self.frame_mut().text_rules.whole_matches;
                     self.push(bool_text(v));
@@ -3896,6 +3913,10 @@ impl Interpreter {
                 } else if let Some((written, _, check)) = paint_setting(&name) {
                     let v = value.text().trim().to_string();
                     let v = check_paint_setting(written, check, &v)?;
+                    if name == "recursionlimit" {
+                        let depth = v.parse().unwrap_or(usize::MAX) / DEPTH_BYTES;
+                        self.max_depth = depth.clamp(*DEPTHS.start(), *DEPTHS.end());
+                    }
                     if name == "editbackground" {
                         if let Some(stack) = self.world.current_stack {
                             self.edit_background(stack, &v)?;
@@ -3950,7 +3971,10 @@ impl Interpreter {
                         )));
                     }
                     self.hints.insert(name.clone(), new);
-                } else if name == "casesensitive" || name == "wholematches" {
+                } else if matches!(
+                    name.as_str(),
+                    "casesensitive" | "wholematches" | "convertoctals" | "usesystemdate"
+                ) {
                     let on = match value.text().trim().to_lowercase().as_str() {
                         "true" => true,
                         "false" => false,
@@ -3961,10 +3985,11 @@ impl Interpreter {
                         }
                     };
                     let rules = &mut self.frame_mut().text_rules;
-                    if name == "casesensitive" {
-                        rules.case_sensitive = on;
-                    } else {
-                        rules.whole_matches = on;
+                    match name.as_str() {
+                        "casesensitive" => rules.case_sensitive = on,
+                        "wholematches" => rules.whole_matches = on,
+                        "convertoctals" => rules.octals = on,
+                        _ => rules.system_date = on,
                     }
                 } else if name == "defaultfolder" || name == "directory" || name == "folder" {
                     // FLD-1: only to a folder that is there; otherwise `the
@@ -5020,6 +5045,11 @@ impl Interpreter {
                 }
             }
             Op::Now(format) => {
+                // DAT-14
+                let format = match self.frame_mut().text_rules.system_date {
+                    true => format.of_system(),
+                    false => format,
+                };
                 let now = host.now().as_secs() as i64;
                 let shown = self.show_date(now, format, host);
                 self.push(shown);
@@ -7100,6 +7130,9 @@ impl Interpreter {
                         host,
                     );
                 }
+                if self.frame_mut().text_rules.octals {
+                    v = octal(&v).unwrap_or(v);
+                }
                 let n = to_number(&v)?;
                 self.push(Value::typed(format_number(-n), Kind::Real));
             }
@@ -7145,6 +7178,15 @@ impl Interpreter {
                                 "Empty is used as a number here, so it counts as 0".to_string(),
                                 host,
                             );
+                        }
+                    }
+                }
+                // VAL-21: what is joined stays as it is.
+                let joins = matches!(op, BinOp::Concat | BinOp::ConcatSpace);
+                if self.frame_mut().text_rules.octals && !joins {
+                    for side in [&mut left, &mut right] {
+                        if let Some(n) = octal(side) {
+                            *side = n;
                         }
                     }
                 }
@@ -7979,7 +8021,17 @@ impl Interpreter {
                         Some(f) => (f.handler.name.clone(), texts(&f.args), f.wants_value),
                         None => (String::new(), Vec::new(), false),
                     };
-                    let args = texts(&args);
+                    let mut args = texts(&args);
+                    // VAL-21: the functions of numbers.
+                    if self.frame_mut().text_rules.octals
+                        && builtins::kind(name) == Some(Kind::Real)
+                    {
+                        for arg in &mut args {
+                            if let Some(n) = octal(arg) {
+                                *arg = n;
+                            }
+                        }
+                    }
                     let number_format = self
                         .frames
                         .last()
@@ -8026,7 +8078,7 @@ impl Interpreter {
         target: Option<ObjId>,
         wants_value: bool,
     ) -> Result<(), XtError> {
-        if self.frames.len() >= MAX_DEPTH {
+        if self.frames.len() >= self.max_depth {
             return Err(XtError::new(format!(
                 "Too many nested handler calls. Is '{}' calling itself forever?",
                 handler.name
@@ -13620,6 +13672,10 @@ impl Interpreter {
             view.set("pictures", Value::from(pictures));
         }
         // CUR-1
+        // WIN-57
+        if let Some(hides) = self.hints.get("hidepalettes") {
+            view.set("hidePalettes", Value::from(hides.as_str()));
+        }
         // TIP-2: only when a script has set it.
         if let Some(delay) = self.hints.get("tooltipdelay") {
             view.set("toolTipDelay", Value::from(delay.as_str()));
@@ -14717,7 +14773,7 @@ impl Interpreter {
         handler: Handler,
         wants_value: bool,
     ) -> Result<(), XtError> {
-        if self.frames.len() >= MAX_DEPTH {
+        if self.frames.len() >= self.max_depth {
             return Err(XtError::new(
                 "Too many nested handler calls. Is do calling itself forever?",
             ));
@@ -18175,6 +18231,13 @@ const IDE_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("backdrop", "none", SettingCheck::Backdrop),
     // TIP-2: milliseconds the mouse rests before a tool tip; 0 for none.
     ("toolTipDelay", "500", SettingCheck::Whole(0, i64::MAX)),
+    // HND-33: OXT's default; how many handlers may wait for each other.
+    ("recursionLimit", "400000", SettingCheck::Whole(0, i64::MAX)),
+    // WIN-57: false on every system, as in OXT-Beyond (2027-01-01). Until a
+    // script sets it, a native Mac app hides its palettes as Macs do.
+    ("hidePalettes", "false", SettingCheck::Boolean),
+    // Kept (WIN-58): whether all the program's windows come forward together.
+    ("raiseWindows", "false", SettingCheck::Boolean),
     // CUR-1: the cursor over a card, for the browse tool.
     ("defaultCursor", "arrow", SettingCheck::Any),
     ("hideBackdrop", "false", SettingCheck::Boolean),
@@ -18441,6 +18504,29 @@ pub struct TextRules {
     /// `wordOffset`, `itemOffset`, and `lineOffset` need the whole piece
     /// to match, not just contain the text.
     pub whole_matches: bool,
+    /// `the convertOctals` (VAL-21): text such as `017` counts in eights.
+    pub octals: bool,
+    /// `the useSystemDate` (DAT-14).
+    pub system_date: bool,
+}
+
+/// VAL-21: a whole number that starts with a zero, as base 8, in the usual
+/// form; `None` for any other text. An 8 or 9 counts as it stands, so `019`
+/// is 17, as OpenXTalk counts it (observed in OXT-Beyond, 2027-01-01).
+pub(crate) fn octal(text: &str) -> Option<String> {
+    let text = text.trim();
+    let (minus, digits) = match text.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", text),
+    };
+    let whole = digits.len() > 1 && digits.starts_with('0');
+    if !whole || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let n = digits.bytes().try_fold(0u64, |n, b| {
+        n.checked_mul(8)?.checked_add(u64::from(b - b'0'))
+    })?;
+    Some(format!("{minus}{n}"))
 }
 
 /// Text as compared: as it is, or folded to lowercase.

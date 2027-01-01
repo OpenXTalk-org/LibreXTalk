@@ -1872,3 +1872,119 @@ put (tD as a property list) is strictly a property list
 put ([1,2] as a propertyList) is strictly a dictionary"#;
     assert_eq!(run(script), ["true true false", "true", "true"]);
 }
+
+#[test]
+fn dat_14_the_use_system_date() {
+    let mut interp = Interpreter::new();
+    let mut host = German::default();
+    let script = r#"on other
+  put the useSystemDate && the date
+end other
+put the useSystemDate && the date
+set the useSystemDate to true
+put the useSystemDate && the date && "/" && the long time
+put the english date && "/" && the long date
+other
+set the useSystemDate to false
+put the date"#;
+    interp.run_source(script, &mut host).unwrap();
+    let wanted = [
+        "false 11/29/26",
+        "true 29.11.26 / 15:05:12",
+        "11/29/26 / Sunday, November 29, 2026",
+        "false 11/29/26",
+        "11/29/26",
+    ];
+    assert_eq!(host.0.out, wanted);
+}
+
+#[test]
+fn dat_9_a_system_date_by_the_hosts_patterns() {
+    use crate::datetime::{by_pattern, SystemForm};
+    let german = |name: &str| {
+        Some(match name {
+            "date.short" => "%d.%m.%y",
+            "date.abbr" => "%a, %#d. %b %Y",
+            "date.long" => "%A, %#d. %B %Y",
+            "time.short" => "%H:%M",
+            "time.long" => "%#I:%M:%S %p",
+            "date.months.abbr" => "Jan.\nFeb.\nMärz",
+            "date.months.long" => "Januar\nFebruar\nMärz",
+            "date.days.abbr" => "So\nMo\nDi\nMi\nDo\nFr\nSa",
+            "date.days.long" => "Sonntag\nMontag\nDienstag\nMittwoch\nDonnerstag\nFreitag\nSamstag",
+            "time.halves" => "AM\nPM",
+            _ => return None,
+        })
+    };
+    // Tuesday, March 2, 2027, 23:04:05 UTC, in a zone an hour ahead.
+    let shown = |form| by_pattern(1_804_028_645, 3600, form, german).unwrap();
+    assert_eq!(shown(SystemForm::ShortDate), "03.03.27");
+    assert_eq!(shown(SystemForm::AbbrevDate), "Mi, 3. März 2027");
+    assert_eq!(shown(SystemForm::LongDate), "Mittwoch, 3. März 2027");
+    assert_eq!(shown(SystemForm::ShortTime), "00:04");
+    assert_eq!(shown(SystemForm::LongTime), "12:04:05 AM");
+    assert_eq!(by_pattern(0, 0, SystemForm::ShortDate, |_| None), None);
+}
+
+#[test]
+fn val_21_the_convert_octals() {
+    // As OXT-Beyond 9.7.1 gave them, 2027-01-01, text made by the script.
+    let out = run(r#"on other pNumber
+  put pNumber + 0
+end other
+put "0" & "17" into tNumber
+put "0" & "19" into tNine
+put tNumber + 0 && the convertOctals
+set the convertOctals to true
+put tNumber + 0 && tNumber * 2 && (tNumber = 15) && (tNumber > 16) && max(tNumber, 3) && tNine + 0 && round(tNumber) && abs(tNumber)
+add tNumber to tTotal
+put tTotal && -tNumber && "-017" + 0 && "017.5" + 0 && "0" + 1 && "08" + 0
+put tNumber && tNumber & "1"
+other tNumber
+set the convertOctals to false
+put tNumber + 0"#);
+    let wanted = [
+        "17 false",
+        "15 30 true false 15 17 15 15",
+        "15 -15 -15 17.5 1 8",
+        "017 0171",
+        "17",
+        "17",
+    ];
+    assert_eq!(out, wanted);
+}
+
+#[test]
+fn hnd_33_the_recursion_limit() {
+    let out = run(r#"on deeper pCount
+  global gDeepest
+  put pCount into gDeepest
+  deeper pCount + 1
+end deeper
+function sumTo n
+  if n is 0 then return 0
+  return n + sumTo(n - 1)
+end sumTo
+global gDeepest
+put the recursionLimit
+set the recursionLimit to 40000
+try
+  deeper 1
+catch e
+  put (gDeepest < 120) && (e contains "calling itself forever")
+end try
+set the recursionLimit to 4000000
+put sumTo(5000)
+set the recursionLimit to 99000000
+try
+  deeper 1
+catch e
+  put gDeepest > 9000
+end try
+try
+  set the recursionLimit to "lots"
+catch e
+  put "no"
+end try"#);
+    assert_eq!(out, ["400000", "true true", "12502500", "true", "no"]);
+}

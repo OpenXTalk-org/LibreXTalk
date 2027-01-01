@@ -2777,3 +2777,32 @@ test("MID-3: MIDI that isn't allowed, or isn't there, says so", async () => {
     assert.match(ui.out[1], want);
   }
 });
+
+test("the system's dates are described for the engine, in the person's own form (DAT-9)", async () => {
+  const { systemDateForms } = await import("./dates.mjs");
+  const us = systemDateForms("en-US");
+  assert.equal(us["date.short"], "%#m/%#d/%y");
+  assert.equal(us["date.abbr"], "%a, %b %#d, %Y");
+  assert.equal(us["date.long"], "%A, %B %#d, %Y");
+  assert.equal(us["time.long"], "%#I:%M:%S %p");
+  assert.equal(us["time.halves"], "AM\nPM");
+  assert.equal(us["date.days.abbr"].split("\n")[0], "Sun");
+  const german = systemDateForms("de-DE");
+  assert.equal(german["date.short"], "%d.%m.%y");
+  assert.equal(german["date.long"], "%A, %#d. %B %Y");
+  assert.equal(german["time.short"], "%H:%M");
+  assert.equal(german["date.months.long"].split("\n")[2], "März");
+  // Western digits and a month by number, whatever the language's own.
+  const japanese = systemDateForms("ja-JP");
+  assert.match(japanese["date.long"], /^%Y年%#m月%#d日/);
+  assert.match(systemDateForms("ar-EG")["date.short"], /%#?d/);
+  // The engine writes them.
+  const { h, ui } = await host({});
+  h.engine.setHostInfo({ ...german, utcOffset: "0" });
+  await h.run(`set the useSystemDate to true
+put "3/2/2027 7:04 PM" into tWhen
+convert tWhen to long system date
+put tWhen
+put the date is the system date`);
+  assert.deepEqual(ui.out, ["Dienstag, 2. März 2027", "true"]);
+});

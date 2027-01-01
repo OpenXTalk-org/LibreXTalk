@@ -201,6 +201,9 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `customPropertySet`, `customPropertySets` | LiveCode and OXT | Named sets of custom properties, and the one in use | built 2026-12-26 (PRP-16) | OXT-Beyond 9.7.1, observed |
 | `behavior` (`parentScript`) | LiveCode 3.5 (`parentScript`, OXT-Beyond's dictionary: "Introduced in 3.5"); a stack as one from 6.7.5; a behavior's behavior from 6.1 | Another object's script acting as the object's own, with `me` the object | built; binary stacks' behaviors not read yet | BHV-1 to BHV-5 |
 | image animation | MC, LC, OXT (patterns from HC) | Appearance | planned | |
+| `penWidth`, `penHeight`, `penFore`, `penBack`, `fillFore`, `fillPat`, `penPat` | SuperCard 1 (`lineSize` HC 1.0), MC, LC, OXT | A line's size and colors, and a shape's | built as synonyms | SYN-9 |
+| `markerColor`, `markerFillColor` | MC, LC, OXT | The colors of a graphic's markers | built as synonyms | SYN-9 |
+| `useSystemDate`, `convertOctals`, `recursionLimit`, `hidePalettes`, `raiseWindows` | MC, LC, OXT | Settings of dates, numbers, call depth, and windows | built (`raiseWindows` only kept) | DAT-14, VAL-21, HND-33, WIN-57, WIN-58 |
 | `layerMode` | LC 5.0 | How the engine keeps an object's picture while it draws | built (kept, changes nothing) | PRT-20 |
 | `antialiased` | LC 2.7 | Whether a graphic's edges are smooth | built | GRC-34 |
 | `toolTipDelay` | MC, LC, OXT | How long the mouse rests before a tool tip | built | TIP-2 |

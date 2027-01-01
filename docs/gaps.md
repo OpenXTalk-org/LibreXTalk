@@ -47,7 +47,8 @@ The sections are in the order suggested for building: first what stacks are like
 | `dragSpeed`, `typingRate`, `syncRate`, `lookAndFeel`, `pattern` | kept, but nothing uses them |
 | `mouseRelease` | sent only for list fields |
 | `play pause`, `play resume`, `play step` | for a videoClip that `play` started |
-| dates with `system` | the English form, not the system's |
+| dates with `system` | in `xt`, the English form, not the system's |
+| `raiseWindows` | kept, but nothing uses it |
 | Clicks sent by script in a field | the text clicked is estimated for proportional fonts |
 | Browser parts | `go back`, `go forward`, and pages from other sites can't be reached in a web page |
 
@@ -57,8 +58,9 @@ Another 30 or so entries say `status: partial` for small reasons: `grep -l "^sta
 
 Of 390 names on the engine's list, about 110 have a dictionary entry already and work on some kind of object. About 280 have none. By group:
 
-- **Worth building for imported stacks:** `magnify`, `penWidth`, `penHeight`, `penBack`, `mnemonic`, `hidePalettes`, `raiseWindows`, `recursionLimit`, `convertOctals`, `useSystemDate`, `wideMargins`, `metadata`.
-- **Of EPS objects, which are never coming:** `boundingBox`, `xOffset`, `yOffset`, `xScale`, `yScale`, `scaleIndependently`. **On the list, but not in OXT's Dictionary:** `markerColor`, `markerFillColor` (a marker uses the `borderColor` and `hiliteColor`).
+- **Worth building for imported stacks:** `magnify`, a palette to edit an image pixel by pixel.
+- **Of EPS objects, which are never coming:** `boundingBox`, `xOffset`, `yOffset`, `xScale`, `yScale`, `scaleIndependently`.
+- **SuperTalk's** `fillBack`, the second color of a fill's pattern.
 - **Image animation and paint settings:** `constantMask`, `multiEffect`, `textArrows`.
 - **Sound:** `beepDuration`, `beepLoudness`, `beepPitch`, `beepSound`, `soundChannel`, `leftBalance`, `rightBalance`, `audioPan`.
 - **Status menus and icons:** `iconMenu`, `statusIcon`, `statusIconMenu`, `statusIconToolTip`.

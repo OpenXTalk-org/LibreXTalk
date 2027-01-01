@@ -3,8 +3,8 @@ name: foreColor
 type: property
 layer: object model
 status: built
-synonyms: foregroundColor, textColor, foreColour, foregroundColour, textColour, firstColor
-rules: CLR-1 to CLR-5, PRP-8, THM-1, THM-2, CLR-23
+synonyms: foregroundColor, textColor, foreColour, foregroundColour, textColour, firstColor, penFore
+rules: CLR-1 to CLR-5, PRP-8, THM-1, THM-2, CLR-23, SYN-9
 compat: LiveCode
 platforms: all
 ---

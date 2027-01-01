@@ -693,6 +693,17 @@ pub fn canonical_prop(key: &str) -> String {
     let american = key.replace("colour", "color");
     let canonical = match american.as_str() {
         "foregroundcolor" | "textcolor" => "forecolor",
+        // SYN-9: SuperTalk's names for a line's and a shape's colors, and
+        // OpenXTalk's for an object's pen and a graphic's markers, as
+        // OXT-Beyond maps them (2027-01-01). The penBack, which does nothing
+        // there, is the borderColor, as its Dictionary explains it
+        // (maintainer: a synonym, not a stub).
+        "penfore" | "pencolor" => "forecolor",
+        "penback" | "markerfillcolor" => "bordercolor",
+        "fillfore" | "brushcolor" => "backcolor",
+        "markercolor" => "hilitecolor",
+        "penpat" | "penpattern" => "forepattern",
+        "penwidth" | "penheight" => "linesize",
         // BTN-21: HyperCard's name, and MetaCard's.
         "labelwidth" => "titlewidth",
         // PRP-14: OpenXTalk's dictionary gives userProperties as a synonym.
@@ -702,7 +713,7 @@ pub fn canonical_prop(key: &str) -> String {
         "backgroundcolor" => "backcolor",
         // PAT-1: OpenXTalk's names for the patterns.
         "foregroundpattern" | "textpattern" | "thumbpattern" => "forepattern",
-        "backgroundpattern" | "fillpat" => "backpattern",
+        "backgroundpattern" | "fillpat" | "brushpattern" => "backpattern",
         "markerpattern" | "thirdpattern" => "hilitepattern",
         // CLR-7: OpenXTalk's names for the pixels, the ordinals included.
         "foregroundpixel" | "firstpixel" => "forepixel",

@@ -5312,3 +5312,26 @@ catch e
 end try"#);
     assert_eq!(out, ["500", "0", "no"]);
 }
+
+#[test]
+fn syn_9_supertalks_pens_and_fills() {
+    let out = run(r#"create graphic "G"
+set the penWidth of graphic "G" to 5
+put the lineSize of graphic "G" && the penHeight of graphic "G"
+set the penFore of graphic "G" to "red"
+set the penBack of graphic "G" to "blue"
+set the fillFore of graphic "G" to "green"
+put the foreColor of graphic "G" && the borderColor of graphic "G" && the backColor of graphic "G"
+set the markerColor of graphic "G" to "yellow"
+set the markerFillColor of graphic "G" to "pink"
+put the hiliteColor of graphic "G" && the penBack of graphic "G"
+set the penWidth to 3
+put the lineSize && the penHeight
+set the penFore to "red"
+set the fillFore to "blue"
+put the penColor && the brushColor"#);
+    assert_eq!(
+        out,
+        ["5 5", "red blue green", "yellow pink", "3 3", "red blue"]
+    );
+}
