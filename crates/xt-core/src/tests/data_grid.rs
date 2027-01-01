@@ -182,3 +182,16 @@ put the result && the dgText of g"#,
     ];
     assert_eq!(out, expected);
 }
+
+// A row's script asks which of its steps is under the pointer.
+#[test]
+fn win_59_control_at_loc_names_a_part_inside_a_grid() {
+    let out = grid(
+        r#"send "ResetList" to g
+put field 1 of the dgDataControlOfLine[2] of g into tText
+put the long id of field 1 of the dgDataControlOfLine[2] of g into f
+put controlAtLoc(the loc of f) into c
+put word 1 to 2 of c && the name of c && text of c"#,
+    );
+    assert_eq!(out.last().unwrap(), "control id field \"Name\" r2");
+}
