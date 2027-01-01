@@ -5929,7 +5929,7 @@ impl World {
 
     /// Is this object in a stack that came from HyperCard, or in a substack
     /// of one, as its icons are?
-    fn is_from_hypercard(&self, id: ObjId) -> bool {
+    pub(crate) fn is_from_hypercard(&self, id: ObjId) -> bool {
         let stack = self.stack_of(id);
         let main = stack.and_then(|s| self.get(s)).and_then(|s| s.parent);
         [stack, main]

@@ -503,6 +503,9 @@ command xtPictureAsIcon pPicture, pButton, pId
   if tId is empty then
     put pId into tId
     if tId is empty then put the short id of pPicture into tId
+    -- Only a stack from HyperCard holds a number below 0 (IMG-25); another
+    -- gets it without the sign, as one saved for OpenXTalk does (OXT-38).
+    if tId is an integer and tId < 0 and not the HCAddressing of tMain then put abs(tId) into tId
     if tId is not an integer or (tId >= 0 and tId <= 1000) or xtImageIdUsed(tId, tMain) then
       put 200001 into tId
       repeat while xtImageIdUsed(tId, tMain)

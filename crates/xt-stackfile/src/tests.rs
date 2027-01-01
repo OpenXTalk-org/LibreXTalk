@@ -3196,27 +3196,52 @@ fn oxt_38_an_image_numbered_below_0_gets_a_number_openxtalk_has() {
     };
     let image = |id| node("image", id, vec![("name", "I")], vec![]);
     let button = |id, icon| node("button", id, vec![("icon", icon)], vec![]);
-    let buttons = vec![button(3, "-16491"), button(4, "128"), button(5, "-9")];
-    let icons = node("card", 130, vec![], vec![image(-16491), image(128)]);
-    let sub = node("stack", 2, vec![("name", "Icons")], vec![icons]);
-    let card = node("card", 2, vec![], buttons);
+    let all = ["-16491", "128", "-9", "-2000", "-4000", "4000", "-5"];
+    let buttons = all.iter().zip(3..).map(|(icon, id)| button(id, icon));
+    let icons = [-16491, 128, -2000, 2000, -4000, -5].map(image).to_vec();
+    let sub = vec![node("card", 130, vec![], icons)];
+    let sub = node("stack", 2, vec![("name", "Icons")], sub);
+    let card = node("card", 2, vec![], buttons.collect());
     let stack = node("stack", 1, vec![("name", "Jam")], vec![card, sub]);
     let (written, notes) = crate::oxt_write::write_stack(&stack, 7000).unwrap();
-    assert!(
-        notes.iter().any(|n| n.ends_with(": -16491 is 131")),
-        "{notes:?}"
-    );
+    // Without its sign, but where that number is an image's (2000), is an
+    // icon some button wants (4000), or is one of OpenXTalk's own (5).
+    let note = ": -16491 is 16491, -4000 is 16492, -2000 is 16493, -5 is 16494";
+    assert!(notes.iter().any(|n| n.ends_with(note)), "{notes:?}");
     let read = decode(&written).unwrap();
-    let icon = |n: usize| {
-        let button = &read.children[0].children[n];
+    let icon = |button: &PartNode| {
         let icon = button.props.iter().find(|(k, _)| k == "icon");
         icon.map(|(_, v)| v.text().to_string()).unwrap_or_default()
     };
-    // One it doesn't hold stays as it is.
-    assert_eq!([icon(0), icon(1), icon(2)], ["131", "128", "-9"]);
+    let found: Vec<String> = read.children[0].children.iter().map(icon).collect();
+    // One the stack doesn't hold (-9) stays as it is.
+    assert_eq!(
+        found,
+        ["16491", "128", "-9", "16493", "16492", "4000", "16494"]
+    );
     let sub = read.children.iter().find(|c| c.kind == "stack").unwrap();
     let ids: Vec<i64> = sub.children[0].children.iter().map(|i| i.id).collect();
-    assert_eq!(ids, [131, 128]);
+    assert_eq!(ids, [16491, 128, 16493, 2000, 16492, 16494]);
+
+    // A HyperCard stack's icons leave the numbers of OpenXTalk's cursors,
+    // brushes, and patterns; another stack's image there is one of those.
+    let of = |hypercard: &'static str, id: i64, want: &'static str| {
+        let card = node("card", 9, vec![], vec![button(3, want), image(id)]);
+        let props = vec![("hcaddressing", hypercard)];
+        let stack = node("stack", 1, props, vec![card]);
+        let (written, _) = crate::oxt_write::write_stack(&stack, 7000).unwrap();
+        let read = decode(&written).unwrap();
+        let parts = &read.children[0].children;
+        (icon(&parts[0]), parts[1].id)
+    };
+    assert_eq!(of("true", 2, "2"), ("1002".into(), 1002));
+    assert_eq!(of("true", 128, "128"), ("1128".into(), 1128));
+    assert_eq!(of("true", 238, "238"), ("1238".into(), 1238));
+    assert_eq!(of("true", 766, "766"), ("766".into(), 766));
+    assert_eq!(of("false", 128, "128"), ("128".into(), 128));
+    // HCI-4: an alert it doesn't hold is OpenXTalk's own picture.
+    assert_eq!(of("true", 766, "1"), ("997".into(), 766));
+    assert_eq!(of("false", 766, "1"), ("1".into(), 766));
 }
 
 #[test]

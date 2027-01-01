@@ -14365,6 +14365,20 @@ impl Interpreter {
         if names.contains(&name.as_str()) {
             return Some(Value::from(name));
         }
+        // CUR-5: HyperCard's four cursors had numbers too, apart from its
+        // icons' numbers. Here both are image ids, and in a stack from
+        // HyperCard an image numbered so is an icon, such as an alert's.
+        if self.world.is_from_hypercard(card) {
+            let known = [
+                ("1", "ibeam"),
+                ("2", "cross"),
+                ("3", "plus"),
+                ("4", "watch"),
+            ];
+            if let Some((_, known)) = known.iter().find(|(n, _)| *n == name) {
+                return Some(Value::from(*known));
+            }
+        }
         let number: i64 = match name.as_str() {
             "busy" => 16 + self.busy_turn,
             _ => name.parse().ok()?,
@@ -14760,8 +14774,14 @@ impl Interpreter {
             for prop in crate::objects::ICONS {
                 let n = self.world.get_prop(id, prop)?;
                 let n = n.trim().parse::<i64>().ok().filter(|n| *n != 0);
+                // HCI-4: a HyperCard stack's 1 is the note alert, unless it
+                // has an icon 1 itself; another stack's image 1 is a cursor.
+                let system = n.and_then(crate::pictures::system_icon);
+                let system = system.filter(|_| self.world.is_from_hypercard(id));
+                let image = n.and_then(|n| self.image_by_id(id, n));
+                let image = image.filter(|i| system.is_none() || self.world.is_from_hypercard(*i));
                 // An image in a stack first, then a picture pack's (ICN-2).
-                let src = n.and_then(|n| match self.image_by_id(id, n) {
+                let src = system.or(n).and_then(|n| match image {
                     Some(image) => {
                         let own = self.image_picture(image)?;
                         // In the button's colors, not the image's (TWO-1).

@@ -4284,6 +4284,117 @@ hypercard\t8538\tMagnify\t<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\"
 hypercard\t2002\tBill\t<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\" viewBox=\"0 0 32 32\"><path d=\"M0 0h3v3z\"/></svg>";
 
 #[test]
+fn ide_30_an_icon_numbered_below_0_is_renumbered_only_outside_hypercard_stacks() {
+    // IMG-25: an ordinary stack can't hold the number, so there it loses
+    // its sign.
+    let out = run("create stack \"Jam\"\n\
+         set the HCAddressing of stack \"Jam\" to true\n\
+         create button \"B\"\n\
+         create image \"P\"\n\
+         set the svgXML of image \"P\" to \"<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/>\"\n\
+         set the id of image \"P\" to -3970\n\
+         put the long id of image \"P\" into p\n\
+         create stack \"New\"\n\
+         create button \"B\"\n\
+         create stack \"Old\"\n\
+         set the HCAddressing of stack \"Old\" to true\n\
+         create button \"B\"\n\
+         repeat for each item s in \"New,Old\"\n\
+         xtPictureAsIcon p, the long id of button \"B\" of stack s\n\
+         put the icon of button \"B\" of stack s && the id of image 1 of card 1 of stack \"Resources\" of stack s\n\
+         end repeat");
+    assert_eq!(out, ["3970 3970", "-3970 -3970"]);
+}
+
+#[test]
+fn cur_5_hypercards_cursor_numbers_are_not_its_icons() {
+    let cursor = |hypercard: bool| {
+        let mut interp = Interpreter::new();
+        let script = format!(
+            "set the HCAddressing of this stack to {hypercard}\n\
+             create image \"Alert\"\n\
+             set the svgXML of image \"Alert\" to \"<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/>\"\n\
+             set the id of image \"Alert\" to 4\n\
+             put the id of image \"Alert\"\n\
+             lock cursor\n\
+             set the cursor to 4"
+        );
+        let mut host = Capture::default();
+        interp.run_source(&script, &mut host).unwrap();
+        assert_eq!(host.out, ["4"]);
+        let view = interp.view().unwrap();
+        crate::json::to_json(&view, crate::json::Layout::Minified, None)
+    };
+    assert!(cursor(true).contains("\"cursor\":\"watch\""));
+    assert!(!cursor(false).contains("\"cursor\":\"watch\""));
+}
+
+#[test]
+fn hci_4_the_systems_alert_icons_are_metacards_pictures() {
+    let metacard = include_str!("../../../../web/pictures/metacard.tsv");
+    let of = |number: &str| {
+        let line = metacard.lines().find(|l| l.starts_with(number)).unwrap();
+        line.split('\t').nth(3).unwrap()
+    };
+    let (note, caution) = (of("icon\t997\t"), of("icon\t995\t"));
+    // The pictures a view has, in a stack from HyperCard or not, with more
+    // lines of script first.
+    let view = |hypercard: bool, more: &str| {
+        let mut interp = Interpreter::new();
+        interp.add_pictures(metacard).unwrap();
+        let script = format!(
+            "set the HCAddressing of this stack to {hypercard}\n{more}\n\
+             create button \"A\"\nset the icon of it to 1\n\
+             create button \"B\"\nset the icon of it to 2\n\
+             put the icon of button \"A\" && there is an image id 1"
+        );
+        let mut host = Capture::default();
+        interp.run_source(&script, &mut host).unwrap();
+        // Scripts see the number they know, and there is no image.
+        assert_eq!(host.out, ["1 false"]);
+        let view = interp.view().unwrap();
+        crate::json::to_json(&view, crate::json::Layout::Minified, None)
+    };
+    let shown = view(true, "");
+    assert!(shown.contains(note) && shown.contains(caution));
+    let shown = view(false, "");
+    assert!(!shown.contains(note) && !shown.contains(caution));
+
+    let node = |kind: &str, id: i64, props: &[(&str, &str)], children| crate::PartNode {
+        kind: kind.to_string(),
+        id,
+        props: props
+            .iter()
+            .map(|(k, v)| (k.to_string(), Value::from(*v)))
+            .collect(),
+        children,
+        ..crate::PartNode::default()
+    };
+    // They aren't missing, and an icon of the stack's own wins.
+    let buttons = vec![
+        node("button", 3, &[("icon", "1")], vec![]),
+        node("button", 4, &[("icon", "777")], vec![]),
+    ];
+    let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/>";
+    let mine = node("image", 1, &[("svgxml", svg)], vec![]);
+    let icons = node("card", 5, &[], vec![mine]);
+    let icons = node("stack", 2, &[("name", "Icons")], vec![icons]);
+    let card = node("card", 2, &[], buttons);
+    let mut tree = node("stack", 1, &[("hcaddressing", "true")], vec![card]);
+    let missing = crate::pictures::missing_icons_note(&tree).unwrap();
+    assert!(missing.ends_with(": 777"), "{missing}");
+    tree.children.push(icons);
+    let mut interp = Interpreter::new();
+    interp.add_pictures(metacard).unwrap();
+    let stack = interp.import_stack(&tree).unwrap();
+    let go = format!("go {stack}");
+    interp.run_source(&go, &mut Capture::default()).unwrap();
+    let view = interp.view().unwrap();
+    let shown = crate::json::to_json(&view, crate::json::Layout::Minified, None);
+    assert!(shown.contains("data:image/svg+xml") && !shown.contains(note));
+}
+
+#[test]
 fn hci_2_a_hypercard_stack_gets_the_built_in_icons_it_uses() {
     let node = |kind: &str, id: i64, props: &[(&str, &str)]| crate::PartNode {
         kind: kind.to_string(),

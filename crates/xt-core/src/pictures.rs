@@ -36,6 +36,18 @@ pub(crate) struct Picture {
     pub spot: String,
 }
 
+/// HCI-4 (maintainer, 2027-01-01): the Mac system's note and caution alerts,
+/// icons 1 and 2, are MetaCard's 997 and 995 (ICN-2), which OpenXTalk has
+/// under the same numbers. In a stack from HyperCard a button's icon keeps
+/// its number, and this is the picture it means, if the stack has none.
+pub fn system_icon(number: i64) -> Option<i64> {
+    match number {
+        1 => Some(997),
+        2 => Some(995),
+        _ => None,
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Pictures(HashMap<(PictureKind, i64), Picture>);
 
@@ -210,7 +222,7 @@ fn images_held(node: &PartNode, out: &mut HashSet<i64>) {
 fn missing_icons(used: &BTreeSet<i64>, held: &HashSet<i64>) -> Option<String> {
     let missing: Vec<String> = used
         .iter()
-        .filter(|n| !held.contains(n))
+        .filter(|n| !held.contains(n) && system_icon(**n).is_none())
         .map(i64::to_string)
         .collect();
     (!missing.is_empty()).then(|| {
