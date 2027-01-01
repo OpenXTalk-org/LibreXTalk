@@ -235,6 +235,8 @@ on mouseUp
 end mouseUp
 ```
 
+If a note is left hanging, [`midiPanic`](../dictionary/midiPanic.command.md) silences everything. It makes a good Stop button.
+
 To hear one, name a handler when you open the port; it is sent each message as it comes:
 
 ```xtalk norun

@@ -364,6 +364,10 @@ pub enum Op {
     PlayStop,
     /// Set the lockScreen (SCR-1).
     LockScreen(bool),
+    /// Pop the rect the next effect plays in, and lock the screen (VFX-16).
+    LockScreenIn,
+    /// Pop an object whose rect it is instead (VFX-17).
+    LockScreenFor,
     /// `lock` or `unlock` messages, moves, and the like (LCK-1 to LCK-9).
     Lock(String, bool),
     /// Pop a pattern and a text or array; push what of it matches (`true`)
@@ -537,6 +541,7 @@ pub enum Op {
     /// Pop the target, the arguments, and the message; send it if anything
     /// handles it, and put `handled` or `unhandled` in `it` (DSP-1).
     Dispatch {
+        function: bool,
         args: usize,
     },
     /// Pop a stack reference; add it to or remove it from the libraries
@@ -618,7 +623,8 @@ pub enum Op {
     /// Pop the new text, the old text, and the text; push the text with
     /// every old replaced, ignoring case (TXT-1).
     Replace,
-    /// Pop a text and store its lines or items as a list in `pieces` (TXT-2).
+    /// Pop a text, store its lines or items as a list in `pieces` (TXT-2),
+    /// and push what ends the sorted text, which `SortJoin` pops (TXT-10).
     SortSplit {
         kind: ChunkKind,
         pieces: String,
@@ -1276,6 +1282,7 @@ impl Compiler {
                 self.emit(Op::SetPropKey(prop.clone()));
             }
             StmtKind::Dispatch {
+                function,
                 message,
                 target,
                 args,
@@ -1292,7 +1299,10 @@ impl Compiler {
                         self.emit(Op::Push(String::new()));
                     }
                 }
-                self.emit(Op::Dispatch { args: args.len() });
+                self.emit(Op::Dispatch {
+                    function: *function,
+                    args: args.len(),
+                });
             }
             StmtKind::Relayer {
                 control,
@@ -1827,6 +1837,14 @@ impl Compiler {
             }
             StmtKind::Lock { what, on } => {
                 self.emit(Op::Lock(what.clone(), *on));
+            }
+            StmtKind::LockScreenFor(target) => {
+                self.obj_spec(target);
+                self.emit(Op::LockScreenFor);
+            }
+            StmtKind::LockScreenIn(rect) => {
+                self.expr(rect);
+                self.emit(Op::LockScreenIn);
             }
             StmtKind::LockScreen(on, effect) => {
                 self.emit(Op::LockScreen(*on));

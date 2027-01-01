@@ -208,6 +208,73 @@ put "ready"`);
   assert.ok(await page.eval(`window.kept.every((el) => el.isConnected)`), "only the button was drawn");
 });
 
+test("a group that moves keeps its element and everything in it (BKD-10)", { skip }, async () => {
+  const page = await pageWith(`create group "G"
+set the lockLoc of group "G" to true
+set the rect of group "G" to 20,60,220,200
+create button "In" in group "G"
+set the rect of button "In" to 30,80,110,104
+create button "Go"
+set the rect of button "Go" to 240,80,300,104
+set the script of button "Go" to "on mouseUp" & return & "send change to me in 300 milliseconds" & return & "end mouseUp" & return & "on change" & return & "set the topLeft of group 1 to 50,100" & return & "end change"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const at = (name) => page.eval(`(({ x, y }) => [x, y])(document.querySelector('[data-name="${name}"]').getBoundingClientRect())`);
+  const [x, y] = await at("In");
+  await page.click('[data-name="Go"]');
+  await new Promise((r) => setTimeout(r, 120));
+  await page.eval(`window.kept = ["G", "In", "Go"].map((n) => document.querySelector('[data-name="' + n + '"]')); 0`);
+  await page.waitFor(`document.querySelector('[data-name="In"]').getBoundingClientRect().x === ${x + 30}`, { what: "the move" });
+  assert.deepEqual(await at("In"), [x + 30, y + 40]);
+  assert.ok(await page.eval(`window.kept.every((el) => el.isConnected)`));
+});
+
+test("a group scrolls by script without a scrollbar, and by the wheel with one 0 wide (SCL-4, SCL-5)", { skip }, async () => {
+  const page = await pageWith(`create group "G"
+set the lockLoc of group "G" to true
+set the rect of group "G" to 20,60,220,160
+create button "Low" in group "G"
+set the rect of button "Low" to 30,70,210,324
+create button "B"
+set the rect of button "B" to 240,80,300,104
+set the script of button "B" to "on mouseUp" & return & "set the vScroll of group 1 to 50" & return & "end mouseUp"
+create button "C"
+set the rect of button "C" to 240,120,300,144
+set the script of button "C" to "on mouseUp" & return & "set the scrollbarWidth of group 1 to 0" & return & "end mouseUp"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const top = `document.querySelector('[data-name="G"]').scrollTop`;
+  await page.click('[data-name="B"]');
+  await page.waitFor(`${top} === 50`, { what: "the script's scroll" });
+  await page.click('[data-name="C"]');
+  await page.waitFor(`getComputedStyle(document.querySelector('[data-name="G"]')).overflowY === "scroll"`, { what: "a group the wheel scrolls" });
+  const [width, inner] = await page.eval(`(({ offsetWidth, clientWidth }) => [offsetWidth, clientWidth])(document.querySelector('[data-name="G"]'))`);
+  assert.equal(width, inner, "no bar takes room");
+  const at = await page.eval(`(({ x, y }) => [x + 100, y + 50])(document.querySelector('[data-name="G"]').getBoundingClientRect())`);
+  await page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at[0], y: at[1], deltaX: 0, deltaY: 40 });
+  await page.waitFor(`${top} > 50`, { what: "the wheel's scroll" });
+});
+
+test("an effect in a rect moves only that part of the card (VFX-16)", { skip }, async () => {
+  const page = await pageWith(`create button "In"
+set the rect of button "In" to 40,80,120,104
+create button "Out"
+set the rect of button "Out" to 240,80,300,104
+set the script of button "Out" to "on mouseUp" & return & "lock screen for visual effect in rect 20,60,200,160" & return & "set the label of button 1 to 42" & return & "unlock screen with visual effect push left very slow" & return & "end mouseUp"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const card = await page.eval(`(({ x, y }) => [x, y])(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`);
+  await page.click('[data-name="Out"]');
+  await page.waitFor(`!!document.querySelector(".xt-effect-rect")`, { what: "the effect" });
+  const stage = await page.eval(`(({ x, y, width, height }) => [x, y, width, height])(document.querySelector(".xt-effect-rect").getBoundingClientRect())`);
+  assert.deepEqual(stage, [card[0] + 20, card[1] + 60, 180, 100]);
+  // The card itself stands still, and is as it should be at the end.
+  assert.equal(await page.eval(`document.querySelector(".xt-top .xt-card").getAnimations().length`), 0);
+  assert.equal(await page.eval(`document.querySelectorAll(".xt-effect-rect > div").length`), 2);
+  await page.waitFor(`!document.querySelector(".xt-effect-rect")`, { what: "its end", timeout: 8000 });
+  assert.ok(await page.eval(`document.querySelector('[data-ref][data-name="In"]').textContent.includes("42")`));
+});
+
 test("a font from a font file is drawn, measured, and let go of (FNT-9)", { skip }, async () => {
   const data = Buffer.from(testFont("Test Runes")).toString("base64");
   const page = await pageWith(`create field "F"
@@ -1726,6 +1793,28 @@ set the script of button "B" to "on mouseDown; put down; end mouseDown" & return
   await waitForMessage(page, "dblup");
   const said = JSON.parse(await page.eval(`JSON.stringify(window.xtUi.puts)`));
   assert.deepEqual(said.slice(-4), ["down", "up", "dbldown", "dblup"]);
+});
+
+test("the doubleClickDelta says how near the second click must be", { skip }, async () => {
+  // EVT-30
+  const page = await pageWith(`
+create button "B"
+set the rect of button "B" to "20,20,120,50"
+set the script of button "B" to "on mouseUp; put up; end mouseUp" & return & "on mouseDoubleUp; put dblup; end mouseDoubleUp"
+`);
+  const b = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-button").getBoundingClientRect())`));
+  const twice = async (apart) => {
+    for (const n of [0, 1]) {
+      await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: b.x + 30 + n * apart, y: b.y + 10, button: "left", clickCount: 1 });
+      await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: b.x + 30 + n * apart, y: b.y + 10, button: "left", clickCount: 1 });
+    }
+  };
+  const said = (count) => page.waitFor(`window.xtUi.puts.length >= ${count} && JSON.stringify(window.xtUi.puts)`, { what: `${count} messages` });
+  await twice(20); // farther than 4 pixels
+  await said(2);
+  await page.eval(`new Promise((done) => setTimeout(done, 600))`);
+  await twice(3);
+  assert.deepEqual(JSON.parse(await said(4)), ["up", "up", "up", "dblup"]);
 });
 
 test("the button tool draws a new button", { skip }, async () => {

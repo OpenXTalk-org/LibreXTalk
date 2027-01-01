@@ -330,4 +330,5 @@ It is placed before the script's next statement, so a script's own `set the rect
 - WIN-56 (2026-12-26, same source): `the liveResizing` is kept and changes nothing, as in OXT.
 - **WIN-57 (2027-01-01):** `the hidePalettes` (false): palettes hidden while another program is in front; until it is set, the Mac app hides them as before; false keeps them over other programs.
 - **WIN-58 (2027-01-01):** `the raiseWindows` is kept and does nothing yet.
+- **WIN-59 (2027-01-01):** `controlAtLoc` names a part inside a scripted kind, as a step in a grid's row, `control id <n>`, since those have no number (PRT-2); OXT counts them.
 - WIN-39 (2026-12-17): `controlAtLoc(point)` and `controlAtScreenLoc(point)` give `control <n>` (n among all the card's controls in layer order, groups included) for the topmost, innermost control there, empty where none, as OXT-Beyond answers; `controlAtScreenLoc` looks through the open windows front to back and adds `of stack "<name>"` when the window isn't the current stack (OXT's Dictionary gives no stack; a reference that works is kept). `globalLoc` and `localLoc` turn window points into screen points and back, by the current stack's rect.

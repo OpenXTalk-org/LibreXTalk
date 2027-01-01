@@ -29,6 +29,12 @@ Observed 2026-12-11.
 - **`1 + 2 as a string` converts only the 2,** so the result is still a real. That matches OXT's dictionary, but it surprises anyone reading it as `(1 + 2) as a string`.
 - **`empty as a number` is 0,** while `empty as a boolean` is an error.
 
+## Sorting (TXT-10)
+
+Observed 2027-01-01.
+
+- **A last return and a last comma are treated differently.** `sort lines` leaves the return after the last line at the end, while `sort items of "b,a,"` gives `,a,b`: the empty item is sorted to the front. A cleaner rule would keep both at the end.
+
 ## Existence (OBJ-45)
 
 Observed 2026-12-11.

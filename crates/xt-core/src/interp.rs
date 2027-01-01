@@ -1834,7 +1834,9 @@ pub struct Interpreter {
     /// its stand-ins' `OnSave` handlers returned, by object.
     stand_in_states: Option<(ObjId, HashMap<ObjId, Value>)>,
     /// `the lockScreen` (SCR-1): released when the script finishes.
-    lock_screen: bool,
+    /// How many locks of the screen wait for their unlock (LCK-4): a handler
+    /// that locks and unlocks leaves its caller's lock on.
+    lock_screen: u32,
     /// Files opened with `open file`, in the order opened (STR-1).
     files: Vec<OpenFile>,
     /// `the defaultFolder` once a script has set it (FLD-1); until then,
@@ -1973,6 +1975,9 @@ pub struct Interpreter {
     /// A visual effect waiting for the next card change (VFX-2), and the
     /// last one to draw, numbered so a backend draws each once (VFX-3).
     pending_effect: Option<String>,
+    /// VFX-16: the rect of the card the next effect plays in, and the last.
+    effect_rect: Option<String>,
+    transition_rect: Option<String>,
     /// The cards visited (HIS-1), kept as each card change happens, with
     /// HyperCard's `recent card` (PSH-4).
     history: History,
@@ -2109,7 +2114,7 @@ impl Interpreter {
             wanted_stack: None,
             reverting: None,
             stand_in_states: None,
-            lock_screen: false,
+            lock_screen: 0,
             busy_turn: 0,
             files: Vec::new(),
             default_folder: None,
@@ -2166,6 +2171,8 @@ impl Interpreter {
             selection_seq: 0,
             found: None,
             pending_effect: None,
+            effect_rect: None,
+            transition_rect: None,
             history: History::default(),
             error_locker: None,
             in_error_dialog: false,
@@ -2929,7 +2936,7 @@ impl Interpreter {
                     let v = self.hints.get("logmessage").cloned();
                     self.push(v.unwrap_or_else(|| "log".to_string()));
                 }
-                "lockscreen" => self.push(bool_text(self.lock_screen)),
+                "lockscreen" => self.push(bool_text(self.lock_screen > 0)),
                 "lockmessages" => self.push(bool_text(self.lock_messages)),
                 "lockmoves" | "lockrecent" | "lockmenus" | "lockcolormap" | "lockclipboard"
                 | "lockerrordialogs" => {
@@ -3885,7 +3892,7 @@ impl Interpreter {
                     };
                     if name == "lockscreen" {
                         // LCK-3: as `lock screen` and `unlock screen`.
-                        self.lock_screen = on;
+                        self.screen_lock(on);
                     } else {
                         self.set_lock(&name["lock".len()..], on, host)?;
                     }
@@ -5125,11 +5132,25 @@ impl Interpreter {
             }
             Op::SortSplit { kind, pieces } => {
                 let text = self.pop()?;
-                let list: Vec<Value> = chunk::pieces(&text, kind, self.delims())
+                let mut list: Vec<Value> = chunk::pieces(&text, kind, self.delims())
                     .into_iter()
                     .map(Value::from)
                     .collect();
+                // TXT-10, as OXT-Beyond sorts: the delimiter after the last
+                // line stays there, so a script can go on adding lines; the
+                // empty item after a last comma is sorted like any other.
+                let delimiter = self.delims().of(kind).unwrap_or("\n").to_string();
+                let ended = !delimiter.is_empty() && text.ends_with(&delimiter);
+                if ended && kind == ChunkKind::Item {
+                    list.push(Value::default());
+                }
                 self.write_var(&pieces, Array::from_list(list));
+                let end = if ended && kind == ChunkKind::Line {
+                    delimiter
+                } else {
+                    String::new()
+                };
+                self.push(end);
             }
             Op::SortKey { keys } => {
                 let key = self.pop()?;
@@ -5164,7 +5185,8 @@ impl Interpreter {
                 let sorted =
                     sort_pieces(items, &sort_keys, by, descending, case, self.century_cutoff)?;
                 let delimiter = self.delims().of(kind).unwrap_or("\n").to_string();
-                self.push(sorted.join(&delimiter));
+                let end = self.pop()?;
+                self.push(sorted.join(&delimiter) + &end);
             }
             Op::IsType { check, negate } => {
                 let value = self.pop_value()?;
@@ -6237,6 +6259,8 @@ impl Interpreter {
                         self.fit_fullscreen(id, host)?;
                     }
                     self.stack_resized(id, old)?;
+                } else if let Some(image) = self.icon_by_name(id, &name, value.text()) {
+                    self.world.set_prop_value(id, &name, Value::from(image))?;
                 } else {
                     self.world.set_prop_value(id, &name, value)?;
                 }
@@ -6557,14 +6581,18 @@ impl Interpreter {
                     }
                 }
             }
-            Op::Dispatch { args } => {
+            Op::Dispatch { function, args } => {
                 let text = self.pop()?;
                 let mut values = Vec::with_capacity(args);
                 for _ in 0..args {
                     values.push(self.pop_value()?);
                 }
                 values.reverse();
-                let message = self.pop()?;
+                let mut message = self.pop()?;
+                // DSP-3: what it returns is in `the result`.
+                if function {
+                    message = function_key(&message);
+                }
                 let id = if text.is_empty() {
                     self.frames
                         .last()
@@ -7007,7 +7035,26 @@ impl Interpreter {
                 };
                 host.beep(times);
             }
-            Op::LockScreen(on) => self.lock_screen = on,
+            Op::LockScreen(on) => self.screen_lock(on),
+            // VFX-16: the effect at the unlock plays in this rect only.
+            Op::LockScreenIn => {
+                let rect = self.pop()?;
+                let rect = rect.trim();
+                let sides = crate::objects::parse_rect(rect).ok_or_else(|| {
+                    XtError::new(format!("\"{rect}\" isn't a rect: left,top,right,bottom"))
+                })?;
+                self.screen_lock(true);
+                self.effect_rect = Some(sides.map(|n| n.to_string()).join(","));
+            }
+            Op::LockScreenFor => {
+                let text = self.pop()?;
+                let id = self.world.lookup_ref(&text)?;
+                self.screen_lock(true);
+                let kind = self.world.get(id).map(|o| o.kind);
+                if !matches!(kind, Some(ObjKind::Stack | ObjKind::Card)) {
+                    self.effect_rect = self.world.get_prop(id, "rect").ok();
+                }
+            }
             Op::Lock(what, on) => {
                 self.set_lock(&what, on, host)?;
             }
@@ -10342,6 +10389,13 @@ impl Interpreter {
                 .collect()
         };
         let (closing, opening) = (only_in(&left, &entered), only_in(&entered, &left));
+        // EVT-29: closeControl, preOpenControl, and openControl, for groups.
+        let left_groups = before.map(|old| self.group_messages(old, "closeControl", new_card));
+        let pre_groups =
+            self.group_messages(new_card, "preOpenControl", before.unwrap_or(new_card));
+        let open_groups = self.group_messages(new_card, "openControl", before.unwrap_or(new_card));
+        let starts = opens && std::mem::take(&mut self.starting_up);
+        let is_background = |id: &ObjId| self.kind_is_background(*id);
         let mut messages = String::new();
         let mut add = |name: &str, card: ObjId, background: Option<i64>| {
             let reference = self.world.ref_string(card).unwrap_or_default();
@@ -10349,7 +10403,14 @@ impl Interpreter {
             messages.push_str(&format!("{name}\t{reference}\t{background}\n"));
         };
         if let Some(old) = before {
+            let groups = left_groups.unwrap_or_default();
+            for (_, group) in groups.iter().filter(|(top, _)| !is_background(top)) {
+                add("closeControl", *group, None);
+            }
             add("closeCard", old, None);
+            for (_, group) in groups.iter().filter(|(top, _)| is_background(top)) {
+                add("closeControl", *group, None);
+            }
             for id in closing {
                 add("closeBackground", old, Some(id));
             }
@@ -10358,7 +10419,7 @@ impl Interpreter {
             add(SWITCH, new_card, None);
         }
         // STU-1: the program's first stack hears `startup` first.
-        if opens && std::mem::take(&mut self.starting_up) {
+        if starts {
             add("startup", new_card, None);
         }
         for prefix in ["preOpen", "open"] {
@@ -10368,9 +10429,78 @@ impl Interpreter {
             for id in &opening {
                 add(&format!("{prefix}Background"), new_card, Some(*id));
             }
+            let groups = if prefix == "preOpen" {
+                &pre_groups
+            } else {
+                &open_groups
+            };
+            for (_, group) in groups.iter().filter(|(top, _)| is_background(top)) {
+                add(&format!("{prefix}Control"), *group, None);
+            }
             add(&format!("{prefix}Card"), new_card, None);
+            for (_, group) in groups.iter().filter(|(top, _)| !is_background(top)) {
+                add(&format!("{prefix}Control"), *group, None);
+            }
         }
         Ok(messages)
+    }
+
+    /// EVT-29: the groups of a card that hear `message` as it opens or
+    /// closes, each with the group of the card it is in: front to back, a
+    /// group before those in it. A background only when it isn't on `other`,
+    /// the card left or gone to, if that is another. A message goes up the
+    /// message path, so a group in one that handles it gets its own only if
+    /// it is a scripted part, which has to hear it to work.
+    fn group_messages(&self, card: ObjId, message: &str, other: ObjId) -> Vec<(ObjId, ObjId)> {
+        let shared = match other == card {
+            true => Vec::new(),
+            false => self.world.backgrounds(other),
+        };
+        let key = message.to_lowercase();
+        let mut out = Vec::new();
+        let groups = |id: ObjId| -> Vec<ObjId> {
+            let children = self.world.get(id).map(|o| o.children.as_slice());
+            let children = children.unwrap_or_default().iter().rev().copied();
+            children
+                .filter(|c| {
+                    let kind = self.world.get(*c).map(|o| o.kind);
+                    kind.is_some_and(crate::objects::is_group)
+                })
+                .collect()
+        };
+        // What is still to look at: a group, and whether one it is in
+        // handles the message.
+        for top in groups(card) {
+            if shared.contains(&top) {
+                continue;
+            }
+            let mut todo = vec![(top, false)];
+            while let Some((group, handled)) = todo.pop() {
+                let Some(object) = self.world.get(group) else {
+                    continue;
+                };
+                let own = object.handlers.contains_key(&key)
+                    || self.definition_handler(group, &key, 1).is_some();
+                let hears = match handled {
+                    true => own && object.part.is_some(),
+                    // By the card, the stack, or a library; not by a
+                    // background, which hears of itself.
+                    false => {
+                        let found = || self.find_handler(group, message, None);
+                        let elsewhere = |owner: Option<ObjId>| {
+                            !owner.is_some_and(|o| self.kind_is_background(o))
+                        };
+                        own || (group == top && found().is_some_and(|(o, _)| elsewhere(o)))
+                    }
+                };
+                if hears {
+                    out.push((top, group));
+                }
+                let inside = groups(group).into_iter().rev();
+                todo.extend(inside.map(|g| (g, handled || own)));
+            }
+        }
+        out
     }
 
     // ----- host calls that finish now or later (HST-1 to HST-3) -------------
@@ -11471,6 +11601,17 @@ impl Interpreter {
     pub fn drag_delta(&self) -> u32 {
         let set = self.hints.get("dragdelta").and_then(|n| n.parse().ok());
         set.unwrap_or(4)
+    }
+
+    /// `the doubleClickInterval` and `the doubleClickDelta` (EVT-30): the
+    /// milliseconds and the pixels between two clicks that make one
+    /// double-click.
+    pub fn double_click(&self) -> (u32, u32) {
+        let set = |name: &str| self.hints.get(name).and_then(|n| n.parse().ok());
+        (
+            set("doubleclickinterval").unwrap_or(500),
+            set("doubleclickdelta").unwrap_or(4),
+        )
     }
 
     /// A drag from inside a stack is over another object now, or over none
@@ -12662,7 +12803,12 @@ impl Interpreter {
                 let Some(id) = hit else {
                     return Ok(Some(Value::default()));
                 };
-                let mut found = format!("control {}", self.world.layer_of(id));
+                // WIN-59: what a scripted kind is made of has no number
+                // (PRT-2), as the steps of a grid's row: its id names it.
+                let mut found = match self.world.layer_of(id) {
+                    0 => format!("control id {}", self.world.get(id).map_or(0, |o| o.id)),
+                    layer => format!("control {layer}"),
+                };
                 if Some(stack) != current {
                     let name = self.world.get_prop(stack, "name").unwrap_or_default();
                     found.push_str(&format!(" of stack \"{name}\""));
@@ -13575,7 +13721,25 @@ impl Interpreter {
             let id = vec![Value::from(id.to_string())];
             let _ = self.send_message_args(card, "closeBackground", id, true);
         }
+        // EVT-29: a background's groups after the card, the others before.
+        let (back, front): (Vec<_>, Vec<_>) = self
+            .group_messages(card, "closeControl", card)
+            .into_iter()
+            .rev()
+            .partition(|(top, _)| self.kind_is_background(*top));
+        for (_, group) in back {
+            let _ = self.send_message(group, "closeControl", true);
+        }
         let _ = self.send_message(card, "closeCard", true);
+        for (_, group) in front {
+            let _ = self.send_message(group, "closeControl", true);
+        }
+    }
+
+    fn kind_is_background(&self, id: ObjId) -> bool {
+        self.world
+            .get(id)
+            .is_some_and(|o| o.kind == ObjKind::Background)
     }
 
     /// Whether a property of an object is true; false when it can't be read.
@@ -13783,11 +13947,14 @@ impl Interpreter {
         view.set("selectionSeq", Value::from(self.selection_seq.to_string()));
         // `lock screen` (SCR-1): a backend that draws while a script waits
         // leaves the screen as it was until this is false again.
-        view.set("lockScreen", Value::from(bool_text(self.lock_screen)));
+        view.set("lockScreen", Value::from(bool_text(self.lock_screen > 0)));
         // The last visual effect, for the backend to draw once (VFX-3).
         if let Some((effect, n)) = &self.transition {
             view.set("transition", Value::from(effect.as_str()));
             view.set("transitionSeq", Value::from(n.to_string()));
+            if let Some(rect) = &self.transition_rect {
+                view.set("transitionRect", Value::from(rect.as_str()));
+            }
         }
         Ok(Value::from(view))
     }
@@ -14284,6 +14451,23 @@ impl Interpreter {
             .find_map(|stack| self.world.find_by_id(ObjKind::Image, n, Some(stack)))
     }
 
+    /// BTN-25: an icon given by an image's name is that image's id, and 0
+    /// when there is none, as OXT-Beyond keeps it. `None` if this isn't an
+    /// icon set by a name.
+    fn icon_by_name(&self, button: ObjId, prop: &str, value: &str) -> Option<String> {
+        let name = value.trim();
+        let by_name = !name.is_empty() && name.parse::<f64>().is_err();
+        let is_icon =
+            crate::objects::ICONS.contains(&crate::objects::canonical_prop(prop).as_str());
+        let is_button = || self.world.get(button).map(|o| o.kind) == Some(ObjKind::Button);
+        if !by_name || !is_icon || !is_button() {
+            return None;
+        }
+        let image = self.image_by_name(button, name);
+        let id = image.and_then(|i| self.world.get(i)).map_or(0, |o| o.id);
+        Some(id.to_string())
+    }
+
     /// The first image of this name, looked for in the same order (IMG-8).
     fn image_by_name(&self, owner: ObjId, name: &str) -> Option<ObjId> {
         fn within(world: &World, holder: ObjId, name: &str) -> Option<ObjId> {
@@ -14542,15 +14726,7 @@ impl Interpreter {
         // A button's icons (ICN-1): each one's picture, found by image id.
         if obj.kind == ObjKind::Button {
             let mut icons = Array::new();
-            for prop in [
-                "icon",
-                "armedicon",
-                "hiliteicon",
-                "disabledicon",
-                "visitedicon",
-                // BTN-9: shown while the pointer is over it.
-                "hovericon",
-            ] {
+            for prop in crate::objects::ICONS {
                 let n = self.world.get_prop(id, prop)?;
                 let n = n.trim().parse::<i64>().ok().filter(|n| *n > 0);
                 // An image in a stack first, then a picture pack's (ICN-2).
@@ -15177,6 +15353,7 @@ impl Interpreter {
     fn show_effect(&mut self, effect: String) {
         let n = self.transition.as_ref().map_or(0, |(_, n)| n + 1);
         self.transition = Some((effect, n));
+        self.transition_rect = self.effect_rect.take();
     }
 
     /// `the userLevel` that counts (ULV-2): as set, but never above what
@@ -16397,8 +16574,20 @@ impl Interpreter {
         }
     }
 
+    /// `lock screen` and `unlock screen` (SCR-1, LCK-4). The first lock
+    /// forgets the rect of an effect that was never played (VFX-16).
+    fn screen_lock(&mut self, on: bool) {
+        if on && self.lock_screen == 0 {
+            self.effect_rect = None;
+        }
+        self.lock_screen = match on {
+            true => self.lock_screen.saturating_add(1),
+            false => self.lock_screen.saturating_sub(1),
+        };
+    }
+
     fn drop_locks(&mut self) {
-        self.lock_screen = false;
+        self.lock_screen = 0;
         self.lock_messages = false;
         for lock in ["lockmoves", "lockrecent", "lockmenus", "lockerrordialogs"] {
             self.hints.remove(lock);
@@ -18326,6 +18515,15 @@ const IDE_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("toolTipDelay", "500", SettingCheck::Whole(0, i64::MAX)),
     // HND-33: OXT's default; how many handlers may wait for each other.
     ("recursionLimit", "400000", SettingCheck::Whole(0, i64::MAX)),
+    // KEY-16: whether the arrow keys go from card to card.
+    ("navigationArrows", "true", SettingCheck::Boolean),
+    // EVT-30: how soon and how near a second click makes a double-click.
+    ("doubleClickInterval", "500", SettingCheck::Whole(0, 65535)),
+    ("doubleClickDelta", "4", SettingCheck::Whole(0, 32767)),
+    // SET-8: taken and kept for scripts that set them, with no effect yet
+    // (macOS itself no longer uses types and creators).
+    ("hideConsoleWindows", "false", SettingCheck::Boolean),
+    ("fileType", "", SettingCheck::Any),
     // WIN-57: false on every system, as in OXT-Beyond (2027-01-01). Until a
     // script sets it, a native Mac app hides its palettes as Macs do.
     ("hidePalettes", "false", SettingCheck::Boolean),
@@ -18753,6 +18951,10 @@ impl Default for NumberFormat {
 impl NumberFormat {
     /// Read a pattern such as `0.00`, `#.##`, or `000`.
     pub fn parse(pattern: &str) -> Result<Self, XtError> {
+        // `set the numberFormat to default`, as real stacks write it.
+        if pattern.eq_ignore_ascii_case("default") {
+            return Ok(Self::default());
+        }
         let bad = || {
             XtError::new(format!(
                 "\"{pattern}\" isn't a number format. Use zeros and # signs, as in 0.00 or 0.######"

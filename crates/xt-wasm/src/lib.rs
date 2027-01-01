@@ -921,6 +921,7 @@ impl Engine {
                 let offered = self.interp.drag_offered();
                 let (text, image) = self.interp.drag_looks();
                 // DRG-11: null unless a script set one.
+                let (interval, near) = self.interp.double_click();
                 let cursor = self.interp.drag_cursor().map_or("null".to_string(), |c| {
                     xt_core::json::to_json(&c, xt_core::json::Layout::Minified, None)
                 });
@@ -936,6 +937,8 @@ impl Engine {
                             ("image", Json::from(image.as_str())),
                             ("cursor", Json::Raw(cursor)),
                             ("delta", Json::Raw(self.interp.drag_delta().to_string())),
+                            // EVT-30: read with `state` at each press.
+                            ("doubleClick", Json::Raw(format!("[{interval},{near}]"))),
                         ]),
                     )),
                 )

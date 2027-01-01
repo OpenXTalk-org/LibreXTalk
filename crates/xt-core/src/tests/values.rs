@@ -1050,6 +1050,12 @@ put 2 / 3
 }
 
 #[test]
+fn the_number_format_can_go_back_to_its_default() {
+    let script = "set the numberFormat to \"0.00\"\nput 1 / 4\nset the numberFormat to default\nput 1 / 8\nput the numberFormat";
+    assert_eq!(run(script), vec!["0.25", "0.125", "0.##########"]);
+}
+
+#[test]
 fn a_bad_number_format_is_an_error() {
     let err = run_err("set the numberFormat to \"abc\"");
     assert!(
@@ -1987,4 +1993,43 @@ catch e
   put "no"
 end try"#);
     assert_eq!(out, ["400000", "true true", "12502500", "true", "no"]);
+}
+
+// As OXT-Beyond does (run 2027-01-01).
+#[test]
+fn txt_10_a_sorted_list_keeps_its_last_return() {
+    let out = run(
+        "repeat for each word w in \"b/a/ b/a// /b/a b/a b//a/ / b/\"
+  put w into v
+  replace \"/\" with return in v
+  put v into d
+  sort lines of v
+  sort lines of d descending by char 1 of each
+  replace return with \"/\" in v
+  replace return with \"/\" in d
+  put v && d
+end repeat
+repeat for each word w in \"b,a, b,a,, ,b,a b, , b,,\"
+  sort items of w
+  put w
+end repeat",
+    );
+    assert_eq!(
+        out,
+        [
+            "a/b/ b/a/",
+            "/a/b/ b/a//",
+            "/a/b b/a/",
+            "a/b b/a",
+            "/a/b/ b/a//",
+            "/ /",
+            "b/ b/",
+            ",a,b",
+            ",,a,b",
+            ",a,b",
+            ",b",
+            ",",
+            ",,b",
+        ]
+    );
 }

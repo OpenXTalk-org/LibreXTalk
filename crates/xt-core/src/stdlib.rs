@@ -31,6 +31,9 @@ use crate::parser::parse_script;
 /// (PRT-12).
 pub const PARTS: &str = include_str!("stdlib/parts.xt");
 
+/// The data grid (DGR-1): a part too, but no kind word of the language.
+const DATA_GRID: &str = include_str!("stdlib/datagrid.xt");
+
 /// The library's modules: a name and its xTalk source.
 pub const MODULES: &[(&str, &str)] = &[
     ("system", include_str!("stdlib/system.xt")),
@@ -53,12 +56,13 @@ pub const MODULES: &[(&str, &str)] = &[
     ("externals", include_str!("stdlib/externals.xt")),
     ("xml", include_str!("stdlib/xml.xt")),
     ("parts", PARTS),
+    ("datagrid", DATA_GRID),
 ];
 
 /// The modules that hold part definitions. `kinds()` reads only these:
 /// the parser asks for the kinds' property names while it reads any
 /// module (EXP-7), so reading every module here would wait on itself.
-const PART_MODULES: &[(&str, &str)] = &[("parts", PARTS)];
+const PART_MODULES: &[(&str, &str)] = &[("parts", PARTS), ("datagrid", DATA_GRID)];
 
 /// Compile every module into one table of trusted handlers, by lowercase
 /// name. A later module's handler replaces an earlier one's.

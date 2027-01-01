@@ -3617,7 +3617,8 @@ impl Parser {
             // `dispatch [function] "msg" [to obj] [with a, b]` (DSP-1)
             "dispatch" => {
                 self.pos += 1;
-                if self.is_word("function") || self.is_word("command") {
+                let function = self.is_word("function");
+                if function || self.is_word("command") {
                     self.pos += 1;
                 }
                 let message = self.parse_expr()?;
@@ -3639,6 +3640,7 @@ impl Parser {
                     }
                 }
                 Ok(StmtKind::Dispatch {
+                    function,
                     message,
                     target,
                     args,
@@ -4009,10 +4011,19 @@ impl Parser {
             "lock" | "unlock" if self.is_word_at(1, "screen") => {
                 self.pos += 2;
                 // `lock screen for visual effect [in rect r]`: LiveCode's
-                // way to ready an effect on part of the screen; read and
-                // set aside (VFX-5).
+                // way to ready an effect (VFX-5), on that part of the card
+                // (VFX-16).
                 if word == "lock" && self.is_word("for") {
-                    self.rest_of_line_words();
+                    while !self.is_line_end() && !self.is_word("in") {
+                        self.pos += 1;
+                    }
+                    if self.is_word("in") {
+                        self.pos += 1;
+                        if self.is_word("rect") || self.is_word("rectangle") {
+                            self.pos += 1;
+                        }
+                        return Ok(StmtKind::LockScreenIn(self.parse_value_list()?));
+                    }
                 }
                 let effect = if word == "unlock" {
                     self.with_visual_effect()?
@@ -4321,17 +4332,26 @@ impl Parser {
                         },
                     ]));
                 }
-                // `show me with visual effect dissolve`: read and set aside
-                // for now; the object shows or hides at once (VFX-4).
-                if self.is_word("with") {
-                    self.rest_of_line_words();
-                }
+                // `show me with visual effect dissolve` (VFX-4, VFX-17): as
+                // locking the screen for an effect in the object's rect,
+                // changing it, and unlocking.
+                let effect = self.with_visual_effect()?;
                 let shown = if word == "show" { "true" } else { "false" };
-                Ok(StmtKind::SetObjProp {
+                let change = StmtKind::SetObjProp {
                     prop: "visible".to_string(),
-                    target,
+                    target: target.clone(),
                     value: Expr::Literal(shown.to_string()),
-                })
+                };
+                if effect.is_none() {
+                    return Ok(change);
+                }
+                let line = self.current_line();
+                let steps = [
+                    StmtKind::LockScreenFor(target),
+                    change,
+                    StmtKind::LockScreen(false, effect),
+                ];
+                Ok(StmtKind::Seq(steps.map(|kind| Stmt { line, kind }).into()))
             }
             "throw" => {
                 self.pos += 1;

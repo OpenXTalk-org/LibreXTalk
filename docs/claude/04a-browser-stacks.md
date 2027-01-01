@@ -124,6 +124,8 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
   A bare word is a variable only if the script uses it earlier, so typos stay syntax errors.
   **Effects in variables after `with` (VFX-13, 2026-12-24):** `unlock screen with theEffect` and `go next with it`, without `visual effect`; OXT-Beyond 9.7.1 compiles the first (checked with check_code, 2026-12-24) but not the second (2026-12-26).
   **The effect goes before `go` (VFX-14, maintainer, 2026-12-26):** `visual effect "push left" fast`, then `go next card`, is the form to write, as in HyperTalk, MetaCard, LiveCode, and OXT; `go ... with visual effect ...` is our own, and OXT-Beyond 9.7.1 doesn't compile it (error 396).
+  **An effect in part of a card (VFX-15 to VFX-17, 2027-01-01, maintainer: a general gap to fill):** `lock screen for visual effect in rect <rect>`, then `unlock screen with visual effect`, moves only that rect (VFX-16); `hide` and `show` with an effect play where the object is (VFX-17); of two names together the last counts (VFX-15).
+  LCK-4 (2027-01-01, observed in OXT-Beyond): screen locks are counted, so a handler's own unlock doesn't end its caller's.
   It is still read, so stacks that use it run, but the Tour and the examples don't use it; names are quoted there, since OXT with explicitVariables refuses them bare (error 118).
   In a stack with HyperCard's addressing, a variable among an effect's words is its value too, as HyperCard reads words (`unlock screen with wipe whichWay`); OXT doesn't compile that ("not a visual name", error 448), so other stacks don't either.
   This made the last five `unlock screen` lines in HC Stuff compile (37 of 1,891 scripts fail now).

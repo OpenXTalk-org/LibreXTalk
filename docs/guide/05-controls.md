@@ -269,6 +269,16 @@ false
 1
 ```
 
+To slide or wipe just one part of a card, as when turning the page of a calendar, lock the screen for an effect in its rect, make the change, and unlock with the effect:
+
+```xtalk
+create field "Month"
+put "January" into field "Month"
+lock screen for visual effect in rect the rect of field "Month"
+put "February" into field "Month"
+unlock screen with visual effect "push left" fast
+```
+
 ## Pictures and sounds: kept in the stack, or linked
 
 An image, an audioClip, or a videoClip is either embedded, its file kept in the stack, or linked to a file or a web address by its [`filename`](../dictionary/filename.property.md). An embedded one goes wherever the stack goes; a linked one keeps the stack small, but needs its file. Setting the `filename` removes what was embedded.

@@ -12,12 +12,14 @@ use crate::{
 mod behaviors;
 mod colors;
 mod completion;
+mod data_grid;
 mod debugger;
 mod edit;
 mod files;
 mod font_files;
 mod functions;
 mod gaps_objects;
+mod group_messages;
 mod kept_views;
 mod language;
 mod locks;

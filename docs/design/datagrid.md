@@ -1,6 +1,6 @@
 # DataGrid stand-in (design draft)
 
-Status: draft, 2027-01-01. The maintainer asked for another look at a full stand-in for DataGrid 2; this would replace the decision of 2026-12-10 to import a grid's data only (GRD-1), which stays as the fallback.
+Status: forms built (steps 1 and 2), tables not yet, 2027-01-01. The maintainer asked for another look at a full stand-in for DataGrid 2; this would replace the decision of 2026-12-10 to import a grid's data only (GRD-1), which stays as the fallback.
 
 **Sources.** LiveCode's published documentation (docs.livecode.com, "Data Grid"; lessons.livecode.com, "DataGrid"), what a grid does when it runs in OXT-Beyond, and the maintainer's own sample stacks, whose template scripts the maintainer allowed to be read. Never the library's own scripts (`revDataGridLibrary`). The sample templates hold some of LiveCode's default template text: they are run, never copied.
 
@@ -58,6 +58,14 @@ The maintainer's "My MIDI Data Grid", a step sequencer, in several generations: 
 - **Scrolling** should move one layer: a group's `vScroll`, not its `top`, which changes the rect of every part in it.
 - **Goal** (maintainer, 2027-01-01): faster than the original at drawing and scrolling, measured with the same stack in OXT-Beyond.
 - `cache controls` (a copy for each record) is the wrong way here: it is kept as a setting, and only the rows in view have copies.
+
+### Step 2, built and measured (2027-01-01)
+
+- The Drum Grid opens with its scripts unchanged, shows its measures, adds, deletes, duplicates, and flips them with the slide in the grid's rect only, and its steps are set by clicking and by dragging, tied notes joined. Three other generations of the sequencer work too, past their check for "macOS 10.9 or higher", which tests one character of the version and refuses 15.8.5.
+- In the page, from the click to the drawn change: a flip 80 to 115 ms, of which the engine takes under 1 and the drawing about 20; a step of scrolling draws in 6 to 8 ms, at worst 58 for the whole frame.
+- Not compared yet: OXT-Beyond while it draws. Hidden, it sets `dgVScroll` 20 times in 3.4 ms.
+
+Observed in OXT-Beyond, in a copy of the stack: rows are as high as the template (262), not the `row height` setting (220); choosing a line from a script scrolls to it and sends no `selectionChanged`; `dgText` of a form is a line a record, its keys sorted, `dgText[true]` with the keys first; the grid's scrollbar is drawn above the controls in front of it.
 
 ## 5. To watch in OXT-Beyond
 

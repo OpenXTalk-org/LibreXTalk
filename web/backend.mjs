@@ -646,14 +646,27 @@ function describePart(part, originLeft, originTop) {
       if (free.includes(true) || isTrue(props.clipstorect) || (props.boundingrect && !isTrue(props.locklocation))) d.style.overflow = "clip";
       // SCL-3: a group with a scrollbar scrolls what is in it, and is put
       // back where it was after a redraw, as a field is.
-      if (isTrue(props.vscrollbar) || isTrue(props.hscrollbar)) {
+      // SCL-4: with a scrollbarWidth of 0 it scrolls, by the wheel too, with
+      // no bar to see, whether or not it has one.
+      const unseen = props.scrollbarwidth !== undefined && Number(props.scrollbarwidth) === 0;
+      if (isTrue(props.vscrollbar) || isTrue(props.hscrollbar) || unseen) {
         d.scrolls = true;
         d.scroll = part.scroll && `${free[0] ? 0 : scrollX},${free[1] ? 0 : scrollY},${scrollCount}`;
         d.free = free.includes(true) ? { x: free[0] ? scrollX : null, y: free[1] ? scrollY : null } : null;
         Object.assign(d.style, {
-          overflowY: isTrue(props.vscrollbar) ? "scroll" : "hidden",
-          overflowX: isTrue(props.hscrollbar) ? "scroll" : "hidden",
+          overflowY: isTrue(props.vscrollbar) || unseen ? "scroll" : "hidden",
+          overflowX: isTrue(props.hscrollbar) || unseen ? "scroll" : "hidden",
         });
+        // A scrollbarWidth of its own, as a field's.
+        d.scrollbarWidth = props.scrollbarwidth === undefined ? 0 : Number(props.scrollbarwidth) || 0;
+        d.noBars = unseen;
+        if (d.noBars) d.style.scrollbarWidth = "none";
+      } else if (scrollCount && !free.includes(true)) {
+        // SCL-5: with no scrollbar a script can scroll it all the same.
+        d.scrolls = true;
+        d.scroll = part.scroll;
+        d.free = null;
+        d.style.overflow = "hidden";
       }
       break;
     }
@@ -3054,6 +3067,32 @@ function partText(part, typed = false) {
 /** The kinds of part that can be drawn again alone, beside a field. */
 const ALONE = new Set(["button", "field", "graphic", "image", "scrollbar"]);
 
+/** A group's own properties as text, without what is in it. */
+const groupTexts = new WeakMap();
+function groupText(part) {
+  let text = groupTexts.get(part);
+  if (text === undefined) groupTexts.set(part, (text = JSON.stringify({ ...part, parts: undefined })));
+  return text;
+}
+
+/**
+ * How a part is drawn, as text, apart from where it is and what is in it:
+ * the same text means that its element can stay (BKD-10). Places inside a
+ * group are from the group's corner, so moving a group changes nothing in it.
+ */
+function drawnText(d) {
+  const { source, children, box, visible, scroll, ...rest } = d;
+  return JSON.stringify(rest);
+}
+
+/** Put a part's element where it is now, shown or not, as it is. */
+function movePart(el, d) {
+  Object.assign(el.style, { left: `${d.box.left}px`, top: `${d.box.top}px`, width: `${d.box.width}px`, height: `${d.box.height}px` });
+  el.hidden = !d.visible;
+  if (d.source) sources.set(el, d.source);
+  if (d.scrolls) el.xtScroll = d.scroll;
+}
+
 /**
  * Draw only the parts that changed, when nothing else has (WIN-43,
  * maintainer 2026-12-22: palette buttons that show a border while the
@@ -3075,14 +3114,22 @@ function drawnBeside(container, last, now, events) {
   // text.
   const split = (view) => {
     const parts = new Map();
+    const groups = new Set();
     const rest = JSON.stringify(view, (name, value) => {
       // Where the person moved the typed field's selection (SEL-2).
       if (name === "selection" && ref) return undefined;
-      if (!value?.ref || !value.props || !ALONE.has(value.kind)) return value;
+      if (!value?.ref || !value.props) return value;
+      // BKD-10: a group by itself, and then what is in it.
+      if (value.kind === "group" && value.parts) {
+        groups.add(value.ref);
+        parts.set(value.ref, groupText(value));
+        return { part: value.ref, parts: value.parts };
+      }
+      if (!ALONE.has(value.kind)) return value;
       parts.set(value.ref, value.ref === ref ? partText(value, true) : partText(value));
       return { part: value.ref };
     });
-    return { rest, parts };
+    return { rest, parts, groups };
   };
   const [a, b] = [split(last.view), split(now.view)];
   if (a.rest !== b.rest || a.parts.get(ref) !== b.parts.get(ref)) return false;
@@ -3092,11 +3139,11 @@ function drawnBeside(container, last, now, events) {
   const selected = (json) => /"selected":(true|"true")/.test(json ?? "");
   for (const r of changed) if (selected(a.parts.get(r)) || selected(b.parts.get(r))) return false;
   const found = [];
+  const moved = [];
   // Outside typing (WIN-43): not the part being pressed, which the full
   // redraw finds again; not a part with handles of its own (GRC-6,
   // GRD-7), drawn beside it; and in a window being edited, only a part
   // that works as in Browse there (EDM-3), as a palette's buttons do.
-  if (!ref && pressing && changed.has(pressing.ref)) return false;
   // In groups too (BKD-8), whose parts are drawn inside them; but not where
   // Tab stops once in the group (GRP-8), which is set for all its parts.
   const within = (parts) => parts.flatMap((d) => (d.children && !d.tabGroup && d.traversal !== false ? [d, ...within(d.children)] : [d]));
@@ -3107,10 +3154,26 @@ function drawnBeside(container, last, now, events) {
       elements.set(el.dataset.ref, el);
     }
   }
+  // How those in a group that changed were drawn until now.
+  const before = new Map();
+  if ([...changed].some((r) => b.groups.has(r))) {
+    for (const w of describeWindows(last.view)) for (const d of within(w.parts)) if (changed.has(d.ref)) before.set(d.ref, d);
+  }
   for (const w of describeWindows(now.view)) {
     for (const d of within(w.parts)) {
       if (d.ref === ref && d.text !== el.value) return false;
       if (!changed.delete(d.ref)) continue;
+      const was = before.get(d.ref);
+      if (was && elements.has(d.ref) && !d.scriptColors && !d.effects && drawnText(was) === drawnText(d)) {
+        const sized = was.box.width !== d.box.width || was.box.height !== d.box.height;
+        if (d.kind === "group" || (!sized && was.scroll === d.scroll)) {
+          moved.push([elements.get(d.ref), d]);
+          continue;
+        }
+      }
+      // Anything else new about a group is drawn with its card.
+      if (d.kind === "group") return false;
+      if (!ref && pressing?.ref === d.ref) return false;
       if (!ref) {
         if ((w.editing || w.creating || w.painting) && !d.browse) return false;
         if (d.editPoints || d.gradients || /"editmode":"[a-z]/i.test(b.parts.get(d.ref) ?? "")) return false;
@@ -3123,6 +3186,7 @@ function drawnBeside(container, last, now, events) {
   }
   // Something not on a card, such as a menu in a menubar.
   if (changed.size) return false;
+  for (const [el, d] of moved) movePart(el, d);
   for (const [old, d] of found) {
     const drawn = build(doc, d, events);
     drawn.inert = old.inert;
@@ -3147,6 +3211,8 @@ function drawnBeside(container, last, now, events) {
     if (drawn.classList.contains("xt-field") || drawn.classList.contains("xt-scrolls")) placeScroll(drawn, events);
     for (const inner of drawn.querySelectorAll?.(".xt-field, .xt-scrolls") ?? []) placeScroll(inner, events);
   }
+  // Once everything in it has its place.
+  for (const [el, d] of moved) if (d.scrolls) placeScroll(el, events);
   return true;
 }
 
@@ -3259,10 +3325,13 @@ export function renderScreen(container, view, events) {
     }
   }
   // Each window's card as it was, for a visual effect (VFX-3).
+  // Copying a card takes a while, so only when there is an effect to play.
   const before = new Map();
-  for (const frame of container.querySelectorAll(".xt-window")) {
+  const effectSeq = view?.transitionSeq === undefined ? null : String(view.transitionSeq);
+  const hasEffect = effectSeq !== null && effectSeq !== shownEffect;
+  for (const frame of hasEffect ? container.querySelectorAll(".xt-window") : []) {
     const card = frame.querySelector(".xt-card");
-    if (card && frame.dataset.ref) before.set(frame.dataset.ref, card.cloneNode(true));
+    if (card && frame.dataset.ref) before.set(frame.dataset.ref, copyOfCard(card));
   }
   // At Browsing (user level 1) the person can't type into fields; scripts
   // still can (ULV-4).
@@ -3285,17 +3354,18 @@ export function renderScreen(container, view, events) {
       again?.focus();
       if (again && selection && "setSelectionRange" in again) again.setSelectionRange(...selection);
     }
+    // What scrolls first, so an effect shows it in its place.
+    for (const field of screen.querySelectorAll(".xt-field, .xt-scrolls")) placeScroll(field, events);
     // A visual effect from the engine: draw it once (VFX-3).
-    const effectSeq = view?.transitionSeq === undefined ? null : String(view.transitionSeq);
-    if (effectSeq !== null && effectSeq !== shownEffect) {
+    if (hasEffect) {
       shownEffect = effectSeq;
       // On the page's first drawing there is no old card, so nothing runs.
       const frame = screen.querySelector(".xt-window.xt-top");
       const old = frame && before.get(frame.dataset.ref);
       const card = frame?.querySelector(".xt-card");
-      if (old && card) playEffects(String(view.transition), old, card);
+      if (old && card && view.transitionRect) playInRect(String(view.transition), old, card, view.transitionRect);
+      else if (old && card) playEffects(String(view.transition), old, card);
     }
-    for (const field of screen.querySelectorAll(".xt-field, .xt-scrolls")) placeScroll(field, events);
     if (completing && doc.activeElement?.dataset?.ref !== completing.ref) closeChoices();
     // After any effect has started, so its animation is seen and players
     // and browsers wait for it (PRT-11).
@@ -3398,6 +3468,61 @@ const SPEED_MS = { "very slow": 1600, slow: 1000, normal: 600, fast: 300, "very 
  * card, or on an image in its place: black, white, gray, or the card
  * inverted.
  */
+/** How far what scrolls in a copied card is scrolled, which copying loses. */
+const copiedScrolls = new WeakMap();
+
+function copyOfCard(card) {
+  const copy = card.cloneNode(true);
+  const scrolled = [];
+  const copies = copy.querySelectorAll(".xt-field, .xt-scrolls");
+  for (const [i, el] of card.querySelectorAll(".xt-field, .xt-scrolls").entries()) {
+    if (el.scrollLeft || el.scrollTop) scrolled.push([copies[i], el.scrollLeft, el.scrollTop]);
+  }
+  copiedScrolls.set(copy, scrolled);
+  return copy;
+}
+
+/** Once the copy is in the page: what isn't can't scroll. */
+function scrollCopy(copy) {
+  for (const [el, left, top] of copiedScrolls.get(copy) ?? []) Object.assign(el, { scrollLeft: left, scrollTop: top });
+}
+
+/**
+ * An effect in a rect of the card (VFX-16): two boxes of that size, over the
+ * card, each show their part of a copy of it, the old and the new, and the
+ * effect plays between the boxes as it does between whole cards.
+ */
+async function playInRect(effects, old, card, rect) {
+  const r = parseRect(rect);
+  const doc = card.ownerDocument;
+  const copy = copyOfCard(card);
+  const stage = doc.createElement("div");
+  stage.className = "xt-effect-rect";
+  const size = { position: "absolute", width: `${r.width}px`, height: `${r.height}px` };
+  Object.assign(stage.style, size, { left: "0", top: "0", overflow: "clip", pointerEvents: "none", zIndex: "1", zoom: card.style.zoom });
+  const [from, to] = [old, copy].map((shown) => {
+    const box = doc.createElement("div");
+    Object.assign(box.style, size, { left: "0", top: "0", overflow: "clip", background: getComputedStyle(card).backgroundColor });
+    Object.assign(shown.style, { position: "absolute", left: `${-r.left}px`, top: `${-r.top}px`, margin: "0", zoom: "" });
+    for (const el of [shown, ...shown.querySelectorAll("[data-ref]")]) el.removeAttribute("data-ref");
+    box.append(shown);
+    stage.append(box);
+    return box;
+  });
+  card.parentElement.append(stage);
+  for (const shown of [old, copy]) scrollCopy(shown);
+  // To its place, whatever the card's scale.
+  const scale = Number(card.dataset.scale) || 1;
+  const [on, at] = [card.getBoundingClientRect(), stage.getBoundingClientRect()];
+  stage.style.left = `${r.left + (on.left - at.left) / scale}px`;
+  stage.style.top = `${r.top + (on.top - at.top) / scale}px`;
+  try {
+    await playEffects(effects, from, to);
+  } finally {
+    stage.remove();
+  }
+}
+
 async function playEffects(effects, old, card) {
   let from = old;
   for (const each of effects.split("; ")) {
@@ -3484,6 +3609,7 @@ export function playEffect(effect, old, card) {
   // (Its color is known only once it is in the page.) A flip shows much of
   // the window, so there it is darker than the card.
   frame.append(old);
+  scrollCopy(old);
   const surface = getComputedStyle(old).backgroundColor;
   frame.style.background = name === "flip" ? `color-mix(in srgb, ${surface} 50%, black)` : surface;
   const away = { left: "-100%", right: "100%", up: "0, -100%", down: "0, 100%" };
@@ -7479,6 +7605,11 @@ function build(doc, d, events) {
             return img;
           };
           el.append(icon(d.icon, "xt-icon-main"));
+          // ICN-4: one alone may take up the whole button, over its border.
+          if (!d.label) {
+            el.classList.add("xt-icon-only");
+            el.style.setProperty("--xt-icon-over", el.style.borderWidth || "0px");
+          }
           if (d.armedIcon) {
             el.classList.add("xt-has-armed");
             el.append(icon(d.armedIcon, "xt-icon-armed"));
@@ -7636,6 +7767,7 @@ function build(doc, d, events) {
       for (const child of d.children) el.append(build(doc, child, events));
       if (d.scrolls) {
         el.classList.add("xt-scrolls");
+        scrollbarExtras(el, d);
         el.xtFree = d.free;
         el.xtScroll = d.scroll;
         el.addEventListener("scroll", () => fieldScrolled(el, d.ref, events));
@@ -8586,6 +8718,16 @@ function roomForLine(el) {
   return bottom + line <= el.scrollTop + el.clientHeight + 0.5;
 }
 
+/** The scrollbars of a field or a group: none, or as wide as it says. */
+function scrollbarExtras(el, d) {
+  // Safari before 18.2 doesn't know the style `scrollbar-width`.
+  if (d.noBars) el.classList.add("xt-no-bars");
+  else if (d.scrollbarWidth > 0) {
+    el.classList.add("xt-sbw");
+    el.style.setProperty("--xt-sbw", `${d.scrollbarWidth}px`);
+  }
+}
+
 /** A field's lines, text direction, scrollbars, and autoTab (FLP-1 to FLP-4). */
 function fieldExtras(doc, el, d) {
   if (d.showLines) {
@@ -8593,12 +8735,7 @@ function fieldExtras(doc, el, d) {
     el.style.setProperty("--xt-line-h", `${d.lineHeight}px`);
   }
   if (d.textDirection !== "auto" || el.tagName === "TEXTAREA") el.dir = d.textDirection;
-  // Safari before 18.2 doesn't know the style `scrollbar-width`.
-  if (d.noBars) el.classList.add("xt-no-bars");
-  else if (d.scrollbarWidth > 0) {
-    el.classList.add("xt-sbw");
-    el.style.setProperty("--xt-sbw", `${d.scrollbarWidth}px`);
-  }
+  scrollbarExtras(el, d);
   if (d.autoTab && !d.readOnly) {
     el.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;

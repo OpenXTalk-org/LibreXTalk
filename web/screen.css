@@ -392,6 +392,9 @@ dialog .actions.stacked.default-last { flex-direction: column-reverse; }
 .xt-button.xt-has-icon { display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 2px; padding: 2px; overflow: hidden; }
 .xt-icon { min-height: 0; max-width: 100%; flex: 0 1 auto; object-fit: contain; pointer-events: none; }
+.xt-button.xt-has-icon.xt-icon-only { overflow: visible; }
+.xt-icon-only .xt-icon { position: absolute; inset: calc(-1 * var(--xt-icon-over)); margin: auto;
+  max-width: calc(100% + 2 * var(--xt-icon-over)); max-height: calc(100% + 2 * var(--xt-icon-over)); }
 .xt-icon-armed { display: none; }
 /* BTN-9: the hover icon instead of the plain one while the pointer is over it. */
 .xt-icon-hover { display: none; }

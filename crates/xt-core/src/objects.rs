@@ -477,6 +477,17 @@ pub fn is_group(kind: ObjKind) -> bool {
     matches!(kind, ObjKind::Group | ObjKind::Background)
 }
 
+/// The icons a button can have (ICN-1): the plain one, and one for each
+/// state; the last while the pointer is over it (BTN-9).
+pub const ICONS: [&str; 6] = [
+    "icon",
+    "armedicon",
+    "hiliteicon",
+    "disabledicon",
+    "visitedicon",
+    "hovericon",
+];
+
 /// The kind of a marked card (MRK-1), as `is_part` and the parser know it.
 pub const MARKED: &str = "marked card";
 
@@ -1093,7 +1104,7 @@ fn has_rect(kind: ObjKind) -> bool {
 
 // ----- rectangles -----------------------------------------------------------
 
-fn parse_rect(text: &str) -> Option<[f64; 4]> {
+pub(crate) fn parse_rect(text: &str) -> Option<[f64; 4]> {
     let parts: Vec<f64> = text
         .split(',')
         .map(|p| p.trim().parse::<f64>())
@@ -4574,8 +4585,11 @@ impl World {
             // LiveCode: "card id 1002" for a card with no name.
             // BTN-9: until set, whether it has an icon.
             "showicon" if obj.kind == ObjKind::Button && !obj.props.contains_key("showicon") => {
-                let icon = self.get_prop(id, "icon").unwrap_or_default();
-                return Ok((!matches!(icon.trim(), "" | "0")).to_string());
+                let has = |icon: &&str| {
+                    let icon = self.get_prop(id, icon).unwrap_or_default();
+                    !matches!(icon.trim(), "" | "0")
+                };
+                return Ok(ICONS.iter().any(has).to_string());
             }
             "currentcard" if obj.kind == ObjKind::Stack => {
                 let card = self.shown_card(id);
@@ -6163,12 +6177,19 @@ impl World {
             }
             return Ok(());
         }
-        // showIcon (BTN-9) is worked out from the icon until set; setting an
-        // icon shows it, as in OpenXTalk.
-        if key == "icon" && kind == ObjKind::Button && !matches!(value.trim(), "" | "0") {
-            if let Some(obj) = self.get_mut(id) {
-                obj.props
-                    .insert("showicon".to_string(), Value::from("true"));
+        // showIcon (BTN-9) is worked out from the icons until set; setting
+        // any of them shows them, and taking the last away hides them, as in
+        // OpenXTalk (BTN-25, observed in OXT-Beyond 2027-01-01).
+        if kind == ObjKind::Button && ICONS.contains(&key.as_str()) {
+            let has = |value: &str| !matches!(value.trim(), "" | "0");
+            let others = ICONS
+                .iter()
+                .any(|other| *other != key && self.get_prop(id, other).is_ok_and(|v| has(&v)));
+            if has(value) || !others {
+                if let Some(obj) = self.get_mut(id) {
+                    obj.props
+                        .insert("showicon".to_string(), Value::from(has(value).to_string()));
+                }
             }
         }
         if key == "mode" && kind == ObjKind::Stack {

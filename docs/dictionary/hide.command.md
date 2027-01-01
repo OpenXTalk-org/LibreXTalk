@@ -5,7 +5,7 @@ layer: object model
 status: built
 helpers: xtHideMenubar, xtHideGroups
 synonyms:
-rules: VFX-4, WIN-18, MHC-15, MNU-40, MHC-30
+rules: VFX-4, VFX-17, WIN-18, MHC-15, MNU-40, MHC-30
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -26,7 +26,7 @@ hide menubar
 
 `hide card picture` and `hide background picture` set the [`showPict`](showPict.property.md) of this card or its background, as in HyperCard; `hide picture of card 3` of another (MHC-15). A card or background imported from HyperCard keeps its picture as an image that this shows or hides.
 
-An effect after `with` is read and set aside for now: the object hides at once (VFX-4).
+An effect after `with` plays where the object is, and nowhere else (VFX-17).
 
 HyperCard's palettes, `hide scroll window`, `tool window` (or `tools`), `pattern window` (or `patterns`), `fatbits`, `message watcher`, and `variable watcher`, are read and do nothing but warn: libreXTalk has no such palettes, and the rest of the script still runs (WIN-18). The message box is not one of them.
 

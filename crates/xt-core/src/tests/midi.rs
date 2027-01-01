@@ -92,6 +92,7 @@ fn play(source: &str) -> Studio {
             "xtMidiWaiting",
             "xtMidiIgnore",
             "xtMidiClose",
+            "xtMidiStop",
             "xtMidiError",
         ]
         .map(function),
@@ -231,4 +232,25 @@ put "done""#,
             "done",
         ]
     );
+}
+
+#[test]
+fn mid_16_panic_silences_every_open_port() {
+    let studio = play(
+        r#"get midiOpenOutput(0)
+midiNoteOn 1, 3, 60, 64
+midiPanic
+midiPanic 1"#,
+    );
+    let sent = &studio.sent;
+    // The note; then four messages a channel, and 128 notes of channel 3;
+    // the second time only the four, as nothing was played since.
+    assert_eq!(sent.len(), 1 + 64 + 128 + 64);
+    assert_eq!(
+        sent[1..5],
+        ["176 64 0", "176 120 0", "176 121 0", "176 123 0"]
+    );
+    assert_eq!(sent[64], "191 123 0");
+    assert_eq!(sent[65], "130 0 0");
+    assert!(sent.contains(&"130 60 0".to_string()));
 }
