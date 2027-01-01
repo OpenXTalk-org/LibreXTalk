@@ -110,7 +110,7 @@ struct Pause {
     /// The open stacks, the front one first: `the topStack` is the script's
     /// again when it goes on, not the Script Editor.
     open: Vec<ObjId>,
-    lock_screen: bool,
+    lock_screen: u32,
     lock_messages: bool,
     hints: Vec<(&'static str, Option<String>)>,
     held_menus: HashMap<Option<ObjId>, Value>,

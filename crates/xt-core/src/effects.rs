@@ -94,6 +94,12 @@ pub fn parse(text: &str) -> Result<String, XtError> {
             words.insert(1, joiner);
         }
     }
+    // VFX-15: two names, as in `scroll reveal right very fast`, which
+    // OpenXTalk compiles and a maintainer's stack uses: the last one.
+    let names = |w: &&str| EFFECTS.iter().any(|(name, _)| *name == *w);
+    while words.len() >= 2 && names(&words[0]) && names(&words[1]) {
+        words.remove(0);
+    }
     let joined = words.join(" ");
     let (name, ways) = EFFECTS
         .iter()

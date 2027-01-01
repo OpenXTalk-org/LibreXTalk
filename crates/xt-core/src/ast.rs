@@ -815,6 +815,8 @@ pub enum StmtKind {
     },
     /// `dispatch [function] "msg" [to obj] [with a, b]` (DSP-1).
     Dispatch {
+        /// `dispatch function`: to a function, not a command (DSP-3).
+        function: bool,
         message: Expr,
         target: Option<ObjSpec>,
         args: Vec<Expr>,
@@ -995,6 +997,11 @@ pub enum StmtKind {
     /// `lock screen` (true) or `unlock screen [with visual effect ...]`
     /// (false) (SCR-1, VFX-3)
     LockScreen(bool, Option<Effect>),
+    /// `lock screen for visual effect in rect <rect>` (VFX-16).
+    LockScreenIn(Expr),
+    /// The same for an object's rect, as `hide ... with visual effect` does
+    /// (VFX-17); for a stack, its whole window.
+    LockScreenFor(ObjSpec),
     /// `lock messages` (true) or `unlock messages` (false), and the other
     /// things LiveCode locks: `moves`, `cursor`, `recent`, `menus`,
     /// `colorMap`, `clipboard`, `error dialogs` (LCK-1, LCK-2).

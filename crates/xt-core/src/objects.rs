@@ -1093,7 +1093,7 @@ fn has_rect(kind: ObjKind) -> bool {
 
 // ----- rectangles -----------------------------------------------------------
 
-fn parse_rect(text: &str) -> Option<[f64; 4]> {
+pub(crate) fn parse_rect(text: &str) -> Option<[f64; 4]> {
     let parts: Vec<f64> = text
         .split(',')
         .map(|p| p.trim().parse::<f64>())

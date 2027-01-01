@@ -1,0 +1,162 @@
+//! The data grid, a stand-in for LiveCode's, forms first (DGR-1 to DGR-6).
+
+use super::*;
+
+/// A stack with a grid as the importer leaves one: a row template in a
+/// stack of its own, and a grid of 100 by 90 with three records, whose rows
+/// are 30 high. A row says when it is filled.
+const GRID: &str = r#"create stack "Templates"
+go stack "Templates"
+create group "Row"
+set the lockLoc of group "Row" to true
+set the rect of group "Row" to 0,0,80,30
+create graphic "Background" in group "Row"
+set the rect of graphic "Background" to 0,0,80,30
+create field "Name" in group "Row"
+set the rect of field "Name" to 5,5,70,25
+set the script of group "Row" to "on FillInData pRecord" & return & "global gFilled" & return & "put pRecord[" & quote & "name" & quote & "] & space after gFilled" & return & "put pRecord[" & quote & "name" & quote & "] into field 1 of me" & return & "end FillInData" & return & "on LayoutControl pRect" & return & "set the rect of graphic 1 of me to pRect" & return & "end LayoutControl" & return & "command tell" & return & "put the dgIndex of me && the dgLine of me" & return & "end tell"
+put the long id of group "Row" into tRow
+create stack "Main"
+go stack "Main"
+create dataGrid "G"
+put the long id of it into g
+set the rect of g to 10,10,110,100
+create group "dgListMask" in g
+create group "dgList" in group "dgListMask" of g
+repeat with i = 1 to 3
+  put "r" & i into tData[i]["name"]
+end repeat
+put "form" into tProps["style"]
+put tRow into tProps["row template"]
+put "1,2,3" into tCache["sequencing"]
+put tData into tCache["data"]
+set the customProperties["dgProps"] of g to tProps
+set the customProperties["dgCache"] of g to tCache
+global gFilled
+"#;
+
+fn grid(script: &str) -> Vec<String> {
+    run(&format!("{GRID}{script}"))
+}
+
+#[test]
+fn dgr_3_rows_are_made_for_what_is_in_view() {
+    let out = grid(
+        r#"repeat with i = 4 to 500
+  put "r" & i into tData[i]["name"]
+end repeat
+set the dgData of g to tData
+put the dgNumberOfRecords of g && the dgVisibleLines of g && the dgFormattedHeight of g
+put the number of groups of group "dgList" of group "dgListMask" of g < 8
+put gFilled
+set the dgVScroll of g to 3000
+put the dgVisibleLines of g && field 1 of the dgDataControlOfLine[101] of g
+put the dgRectOfLine[101] of g
+put the number of groups of group "dgList" of group "dgListMask" of g < 8"#,
+    );
+    assert_eq!(out[0], "500 1,3 15000");
+    assert_eq!(out[1], "true");
+    assert_eq!(out[2].trim(), "r1 r2 r3");
+    assert_eq!(out[3], "101,103 r101");
+    assert_eq!(out[4], "10,10,95,40");
+    assert_eq!(out[5], "true");
+}
+
+#[test]
+fn dgr_2_records_are_read_changed_added_and_deleted() {
+    let out = grid(
+        r#"send "ResetList" to g
+put the dgDataOfLine[2] of g into tRecord
+put tRecord["name"]
+dispatch "SetDataOfLine" to g with 2, "name", "new"
+dispatch function "GetDataOfLine" to g with 2, "name"
+put the result
+put field 1 of the dgDataControlOfLine[2] of g
+send "RefreshLine 2" to g
+put field 1 of the dgDataControlOfLine[2] of g
+put "added" into tNew["name"]
+dispatch "AddData" to g with tNew, 1
+put the result && the dgIndexes of g
+dispatch "DeleteLine" to g with 2
+put the dgIndexes of g && the dgNumberOfLines of g
+dispatch function "FindIndex" to g with "name", "r3"
+put the result
+set the dgData of g to empty
+put the dgNumberOfRecords of g"#,
+    );
+    let expected = ["r2", "new", "r2", "new", "4 4,1,2,3", "4,2,3 3", "3", "0"];
+    assert_eq!(out, expected);
+}
+
+#[test]
+fn dgr_4_a_row_knows_its_index_and_line() {
+    let out = grid(
+        r#"send "ResetList" to g
+dispatch "DeleteLine" to g with 1
+send "tell" to field 1 of the dgDataControlOfLine[2] of g
+put the short name of the dgControl of field 1 of the dgDataControlOfLine[2] of g"#,
+    );
+    assert_eq!(out, ["3 2", "G"]);
+}
+
+// As OXT-Beyond did with a copy of a maintainer's stack (2027-01-01).
+#[test]
+fn dgr_7_choosing_a_line_from_a_script_shows_it_and_sends_nothing() {
+    let out = grid(
+        r#"set the script of g to "on selectionChanged pNow, pWas" & return & "put" && quote & "chosen" & quote && "&& pNow && pWas" & return & "end selectionChanged"
+repeat with i = 4 to 20
+  put "r" & i into tData[i]["name"]
+end repeat
+set the dgData of g to tData
+set the dgHilitedLines of g to 10
+put the dgHilitedLine of g && the dgVScroll of g
+set the dgHilitedLines of g to 1
+put the dgHilitedIndexes of g && the dgVScroll of g
+send "mouseDown 1" to field 1 of the dgDataControlOfLine[2] of g
+put the dgHilitedLines of g"#,
+    );
+    assert_eq!(out, ["10 210", "1 0", "chosen 2 1", "2"]);
+}
+
+#[test]
+fn dgr_6_a_row_scrolled_back_to_is_not_filled_again() {
+    let out = grid(
+        r#"repeat with i = 4 to 5
+  put "r" & i into tData[i]["name"]
+end repeat
+set the dgData of g to tData
+put empty into gFilled
+set the dgVScroll of g to 30
+put gFilled
+put empty into gFilled
+set the dgVScroll of g to 0
+put gFilled & "."
+dispatch "SetDataOfIndex" to g with 4, "name", "other"
+set the dgVScroll of g to 30
+put gFilled"#,
+    );
+    assert_eq!(out[0].trim(), "r4");
+    assert_eq!(out[1], ".");
+    assert_eq!(out[2].trim(), "other");
+}
+
+// SCL-4: its settings are the real scrollbars of the group that scrolls.
+#[test]
+fn dgr_8_the_scrollbars_follow_the_settings() {
+    let out = grid(
+        r#"send "ResetList" to g
+put the long id of group "dgListMask" of g into m
+put the vScrollbar of m && the hScrollbar of m && the scrollbarWidth of m
+set the dgProp["show vscrollbar"] of g to false
+put the vScrollbar of m && the scrollbarWidth of m && the width of group "dgList" of m
+set the dgVScroll of g to 20
+put the vScroll of m"#,
+    );
+    assert_eq!(out, ["true false 15", "false 0 100", "0"]);
+}
+
+#[test]
+fn dgr_5_what_it_cannot_do_says_so() {
+    let out = grid("try\n  send \"SortByColumn 1\" to g\ncatch e\n  put e\nend try");
+    assert_eq!(out, ["libreXTalk's data grid can't sort by column yet"]);
+}

@@ -1765,6 +1765,90 @@ fn effects_are_worked_out_and_queued() {
     );
 }
 
+#[test]
+fn vfx_16_an_effect_in_a_rect_of_the_card() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let rect = |interp: &Interpreter| {
+        let view = interp.view().unwrap();
+        let rect = view.as_array().and_then(|a| a.get("transitionRect"));
+        rect.map(|v| v.text().to_string())
+    };
+    let first = "put 10 into x\nlock screen for visual effect in rect (x,20,110,80)\nput the lockScreen\nunlock screen with visual effect reveal left fast";
+    interp.run_source(first, &mut host).unwrap();
+    assert_eq!(transition_of(&interp).as_deref(), Some("reveal left fast"));
+    assert_eq!(rect(&interp).as_deref(), Some("10,20,110,80"));
+    // The next effect is on the whole card again.
+    let second = "lock screen for visual effect\nunlock screen with visual effect dissolve";
+    interp.run_source(second, &mut host).unwrap();
+    assert_eq!(rect(&interp), None);
+    let err = run_err("lock screen for visual effect in rect \"here\"");
+    assert!(err.message.contains("isn't a rect"), "{}", err.message);
+}
+
+#[test]
+fn vfx_17_hiding_with_an_effect_plays_it_on_the_control() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let script = "create button \"b\"\nset the rect of button \"b\" to 10,20,110,80\nhide button \"b\" with visual effect push left fast\nput the visible of button \"b\" && the lockScreen";
+    interp.run_source(script, &mut host).unwrap();
+    assert_eq!(host.out, ["false false"]);
+    assert_eq!(transition_of(&interp).as_deref(), Some("push left fast"));
+    let view = interp.view().unwrap();
+    let rect = view.as_array().and_then(|a| a.get("transitionRect"));
+    assert_eq!(
+        rect.map(|r| r.text().to_string()).as_deref(),
+        Some("10,20,110,80")
+    );
+}
+
+// LCK-4: as OXT-Beyond does (run 2027-01-01), which gave these answers.
+#[test]
+fn lck_4_screen_locks_are_counted() {
+    let out = run("lock screen
+lock screen
+unlock screen
+put the lockScreen into a
+unlock screen
+put the lockScreen into b
+unlock screen
+lock screen
+put the lockScreen into c
+unlock screen
+set the lockScreen to true
+set the lockScreen to true
+set the lockScreen to false
+put the lockScreen into d
+unlock screen
+put a && b && c && d && the lockScreen");
+    assert_eq!(out, ["true false true true false"]);
+}
+
+// A handler that locks the screen in between keeps the effect's rect.
+#[test]
+fn vfx_16_a_lock_inside_keeps_the_rect() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let script = "lock screen for visual effect in rect 1,2,30,40\nlock screen\nunlock screen\nunlock screen with visual effect reveal left";
+    interp.run_source(script, &mut host).unwrap();
+    let view = interp.view().unwrap();
+    let rect = view.as_array().and_then(|a| a.get("transitionRect"));
+    assert_eq!(
+        rect.map(|r| r.text().to_string()).as_deref(),
+        Some("1,2,30,40")
+    );
+}
+
+#[test]
+fn vfx_15_of_two_effect_names_the_last_is_used() {
+    let effect = crate::effects::parse("scroll reveal right very fast").unwrap();
+    assert_eq!(effect, "reveal right very fast");
+    assert_eq!(
+        crate::effects::parse("scroll right").unwrap(),
+        "scroll right"
+    );
+}
+
 // VFX-14: the effect goes on the line before `go`, its name quoted, as
 // OpenXTalk compiles it; the Tour must import there, so it never uses our
 // own `go ... with visual effect`.

@@ -1834,7 +1834,9 @@ pub struct Interpreter {
     /// its stand-ins' `OnSave` handlers returned, by object.
     stand_in_states: Option<(ObjId, HashMap<ObjId, Value>)>,
     /// `the lockScreen` (SCR-1): released when the script finishes.
-    lock_screen: bool,
+    /// How many locks of the screen wait for their unlock (LCK-4): a handler
+    /// that locks and unlocks leaves its caller's lock on.
+    lock_screen: u32,
     /// Files opened with `open file`, in the order opened (STR-1).
     files: Vec<OpenFile>,
     /// `the defaultFolder` once a script has set it (FLD-1); until then,
@@ -1973,6 +1975,9 @@ pub struct Interpreter {
     /// A visual effect waiting for the next card change (VFX-2), and the
     /// last one to draw, numbered so a backend draws each once (VFX-3).
     pending_effect: Option<String>,
+    /// VFX-16: the rect of the card the next effect plays in, and the last.
+    effect_rect: Option<String>,
+    transition_rect: Option<String>,
     /// The cards visited (HIS-1), kept as each card change happens, with
     /// HyperCard's `recent card` (PSH-4).
     history: History,
@@ -2109,7 +2114,7 @@ impl Interpreter {
             wanted_stack: None,
             reverting: None,
             stand_in_states: None,
-            lock_screen: false,
+            lock_screen: 0,
             busy_turn: 0,
             files: Vec::new(),
             default_folder: None,
@@ -2166,6 +2171,8 @@ impl Interpreter {
             selection_seq: 0,
             found: None,
             pending_effect: None,
+            effect_rect: None,
+            transition_rect: None,
             history: History::default(),
             error_locker: None,
             in_error_dialog: false,
@@ -2929,7 +2936,7 @@ impl Interpreter {
                     let v = self.hints.get("logmessage").cloned();
                     self.push(v.unwrap_or_else(|| "log".to_string()));
                 }
-                "lockscreen" => self.push(bool_text(self.lock_screen)),
+                "lockscreen" => self.push(bool_text(self.lock_screen > 0)),
                 "lockmessages" => self.push(bool_text(self.lock_messages)),
                 "lockmoves" | "lockrecent" | "lockmenus" | "lockcolormap" | "lockclipboard"
                 | "lockerrordialogs" => {
@@ -3885,7 +3892,7 @@ impl Interpreter {
                     };
                     if name == "lockscreen" {
                         // LCK-3: as `lock screen` and `unlock screen`.
-                        self.lock_screen = on;
+                        self.screen_lock(on);
                     } else {
                         self.set_lock(&name["lock".len()..], on, host)?;
                     }
@@ -6557,14 +6564,18 @@ impl Interpreter {
                     }
                 }
             }
-            Op::Dispatch { args } => {
+            Op::Dispatch { function, args } => {
                 let text = self.pop()?;
                 let mut values = Vec::with_capacity(args);
                 for _ in 0..args {
                     values.push(self.pop_value()?);
                 }
                 values.reverse();
-                let message = self.pop()?;
+                let mut message = self.pop()?;
+                // DSP-3: what it returns is in `the result`.
+                if function {
+                    message = function_key(&message);
+                }
                 let id = if text.is_empty() {
                     self.frames
                         .last()
@@ -7007,7 +7018,26 @@ impl Interpreter {
                 };
                 host.beep(times);
             }
-            Op::LockScreen(on) => self.lock_screen = on,
+            Op::LockScreen(on) => self.screen_lock(on),
+            // VFX-16: the effect at the unlock plays in this rect only.
+            Op::LockScreenIn => {
+                let rect = self.pop()?;
+                let rect = rect.trim();
+                let sides = crate::objects::parse_rect(rect).ok_or_else(|| {
+                    XtError::new(format!("\"{rect}\" isn't a rect: left,top,right,bottom"))
+                })?;
+                self.screen_lock(true);
+                self.effect_rect = Some(sides.map(|n| n.to_string()).join(","));
+            }
+            Op::LockScreenFor => {
+                let text = self.pop()?;
+                let id = self.world.lookup_ref(&text)?;
+                self.screen_lock(true);
+                let kind = self.world.get(id).map(|o| o.kind);
+                if !matches!(kind, Some(ObjKind::Stack | ObjKind::Card)) {
+                    self.effect_rect = self.world.get_prop(id, "rect").ok();
+                }
+            }
             Op::Lock(what, on) => {
                 self.set_lock(&what, on, host)?;
             }
@@ -13895,11 +13925,14 @@ impl Interpreter {
         view.set("selectionSeq", Value::from(self.selection_seq.to_string()));
         // `lock screen` (SCR-1): a backend that draws while a script waits
         // leaves the screen as it was until this is false again.
-        view.set("lockScreen", Value::from(bool_text(self.lock_screen)));
+        view.set("lockScreen", Value::from(bool_text(self.lock_screen > 0)));
         // The last visual effect, for the backend to draw once (VFX-3).
         if let Some((effect, n)) = &self.transition {
             view.set("transition", Value::from(effect.as_str()));
             view.set("transitionSeq", Value::from(n.to_string()));
+            if let Some(rect) = &self.transition_rect {
+                view.set("transitionRect", Value::from(rect.as_str()));
+            }
         }
         Ok(Value::from(view))
     }
@@ -15289,6 +15322,7 @@ impl Interpreter {
     fn show_effect(&mut self, effect: String) {
         let n = self.transition.as_ref().map_or(0, |(_, n)| n + 1);
         self.transition = Some((effect, n));
+        self.transition_rect = self.effect_rect.take();
     }
 
     /// `the userLevel` that counts (ULV-2): as set, but never above what
@@ -16509,8 +16543,20 @@ impl Interpreter {
         }
     }
 
+    /// `lock screen` and `unlock screen` (SCR-1, LCK-4). The first lock
+    /// forgets the rect of an effect that was never played (VFX-16).
+    fn screen_lock(&mut self, on: bool) {
+        if on && self.lock_screen == 0 {
+            self.effect_rect = None;
+        }
+        self.lock_screen = match on {
+            true => self.lock_screen.saturating_add(1),
+            false => self.lock_screen.saturating_sub(1),
+        };
+    }
+
     fn drop_locks(&mut self) {
-        self.lock_screen = false;
+        self.lock_screen = 0;
         self.lock_messages = false;
         for lock in ["lockmoves", "lockrecent", "lockmenus", "lockerrordialogs"] {
             self.hints.remove(lock);
