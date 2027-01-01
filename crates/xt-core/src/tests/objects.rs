@@ -5415,3 +5415,33 @@ put the penColor && the brushColor"#);
         ["5 5", "red blue green", "yellow pink", "3 3", "red blue"]
     );
 }
+
+// As in OXT-Beyond (run 2027-01-01): the key is empty, not the value.
+#[test]
+fn prp_11_a_set_prop_with_a_key_hears_a_set_without_one() {
+    let out = run(r#"create button "B"
+set the script of button "B" to "setProp foo[pKey] pValue" & return & "put pKey & comma & pValue & comma & the paramCount" & return & "end foo"
+set the foo of button "B" to "v"
+set the foo["k"] of button "B" to "v""#);
+    assert_eq!(out, [",v,2", "k,v,2"]);
+}
+
+#[test]
+fn sel_25_select_the_text_of_a_field() {
+    let out = run(r#"create field "F"
+put "hello" into field "F"
+select the text of field "F"
+put the selectedChunk
+select char 2 to 3 of the text of field "F"
+put the selectedChunk
+select after the text of field "F"
+put the selectedChunk"#);
+    assert_eq!(
+        out,
+        [
+            "char 1 to 5 of field 1",
+            "char 2 to 3 of field 1",
+            "char 6 to 5 of field 1"
+        ]
+    );
+}

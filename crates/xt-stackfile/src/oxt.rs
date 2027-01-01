@@ -463,9 +463,10 @@ fn fix_ids(stack: &mut PartNode, notes: &mut Vec<String>) {
 /// The property that says which of libreXTalk's parts a control is (OXT-33).
 const PART_KIND: &str = "xtpartkind";
 
-/// Data grid forms that libreXTalk runs itself (DGR-1): those whose rows are
-/// all as high, with their row template in the file. They become the
-/// standard library's `dataGrid`, with everything they had.
+/// Data grids that libreXTalk runs itself (DGR-1): those whose rows are all
+/// as high, forms with their row template in the file, and tables with
+/// columns. They become the standard library's `dataGrid`, with everything
+/// they had.
 fn live_grids(stack: &mut PartNode, notes: &mut Vec<String>) {
     fn stacks(stack: &PartNode, names: &mut Vec<String>) {
         let name = stack.props.iter().find(|(k, _)| k == "name");
@@ -493,10 +494,14 @@ fn live_grids(stack: &mut PartNode, notes: &mut Vec<String>) {
         let template = text("row template");
         // `... of stack "Data Grid Templates 123"`
         let home = template.rsplit('"').nth(1).unwrap_or_default();
+        // A table needs no template: its cells are plain fields otherwise.
+        let runs = match text("style").as_str() {
+            "form" => stacks.iter().any(|s| s == home),
+            _ => !text("columns").is_empty(),
+        };
         text("control type") == "data grid"
-            && text("style") == "form"
+            && runs
             && text("fixed row height") != "false"
-            && stacks.iter().any(|s| s == home)
             && holds(group, "dgListMask").is_some_and(|mask| holds(&mask, "dgList").is_some())
     }
     fn walk(node: &mut PartNode, stacks: &[String], count: &mut usize) {
@@ -516,7 +521,7 @@ fn live_grids(stack: &mut PartNode, notes: &mut Vec<String>) {
     walk(stack, &names, &mut count);
     if count > 0 {
         notes.push(format!(
-            "{count} data grid form(s) are run by libreXTalk's own dataGrid, with their templates and data"
+            "{count} data grid(s) are run by libreXTalk's own dataGrid, with their templates and data"
         ));
     }
 }
@@ -3379,6 +3384,9 @@ mod scrollbar_tests {
         };
         let kind_of = |home: &str, style: &str, fixed: &str| {
             let mut props = Array::new();
+            if style == "table" {
+                props.set("columns", Value::from("Name\nAge"));
+            }
             props.set("control type", Value::from("Data Grid"));
             props.set("style", Value::from(style));
             props.set("fixed row height", Value::from(fixed));
@@ -3400,7 +3408,9 @@ mod scrollbar_tests {
         let live = (Some("dataGrid".to_string()), 1);
         assert_eq!(kind_of("Data Grid Templates 1", "form", "true"), live);
         assert_eq!(kind_of("Elsewhere", "form", "true"), (None, 0));
-        assert_eq!(kind_of("Data Grid Templates 1", "table", "true"), (None, 0));
+        // A table needs columns, not a template.
+        assert_eq!(kind_of("Elsewhere", "table", "true"), live);
+        assert_eq!(kind_of("Data Grid Templates 1", "", "true"), (None, 0));
         assert_eq!(kind_of("Data Grid Templates 1", "form", "false"), (None, 0));
     }
 

@@ -155,12 +155,6 @@ put the vScroll of m"#,
     assert_eq!(out, ["true false 15", "false 0 100", "0"]);
 }
 
-#[test]
-fn dgr_5_what_it_cannot_do_says_so() {
-    let out = grid("try\n  send \"SortByColumn 1\" to g\ncatch e\n  put e\nend try");
-    assert_eq!(out, ["libreXTalk's data grid can't sort by column yet"]);
-}
-
 // The sorted keys, observed in OXT-Beyond with a maintainer's form (2027-01-01).
 #[test]
 fn dgr_9_records_as_text() {
@@ -205,4 +199,191 @@ set the dgData of dataGrid "G" to t
 dispatch "ResetList" to dataGrid "G"
 put the dgNumberOfLines of dataGrid "G" && the dgText of dataGrid "G""#);
     assert_eq!(out, ["2 Ada\nBob"]);
+}
+
+/// A table of three columns and three records.
+const TABLE: &str = r#"create dataGrid "T"
+put the long id of it into g
+set the rect of g to 20,20,420,260
+set the dgProp["style"] of g to "table"
+set the dgText[true] of g to "Name" & tab & "Age" & tab & "City" & return & "Cy" & tab & "5" & tab & "Oslo" & return & "ann" & tab & "34" & tab & "Lima" & return & "Bob" & tab & "27" & tab & "Rome"
+put the long id of group "dgList" of group "dgListMask" of g into l
+"#;
+
+const NAMES: &str = r#"
+function names g
+  repeat with i = 1 to the dgNumberOfLines of g
+    get the dgDataOfLine[i] of g
+    put it["Name"] & space after t
+  end repeat
+  return t
+end names
+"#;
+
+fn table(script: &str) -> Vec<String> {
+    run(&format!("{NAMES}{TABLE}{script}"))
+}
+
+#[test]
+fn dgr_10_a_table_has_a_header_and_a_field_for_each_column() {
+    let out = table(
+        r#"put field "City" of the dgDataControlOfLine[2] of g && the rect of field "City" of the dgDataControlOfLine[2] of g
+put field "Age" of group "xtHeader" of g && the rect of field "Age" of group "xtHeader" of g
+set the dgColumnWidth["Age"] of g to 60
+set the dgColumnLabel["Age"] of g to "Years"
+set the dgColumnAlignment["Age"] of g to "right"
+put field "Age" of group "xtHeader" of g && the rect of field "Age" of group "xtHeader" of g && the textAlign of field "Age" of the dgDataControlOfLine[1] of g
+set the dgColumnVisible["Name"] of g to false
+put the left of field "Age" of the dgDataControlOfLine[1] of g && the dgFormattedWidth of g && line 2 of the dgText of g
+set the dgColumnWidth["Age"] of g to 5
+put the dgColumnWidth["Age"] of g"#,
+    );
+    assert_eq!(
+        out,
+        [
+            "Lima 220,60,320,81",
+            "Age 120,20,220,39",
+            "Years 120,20,180,39 right",
+            "20 160 ann\t34\tLima",
+            "40",
+        ]
+    );
+}
+
+/// As a table sorts in OXT-Beyond (run 2027-01-01).
+#[test]
+fn dgr_11_a_table_sorts_and_the_choice_follows() {
+    let out = table(
+        r#"set the dgHilitedLine of g to 2
+set the dgProp["sort by column"] of g to "Name"
+put names(g) & the dgHilitedLine of g && field "Name" of group "xtHeader" of g
+set the dgColumnSortDirection["Name"] of g to "descending"
+put names(g)
+set the dgColumnSortType["Age"] of g to "numeric"
+dispatch "SortByColumn" to g with "Age"
+put names(g)
+put "x" into r["Name"]
+put "9" into r["Age"]
+dispatch "AddData" to g with r
+put names(g)
+dispatch "SortDataByKey" to g with "Name", "text", "ascending", false
+put names(g) & the dgProp["sort by column"] of g
+send "mouseDown 1" to field "City" of group "xtHeader" of g
+put names(g)"#,
+    );
+    assert_eq!(
+        out,
+        [
+            "ann Bob Cy 1 Name \u{25B4}",
+            "Cy Bob ann ",
+            "Cy Bob ann ",
+            "Cy Bob ann x ",
+            "ann Bob Cy x Age",
+            "x ann Cy Bob ",
+        ]
+    );
+}
+
+#[test]
+fn dgr_12_a_column_can_have_a_template_of_its_own() {
+    let out = run(&format!(
+        r#"create stack "Templates"
+go stack "Templates"
+create group "Row"
+create button "Age" in group "Row"
+set the script of button "Age" of group "Row" to "on FillInData pValue" & return & "set the label of me to pValue && the dgColumn of me" & return & "end FillInData"
+put the long id of group "Row" into tRow
+create stack "Main"
+go stack "Main"
+{TABLE}
+set the dgProp["row template"] of g to tRow
+put the label of button "Age" of the dgDataControlOfLine[2] of g && field "Name" of the dgDataControlOfLine[2] of g"#
+    ));
+    assert_eq!(out, ["34 Age ann"]);
+}
+
+#[test]
+fn dgr_10_only_rows_in_view_are_made_for_a_table() {
+    let out = table(
+        r#"repeat with i = 1 to 5000
+  put "n" & i & tab & i & return after t
+end repeat
+set the dgText of g to t
+put the number of groups of l < 16
+set the dgVScroll of g to 21000
+put field "Name" of the dgDataControlOfLine[1001] of g
+put the number of groups of l < 16"#,
+    );
+    assert_eq!(out, ["true", "n1001", "true"]);
+}
+
+// The names stand apart from the rows, and can be read on any color.
+#[test]
+fn dgr_15_the_header_has_a_look_of_its_own() {
+    let out = table(
+        r#"put the long id of group "xtHeader" of g into h
+put the backgroundColor of graphic "xtBand" of h && the rect of graphic "xtRule" of h && (the textColor of field 1 of h is empty)
+set the dgProp["header background color"] of g to "20,30,60"
+put the textColor of field 1 of h
+set the dgProp["header background color"] of g to "250,240,200"
+put the textColor of field 1 of h"#,
+    );
+    assert_eq!(out, ["#80808059 20,38,420,39 true", "white", "black"]);
+}
+
+#[test]
+fn dgr_13_a_columns_edge_is_dragged_within_its_limits() {
+    let out = table(
+        r#"set the dgColumnMaxWidth["Name"] of g to 150
+put the rect of graphic "xtGrip Name" of group "xtHeader" of g
+dispatch "xtDragEdge" to graphic "xtGrip Name" of group "xtHeader" of g with "Name", 90
+put the dgColumnWidth["Name"] of g && the left of field "Age" of the dgDataControlOfLine[1] of g
+dispatch "xtDragEdge" to graphic "xtGrip Name" of group "xtHeader" of g with "Name", 900
+put the dgColumnWidth["Name"] of g
+set the dgColumnIsResizable["Age"] of g to false
+set the dgColumnLabel["Age"] of g to "A"
+put the visible of graphic "xtGrip Age" of group "xtHeader" of g"#,
+    );
+    assert_eq!(out, ["116,20,123,39", "70 90", "150", "false"]);
+}
+
+#[test]
+fn dgr_14_a_cell_is_edited_in_a_field_over_it() {
+    let out = table(
+        r#"set the script of g to "on CloseFieldEditor pField" & return & "put the text of pField && the dgIndex of the target && the dgColumn of the target" & return & "if the text of pField is 99 then return" && quote & "cancel" & quote & return & "end CloseFieldEditor" & return & "on ExitFieldEditor" & return & "put" && quote & "exit" & quote & return & "end ExitFieldEditor"
+set the dgColumnIsEditable["City"] of g to false
+dispatch "EditCell" to g with "Name", 2
+put the rect of field "DataGridFieldEditor" of g && the selectedText
+set the text of field "DataGridFieldEditor" of g to "Anna"
+send "tabKey" to field "DataGridFieldEditor" of g
+put the text of field "DataGridFieldEditor" of g && field "Name" of the dgDataControlOfLine[2] of g
+set the text of field "DataGridFieldEditor" of g to 99
+send "returnInField" to field "DataGridFieldEditor" of g
+put line 2 of the dgText of g && there is a field "DataGridFieldEditor" of g
+dispatch "EditCell" to g with "Age", 2
+send "tabKey" to field "DataGridFieldEditor" of g
+put the text of field "DataGridFieldEditor" of g
+send "escapeKey" to field "DataGridFieldEditor" of g
+put there is a field "DataGridFieldEditor" of g
+send "mouseDoubleUp 1" to field "City" of the dgDataControlOfLine[1] of g
+put there is a field "DataGridFieldEditor" of g
+send "mouseDoubleUp 1" to field "Age" of the dgDataControlOfLine[1] of g
+put the text of field "DataGridFieldEditor" of g"#,
+    );
+    assert_eq!(
+        out,
+        [
+            "20,60,120,81 ann",
+            "Anna 2 Name",
+            "34 Anna",
+            "99 2 Age",
+            "Anna\t34\tLima false",
+            "exit",
+            "Bob",
+            "exit",
+            "false",
+            "false",
+            "5",
+        ]
+    );
 }

@@ -275,6 +275,62 @@ put "ready"`);
   assert.ok(await page.eval(`document.querySelector('[data-ref][data-name="In"]').textContent.includes("42")`));
 });
 
+test("a data grid's table: its header sorts, a row is chosen, neither takes the focus (DGR-10, DGR-11, DGR-15, FOC-3)", { skip }, async () => {
+  const page = await pageWith(`set the stackAppearance of this stack to dark
+create dataGrid "T"
+put the long id of it into g
+set the rect of g to 20,60,420,260
+set the dgProp["style"] of g to "table"
+set the dgText[true] of g to "Name" & tab & "Age" & return & "Cy" & tab & "5" & return & "ann" & tab & "34" & return & "Bob" & tab & "27"
+set the script of g to "on selectionChanged; put the dgHilitedLine of me; end selectionChanged"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const names = `[...document.querySelectorAll('[data-name="dgList"] [data-name="Name"]')].filter((e) => e.offsetParent).sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y).map((e) => e.value).join()`;
+  await page.waitFor(`${names} === "Cy,ann,Bob"`, { what: "the rows" });
+  await page.click('[data-name="xtHeader"] [data-name="Name"]');
+  await page.waitFor(`${names} === "ann,Bob,Cy"`, { what: "the sort" });
+  await page.click('[data-name="dgList"] [data-name="Age"]');
+  await page.waitFor(`(window.xtUi?.puts ?? []).some((m) => /^[123]$/.test(m))`, { what: "selectionChanged" });
+  assert.equal(await page.eval(`document.activeElement?.matches("textarea[data-no-keys]") ?? false`), false);
+  // Light text on a dark header, as the stack is dark.
+  const light = await page.eval(`getComputedStyle(document.querySelector('[data-name="xtHeader"] [data-name="Name"]')).color`);
+  assert.ok(Math.min(...light.match(/\d+/g).slice(0, 3).map(Number)) > 200, light);
+});
+
+test("a cell of a data grid's table is edited by a double-click, and a column's edge dragged (DGR-13, DGR-14)", { skip }, async () => {
+  const page = await pageWith(`create dataGrid "T"
+put the long id of it into g
+set the rect of g to 20,60,420,260
+set the dgProp["style"] of g to "table"
+set the dgText[true] of g to "Name" & tab & "Age" & return & "Cy" & tab & "5" & return & "ann" & tab & "34"
+set the script of g to "on CloseFieldEditor pField; put the text of pField; end CloseFieldEditor"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const cell = (name) => `document.querySelector('[data-name="dgList"] [data-name="${name}"]')`;
+  const center = (q) => page.eval(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(${q}.getBoundingClientRect())`);
+  const mouse = (type, [x, y], more = {}) => page.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, ...more });
+  const at = await center(cell("Name"));
+  for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, at, { clickCount });
+  const editor = `document.querySelector('[data-name="DataGridFieldEditor"]')`;
+  await page.waitFor(`document.activeElement === ${editor} && !!${editor}`, { what: "the editor, with the focus" });
+  await page.send("Input.insertText", { text: "Zoe" });
+  const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" };
+  await page.send("Input.dispatchKeyEvent", { type: "keyDown", ...key });
+  await page.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+  await waitForMessage(page, "Zoe");
+  await page.waitFor(`!${editor} && [...document.querySelectorAll('[data-name="dgList"] [data-name="Name"]')].some((e) => e.value === "Zoe")`, { what: "the cell with its new text" });
+  // The edge after Name, 30 to the right.
+  const grip = await center(`document.querySelector('[data-name="xtGrip Name"]')`);
+  const width = await page.eval(`${cell("Name")}.getBoundingClientRect().width`);
+  await mouse("mousePressed", grip);
+  for (const by of [10, 20, 30]) {
+    await mouse("mouseMoved", [grip[0] + by, grip[1]], { buttons: 1 });
+    await new Promise((r) => setTimeout(r, 60));
+  }
+  await mouse("mouseReleased", [grip[0] + 30, grip[1]]);
+  await page.waitFor(`Math.abs(${cell("Name")}.getBoundingClientRect().width - ${width} - 30) <= 2`, { what: "the wider column" });
+});
+
 test("a font from a font file is drawn, measured, and let go of (FNT-9)", { skip }, async () => {
   const data = Buffer.from(testFont("Test Runes")).toString("base64");
   const page = await pageWith(`create field "F"
@@ -4236,6 +4292,32 @@ put tSaid`);
   await new Promise((r) => setTimeout(r, 400));
   await page.click('[data-name="Tell"]');
   await waitForMessage(page, "20098 20098 true");
+});
+
+// HCI-3: 13 of them have only a number, which once left the palette stuck.
+test("the Image Library places an icon without a name, and still works after a drag that failed", { skip }, async () => {
+  const page = await pageWith(`set the rect of this stack to "560,40,860,300"
+set the name of this stack to "To"
+xtShowPalette "images", "Image Library"
+set the rect of stack "Image Library" to "20,24,340,300"
+hide message box
+dispatch "ilShowSet" to card 1 of stack "Image Library" with "pack hypercard"
+go stack "To"
+-- As a drag that stopped halfway leaves it.
+set the name of image "Carrier" of card 1 of stack "Image Library" to "Left over"
+choose pointer tool
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const at = { x: 0, y: 0 };
+  for (const number of ["3071", "20098"]) {
+    await page.click('textarea[data-name="Search"], [data-name="Search"] textarea, input[data-name="Search"]');
+    await page.eval(`document.activeElement.select()`);
+    await page.send("Input.insertText", { text: number });
+    await page.waitFor(`(document.querySelector('[data-name="cell 1"]')?.dataset.toolTip ?? "").startsWith("${number}")`, { what: `icon ${number}` });
+    Object.assign(at, await page.eval(`(() => { const r = document.querySelector('[data-name="cell 1"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`));
+    for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await page.mouse(type, at.x, at.y, { clickCount });
+    await page.waitFor(`[...document.querySelectorAll('[data-ref^="image"]')].some((e) => (e.dataset.name ?? "").startsWith("${number}") && !e.closest('[data-name="Grid"]') && e.offsetParent)`, { what: `icon ${number} placed` });
+  }
 });
 
 test("the Image Library opens a library saved in OpenXTalk's format, and adds picture files to it", { skip }, async () => {

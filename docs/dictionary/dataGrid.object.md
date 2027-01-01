@@ -4,14 +4,14 @@ type: object
 layer: standard library
 status: partial
 synonyms: dataGrids
-rules: DGR-1, DGR-2, DGR-3, DGR-4, DGR-5, DGR-6, DGR-7, DGR-8, DGR-9
+rules: DGR-1, DGR-2, DGR-3, DGR-4, DGR-5, DGR-6, DGR-7, DGR-8, DGR-9, DGR-10, DGR-11, DGR-12, DGR-13, DGR-14, DGR-15
 compat: LiveCode, OpenXTalk (the DataGrid)
 platforms: all
 ---
 
 # dataGrid
 
-A list of records, each shown by a copy of a group you design: a stand-in for LiveCode's DataGrid. Forms work; tables (columns, headers, sorting, editing cells) don't yet.
+A list of records, each shown by a copy of a group you design: a stand-in for LiveCode's DataGrid. A grid is a form, whose rows are all as high, or a table of columns.
 
 ## Syntax
 
@@ -24,7 +24,7 @@ the dgHilitedLine of <grid>
 
 ## Description
 
-A stack from LiveCode or OpenXTalk opens with its form grids live, its scripts and templates unchanged, if the row template is in the same file and all rows have one height. Any other grid comes in as a table field holding its data.
+A stack from LiveCode or OpenXTalk opens with its grids live, their scripts and templates unchanged, if all rows have one height and, for a form, the row template is in the same file. Any other grid comes in as a table field holding its data.
 
 Only the rows in view are made, and they are used again on scrolling, so a grid of thousands of records opens as fast as a short one (DGR-3). A row's script gets:
 
@@ -38,11 +38,35 @@ Only the rows in view are made, and they are used again on scrolling, so a grid 
 | Commands | `AddData`, `AddLine`, `DeleteLine`, `DeleteIndex`, `SetDataOfLine`, `SetDataOfIndex`, `RefreshLine`, `RefreshIndex`, `RefreshList`, `ResetList`, `FindLine`, `FindIndex`, `ScrollLineIntoView`, `ScrollIndexIntoView` |
 | Choosing | `dgHilitedLine`, `dgHilitedLines`, `dgHilitedIndex`, `dgHilitedIndexes` |
 | Scrolling | `dgVScroll`, `dgHScroll`, `dgFormattedHeight`, `dgRectOfLine[n]`, `dgVisibleLines` |
+| Columns of a table | `dgColumnWidth["Name"]`, `dgColumnMinWidth`, `dgColumnMaxWidth`, `dgColumnLabel`, `dgColumnAlignment`, `dgColumnVisible`, `dgColumnIsEditable`, `dgColumnIsResizable`, `dgColumnSortType`, `dgColumnSortDirection` |
+| Editing | `EditCell "Name", 2`, `EditCellOfIndex`, `EditFieldText`, and the messages `EditValue`, `CloseFieldEditor`, `ExitFieldEditor` |
+| Sorting | `dgProp["sort by column"]`, `SortByColumn`, `SortDataByKey` |
 | Settings | `dgProp["row template"]`, `["show vscrollbar"]`, `["show hscrollbar"]`, and the others |
 
 Commands go to the grid: `dispatch "AddData" to group "G" with tRecord`. In a row's script they can be called by name. Choosing a line by hand sends the grid `selectionChanged`; a script choosing one scrolls it into view and sends nothing (DGR-7). `dgText` has a line a record, with tabs between its values (DGR-9). What isn't built says so (DGR-5).
 
+A table has the `style` `table` and a line for each column in `dgProp["columns"]`; `dgText[true]` names them from its first line if there are none. A click on a name in the header sorts by it, and another turns the order around. Each cell is a field, or a copy of the row template's control with the column's name, which gets `FillInData` with the value.
+
+A double-click on a cell edits it, unless `dgColumnIsEditable` of its column or `dgProp["allow editing"]` is false. Return or a click elsewhere keeps what was typed, Tab keeps it and goes on to the next cell, and Escape leaves the cell as it was. The cell gets `CloseFieldEditor` with the field, and a handler that returns `"cancel"` keeps the old value. The line after a name in the header can be dragged to make its column wider.
+
+A table takes its colors from the stack, so it is light or dark as [`the stackAppearance`](stackAppearance.property.md) says. `dgProp` sets others: `"row color"`, `"alternate row color"`, `"hilite color"`, and `"header background color"`, on which the names are black or white, whichever can be read.
+
 ## Examples
+
+```xtalk
+create dataGrid "People"
+put the long id of it into g
+set the dgProp["style"] of g to "table"
+set the dgText[true] of g to "Name" & tab & "Age" & return & "Cy" & tab & "50" & return & "Ann" & tab & "34"
+set the dgColumnSortType["Age"] of g to "numeric"
+set the dgProp["sort by column"] of g to "Age"
+put the dgText of g
+```
+
+```output
+Ann	34
+Cy	50
+```
 
 ```xtalk
 create dataGrid "Names"
