@@ -421,3 +421,78 @@ put field "Name" of the dgDataControlOfLine[1] of g"#,
     );
     assert_eq!(out, ["3.00", "3", "Ada"]);
 }
+
+/// Forty records, whose rows are 30, 50, or 35 high by turns, in a grid 90
+/// high; the template is 30.
+const VARIED: &str = r#"repeat with i = 1 to 40
+  put item (i mod 3 + 1) of "35,30,50" into tData[i]["high"]
+  put "r" & i into tData[i]["name"]
+end repeat
+set the lockLoc of tRow to false
+set the margins of tRow to 0
+set the script of tRow to "on FillInData pRecord" & return & "set the high of me to pRecord[" & quote & "high" & quote & "]" & return & "put pRecord[" & quote & "name" & quote & "] into field 1 of me" & return & "end FillInData" & return & "on LayoutControl pRect" & return & "put item 2 of pRect + the high of me into item 4 of pRect" & return & "set the rect of graphic 1 of me to pRect" & return & "end LayoutControl"
+set the dgProp["fixed row height"] of g to false
+set the dgData of g to tData
+"#;
+
+#[test]
+fn dgr_16_rows_of_a_form_may_differ_in_height() {
+    let out = grid(&format!(
+        r#"{VARIED}put the dgRectOfLine[1] of g
+put the dgRectOfLine[2] of g
+put the rect of the dgDataControlOfLine[2] of g
+put the dgRectOfLine[3] of g
+put the dgVisibleLines of g
+set the dgVScroll of g to 70
+put the dgVisibleLines of g && the dgRectOfLine[3] of g
+put the dgFormattedHeight of g
+set the dgVScroll of g to 9999
+put the dgVScroll of g && the dgVisibleLines of g && the dgRectOfLine[40] of g
+ScrollLineIntoView 7"#
+    )
+    .replace("ScrollLineIntoView 7", "send \"ScrollLineIntoView 7\" to g\nput the dgVScroll of g && field 1 of the dgDataControlOfLine[7] of g"));
+    assert_eq!(
+        out,
+        [
+            "10,10,95,40",
+            "10,40,95,90",
+            "10,40,95,90",
+            "10,90,95,125",
+            "1,3",
+            "2,5 10,20,95,55",
+            "1525",
+            "1435 38,40 10,70,95,100",
+            "230 r7",
+        ]
+    );
+}
+
+#[test]
+fn dgr_16_a_row_that_grows_moves_the_ones_under_it() {
+    let out = grid(&format!(
+        r#"{VARIED}put the dgFormattedHeight of g into tBefore
+dispatch "SetDataOfLine" to g with 1, "high", 60
+send "RefreshLine 1" to g
+put the dgFormattedHeight of g - tBefore && the top of the dgDataControlOfLine[2] of g
+-- Of one out of view too.
+dispatch "SetDataOfLine" to g with 30, "high", 135
+put the dgFormattedHeight of g - tBefore
+dispatch "DeleteLine" to g with 1
+put the dgFormattedHeight of g - tBefore && field 1 of the dgDataControlOfLine[1] of g && the top of the dgDataControlOfLine[1] of g"#
+    ));
+    assert_eq!(out, ["30 70", "130", "70 r2 10"]);
+}
+
+// Coming up on rows never seen, which turn out higher than was thought, the
+// ones in view stay where they are.
+#[test]
+fn dgr_16_scrolling_up_does_not_jump() {
+    let out = grid(&format!(
+        r#"{VARIED}set the dgVScroll of g to 600
+put item 1 of the dgVisibleLines of g into tLine
+put item 2 of the dgRectOfLine[tLine + 1] of g into tPlace
+set the dgVScroll of g to the dgVScroll of g - 30
+put abs(item 2 of the dgRectOfLine[tLine + 1] of g - tPlace - 30) <= 1"#
+    ));
+    assert_eq!(out, ["true"]);
+}
