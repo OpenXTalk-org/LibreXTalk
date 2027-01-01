@@ -80,7 +80,7 @@ pub use interp::{
     Pending, PickRequest, PreviewFrame, ProcessCall, ProcessRequest, ReadAmount, SocketCall,
     SocketRequest, Sound, Status, StreamReply, SystemFact, Warning,
 };
-pub use objects::{PartNode, PLACED};
+pub use objects::{PartNode, ICONS, PLACED};
 pub use paint::{ImageCodec, Pixels};
 
 /// The names the engine knows, for documentation checks (DIC-2).

@@ -14759,7 +14759,7 @@ impl Interpreter {
             let mut icons = Array::new();
             for prop in crate::objects::ICONS {
                 let n = self.world.get_prop(id, prop)?;
-                let n = n.trim().parse::<i64>().ok().filter(|n| *n > 0);
+                let n = n.trim().parse::<i64>().ok().filter(|n| *n != 0);
                 // An image in a stack first, then a picture pack's (ICN-2).
                 let src = n.and_then(|n| match self.image_by_id(id, n) {
                     Some(image) => {

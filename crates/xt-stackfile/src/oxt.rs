@@ -2091,14 +2091,14 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                 for prop in &icons[..if bit(f, 25) { 2 } else { 1 }] {
                     let n = r.u32()?;
                     if n != 0 {
-                        set(&mut node, prop, n.to_string());
+                        set(&mut node, prop, (n as i32).to_string());
                     }
                 }
             } else if bit(f, 25) {
                 for prop in ["armedicon", "disabledicon", "hiliteicon", "icon", "visitedicon"] {
                     let n = r.u32()?;
                     if n != 0 {
-                        set(&mut node, prop, n.to_string());
+                        set(&mut node, prop, (n as i32).to_string());
                     }
                 }
             }
