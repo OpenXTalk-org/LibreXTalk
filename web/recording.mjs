@@ -131,16 +131,14 @@ export class PageRecorder {
 
   async #tap(context, channels, heard) {
     if (context.audioWorklet) {
-      const url = URL.createObjectURL(new Blob([TAP], { type: "text/javascript" }));
       try {
-        await context.audioWorklet.addModule(url);
+        // A data address: a page opened from a file can't load a blob here.
+        await context.audioWorklet.addModule(`data:text/javascript,${encodeURIComponent(TAP)}`);
         const tap = new this.#page.AudioWorkletNode(context, "xt-tap", { channelCount: channels, channelCountMode: "explicit" });
         tap.port.onmessage = (e) => heard(e.data);
         return tap;
       } catch {
-        // A page with strict rules, or one from a file: the older way.
-      } finally {
-        URL.revokeObjectURL(url);
+        // A page with strict rules about addresses: the older way.
       }
     }
     const tap = context.createScriptProcessor(4096, channels, channels);

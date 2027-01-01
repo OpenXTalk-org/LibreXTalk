@@ -193,6 +193,24 @@ Electric Grand Piano
 
 To hear them from a sound bank of your own, add `from soundBank "/path/to/Bank.sf2"`, or set [`the defaultSoundBank`](../dictionary/defaultSoundBank.property.md) once.
 
+## Recording sound
+
+[`record sound`](../dictionary/record-sound.command.md) listens to the microphone until [`stop recording`](../dictionary/stop-recording.command.md), and keeps the sound in the stack as an audioClip with the name you give. The person is asked first; if they say no, `the result` says so.
+
+```xtalk norun
+on mouseUp
+  if the recording then
+    stop recording
+    play audioClip "Take 1"
+  else
+    record sound "Take 1"
+    if the result is not empty then answer the result
+  end if
+end mouseUp
+```
+
+For music, `set the recordRate to 44.1` and `set the recordSampleSize to 16` first, or let the person choose with [`answer record`](../dictionary/answer-record.command.md). To get a file instead, write `record sound file "take.wav"`.
+
 ## Speaking
 
 [`speak`](../dictionary/speak.command.md) reads text aloud with the voices your system or browser has. The script goes on while it speaks:

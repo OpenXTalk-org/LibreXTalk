@@ -260,13 +260,6 @@ raisepalettes
 raisewindows
 rawclipboarddata
 rawdragdata
-recordchannels
-recordcompression
-recordformat
-recording
-recordinput
-recordrate
-recordsamplesize
 recursionlimit
 referringstack
 relayergroupedcontrols

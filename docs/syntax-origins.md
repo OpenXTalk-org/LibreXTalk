@@ -32,6 +32,9 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `the movie`, `the movies` | MetaCard / LiveCode 1.0 | The videoClip `play` is playing, or `done` | built | PLY-12 |
 | `play pause`, `play resume`, `play step forward`, `play step back` | MetaCard / LiveCode 1.0 | Pause, resume, or step a videoClip `play` started | planned (with videoClips shown as pictures) | PLY-3 |
 | `looping`, `playRate`, `playLoudness`, `showController`, `callbacks`, `currentTime`, `duration` | MetaCard / LiveCode 1.0 (player) | How a player plays, and where it is | built | PLY-1, PLY-4 |
+| `record sound file`, `stop recording`, `the recording`, `recordLoudness` | MetaCard / LiveCode 1.1 (OXT Dictionary) | Record from the microphone | built, not on Windows | REC-1, REC-3, REC-5 |
+| `answer record`, `recordRate`, `recordSampleSize`, `recordChannels`, `recordFormat`, `recordCompression`, `recordInput` | LiveCode 2.0 (OXT Dictionary) | How sound is recorded | built; only WAV, without compression | REC-2, REC-7 |
+| `record sound <name>` | libreXTalk | Record into a new audioClip | built | REC-3 |
 | `tracks`, `enabledTracks` | MetaCard / LiveCode 1.0 (player) | A QuickTime movie's tracks, and which play | not planned yet (browsers don't list tracks the same way) | PLY-3 |
 | `pan`, `tilt`, `zoom`, `nodes`, `currentNode`, `hotSpots`, `constraints`, `hotSpotClicked` | MetaCard / LiveCode 1.0 (player) | QuickTime VR panoramas | not planned (QuickTime VR is gone) | PLY-3 |
 | `playDestination`, `dontRefresh`, `movieControllerID`, `alwaysBuffer` of a player | MetaCard / LiveCode 1.0 | Where sound goes, redrawing, the QuickTime controller, an offscreen buffer | not planned (QuickTime-specific or no effect in a browser) | PLY-3 |

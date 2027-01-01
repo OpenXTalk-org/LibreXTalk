@@ -72,6 +72,23 @@ async function waitForMessage(page, text, timeout = 5000) {
   );
 }
 
+test("sound is recorded from Chrome's beeping stand-in for a microphone (REC-6)", { skip }, async () => {
+  const page = await pageWith(`set the recordRate to 16
+set the recordSampleSize to 16
+record sound "Beeps"
+put "started:" & the result
+put 0 into tLoudest
+repeat 15 times
+  wait 100 milliseconds
+  put max(tLoudest, the recordLoudness) into tLoudest
+end repeat
+stop recording
+put the text of audioClip "Beeps" into tSound
+put "heard:" && (tLoudest > 0) && byte 1 to 4 of tSound && (length(tSound) > 30000) && (length(tSound) < 80000)`);
+  await waitForMessage(page, "started:");
+  await waitForMessage(page, "heard: true RIFF true true");
+});
+
 test("a script pauses at a breakpoint, and the Debugger's buttons carry it on (DBG-16)", { skip }, async () => {
   const page = await pageWith(`
 create stack "Work"

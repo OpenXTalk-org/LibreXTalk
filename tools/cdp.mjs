@@ -80,6 +80,10 @@ export class Browser {
         // Sounds play without a click first, and silently (SND-2 tests).
         "--autoplay-policy=no-user-gesture-required",
         "--mute-audio",
+        // REC-6: a microphone that only beeps, never the real one, and
+        // nobody to ask for it.
+        "--use-fake-device-for-media-stream",
+        "--use-fake-ui-for-media-stream",
         // A page standing in for the native app opens a window per stack
         // without a click first (STA-11 tests).
         "--disable-popup-blocking",

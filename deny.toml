@@ -213,6 +213,8 @@ allow = [
     # Apple's APIs (xt-speech, on macOS): objc2 and objc2-encode are MIT;
     # objc2-foundation MIT OR Zlib OR Apache-2.0.
     "objc2@0.6.5",
+    # MIT: for xt-record, on macOS.
+    "block2@0.6.2",
     "objc2-encode@4.1.0",
     # Zlib OR Apache-2.0 OR MIT: Apple's exceptions, for xt-midi.
     "objc2-exception-helper@0.1.1",

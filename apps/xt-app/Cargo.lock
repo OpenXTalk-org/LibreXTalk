@@ -2856,6 +2856,7 @@ dependencies = [
  "xt-core",
  "xt-database",
  "xt-midi",
+ "xt-record",
  "xt-speech",
  "xt-stackfile",
  "xt-web",
@@ -2904,6 +2905,16 @@ dependencies = [
  "objc2-foundation",
  "xt-core",
  "xt-synth",
+]
+
+[[package]]
+name = "xt-record"
+version = "26.0.0-beta.4"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-foundation",
+ "xt-core",
 ]
 
 [[package]]

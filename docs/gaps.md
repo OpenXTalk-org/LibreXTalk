@@ -19,7 +19,7 @@ The sections are in the order suggested for building: first what stacks are like
 
 ## 2. Commands and functions that are missing
 
-- **Recording:** `record sound`, `answer record`, `the recording`, `recordFormat`, `recordRate`, `recordInput`, and the rest of the `record...` properties.
+- **Recording on Windows**, and in formats other than WAV. (Recording is built elsewhere: REC-1 to REC-7.)
 - **Encryption:** `encrypt`, `decrypt`, `the cipherNames`, signing and verifying, secure sockets, `the sslCertificates`. (Digests such as `messageDigest` are built.)
 - **Printing:** `print link`, `print bookmark`, `revPrintText`, `revPrintField`, `revPrintReport`, `revShowPrintDialog`, and the printer's properties (`printerName`, `availablePrinters`, `printCopies`, `printRanges`, `printDuplex`, ...). Pages print as pictures, so a PDF's text can't be selected.
 - **Text:** `normalizeText`, `the formattedStyledText`.
