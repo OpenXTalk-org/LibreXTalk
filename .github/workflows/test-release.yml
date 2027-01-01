@@ -268,7 +268,7 @@ jobs:
       - name: Set Unix binary permissions
         # Only those that were built are there.
         run: chmod +x $(ls dist/librextalk-xt-linux-* dist/librextalk-xt-macos-* 2>/dev/null)
-      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: ${{ steps.meta.outputs.name }}
