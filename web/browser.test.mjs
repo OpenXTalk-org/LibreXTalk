@@ -4294,6 +4294,65 @@ put tSaid`);
   await waitForMessage(page, "20098 20098 true");
 });
 
+// TWO-1 to TWO-3: black and white line art in the look's colors.
+test("black and white pictures follow the look, imported ones by themselves", { skip }, async () => {
+  const page = await pageWith(`hide message box
+set the rect of this stack to 60,60,460,300
+set the stackAppearance of this stack to "light"
+create image "Ink"
+set the rect of image "Ink" to 20,20,60,60
+repeat 800 times
+  put numToByte(0) & numToByte(0) & numToByte(0) & numToByte(0) after tHalf
+end repeat
+repeat 800 times
+  put numToByte(0) & numToByte(255) & numToByte(255) & numToByte(255) after tHalf
+end repeat
+set the imageData of image "Ink" to tHalf
+export image "Ink" to file "ink.png" as PNG
+import paint from file "ink.png"
+set the name of it to "Imported"
+set the rect of it to 80,20,120,60
+put the followColors of image "Imported" && the followColors of image "Ink" into tSaid
+set the imageData of image "Ink" to numToByte(0) & numToByte(200) & numToByte(0) & numToByte(0) & char 5 to -1 of tHalf
+export image "Ink" to file "red.png" as PNG
+import paint from file "red.png"
+put space & the followColors of it after tSaid
+delete it
+repeat for each item tNumber in "125,128,1003,1016,2002,20098"
+  create image ("i" & tNumber)
+  set the rect of it to 32,32,64,64
+  set the svgXML of it to textDecode(xtPackPicture("hypercard", tNumber), "UTF-8")
+  set the followColors of it to true
+  set the visible of it to false
+  put the id of it into tId
+  create button ("b" & tNumber)
+  set the icon of it to tId
+  add 1 to tCount
+  set the rect of it to 20 + tCount * 56 - 56, 90, 70 + tCount * 56 - 56, 140
+  if tCount mod 2 is 0 then set the opaque of it to false
+  if tCount is 6 then set the colors of it to "white" & return & "navy"
+end repeat
+set the stackAppearance of this stack to "dark"
+put tSaid`);
+  await waitForMessage(page, "true false false");
+  const pixel = (name, x, y) => page.eval(`(async () => {
+    const el = document.querySelector('[data-name="${name}"]');
+    const img = el.matches("img") ? el : el.querySelector("img");
+    await img.decode();
+    const c = Object.assign(document.createElement("canvas"), { width: 40, height: 40 });
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0, 40, 40);
+    return [...g.getImageData(${x}, ${y}, 1, 1).data].slice(0, 3).join();
+  })()`);
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-two.png`, Buffer.from(data, "base64"));
+  }
+  // The dark look's text and window colors; the other is as it was made.
+  assert.deepEqual([await pixel("Imported", 20, 5), await pixel("Imported", 20, 35)], ["236,236,240", "30,30,32"]);
+  assert.equal(await pixel("Ink", 20, 35), "255,255,255");
+});
+
 // HCI-3: 13 of them have only a number, which once left the palette stuck.
 test("the Image Library places an icon without a name, and still works after a drag that failed", { skip }, async () => {
   const page = await pageWith(`set the rect of this stack to "560,40,860,300"

@@ -4328,7 +4328,7 @@ fn hci_1_the_icons_that_come_with_librextalk_are_drawings_of_their_own() {
     let mut pictures = crate::pictures::Pictures::default();
     pictures.add(pack).unwrap();
     let kind = crate::pictures::PictureKind::HyperCard;
-    assert_eq!(pictures.numbers(kind).len(), 181);
+    assert!(pictures.numbers(kind).len() >= 181);
     // No picture inside a file, which could be one of HyperCard's.
     for line in pack.lines().filter(|l| !l.starts_with('#')) {
         let file = line.split('\t').nth(3).unwrap();

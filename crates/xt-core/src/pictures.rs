@@ -137,12 +137,14 @@ impl Pictures {
             let (x, y) = (8 + i % COLUMNS * CELL, 8 + i / COLUMNS * CELL);
             // Properties are sorted by name.
             let props = [
+                ("followcolors", "true".to_string()), // TWO-3
                 ("name", picture.spot.clone()),
                 ("rect", format!("{x},{y},{},{}", x + 32, y + 32)),
                 ("svgxml", String::from_utf8_lossy(&picture.bytes).into()),
             ];
-            let named = usize::from(picture.spot.is_empty());
-            node("image", *number, &props[named..], Vec::new())
+            // One without a name has none, rather than an empty one.
+            let props: Vec<_> = props.into_iter().filter(|p| !p.1.is_empty()).collect();
+            node("image", *number, &props, Vec::new())
         });
         let card = node("card", last + 1, &[], images.collect());
         let (w, h) = (16 + COLUMNS * CELL, 16 + rows * CELL);
@@ -184,7 +186,9 @@ impl Pictures {
 fn icons_used(node: &PartNode, out: &mut BTreeSet<i64>) {
     if node.kind == "button" {
         let icon = node.props.iter().find(|(k, _)| k == "icon");
-        if let Some(n) = icon.and_then(|(_, v)| v.text().trim().parse().ok()) {
+        let number = icon.and_then(|(_, v)| v.text().trim().parse().ok());
+        // 0 is no icon.
+        if let Some(n) = number.filter(|n| *n != 0) {
             out.insert(n);
         }
     }

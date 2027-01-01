@@ -440,6 +440,9 @@ part image plural images, imgs synonyms img
   -- How it is drawn at another size (IMG-16): normal, good, or best. Until
   -- a script sets it, it reads as normal, and the page draws it smoothly.
   property resizeQuality default "" choices "normal,good,best"
+  -- TWO-1: a picture of only pure black and white shows its black in the
+  -- foreColor and its white in the backColor, as an icon in its button's.
+  property followColors default false type boolean
   -- How many degrees its picture is shown turned, counterclockwise, and
   -- how large it was before (IMG-19).
   property angle default 0 type number

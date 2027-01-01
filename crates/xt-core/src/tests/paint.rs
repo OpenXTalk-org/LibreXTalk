@@ -1314,3 +1314,94 @@ put the selectedImage is empty",
     );
     assert_eq!(host.out, ["false", "true"]);
 }
+
+/// What the page is given to draw the named control with.
+fn src_of(interp: &Interpreter, name: &str, key: &str) -> String {
+    let view = crate::json::to_json(&interp.view().unwrap(), crate::json::Layout::Minified, None);
+    let at = view.find(&format!("\"name\":\"{name}\"")).expect(name);
+    // The control's own description is from the `ref` before its name to
+    // the one after.
+    let from = view[..at].rfind("\"ref\":").unwrap();
+    let to = view[at..].find("\"ref\":").map_or(view.len(), |n| at + n);
+    let part = &view[from..to];
+    let Some(at) = part.find(&format!("\"{key}\":\"data:")) else {
+        return String::new();
+    };
+    let data = &part[at + key.len() + 4..];
+    let data = &data[..data.find('"').unwrap()];
+    let (_, encoded) = data.split_once("base64,").unwrap();
+    String::from_utf8_lossy(&crate::base64::decode(encoded).unwrap()).into_owned()
+}
+
+#[test]
+fn two_1_line_art_is_drawn_in_the_objects_colors() {
+    let (mut interp, mut host) = painter();
+    let source = r##"set the stackAppearance of this stack to "light"
+create image "Art"
+set the svgXML of image "Art" to "<svg><path fill='#fff' d='M0,0h9v9z'/><path d='M0,0h9'/></svg>"
+create button "Btn"
+set the icon of button "Btn" to the id of image "Art""##;
+    interp.run_source(source, &mut host).unwrap();
+    // Off until asked for, so an image in an OpenXTalk stack looks as it did.
+    assert!(src_of(&interp, "Art", "src").contains("fill='#fff'"));
+    interp
+        .run_source("set the followColors of image \"Art\" to true", &mut host)
+        .unwrap();
+    let art = src_of(&interp, "Art", "src");
+    assert!(art.contains("fill=\"#1D1D1F\""), "{art}");
+    assert!(art.contains("fill='#FFFFFF'"), "{art}");
+    // TWO-2: the pixels to make of it are its own.
+    assert!(src_of(&interp, "Art", "drawSrc").contains("fill='#fff'"));
+
+    // The dark look, with no script.
+    interp
+        .run_source(
+            "set the stackAppearance of this stack to \"dark\"",
+            &mut host,
+        )
+        .unwrap();
+    let art = src_of(&interp, "Art", "src");
+    assert!(art.contains("fill=\"#ECECF0\""), "{art}");
+    assert!(art.contains("fill='#1E1E20'"), "{art}");
+
+    // An icon takes its button's colors: the face it is drawn on, or what
+    // is under a button without one.
+    let icon = src_of(&interp, "Btn", "icon");
+    assert!(icon.contains("fill='#3A3A3E'"), "{icon}");
+    interp
+        .run_source("set the opaque of button \"Btn\" to false", &mut host)
+        .unwrap();
+    let icon = src_of(&interp, "Btn", "icon");
+    assert!(icon.contains("fill='#1E1E20'"), "{icon}");
+    interp
+        .run_source(
+            "set the colors of button \"Btn\" to \"red\" & return & \"yellow\"\n\
+             put the svgXML of image \"Art\" contains \"#fff\"\n\
+             put the icon of button \"Btn\" is the id of image \"Art\"",
+            &mut host,
+        )
+        .unwrap();
+    let icon = src_of(&interp, "Btn", "icon");
+    assert!(icon.contains("fill=\"#FF0000\""), "{icon}");
+    assert!(icon.contains("fill='#FFFF00'"), "{icon}");
+    assert!(src_of(&interp, "Art", "src").contains("#1E1E20"));
+    // TWO-2: what the image holds never changes.
+    assert_eq!(host.out, ["true", "true"]);
+    // `the colors` is built for every object, so there is no WRN-2 about it.
+    assert!(host.warnings.is_empty(), "{:?}", host.warnings);
+}
+
+#[test]
+fn two_2_pixels_read_as_they_are_however_they_are_drawn() {
+    let (mut interp, mut host) = painter();
+    let source = r##"create image "Dot"
+set the rect of image "Dot" to 0,0,1,1
+set the imageData of image "Dot" to numToByte(0) & numToByte(0) & numToByte(0) & numToByte(0)
+set the alphaData of image "Dot" to numToByte(255)
+set the followColors of image "Dot" to true
+set the foreColor of image "Dot" to "red"
+put byteToNum(byte 2 of the imageData of image "Dot") && xtIsLineArt(the text of image "Dot")
+put xtIsLineArt("<svg><path fill='gray'/></svg>") && xtIsLineArt("<svg><path/></svg>") && xtIsLineArt(empty)"##;
+    interp.run_source(source, &mut host).unwrap();
+    assert_eq!(host.out, ["0 true", "false true false"]);
+}

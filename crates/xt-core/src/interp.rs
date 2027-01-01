@@ -1734,6 +1734,10 @@ pub struct Interpreter {
     /// Pictures no browser draws, as the PNGs shown for them (IMG-22), by
     /// image, with a hash of the picture each was made from.
     shown_png: std::cell::RefCell<MadePictures>,
+    /// Black-and-white pictures in an object's colors (TWO-1), by the object
+    /// they are drawn for and the image, each with a hash of what it was
+    /// made from; `None` for a picture that isn't line art.
+    two_color: std::cell::RefCell<HashMap<(ObjId, ObjId), (u64, Option<Rc<Bytes>>)>>,
     /// Pictures the backend reads by themselves (IMG-23).
     apart: std::cell::RefCell<apart::Apart>,
     /// BKD-6
@@ -2070,6 +2074,7 @@ impl Interpreter {
             playing_since: HashMap::new(),
             replayed: Default::default(),
             shown_png: Default::default(),
+            two_color: Default::default(),
             apart: Default::default(),
             kept_views: Default::default(),
             paint_preview: None,
@@ -14512,6 +14517,12 @@ impl Interpreter {
     fn pack_function(&self, name: &str, args: &[Value]) -> Result<Option<Value>, XtError> {
         let one = name.eq_ignore_ascii_case("xtPackPicture");
         let named = name.eq_ignore_ascii_case("xtPackName");
+        // `xtIsLineArt(picture)` (TWO-3): is it only pure black and white?
+        if name.eq_ignore_ascii_case("xtIsLineArt") {
+            let picture = args.first().map(|a| a.bytes().into_owned());
+            let is = picture.is_some_and(|p| self.is_line_art(&p));
+            return Ok(Some(Value::from(is.to_string())));
+        }
         if !one && !named && !name.eq_ignore_ascii_case("xtPackNumbers") {
             return Ok(None);
         }
@@ -14671,11 +14682,24 @@ impl Interpreter {
         // as bytes in the view (BIN-9), or apart from it (IMG-23).
         if obj.kind == ObjKind::Image {
             let picture = self.image_picture(id);
-            if let Some(src) = picture.and_then(|p| self.picture_address(&p)) {
+            let colored = picture
+                .as_ref()
+                .and_then(|p| self.in_colors_of(id, id, p, dark));
+            if let Some(src) = colored
+                .as_ref()
+                .or(picture.as_ref())
+                .and_then(|p| self.picture_address(p))
+            {
                 item.set("src", Value::from(src));
             }
             if self.world.needs_pixels(id) {
                 item.set("draw", Value::from("true"));
+                // Its pixels are its own, not the colors it shows in (TWO-2).
+                if let Some(own) = picture.filter(|_| colored.is_some()) {
+                    if let Some(src) = self.picture_address(&own) {
+                        item.set("drawSrc", Value::from(src));
+                    }
+                }
             }
             // How its picture is turned in its rect (IMG-19).
             if let Some(turn) = self.world.turn_of(id) {
@@ -14735,7 +14759,12 @@ impl Interpreter {
                 let n = n.trim().parse::<i64>().ok().filter(|n| *n > 0);
                 // An image in a stack first, then a picture pack's (ICN-2).
                 let src = n.and_then(|n| match self.image_by_id(id, n) {
-                    Some(image) => self.picture_address(&self.image_picture(image)?),
+                    Some(image) => {
+                        let own = self.image_picture(image)?;
+                        // In the button's colors, not the image's (TWO-1).
+                        let colored = self.in_colors_of(id, image, &own, dark);
+                        self.picture_address(&colored.unwrap_or(own))
+                    }
                     None => data_url(&self.pictures.get(PictureKind::Icon, n)?.bytes),
                 });
                 if let Some(src) = src {
@@ -15478,11 +15507,10 @@ impl Interpreter {
             return;
         }
         let key = crate::objects::canonical_prop(&name.to_lowercase());
-        // An image's are its color table (IMG-14); other objects' eight
-        // aren't built yet.
+        // An image's are its color table (IMG-14), others' their eight.
         let kind = self.world.get(id).map(|o| o.kind);
         let built_here = match key.as_str() {
-            "colors" => kind == Some(ObjKind::Image),
+            "colors" => kind.is_some_and(crate::objects::has_colors),
             // Forms of a field's text; other objects have none.
             "htmltext" | "rtftext" | "styledtext" => kind == Some(ObjKind::Field),
             _ => false,

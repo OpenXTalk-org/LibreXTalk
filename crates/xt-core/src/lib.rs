@@ -64,6 +64,7 @@ mod svg;
 pub mod theme;
 pub mod tonal;
 mod turned;
+pub mod two_color;
 mod value;
 pub mod web;
 

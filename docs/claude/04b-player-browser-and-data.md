@@ -278,6 +278,11 @@ The Tour's Painting card does the same by script: its oval is painted again from
   The page's file picker already offers `.pict` and `.pct` for the Mac type `PICT`. Pictures aren't written as PICT.
   The Tour's Pictures card shows a 64 by 48 version 2 PICT of our own, 212 bytes (maintainer, 2026-12-23), drawn with colors, ovals, and a packed bitmap.
   IMG-16 (2026-12-19): `the resizeQuality` of an image is normal (nearest), good (bilinear), or best (bicubic), from OpenXTalk's Dictionary; `Pixels::scaled` makes the pixels, and the page draws an explicit `normal` with hard edges. An image no script has set reads as `normal` but is drawn smoothly, as before.
+  TWO-1 (maintainer, 2027-01-01: "black = foregroundColor, and white = backgroundColor"): an image's `followColors` draws a picture of only pure black and white in the painter's effective foreColor and backColor, the painter being the image or the button it is the icon of (`two_color.rs`, `in_colors_of`); one gray, color, gradient, or moving frame and it is drawn as it is.
+  On a button that isn't opaque and has no backColor set, white is the color of what is under the button.
+  TWO-2: only the view changes; the image's data, pixels, `colors`, and saved form stay black and white (`drawSrc` is what DRW-4 draws pixels from).
+  TWO-3 (maintainer, 2027-01-01): on by itself for line art from `import paint` and the Image Library's picture files, the HyperCard icon pack, and a HyperCard stack's `ICON` and `ICN#` (not `cicn`); off for images in OXT and LiveCode stacks and those scripts make, so a generated QR code keeps its contrast.
+  Planned (maintainer, 2027-01-01): graphics and color drawings whose fill or stroke names a paint ("the color of my background paint", as in the xBuilder dialect), so that they follow the look too.
   IMG-23 (maintainer, 2026-12-24; built 2026-12-25): the page shows pictures of 4 KB or more by Blob URLs, not base64 `data:` addresses.
   A host asks for it with `set_pictures_apart`; the view then has `picture:7` in `src` and `icons`, and the page reads picture 7's bytes once, straight from the engine's memory (`interp/apart.rs`, `web/picture-urls.mjs`).
   Equal data has one number, and so one URL; unchanged data keeps it between redraws; a number is never used again.

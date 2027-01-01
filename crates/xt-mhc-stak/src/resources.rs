@@ -42,6 +42,9 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
     let mut icons: Vec<(PartNode, Pixels)> = Vec::new();
     let mut taken: HashSet<i64> = HashSet::new();
     let mut moved: BTreeSet<String> = BTreeSet::new();
+    // MHC-32: icons numbered below 1, as the system's were, and which of
+    // `icons` each is: their buttons are given the new number.
+    let mut below: Vec<(i64, usize)> = Vec::new();
     let mut left: Vec<(String, usize)> = Vec::new();
     let mut externals: Vec<String> = Vec::new();
     let mut clips: Vec<PartNode> = Vec::new();
@@ -131,6 +134,10 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
                 let mut id = i64::from(r.id);
                 if id < 1 || !taken.insert(id) {
                     moved.insert(format!("{kind} {}", r.id));
+                    let old = i64::from(r.id);
+                    if old < 1 && !below.iter().any(|(n, _)| *n == old) {
+                        below.push((old, icons.len()));
+                    }
                     id = 0; // numbered below, after every icon is known
                 }
                 let name = match macroman::to_text(&r.name) {
@@ -143,6 +150,11 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
                     ..PartNode::default()
                 };
                 set(&mut node, "name", name);
+                // TWO-3: ink and paper, as the Mac drew them. Color icons
+                // (cicn) keep their colors.
+                if kind != "cicn" {
+                    set(&mut node, "followcolors", "true");
+                }
                 icons.push((node, pixels));
             }
             Some(Err(why)) => notes.push(format!("{kind} {} wasn't kept: {why}", r.id)),
@@ -174,7 +186,11 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
                 moved.into_iter().collect::<Vec<_>>().join(", ")
             ));
         }
-        stack.children.push(icon_stack(icons, &mut next));
+        let icons = icon_stack(icons, &mut next);
+        for (old, n) in below {
+            renumber_icon(stack, old, icons.children[0].children[n].id);
+        }
+        stack.children.push(icons);
     }
     // The buttons' icons the stack doesn't hold: HyperCard's own, or the
     // Home stack's, which are Apple's and aren't imported. The engine puts
@@ -292,6 +308,20 @@ fn picture_stack(pictures: Vec<(i16, String, Pixels)>, notes: &mut Vec<String>) 
 
 /// The Icons substack: one card with the icons in rows, so opening it
 /// shows them all.
+/// Every button that has the icon `old` has the icon `new`.
+fn renumber_icon(node: &mut PartNode, old: i64, new: i64) {
+    if node.kind == "button" {
+        for (_, value) in node.props.iter_mut().filter(|(k, _)| k == "icon") {
+            if value.text().trim().parse() == Ok(old) {
+                *value = Value::from(new.to_string());
+            }
+        }
+    }
+    for child in &mut node.children {
+        renumber_icon(child, old, new);
+    }
+}
+
 fn icon_stack(icons: Vec<(PartNode, Pixels)>, next: &mut i64) -> PartNode {
     const COLUMNS: usize = 8;
     const CELL: usize = 48;
@@ -633,6 +663,38 @@ pub(crate) mod tests {
             notes.contains("aren't imported yet: 1 XCMD, 1 vers"),
             "{notes}"
         );
+    }
+
+    #[test]
+    fn mhc_32_a_button_keeps_an_icon_with_a_number_below_1() {
+        let button = |icon: &str| PartNode {
+            kind: "button".to_string(),
+            props: vec![("icon".to_string(), Value::from(icon))],
+            ..PartNode::default()
+        };
+        let mut stack = PartNode {
+            kind: "stack".to_string(),
+            children: vec![button("-16491"), button("0"), button("128")],
+            ..PartNode::default()
+        };
+        let rsrc = [
+            res(b"ICON", -16491, b"Sound", icon_data()),
+            res(b"ICON", 128, b"Star", icon_data()),
+            res(b"cicn", -16491, b"", cicn_data()),
+        ];
+        attach(&mut stack, &rsrc);
+        let sound = (stack.children[3].children[0].children.iter())
+            .find(|i| i.props.iter().any(|(_, v)| v.text() == "Sound"))
+            .unwrap();
+        let icon = |n: usize| stack.children[n].props[0].1.text().to_string();
+        assert_eq!(icon(0), sound.id.to_string());
+        assert_eq!((icon(1), icon(2)), ("0".to_string(), "128".to_string()));
+        let notes = stack.notes.join("\n");
+        assert!(!notes.contains("doesn't hold"), "{notes}");
+        // TWO-3: black and white icons follow the colors; color ones don't.
+        let follows = |i: &PartNode| i.props.iter().any(|(k, _)| k == "followcolors");
+        let icons = &stack.children[3].children[0].children;
+        assert_eq!(icons.iter().filter(|i| follows(i)).count(), 2);
     }
 
     #[test]
