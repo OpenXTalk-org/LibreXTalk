@@ -84,7 +84,21 @@ fn stand_in(script: &str) -> (PrivateFolder, Web) {
 settings=$(cat)
 value() { printf '%s\n' "$settings" | sed -n "s/^$1 = \"@*\(.*\)\"\$/\1/p"; }
 "#;
-    fs::write(&program, format!("{start}{script}")).unwrap();
+    // Another program writes it: Linux won't run a file that is open for
+    // writing ("Text file busy"), and a program that another test starts at
+    // that moment would keep our open file for a while.
+    let mut writer = Command::new("sh")
+        .args(["-c", "cat > \"$1\"", "sh"])
+        .arg(&program)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = writer.stdin.take().unwrap();
+    input
+        .write_all(format!("{start}{script}").as_bytes())
+        .unwrap();
+    drop(input);
+    assert!(writer.wait().unwrap().success());
     fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
     let web = Web::with_program(&program);
     (folder, web)
