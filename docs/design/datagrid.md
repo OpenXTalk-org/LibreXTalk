@@ -1,6 +1,6 @@
 # DataGrid stand-in (design draft)
 
-Status: forms built (steps 1 and 2), tables not yet, 2027-01-01. The maintainer asked for another look at a full stand-in for DataGrid 2; this would replace the decision of 2026-12-10 to import a grid's data only (GRD-1), which stays as the fallback.
+Status: forms and tables built (steps 1 to 3), 2027-01-01. The maintainer asked for another look at a full stand-in for DataGrid 2; this would replace the decision of 2026-12-10 to import a grid's data only (GRD-1), which stays as the fallback.
 
 **Sources.** LiveCode's published documentation (docs.livecode.com, "Data Grid"; lessons.livecode.com, "DataGrid"), what a grid does when it runs in OXT-Beyond, and the maintainer's own sample stacks, whose template scripts the maintainer allowed to be read. Never the library's own scripts (`revDataGridLibrary`). The sample templates hold some of LiveCode's default template text: they are run, never copied.
 

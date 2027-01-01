@@ -83,6 +83,11 @@ part dataGrid plural dataGrids extends group
         if the visible of control tName of me then hide control tName of me
       end if
     end repeat
+    -- White whatever the look: a dark table's text would vanish on it. One
+    -- whose color the stack chose stays (DGR-15).
+    if xtIsTable() and there is a graphic "dgBackground" of me then
+      set the visible of graphic "dgBackground" of me to the dgProps["background color"] of me is not empty
+    end if
     repeat for each item tName in "dgHighlights,dgDividers,dgDropIndicator"
       if there is a group tName of group "dgListMask" of me then hide group tName of group "dgListMask" of me
     end repeat

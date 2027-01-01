@@ -352,7 +352,9 @@
   DGR-11: sorting by `sort by column`, `SortByColumn`, `SortDataByKey`, or a click on a header; the choice stays with its record.
   DGR-12: a control of the row template named as a column is that column's template.
   DGR-15 (maintainer: readable in dark mode, and the header not like a row): only tints are set, so a table follows `the stackAppearance`; the header has a band, bold names, a line under it and after each name; on a header color a script sets, its text is black or white, whichever can be read.
-  Imported tables are still GRD-1's table field until widths by dragging and editing cells are built (DGR-13, DGR-14).
+  DGR-13: a column's edge in the header is dragged, within the column's least and greatest width, unless `dgColumnIsResizable` is false.
+  DGR-14: a double-click or `EditCell` opens a field over the cell; Return, Tab (on to the next cell), or leaving it keeps the text, Escape doesn't; `CloseFieldEditor` may return "cancel"; a cell's own `EditValue` may edit in another way.
+  A table with columns is imported live, without its white background, whatever its template; grids with rows of different heights, and forms whose template isn't in the file, are still GRD-1's table field.
 - **Commands**: `create button "OK" [in card 2]` (reference in `it`), `delete button 1` (cannot delete the last card, the last stack, or a background cards use), `go [to] card 2 | next | previous | first | last | stack "x"` (sends `closeCard` then `openCard`), `send <message> to <object>` (waits for the handler), `pass <message>`, `show`/`hide`, `set the <prop> of <object> to <value>`.
 - **Scripts**: `set the script of <object> to "<handlers>"` compiles at once, handlers only, errors reported at the `set`. Script text can use `;` as newline. Quotes inside a script string need the `quote` constant, which is clumsy (a better syntax is planned).
 - **Message path** (objects only): control, groups, card, the card's background, stack, then engine-level handlers.
@@ -379,6 +381,7 @@
 FOC-1: `traversalOn` (true for buttons, fields, scrollbars, players, groups; false for images and graphics, as OXT gives them); false, Tab passes the control by. A card never takes the focus.
 FOC-2: `showFocusBorder` (true at first); false, no focus ring.
 FOC-3 (2027-01-01): a click gives a locked field whose `traversalOn` is false no focus, caret, or ring; its mouse messages are sent.
+SEL-25 (2027-01-01): `select the text of field 1`, `select after the text of ...`, and `select char 1 to 3 of the text of ...`, as scripts often write it.
 BTN-9: `hoverIcon`, shown while the pointer is over the button; `showIcon` follows the icon until set, and setting an icon sets it true, as in OXT.
 BTN-10: `iconGravity`: empty or top (icon above the label), bottom, left, right.
 BTN-11: `family`: setting one family button's hilite true sets the others' on the same card or background false (OXT-Beyond, observed 2026-12-12); a click on one with autoHilite hilites it, in `click at` and on the page.

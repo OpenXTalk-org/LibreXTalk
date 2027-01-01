@@ -4,7 +4,7 @@ type: command
 layer: core syntax, engine, backend
 status: built
 synonyms:
-rules: SEL-1, SEL-2, SEL-8, SEL-15, SEL-22, SEL-23, CHK-12
+rules: SEL-1, SEL-2, SEL-8, SEL-15, SEL-22, SEL-23, SEL-25, CHK-12
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -18,7 +18,7 @@ Selects text in a field, puts the insertion point before or after it, or selects
 ```syntax
 select <chunk> of <field>
 select <chunk> to <n> of <field>
-select text of <field>
+select [the] text of <field>
 select before | after <chunk or text> of <field>
 select before | after <field>
 select <object> [and <object> ...]
