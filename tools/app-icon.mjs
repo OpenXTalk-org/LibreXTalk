@@ -100,6 +100,37 @@ async function drawIn({ picture, size, square, lit, contrast, pixels, edge }) {
     c.clip();
   }
   c.drawImage(from, size * edge, size * edge, side, side);
+  if (square) {
+    // Light from above, as on OpenXTalk's icon: a soft white glow along the
+    // inside of the edge and a fine bright line on it, both fading away down
+    // the sides. Drawn on a canvas of its own, to fade them together.
+    const rim = new OffscreenCanvas(size, size);
+    const r = rim.getContext("2d");
+    const round = () => {
+      r.beginPath();
+      r.roundRect(size * edge, size * edge, side, side, side * 0.225);
+    };
+    round();
+    r.clip();
+    r.strokeStyle = "#d3e2ff";
+    for (const [width, blur, strength] of [[0.11, 0.03, 0.72], [0.008, 0.002, 0.45]]) {
+      r.filter = `blur(${side * blur}px)`;
+      r.globalAlpha = strength;
+      r.lineWidth = Math.max(side * width, 1);
+      round();
+      r.stroke();
+    }
+    r.filter = "none";
+    r.globalAlpha = 1;
+    r.globalCompositeOperation = "destination-in";
+    const down = r.createLinearGradient(0, size * edge, 0, size * edge + side * 0.5);
+    for (const [at, a] of [[0, 1], [0.25, 0.7], [0.6, 0.2], [1, 0]]) down.addColorStop(at, `rgba(0,0,0,${a})`);
+    r.fillStyle = down;
+    r.fillRect(0, 0, size, size);
+    c.globalAlpha = size <= 32 ? 0.6 : 0.85;
+    c.drawImage(rim, 0, 0);
+    c.globalAlpha = 1;
+  }
   const bytes = pixels ? new Uint8Array(c.getImageData(0, 0, size, size).data) : new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
   let text = "";
   for (const b of bytes) text += String.fromCharCode(b);

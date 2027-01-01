@@ -246,6 +246,7 @@ It is made once and opened again and brought forward after that; as an IDE stack
   Not limited: WebKit's graphics process, which is separate, and the apps on Windows and Linux.
   STA-33 (maintainer, 2027-01-01): libreXTalk's icon is a robot's hand writing on a stack of cards in neon, with the letters LXT, from the picture the maintainer made with Adobe Firefly out of their OpenXTalk icon (OpenXTalk DPE RC7's splash screen).
   Its picture is `web/icon/librextalk.jpg`; `node tools/app-icon.mjs` (on a Mac) makes the other forms from it, lighting the letters up to 64 points and adding contrast up to 32, and those are in the repository too.
+  A soft white light follows its rounded top edge and fades down the sides, as OpenXTalk's icon is lit from above (maintainer, 2027-01-01).
   `web/icon/hand.svg` is the other icon, drawn, with a person's hand; `hand-small.svg`, without letters, is for the apps people build.
   The IDE's Mac app has it in its bundle, the Windows program in its resources (`apps/xt-app/build.rs` writes the `.res` file, so no crate or resource compiler is needed), windows on Windows and Linux at run time, and the IDE's page as the browser tab's icon.
   A standalone has the plain hand; `--icon picture.icns` gives a Mac one its maker's (Windows and Linux: not yet), and a standalone web page has none.
