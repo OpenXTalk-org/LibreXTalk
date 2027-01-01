@@ -623,7 +623,8 @@ pub enum Op {
     /// Pop the new text, the old text, and the text; push the text with
     /// every old replaced, ignoring case (TXT-1).
     Replace,
-    /// Pop a text and store its lines or items as a list in `pieces` (TXT-2).
+    /// Pop a text, store its lines or items as a list in `pieces` (TXT-2),
+    /// and push what ends the sorted text, which `SortJoin` pops (TXT-10).
     SortSplit {
         kind: ChunkKind,
         pieces: String,

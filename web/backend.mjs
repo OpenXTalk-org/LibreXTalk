@@ -7605,6 +7605,11 @@ function build(doc, d, events) {
             return img;
           };
           el.append(icon(d.icon, "xt-icon-main"));
+          // ICN-4: one alone may take up the whole button, over its border.
+          if (!d.label) {
+            el.classList.add("xt-icon-only");
+            el.style.setProperty("--xt-icon-over", el.style.borderWidth || "0px");
+          }
           if (d.armedIcon) {
             el.classList.add("xt-has-armed");
             el.append(icon(d.armedIcon, "xt-icon-armed"));

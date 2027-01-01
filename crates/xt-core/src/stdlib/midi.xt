@@ -27,12 +27,12 @@ end xtMidiList
 
 -- MID-3: a port's number, or 0, and then midiLastError says why.
 function midiOpenOutput pIndex
-  return xtMidiOpen("out", pIndex, empty, empty)
+  return xtMidiOpened(xtMidiOpen("out", pIndex, empty, empty))
 end midiOpenOutput
 
 function midiOpenVirtualOutput pName
   if pName is empty then put "libreXTalk Out" into pName
-  return xtMidiOpen("virtualOut", pName, empty, empty)
+  return xtMidiOpened(xtMidiOpen("virtualOut", pName, empty, empty))
 end midiOpenVirtualOutput
 
 -- MID-6: with a callback, which midixt doesn't have, each message is sent
@@ -58,39 +58,86 @@ private function xtMidiCaller pContexts
 end xtMidiCaller
 
 command midiClose pHandle
+  global gXtMidiUsed
+  delete variable gXtMidiUsed[pHandle]
   get xtMidiClose(pHandle)
 end midiClose
+
+-- MID-16: the output ports open, and the channels notes were sent on, for
+-- midiPanic.
+private function xtMidiOpened pHandle
+  global gXtMidiUsed
+  if pHandle > 0 then put "open" into gXtMidiUsed[pHandle]["port"]
+  return pHandle
+end xtMidiOpened
+
+private command xtMidiOut pHandle, pBytes
+  global gXtMidiUsed
+  local tKind
+  put byteToNum(byte 1 of pBytes) into tKind
+  if tKind >= 144 and tKind <= 159 then put true into gXtMidiUsed[pHandle][tKind - 144]
+  get xtMidiSend(pHandle, pBytes)
+end xtMidiOut
+
+-- MID-16 (maintainer, 2027-01-01): silence stuck notes, on one port or on
+-- every open one. Many instruments don't heed "all notes off", so each note
+-- of every channel used is ended by itself too.
+command midiPanic pHandle
+  global gXtMidiUsed
+  local tPorts, tUsed
+  if pHandle is empty then put the keys of gXtMidiUsed into tPorts
+  else put pHandle into tPorts
+  sort lines of tPorts numeric
+  repeat for each line tPort in tPorts
+    get xtMidiStop(tPort)
+    repeat with tChannel = 0 to 15
+      -- The pedal up, all sound off, controllers reset, all notes off.
+      repeat for each item tController in "64,120,121,123"
+        get xtMidiSend(tPort, numToByte(176 + tChannel) & numToByte(tController) & numToByte(0))
+      end repeat
+    end repeat
+    put the keys of gXtMidiUsed[tPort] into tUsed
+    filter lines of tUsed without "port"
+    sort lines of tUsed numeric
+    repeat for each line tChannel in tUsed
+      repeat with tNote = 0 to 127
+        get xtMidiSend(tPort, numToByte(128 + tChannel) & numToByte(tNote) & numToByte(0))
+      end repeat
+      delete variable gXtMidiUsed[tPort][tChannel]
+    end repeat
+  end repeat
+end midiPanic
 
 -- MID-4. Channels are 1 to 16, and values past what fits are held to it,
 -- as a stray bit there would make another message of it.
 command midiSend pHandle, pBytes
-  get xtMidiSend(pHandle, pBytes)
+  xtMidiOut pHandle, pBytes
 end midiSend
 
 command midiNoteOn pHandle, pChannel, pNote, pVelocity
-  get xtMidiSend(pHandle, xtMidiBytes(144, pChannel, pNote, pVelocity))
+  xtMidiOut pHandle, xtMidiBytes(144, pChannel, pNote, pVelocity)
 end midiNoteOn
 
 command midiNoteOff pHandle, pChannel, pNote, pVelocity
-  get xtMidiSend(pHandle, xtMidiBytes(128, pChannel, pNote, pVelocity))
+  xtMidiOut pHandle, xtMidiBytes(128, pChannel, pNote, pVelocity)
 end midiNoteOff
 
 command midiControlChange pHandle, pChannel, pController, pValue
-  get xtMidiSend(pHandle, xtMidiBytes(176, pChannel, pController, pValue))
+  xtMidiOut pHandle, xtMidiBytes(176, pChannel, pController, pValue)
 end midiControlChange
 
 command midiProgramChange pHandle, pChannel, pProgram
-  get xtMidiSend(pHandle, xtMidiBytes(192, pChannel, pProgram))
+  xtMidiOut pHandle, xtMidiBytes(192, pChannel, pProgram)
 end midiProgramChange
 
 command midiChannelPressure pHandle, pChannel, pValue
-  get xtMidiSend(pHandle, xtMidiBytes(208, pChannel, pValue))
+  xtMidiOut pHandle, xtMidiBytes(208, pChannel, pValue)
 end midiChannelPressure
 
 command midiPitchBend pHandle, pChannel, pValue14bit
   local tBend
   put xtMidiWithin(pValue14bit, 0, 16383) into tBend
-  get xtMidiSend(pHandle, xtMidiBytes(224, pChannel, tBend mod 128, tBend div 128))
+  xtMidiOut pHandle, xtMidiBytes(224, pChannel, tBend mod 128, tBend div 128)
 end midiPitchBend
 
 private function xtMidiWithin pValue, pLow, pHigh

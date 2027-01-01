@@ -5132,11 +5132,25 @@ impl Interpreter {
             }
             Op::SortSplit { kind, pieces } => {
                 let text = self.pop()?;
-                let list: Vec<Value> = chunk::pieces(&text, kind, self.delims())
+                let mut list: Vec<Value> = chunk::pieces(&text, kind, self.delims())
                     .into_iter()
                     .map(Value::from)
                     .collect();
+                // TXT-10, as OXT-Beyond sorts: the delimiter after the last
+                // line stays there, so a script can go on adding lines; the
+                // empty item after a last comma is sorted like any other.
+                let delimiter = self.delims().of(kind).unwrap_or("\n").to_string();
+                let ended = !delimiter.is_empty() && text.ends_with(&delimiter);
+                if ended && kind == ChunkKind::Item {
+                    list.push(Value::default());
+                }
                 self.write_var(&pieces, Array::from_list(list));
+                let end = if ended && kind == ChunkKind::Line {
+                    delimiter
+                } else {
+                    String::new()
+                };
+                self.push(end);
             }
             Op::SortKey { keys } => {
                 let key = self.pop()?;
@@ -5171,7 +5185,8 @@ impl Interpreter {
                 let sorted =
                     sort_pieces(items, &sort_keys, by, descending, case, self.century_cutoff)?;
                 let delimiter = self.delims().of(kind).unwrap_or("\n").to_string();
-                self.push(sorted.join(&delimiter));
+                let end = self.pop()?;
+                self.push(sorted.join(&delimiter) + &end);
             }
             Op::IsType { check, negate } => {
                 let value = self.pop_value()?;
@@ -12788,7 +12803,12 @@ impl Interpreter {
                 let Some(id) = hit else {
                     return Ok(Some(Value::default()));
                 };
-                let mut found = format!("control {}", self.world.layer_of(id));
+                // WIN-59: what a scripted kind is made of has no number
+                // (PRT-2), as the steps of a grid's row: its id names it.
+                let mut found = match self.world.layer_of(id) {
+                    0 => format!("control id {}", self.world.get(id).map_or(0, |o| o.id)),
+                    layer => format!("control {layer}"),
+                };
                 if Some(stack) != current {
                     let name = self.world.get_prop(stack, "name").unwrap_or_default();
                     found.push_str(&format!(" of stack \"{name}\""));

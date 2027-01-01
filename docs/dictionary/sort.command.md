@@ -21,7 +21,7 @@ sort [lines | items of] <container> [ascending | descending] [text | numeric | i
 
 ## Description
 
-Lines are the default. A text sort is alphabetical, ignoring case (`international` is the same for now). A numeric sort orders by value, and text that is not a number stays after the numbers, in either direction. With `by`, the key is worked out for each piece, which is in the variable `each`. Equal keys keep their order. A `datetime` sort orders by date and time, and text that is not a date stays after the dates.
+Lines are the default. A text sort is alphabetical, ignoring case (`international` is the same for now). A numeric sort orders by value, and text that is not a number stays after the numbers, in either direction. With `by`, the key is worked out for each piece, which is in the variable `each`. Equal keys keep their order. A return after the last line stays at the end, so lines can go on being added after a sort; an empty item at the end is sorted like any other (TXT-10). A `datetime` sort orders by date and time, and text that is not a date stays after the dates.
 
 ## Examples
 
