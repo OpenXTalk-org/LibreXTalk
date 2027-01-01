@@ -1376,6 +1376,7 @@ mod tests {
         });
         let script = r#"put "http://127.0.0.1:PORT" into tSite
 on check pWhat
+  global gSeen
   if the result is empty then put pWhat into tLine else put "[" & pWhat & "]" && the result into tLine
   put tLine & return after gSeen
 end check
@@ -1399,7 +1400,6 @@ load url (tSite & "/behind")
 wait until the URLStatus of (tSite & "/behind") is not "requested" with messages
 wait until the URLStatus of (tSite & "/behind") is among the items of "cached,error" with messages
 put url (tSite & "/behind") && the URLStatus of (tSite & "/behind") into tLoaded"#;
-        let script = script.replace("on check", "global gSeen\non check");
         let script = script.replace("PORT", &port.to_string());
         let mut interp = Interpreter::new();
         interp.run_source(&script, &mut test_host()).unwrap();
