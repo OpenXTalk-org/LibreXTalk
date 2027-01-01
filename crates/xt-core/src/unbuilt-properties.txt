@@ -57,7 +57,6 @@ compositortilesize
 compositortype
 constantmask
 constraints
-convertoctals
 currentcard
 currentnode
 currentpage
@@ -114,7 +113,6 @@ externalpackages
 externals
 filetype
 fillback
-fillfore
 flagged
 flaggedranges
 folder
@@ -138,7 +136,6 @@ hcimportstat
 hcstack
 hidebackdrop
 hideconsolewindows
-hidepalettes
 home
 hotspots
 htmltext
@@ -177,8 +174,6 @@ lowresolutiontimers
 lzwkey
 magnify
 markchar
-markercolor
-markerfillcolor
 maskpixmapid
 mediatypes
 menumessage
@@ -205,13 +200,9 @@ passkey
 password
 pattern
 paused
-penback
 pencolor
-penfore
-penheight
 penpat
 penpattern
-penwidth
 pixelscale
 pixmapid
 plaintext
@@ -253,10 +244,8 @@ proportionalthumbs
 qtidlerate
 raisemenus
 raisepalettes
-raisewindows
 rawclipboarddata
 rawdragdata
-recursionlimit
 referringstack
 relayergroupedcontrols
 remapcolor
@@ -361,7 +350,6 @@ usedesktopappearance
 usepixelscaling
 userlevel
 usermodify
-usesystemdate
 usesystemwindowcolor
 useunicode
 vcplayer

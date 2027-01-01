@@ -3,8 +3,8 @@ name: lineSize
 type: property
 layer: object model
 status: built
-synonyms:
-rules:
+synonyms: penWidth, penHeight
+rules: SYN-9
 compat: HyperCard, LiveCode
 platforms: all
 ---

@@ -167,6 +167,22 @@ put "ready"`);
   await waitForMessage(page, "2");
 });
 
+test("the hidePalettes hides palettes while another program is in front (WIN-57)", { skip }, async () => {
+  const page = await pageWith(`create stack "Pal"
+set the style of stack "Pal" to "palette"
+go stack "Pal"
+set the hidePalettes to true
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const shown = `[...document.querySelectorAll(".xt-mode-palette")].map((w) => getComputedStyle(w).visibility).filter((v) => v === "visible").length`;
+  const before = await page.eval(shown);
+  assert.ok(before > 0);
+  await page.eval(`window.dispatchEvent(new Event("blur")); 0`);
+  assert.equal(await page.eval(shown), 0);
+  await page.eval(`window.dispatchEvent(new Event("focus")); 0`);
+  assert.equal(await page.eval(shown), before);
+});
+
 test("only the group being edited is shown, whole, and its parts can be moved (EDT-3, EDT-4)", { skip }, async () => {
   const page = await pageWith(`hide message box
 create stack "Work"

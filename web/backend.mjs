@@ -2829,6 +2829,8 @@ export function describeWindows(view) {
         title: w.title ?? "",
         top: isTrue(w.top),
         ...(isTrue(w.editing) ? { editing: true } : {}),
+        // WIN-57
+        ...(mode === "palette" && view?.hidePalettes ? { hides: isTrue(view.hidePalettes) } : {}),
         ...(Number(w.blendLevel) ? { opacity: 1 - Number(w.blendLevel) / 100 } : {}),
         ...(w.creating ? { creating: w.creating } : {}),
         ...(w.creatingStyle ? { creatingStyle: w.creatingStyle } : {}),
@@ -5531,6 +5533,7 @@ function buildWindow(doc, w, events, screenSize) {
     top: `${w.box.top}px`,
     width: `${w.box.width}px`,
   });
+  if (w.hides) frame.dataset.hide = "true";
   if (w.opacity !== undefined) frame.style.opacity = String(w.opacity); // PRT-19
 
   if (!w.decorations.frame) frame.classList.add("xt-frameless");

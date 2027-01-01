@@ -204,6 +204,9 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `wideMargins` | HC 1.0, MC, LC, OXT | Whether a field's margins are wide | built | MRG-3 |
 | `mnemonic` | MC, LC, OXT | The letter of a button that clicks it with Alt | built | BTN-24 |
 | `metadata` | LC 5.5 | Text kept unseen with part of a field | built | STY-22 |
+| `penWidth`, `penHeight`, `penFore`, `penBack`, `fillFore`, `fillPat`, `penPat` | SuperCard 1 (`lineSize` HC 1.0), MC, LC, OXT | A line's size and colors, and a shape's | built as synonyms | SYN-9 |
+| `markerColor`, `markerFillColor` | MC, LC, OXT | The colors of a graphic's markers | built as synonyms | SYN-9 |
+| `useSystemDate`, `convertOctals`, `recursionLimit`, `hidePalettes`, `raiseWindows` | MC, LC, OXT | Settings of dates, numbers, call depth, and windows | built (`raiseWindows` only kept) | DAT-14, VAL-21, HND-33, WIN-57, WIN-58 |
 | `layerMode` | LC 5.0 | How the engine keeps an object's picture while it draws | built (kept, changes nothing) | PRT-20 |
 | `antialiased` | LC 2.7 | Whether a graphic's edges are smooth | built | GRC-34 |
 | `toolTipDelay` | MC, LC, OXT | How long the mouse rests before a tool tip | built | TIP-2 |

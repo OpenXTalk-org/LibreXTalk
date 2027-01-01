@@ -6909,22 +6909,12 @@ impl Parser {
             (Some("abbr"), Some("time")) => Format::AbbrevTime,
             _ => return None,
         };
-        let format = if locale == Some(true) {
-            use crate::datetime::SystemForm;
-            Format::System(match format {
-                Format::ShortDate => SystemForm::ShortDate,
-                Format::AbbrevDate => SystemForm::AbbrevDate,
-                Format::LongDate => SystemForm::LongDate,
-                Format::ShortTime => SystemForm::ShortTime,
-                Format::AbbrevTime => SystemForm::AbbrevTime,
-                Format::LongTime => SystemForm::LongTime,
-                // `the internet system date` is no form.
-                _ => return None,
-            })
-        } else if locale == Some(false) && format == Format::InternetDate {
-            return None;
-        } else {
-            format
+        let format = match (locale, format.of_system()) {
+            (None, _) => format,
+            (Some(true), of_system @ Format::System(_)) => of_system,
+            (Some(false), Format::System(form)) => Format::English(form),
+            // `the internet system date` is no form.
+            _ => return None,
         };
         Some((format, noun_at + 1))
     }
@@ -8492,6 +8482,8 @@ impl Parser {
                 | "idleticks"
                 | "numberformat"
                 | "casesensitive"
+                | "convertoctals"
+                | "usesystemdate"
                 | "wholematches"
                 | "lockscreen"
                 | "cursor"
@@ -8947,6 +8939,11 @@ fn property_synonym(name: &str) -> String {
         // functions written with `the`, each in its `the propertyNames` or
         // `the functionNames` (OXT-Beyond, 2026-12-23).
         "penpat" => "penpattern".to_string(),
+        // SYN-9
+        "penwidth" | "penheight" => "linesize".to_string(),
+        "penfore" => "pencolor".to_string(),
+        "fillfore" => "brushcolor".to_string(),
+        "fillpat" => "brushpattern".to_string(),
         "explicitvars" => "explicitvariables".to_string(),
         "preservevars" => "preservevariables".to_string(),
         "editbg" | "editbkgnd" => "editbackground".to_string(),

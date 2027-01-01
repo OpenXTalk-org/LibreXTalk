@@ -3,8 +3,8 @@ name: backColor
 type: property
 layer: object model
 status: built
-synonyms: backgroundColor, backColour, backgroundColour, secondColor
-rules: CLR-1 to CLR-5, PRP-8, THM-1, THM-2, CLR-23
+synonyms: backgroundColor, backColour, backgroundColour, secondColor, fillFore
+rules: CLR-1 to CLR-5, PRP-8, THM-1, THM-2, CLR-23, SYN-9
 compat: LiveCode
 platforms: all
 ---

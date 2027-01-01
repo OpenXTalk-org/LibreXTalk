@@ -261,6 +261,14 @@ impl Host for WebHost {
         self.environment = xt_core::environment_to_wire(changed);
     }
 
+    /// DAT-9: by the patterns the page gave (`web/dates.mjs`).
+    fn system_date(&mut self, form: xt_core::datetime::SystemForm, utc: i64) -> Option<String> {
+        let offset = self.utc_offset();
+        xt_core::datetime::by_pattern(utc, offset, form, |name| {
+            self.info.get(name).map(String::as_str)
+        })
+    }
+
     fn host_info(&mut self, key: &str) -> Option<String> {
         self.info.get(key).cloned()
     }

@@ -91,6 +91,7 @@ This section is the short version.
   Open: whether literals may be used as script-level constants (LiveCode 10 allows it); what an array gives for comparison (`=`); OpenXTalk Beyond's own array features (ask the maintainer for its documentation).
 - A variable never assigned **evaluates to its own name** (classic HyperTalk), so `put banana` shows `banana`.
   After a line of the handler that puts something into it, it is a variable: empty if that line didn't run (VAL-20, observed in OXT-Beyond 9.7.1, 2026-12-19).
+  VAL-21 (2027-01-01, observed): `the convertOctals`, a handler's own setting: text of digits that starts with a zero counts in eights in arithmetic, comparisons, and functions of numbers; a 9 counts 9. OXT leaves numbers written in the script alone, and converts chunk numbers; here it is the other way round.
 - Constants (case-insensitive, **cannot be assigned**, take precedence over variables): `empty`, `true`, `false`, `pi`, `space`, `tab`, `comma`, `colon`, `slash`, `backslash`, `quote`, `return`, `cr`, `linefeed`, `lf` (all one newline, a line feed, not a carriage return, to match OpenXTalk and xBuilder), `crlf`, `formfeed` (12), `eof` (4), `null` (0).
   Planned: `up`, `down`, `zero` to `ten`.
 
@@ -100,6 +101,7 @@ This section is the short version.
 Parentheses close off an object's selector: in `go cd (selectedText of me)`, `of me` belongs to the expression inside (EXP-15, 2026-12-24).
 `send <message>` without `to` sends it to the object whose handler sends it, as OXT-Beyond's Dictionary entry for `send` says (HND-31, 2026-12-24, read that day).
 HND-32 (2026-12-25, found in the maintainer's Piano Widget demo, made in OpenXTalk): a message sent with `send`, now or later, that nothing on the path handles but that is a statement (`send "get doNoteOn(5)" to widget "Piano" in 160 milliseconds`) runs as one, with the target as `me`; a handler of that name comes first, and a system message nobody handles is still ignored.
+  HND-33 (2027-01-01): `the recursionLimit`, 400 bytes a handler, so 1,000 at first, from 50 to 10,000.
 Comparison is numeric when both sides are numbers, otherwise case-insensitive text.
 Empty counts as 0 in arithmetic, `+ - * / div mod ^`, unary minus, and so in `add`, `subtract`, `multiply` and `divide`, as in OpenXTalk; the host gets a warning; comparisons are unchanged, so `0 is empty` is false and `5 > empty` compares text (OPR-7, maintainer, 2026-12-09).
 OPR-7 (2026-12-31, from OpenXION's dictionary): comparisons in words are the signs' synonyms, and bind as they do: `is greater|more|bigger than`, `is|comes after` (`>`); `is less|fewer|smaller than`, `is|comes before` (`<`); `is equal to`; `does not equal`; and the `is not` forms. `is before` is one only with a value after it, so `if x is before then` compares with the word.
@@ -227,6 +229,9 @@ SYN-1: built-in functions have OpenXTalk's other names, kept in one table in `bu
 SYN-2: after `wait` and `send ... in`, every unit has its short and singular forms (`sec`, `secs`, `second`, `millisec`, `millisecs`, `millisecond`, `ms`, `tick`); `microseconds` (`microsecond`, `microsecs`, `microsec`) is libreXTalk's own unit, to match `the microseconds`.
 SYN-3: `the long seconds`, `the long ticks`, and `the long milliseconds`, in each spelling, give the time with its fraction, six decimal places at most with trailing zeros left off, as OXT-Beyond writes them (observed 2026-12-23).
 SYN-4: object properties have OpenXTalk's short forms, in `canonical_prop`'s table: `vis`, `inv`, every spelling of `hilite` (`highlite`, `hilight`, `hilighted`, `highlited`), `botLeft`, `botRight`, `rectangle` for `rect`, `num` for `number`, `thumbPos`, `lineInc`, `pageInc`, `wmPlace`, `bgBehavior`, and the long `acceleratorKey`, `acceleratorText`, `acceleratorModifiers` for `accelKey`, `accelText`, `accelMods`.
+SYN-9 (maintainer, 2027-01-01: real synonyms, not stubs): SuperTalk's pen and fill names: `penWidth` and `penHeight` are the `lineSize`, `penFore` the `foreColor`, `fillFore` the `backColor` (as OXT maps them), and `penBack` the `borderColor` (OXT's does nothing; its Dictionary explains it so).
+  In SuperTalk the two colors of each replace the black and the white of its pattern (Michel, *SuperCard Handbook*, 1989); `fillBack`, the white of a fill's, has no counterpart here and isn't one of them.
+  `markerColor` and `markerFillColor` are the `hiliteColor` and `borderColor`, which draw a graphic's markers. Global `penFore`, `fillFore`, `fillPat` are the paint tools' `penColor`, `brushColor`, `brushPattern`.
 `invisible` (`inv`) is the opposite of `visible`, kept as `visible` only, as PRT-17 keeps `enabled`.
 SYN-5: global words have them in the parser's table (PRP-9): `penPat`, `explicitVars`, `preserveVars`, `editBg` and `editBkgnd`, `vcPlayer`, `cmdKey`, `ctrlKey`; where the long form isn't built (`editBackground`, `videoClipPlayer`), both stay unbuilt together.
 SYN-6: the statistics functions' other names (`ceil`, `stdDev`, `sampStdDev`, `sampleStandardDeviation`, `popStdDev`, `sampVariance`, `sampleVariance`, `popVariance`, `avgDev`, `arithmeticMean`), in the builtins table with SYN-1.
