@@ -67,6 +67,26 @@ The maintainer's "My MIDI Data Grid", a step sequencer, in several generations: 
 
 Observed in OXT-Beyond, in a copy of the stack: rows are as high as the template (262), not the `row height` setting (220); choosing a line from a script scrolls to it and sends no `selectionChanged`; `dgText` of a form is a line a record, its keys sorted, `dgText[true]` with the keys first; the grid's scrollbar is drawn above the controls in front of it.
 
+### Step 3, tables: observed and planned (2027-01-01)
+
+Observed in OXT-Beyond, in a new table of three columns and three records (its properties, controls, and results only):
+
+- `dgText` fills columns named before in `dgProp["columns"]`; with no columns it does nothing. `dgText[true]` gives the names as its first line.
+- The header is 19 high, rows 21, columns 100 wide (at least 40, at most 1000), text left. Rows alternate in color to the bottom of the grid, and a divider follows each column. The vertical bar is 15 wide.
+- The text takes the system's dark mode while the rows stay white, so it can't be read: ours takes both from the theme.
+- `dgColumnWidth`, `dgColumnLabel`, `dgColumnAlignment`, `dgColumnVisible`, `dgColumnSortType`, `dgColumnSortDirection`, `dgColumnIsResizable`, `dgColumnMinWidth`, and `dgColumnMaxWidth` are kept in `dgProps["column properties"][column]` as `width`, `label`, and so on. An unset label is empty and the name shows.
+- Setting `sort by column`, or the direction of the column sorted by, sorts the records at once, ignoring case. The chosen line follows its record. `AddData` puts a record last and doesn't sort again; `SortDataByKey` sorts and leaves `sort by column` as it was.
+- `dgText` and `dgProp["columns"]` keep a hidden column; `dgFormattedWidth` leaves it out.
+
+Plan, each step tested with scripts first:
+
+1. **DGR-10, columns:** the column properties above, `dgText` into columns, a header, and rows of one locked field for each column, placed with their alignment; rows only for what is in view, as in forms.
+2. **DGR-11, sorting:** by setting, by `SortDataByKey` and `SortByColumn`, and by clicking a header, with its arrow.
+3. **DGR-12, column templates:** a control of the row template named as the column, filled by its own `FillInData`; the default column otherwise.
+4. **DGR-13, widths by dragging** a header's edge, within the column's limits.
+5. **DGR-14, editing cells:** a double-click, `EditCell`, Tab and Return, and `CloseFieldEditor`.
+6. Import tables live; GRD-1's table field stays for those whose template isn't in the file.
+
 ## 5. To watch in OXT-Beyond
 
 - The order and number of `FillInData`, `LayoutControl`, and `dgHilite` when a grid opens, scrolls, is resized, and is selected in.
