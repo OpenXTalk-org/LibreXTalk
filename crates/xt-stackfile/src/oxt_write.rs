@@ -10,6 +10,7 @@
 
 use crate::oxt_play;
 use std::collections::{BTreeMap, BTreeSet};
+use xt_core::pictures::system_icon;
 use xt_core::styles::{Runs, Style};
 use xt_core::{color, styles, Array, PartNode, Value, XtError};
 
@@ -84,31 +85,38 @@ pub fn write_stack(stack: &PartNode, version: u32) -> Result<(Vec<u8>, Vec<Strin
 /// OXT-38: OpenXTalk's ids are from 1, and a HyperCard stack's icon can be
 /// numbered below 0 (IMG-25). The stack with such images numbered without the
 /// sign (maintainer, 2027-01-01), so -3970 is 3970, and its buttons' icons
-/// with them; `None` if it has none. Where that number is an object's or a
-/// button's icon already, or is one OpenXTalk keeps for its own pictures (1
+/// with them; `None` if nothing changes. Where that number is an object's or
+/// a button's icon already, or is one OpenXTalk keeps for its own pictures (1
 /// to 1000), the image gets a number after all others.
 ///
-/// So does a HyperCard stack's icon from 1 to 100, such as an alert's
-/// (HCI-4): those are OpenXTalk's cursors, which it looks for in the stack
-/// first, so `set the cursor to 2` would show the icon.
+/// Icons of a HyperCard stack with the numbers of OpenXTalk's cursors,
+/// brushes, and patterns get 1000 more, so 128 is 1128: it looks for those
+/// in the stack first, and would show the icon (observed, OXT-Beyond 9.7.1).
+/// Its own icons' numbers, 301 to 1000, do no harm. A button's alert that
+/// the stack doesn't hold is OpenXTalk's own picture of it (HCI-4).
 fn images_from_one(stack: &PartNode, notes: &mut Vec<String>) -> Option<PartNode> {
-    let hypercards = (stack.props.iter()).any(|(k, v)| k == "hcaddressing" && v.text() == "true");
-    let lowest = if hypercards { 101 } else { 1 };
-    fn look(node: &PartNode, lowest: i64, below: &mut BTreeSet<i64>, taken: &mut BTreeSet<i64>) {
-        if node.kind == "image" && node.id < lowest {
-            below.insert(node.id);
+    #[derive(Default)]
+    struct Numbers {
+        moving: BTreeSet<i64>,
+        taken: BTreeSet<i64>,
+        icons: BTreeSet<i64>,
+    }
+    fn look(node: &PartNode, hypercards: bool, out: &mut Numbers) {
+        let kept = matches!(node.id, 1..=135 | 236..=300);
+        if node.kind == "image" && (node.id < 1 || hypercards && kept) {
+            out.moving.insert(node.id);
         } else {
-            taken.insert(node.id);
+            out.taken.insert(node.id);
         }
         if node.kind == "button" {
-            let icons = node
-                .props
-                .iter()
-                .filter(|(k, _)| xt_core::ICONS.contains(&k.as_str()));
-            taken.extend(icons.filter_map(|(_, v)| v.text().trim().parse::<i64>().ok()));
+            for (name, value) in &node.props {
+                if xt_core::ICONS.contains(&name.as_str()) {
+                    out.icons.extend(value.text().trim().parse::<i64>());
+                }
+            }
         }
         for child in &node.children {
-            look(child, lowest, below, taken);
+            look(child, hypercards, out);
         }
     }
     fn renumber(node: &mut PartNode, to: &impl Fn(i64) -> Option<i64>) {
@@ -128,39 +136,54 @@ fn images_from_one(stack: &PartNode, notes: &mut Vec<String>) -> Option<PartNode
             renumber(child, to);
         }
     }
-    let (mut below, mut taken) = (BTreeSet::new(), BTreeSet::new());
-    look(stack, lowest, &mut below, &mut taken);
-    if below.is_empty() {
+    let hypercards = (stack.props.iter()).any(|(k, v)| k == "hcaddressing" && v.text() == "true");
+    let mut all = Numbers::default();
+    look(stack, hypercards, &mut all);
+    let (moving, mut taken) = (all.moving, all.taken);
+    let mut new: BTreeMap<i64, i64> = BTreeMap::new();
+    if hypercards {
+        let missing = all.icons.iter().filter(|n| !moving.contains(n));
+        new.extend(missing.filter_map(|&n| Some((n, system_icon(n)?))));
+    }
+    if !new.is_empty() {
+        notes.push(format!("The Mac system's alert icons are OpenXTalk's own pictures of them, and a script that names the old numbers needs the new ones: {}", pairs(&new)));
+    }
+    if !moving.is_empty() {
+        taken.extend(all.icons);
+        let wanted = |old: i64| if old < 0 { -old } else { old + 1000 };
+        let largest = moving
+            .iter()
+            .map(|n| wanted(*n))
+            .chain(taken.iter().copied());
+        let mut next = largest.max().unwrap_or(0).max(1000);
+        let mut moved = BTreeMap::new();
+        for old in moving {
+            let mut id = wanted(old);
+            if id <= 1000 || taken.contains(&id) {
+                next += 1;
+                id = next;
+            }
+            taken.insert(id);
+            moved.insert(old, id);
+        }
+        notes.push(format!(
+            "OpenXTalk has no image ids below 0, and keeps some for its cursors, brushes, and patterns, so these images have new ones, and a script that names the old ones needs them: {}",
+            pairs(&moved)
+        ));
+        new.extend(moved);
+    }
+    if new.is_empty() {
         return None;
     }
-    let free = |id: &i64| *id > 1000 && !taken.contains(id);
-    let largest = taken
-        .iter()
-        .copied()
-        .chain(below.iter().map(|id| -id))
-        .max();
-    let mut next = largest.unwrap_or(0).max(1000);
-    let new: BTreeMap<i64, i64> = below
-        .into_iter()
-        .map(|old| {
-            let id = Some(-old).filter(free).unwrap_or_else(|| {
-                next += 1;
-                next
-            });
-            (old, id)
-        })
-        .collect();
-    let list: Vec<String> = new
-        .iter()
-        .map(|(old, id)| format!("{old} is {id}"))
-        .collect();
-    notes.push(format!(
-        "OpenXTalk has no image ids below 0, and keeps 1 to 100 for cursors, so these images have new ones, and a script that names the old ones needs them: {}",
-        list.join(", ")
-    ));
     let mut stack = stack.clone();
     renumber(&mut stack, &|old| new.get(&old).copied());
     Some(stack)
+}
+
+/// "-3970 is 3970, 128 is 1128", for a note.
+fn pairs(new: &BTreeMap<i64, i64>) -> String {
+    let each = new.iter().map(|(old, id)| format!("{old} is {id}"));
+    each.collect::<Vec<_>>().join(", ")
 }
 
 /// One stack record, its cards, and then every control it has.

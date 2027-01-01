@@ -3223,18 +3223,25 @@ fn oxt_38_an_image_numbered_below_0_gets_a_number_openxtalk_has() {
     let ids: Vec<i64> = sub.children[0].children.iter().map(|i| i.id).collect();
     assert_eq!(ids, [16491, 128, 16493, 2000, 16492, 16494]);
 
-    // A HyperCard stack's alert icon leaves the numbers of OpenXTalk's
-    // cursors; an image another stack numbered so is a cursor, and stays.
-    let low = |props: Vec<(&str, &str)>| {
-        let card = node("card", 9, vec![], vec![button(3, "2"), image(2)]);
+    // A HyperCard stack's icons leave the numbers of OpenXTalk's cursors,
+    // brushes, and patterns; another stack's image there is one of those.
+    let of = |hypercard: &'static str, id: i64, want: &'static str| {
+        let card = node("card", 9, vec![], vec![button(3, want), image(id)]);
+        let props = vec![("hcaddressing", hypercard)];
         let stack = node("stack", 1, props, vec![card]);
         let (written, _) = crate::oxt_write::write_stack(&stack, 7000).unwrap();
         let read = decode(&written).unwrap();
         let parts = &read.children[0].children;
         (icon(&parts[0]), parts[1].id)
     };
-    assert_eq!(low(vec![("hcaddressing", "true")]), ("1001".into(), 1001));
-    assert_eq!(low(vec![]), ("2".into(), 2));
+    assert_eq!(of("true", 2, "2"), ("1002".into(), 1002));
+    assert_eq!(of("true", 128, "128"), ("1128".into(), 1128));
+    assert_eq!(of("true", 238, "238"), ("1238".into(), 1238));
+    assert_eq!(of("true", 766, "766"), ("766".into(), 766));
+    assert_eq!(of("false", 128, "128"), ("128".into(), 128));
+    // HCI-4: an alert it doesn't hold is OpenXTalk's own picture.
+    assert_eq!(of("true", 766, "1"), ("997".into(), 766));
+    assert_eq!(of("false", 766, "1"), ("1".into(), 766));
 }
 
 #[test]

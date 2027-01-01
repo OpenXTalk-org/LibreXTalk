@@ -14774,8 +14774,14 @@ impl Interpreter {
             for prop in crate::objects::ICONS {
                 let n = self.world.get_prop(id, prop)?;
                 let n = n.trim().parse::<i64>().ok().filter(|n| *n != 0);
+                // HCI-4: a HyperCard stack's 1 is the note alert, unless it
+                // has an icon 1 itself; another stack's image 1 is a cursor.
+                let system = n.and_then(crate::pictures::system_icon);
+                let system = system.filter(|_| self.world.is_from_hypercard(id));
+                let image = n.and_then(|n| self.image_by_id(id, n));
+                let image = image.filter(|i| system.is_none() || self.world.is_from_hypercard(*i));
                 // An image in a stack first, then a picture pack's (ICN-2).
-                let src = n.and_then(|n| match self.image_by_id(id, n) {
+                let src = system.or(n).and_then(|n| match image {
                     Some(image) => {
                         let own = self.image_picture(image)?;
                         // In the button's colors, not the image's (TWO-1).

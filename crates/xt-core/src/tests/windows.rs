@@ -4330,54 +4330,68 @@ fn cur_5_hypercards_cursor_numbers_are_not_its_icons() {
 }
 
 #[test]
-fn hci_4_metacards_pictures_stand_in_for_the_alert_icons() {
-    let node = |kind: &str, id: i64, props: &[(&str, &str)]| crate::PartNode {
+fn hci_4_the_systems_alert_icons_are_metacards_pictures() {
+    let metacard = include_str!("../../../../web/pictures/metacard.tsv");
+    let of = |number: &str| {
+        let line = metacard.lines().find(|l| l.starts_with(number)).unwrap();
+        line.split('\t').nth(3).unwrap()
+    };
+    let (note, caution) = (of("icon\t997\t"), of("icon\t995\t"));
+    // The pictures a view has, in a stack from HyperCard or not, with more
+    // lines of script first.
+    let view = |hypercard: bool, more: &str| {
+        let mut interp = Interpreter::new();
+        interp.add_pictures(metacard).unwrap();
+        let script = format!(
+            "set the HCAddressing of this stack to {hypercard}\n{more}\n\
+             create button \"A\"\nset the icon of it to 1\n\
+             create button \"B\"\nset the icon of it to 2\n\
+             put the icon of button \"A\" && there is an image id 1"
+        );
+        let mut host = Capture::default();
+        interp.run_source(&script, &mut host).unwrap();
+        // Scripts see the number they know, and there is no image.
+        assert_eq!(host.out, ["1 false"]);
+        let view = interp.view().unwrap();
+        crate::json::to_json(&view, crate::json::Layout::Minified, None)
+    };
+    let shown = view(true, "");
+    assert!(shown.contains(note) && shown.contains(caution));
+    let shown = view(false, "");
+    assert!(!shown.contains(note) && !shown.contains(caution));
+
+    let node = |kind: &str, id: i64, props: &[(&str, &str)], children| crate::PartNode {
         kind: kind.to_string(),
         id,
         props: props
             .iter()
             .map(|(k, v)| (k.to_string(), Value::from(*v)))
             .collect(),
+        children,
         ..crate::PartNode::default()
     };
-    let mut tree = node("stack", 0, &[("hcaddressing", "true"), ("name", "Old")]);
-    tree.imported = true;
-    // A script's 2 is a button here, not an icon.
-    tree.script = "on idle\n  set icon of btn 2 to 1011\nend idle".to_string();
-    let mut card = node("card", 5, &[]);
-    card.children = vec![node("button", 6, &[("icon", "1")])];
-    tree.children = vec![card];
-    let images = |tree: &crate::PartNode, packs: &[&str]| -> Vec<(i64, Vec<String>)> {
-        let mut pictures = crate::pictures::Pictures::default();
-        packs.iter().for_each(|p| pictures.add(p).unwrap());
-        let mut filled = tree.clone();
-        pictures.add_hypercard_icons(&mut filled, &mut Vec::new());
-        let of = |i: &crate::PartNode| (i.id, i.props.iter().map(|p| p.0.clone()).collect());
-        filled.children[1].children[0]
-            .children
-            .iter()
-            .map(of)
-            .collect()
-    };
-    let metacard = include_str!("../../../../web/pictures/metacard.tsv");
-    let found = images(&tree, &[HYPERCARD_PACK, metacard]);
-    assert_eq!(found[0], (1, vec!["rect".into(), "text".into()]));
-    assert_eq!(found.iter().map(|f| f.0).collect::<Vec<_>>(), [1, 1011]);
-    // Without MetaCard's pack there is none, and one drawn for it wins.
-    assert_eq!(images(&tree, &[HYPERCARD_PACK]).len(), 1);
-    let own = HYPERCARD_PACK.replace("\t2002\tBill", "\t1\tNote");
-    let found = images(&tree, &[&own, metacard]);
-    assert!(found[0].1.contains(&"svgxml".to_string()), "{found:?}");
-
+    // They aren't missing, and an icon of the stack's own wins.
+    let buttons = vec![
+        node("button", 3, &[("icon", "1")], vec![]),
+        node("button", 4, &[("icon", "777")], vec![]),
+    ];
+    let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/>";
+    let mine = node("image", 1, &[("svgxml", svg)], vec![]);
+    let icons = node("card", 5, &[], vec![mine]);
+    let icons = node("stack", 2, &[("name", "Icons")], vec![icons]);
+    let card = node("card", 2, &[], buttons);
+    let mut tree = node("stack", 1, &[("hcaddressing", "true")], vec![card]);
+    let missing = crate::pictures::missing_icons_note(&tree).unwrap();
+    assert!(missing.ends_with(": 777"), "{missing}");
+    tree.children.push(icons);
     let mut interp = Interpreter::new();
-    interp.add_pictures(HYPERCARD_PACK).unwrap();
     interp.add_pictures(metacard).unwrap();
     let stack = interp.import_stack(&tree).unwrap();
     let go = format!("go {stack}");
     interp.run_source(&go, &mut Capture::default()).unwrap();
     let view = interp.view().unwrap();
-    let text = crate::json::to_json(&view, crate::json::Layout::Minified, None);
-    assert!(text.contains("\"icon\":\"data:image/png"), "{text}");
+    let shown = crate::json::to_json(&view, crate::json::Layout::Minified, None);
+    assert!(shown.contains("data:image/svg+xml") && !shown.contains(note));
 }
 
 #[test]
