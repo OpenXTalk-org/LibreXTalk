@@ -401,6 +401,7 @@ fn read_stacks(bytes: &[u8]) -> Result<PartNode, XtError> {
             .push("The stack's substacks weren't read, because reading stopped early".to_string());
     }
     fix_ids(&mut stack, &mut cx.notes);
+    live_grids(&mut stack, &mut cx.notes);
     data_grids(&mut stack, &mut cx.notes);
     missing_icons(&stack, &mut cx.notes);
     dedup(&mut cx.notes);
@@ -459,6 +460,67 @@ fn fix_ids(stack: &mut PartNode, notes: &mut Vec<String>) {
     }
 }
 
+/// The property that says which of libreXTalk's parts a control is (OXT-33).
+const PART_KIND: &str = "xtpartkind";
+
+/// Data grid forms that libreXTalk runs itself (DGR-1): those whose rows are
+/// all as high, with their row template in the file. They become the
+/// standard library's `dataGrid`, with everything they had.
+fn live_grids(stack: &mut PartNode, notes: &mut Vec<String>) {
+    fn stacks(stack: &PartNode, names: &mut Vec<String>) {
+        let name = stack.props.iter().find(|(k, _)| k == "name");
+        names.extend(name.map(|(_, v)| v.text().to_lowercase()));
+        for sub in stack.children.iter().filter(|c| c.kind == "stack") {
+            stacks(sub, names);
+        }
+    }
+    fn is_live(group: &PartNode, stacks: &[String]) -> bool {
+        let props = group.props.iter().find(|(k, _)| k == "dgprops");
+        let Some(props) = props.and_then(|(_, v)| v.as_array()) else {
+            return false;
+        };
+        let text = |key: &str| {
+            let value = props.get(key);
+            value.map(|v| v.text().to_lowercase()).unwrap_or_default()
+        };
+        let holds = |parent: &PartNode, name: &str| {
+            let found = parent.children.iter().find(|c| {
+                let own = c.props.iter().find(|(k, _)| k == "name");
+                c.kind == "group" && own.is_some_and(|(_, v)| v.text() == name)
+            });
+            found.cloned()
+        };
+        let template = text("row template");
+        // `... of stack "Data Grid Templates 123"`
+        let home = template.rsplit('"').nth(1).unwrap_or_default();
+        text("control type") == "data grid"
+            && text("style") == "form"
+            && text("fixed row height") != "false"
+            && stacks.iter().any(|s| s == home)
+            && holds(group, "dgListMask").is_some_and(|mask| holds(&mask, "dgList").is_some())
+    }
+    fn walk(node: &mut PartNode, stacks: &[String], count: &mut usize) {
+        if node.kind == "group" && is_live(node, stacks) {
+            node.props
+                .push((PART_KIND.to_string(), Value::from("dataGrid")));
+            *count += 1;
+            return;
+        }
+        for child in &mut node.children {
+            walk(child, stacks, count);
+        }
+    }
+    let mut names = Vec::new();
+    stacks(stack, &mut names);
+    let mut count = 0;
+    walk(stack, &names, &mut count);
+    if count > 0 {
+        notes.push(format!(
+            "{count} data grid form(s) are run by libreXTalk's own dataGrid, with their templates and data"
+        ));
+    }
+}
+
 /// Data grids keep their data as a table field (GRD-1, maintainer
 /// 2026-12-10): LiveCode's data grid is a group run by the IDE's library,
 /// which libreXTalk doesn't recreate. Its settings and rows are custom
@@ -480,7 +542,7 @@ fn data_grids(stack: &mut PartNode, notes: &mut Vec<String>) {
         for child in node.children.iter_mut().filter(|c| c.kind != "stack") {
             walk(child, next, count, forms);
         }
-        if node.kind != "group" {
+        if node.kind != "group" || node.props.iter().any(|(k, _)| k == PART_KIND) {
             return;
         }
         let Some(table) = grid_table(node, forms) else {

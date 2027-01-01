@@ -31,9 +31,6 @@ const SYSTEM_COLORS = {
   focusRing: "AccentColor",
 };
 
-/** How soon a second click makes a double-click (EVT-9), as most systems. */
-const DOUBLE_CLICK_MS = 500;
-
 
 /**
  * The mouse messages sent only when something on the message path handles
@@ -343,7 +340,12 @@ export class Screen {
     if (message === "mouseDown") {
       const last = this.lastClick;
       this.lastClick = null;
-      this.doubleOn = last && last.ref === ref && last.button === button && now - last.at < DOUBLE_CLICK_MS ? ref : null;
+      // EVT-30: how soon and how near, as the stack's scripts may set.
+      const [soon, near] = (last && this.host.drag("state").doubleClick) || [500, 4];
+      const [x, y] = this.pointerAt ?? [0, 0];
+      this.pressedAt = [x, y];
+      const isNear = last && Math.abs(x - last.from[0]) <= near && Math.abs(y - last.from[1]) <= near;
+      this.doubleOn = isNear && last.ref === ref && last.button === button && now - last.at < soon ? ref : null;
       return this.doubleOn ? "mouseDoubleDown" : message;
     }
     if (message === "mouseRelease") this.doubleOn = null;
@@ -352,7 +354,7 @@ export class Screen {
         this.doubleOn = null;
         return "mouseDoubleUp";
       }
-      this.lastClick = { ref, button, at: now };
+      this.lastClick = { ref, button, at: now, from: this.pressedAt ?? [0, 0] };
     }
     return message;
   }
@@ -1038,6 +1040,7 @@ export class Screen {
       },
       pointer: (x, y, down, click, extra) => {
         const at = { ...extra, sx: extra.sx + sys.corner.left, sy: extra.sy + sys.corner.top };
+        this.pointerAt = [at.sx, at.sy];
         try {
           return this.host.setPointer(x, y, down, click, at);
         } catch {
@@ -1469,6 +1472,7 @@ export class Screen {
       pointer: (x, y, down, click, extra) => {
         const { left, top } = this.corner;
         const at = { ...extra, sx: extra.sx + left, sy: extra.sy + top };
+        this.pointerAt = [at.sx, at.sy];
         return quietly(() => this.host.setPointer(x, y, down, click, at));
       },
       // An image's SVG as pixels (DRW-4): just told to the engine.

@@ -1,0 +1,726 @@
+-- The xTalk Standard Library: a stand-in for LiveCode's DataGrid, forms
+-- first (DGR-1 to DGR-5, docs/design/datagrid.md). Written from the
+-- published documentation and from what stacks that use grids need.
+--
+-- A grid is a group. Its settings are its custom property set dgProps, its
+-- records dgCache["data"] by index, in the order of dgCache["sequencing"],
+-- as LiveCode saves them, so a stack goes back there with its data. Inside
+-- it, the group dgListMask scrolls the group dgList, which is as high as
+-- all the records, but holds rows only for those in view (DGR-3). A row is
+-- a copy of the "row template"; its own script fills it (DGR-4).
+
+part dataGrid plural dataGrids extends group
+  messages selectionChanged
+
+  -- The row of each record shown, by index; rows not in use, one a line;
+  -- and the indexes chosen, with commas.
+  local sRows, sFree, sHilited, sPrevious
+
+  ---------------------------------------------------------------- opening --
+
+  on preOpenControl
+    if the target is the long id of me or the long id of the target is the long id of me then ResetList
+    pass preOpenControl
+  end preOpenControl
+
+  on resizeControl
+    if the long id of the target is the long id of me then RefreshList
+    pass resizeControl
+  end resizeControl
+
+  private function xtMask
+    return the long id of group "dgListMask" of me
+  end xtMask
+
+  private function xtList
+    return the long id of group "dgList" of group "dgListMask" of me
+  end xtList
+
+  private function xtRowHeight
+    local tHeight
+    put the dgProps["row height"] of me into tHeight
+    if tHeight is not a number or tHeight < 1 then return 20
+    return tHeight
+  end xtRowHeight
+
+  -- Everything of the original's that this one doesn't need to draw.
+  private command xtHideOthers
+    repeat for each item tName in "dgAlternatingRowsMask,dgHeaderComponents,dgHorizontalComponents,dgScrollbar,dgTrackDragDrop,dgEventCatcher"
+      if there is a control tName of me then
+        if the visible of control tName of me then hide control tName of me
+      end if
+    end repeat
+    repeat for each item tName in "dgHighlights,dgDividers,dgDropIndicator"
+      if there is a group tName of group "dgListMask" of me then hide group tName of group "dgListMask" of me
+    end repeat
+  end xtHideOthers
+
+  -- Fresh copies of the template, for one that was changed.
+  command ResetList
+    local tList
+    lock screen
+    lock messages
+    put xtList() into tList
+    repeat with i = the number of groups of tList down to 1
+      delete group i of tList
+    end repeat
+    unlock messages
+    put empty into sRows
+    put empty into sFree
+    xtHideOthers
+    xtPlace
+    xtShow true
+    unlock screen
+  end ResetList
+
+  command RefreshList
+    lock screen
+    xtPlace
+    xtShow true
+    unlock screen
+  end RefreshList
+
+  -- The scrolling group fills the grid, and the list in it is as high as
+  -- all the records.
+  private command xtPlace
+    local tRect, tMask, tList, tWide
+    put the rect of me into tRect
+    put xtMask() into tMask
+    put xtList() into tList
+    set the lockLoc of tMask to true
+    set the vScrollbar of tMask to (the dgProps["show vscrollbar"] of me is not false)
+    if the rect of tMask is not tRect then set the rect of tMask to tRect
+    put item 3 of tRect into tWide
+    if the vScrollbar of tMask then subtract the scrollbarWidth of tMask from tWide
+    set the lockLoc of tList to true
+    put item 2 of tRect + max(1, xtCount() * xtRowHeight()) into item 4 of tRect
+    put tWide into item 3 of tRect
+    if the rect of tList is not tRect then set the rect of tList to tRect
+  end xtPlace
+
+  on scrollbarDrag
+    if the long id of the target is not xtMask() then pass scrollbarDrag
+    xtShow false
+  end scrollbarDrag
+
+  ------------------------------------------------------------------- rows --
+
+  -- Rows for the records in view, and no others. With pAgain, those there
+  -- already are filled again.
+  private command xtShow pAgain
+    local tTop, tHeight, tHigh, tFirst, tLast, tOrder, tWanted, tIndex, tRow, tList, tNew
+    put xtList() into tList
+    put xtRowHeight() into tHeight
+    put the vScroll of xtMask() into tTop
+    put the height of me into tHigh
+    put xtOrder() into tOrder
+    put tTop div tHeight + 1 into tFirst
+    put min(the number of items of tOrder, (tTop + tHigh - 1) div tHeight + 1) into tLast
+    lock screen
+    repeat with i = tFirst to tLast
+      put true into tWanted[item i of tOrder]
+    end repeat
+    -- Rows that went out of view are used for those that came in.
+    repeat for each line tIndex in the keys of sRows
+      if tWanted[tIndex] is not true then
+        put sRows[tIndex] & return after sFree
+        delete variable sRows[tIndex]
+      end if
+    end repeat
+    repeat with i = tFirst to tLast
+      put item i of tOrder into tIndex
+      put sRows[tIndex] into tRow
+      put pAgain into tNew
+      if tRow is empty then
+        put true into tNew
+        put xtSpareRow(tList) into tRow
+        if tRow is empty then exit repeat
+        put tRow into sRows[tIndex]
+      end if
+      xtPlaceRow tRow, tIndex, i, tNew
+    end repeat
+    repeat for each line tRow in sFree
+      if the visible of tRow then hide tRow
+    end repeat
+    unlock screen
+  end xtShow
+
+  private function xtSpareRow pList
+    local tRow, tTemplate
+    if sFree is not empty then
+      put line 1 of sFree into tRow
+      delete line 1 of sFree
+      return tRow
+    end if
+    put the dgProps["row template"] of me into tTemplate
+    if tTemplate is empty or not exists(tTemplate) then return empty
+    lock messages
+    copy tTemplate to pList
+    put it into tRow
+    unlock messages
+    return the long id of tRow
+  end xtSpareRow
+
+  -- A row at its place; filled by its own script if its record is new to it
+  -- or may have changed. FillInData comes first, then LayoutControl, so the
+  -- layout can depend on what is shown.
+  private command xtPlaceRow pRow, pIndex, pLine, pFill
+    local tRect, tHeight
+    put xtRowHeight() into tHeight
+    put the rect of xtList() into tRect
+    add (pLine - 1) * tHeight to item 2 of tRect
+    put item 2 of tRect + tHeight into item 4 of tRect
+    if the topLeft of pRow is not item 1 to 2 of tRect then set the topLeft of pRow to item 1 to 2 of tRect
+    if the dgLine of pRow is not pLine then set the dgLine of pRow to pLine
+    if pFill then
+      set the dgIndex of pRow to pIndex
+      set the dgControl of pRow to the long id of me
+      dispatch "FillInData" to pRow with xtRecord(pIndex)
+      dispatch "LayoutControl" to pRow with tRect
+      xtHiliteRow pRow, pIndex is among the items of sHilited, pLine
+    end if
+    if not the visible of pRow then show pRow
+  end xtPlaceRow
+
+  -- The row's script may draw the selection (setProp dgHilite); the color
+  -- behind it is the grid's.
+  private command xtHiliteRow pRow, pOn, pLine
+    local tColor
+    if there is a graphic "Background" of pRow then
+      if pOn then
+        put the dgProps["hilite color"] of me into tColor
+      else if the dgProps["alternate row colors"] of me is true and pLine mod 2 is 0 then
+        put the dgProps["alternate row color"] of me into tColor
+      else
+        put the dgProps["row color"] of me into tColor
+      end if
+      if tColor is empty then put the backgroundColor of graphic "Background" of (the dgProps["row template"] of me) into tColor
+      if the backgroundColor of graphic "Background" of pRow is not tColor then set the backgroundColor of graphic "Background" of pRow to tColor
+    end if
+    set the dgHilite of pRow to pOn
+  end xtHiliteRow
+
+  -- The row a control is in, or empty.
+  private function xtRowOf pControl
+    local tList
+    put xtList() into tList
+    repeat while word 1 of pControl is among the items of "button,field,graphic,image,scrollbar,group,part,player"
+      if the long id of the owner of pControl is tList then return pControl
+      put the long id of the owner of pControl into pControl
+    end repeat
+    return empty
+  end xtRowOf
+
+  -- What a control in a row asks of its row; a row has them itself.
+  getProp dgIndex
+    return xtOfRow("dgIndex", the long id of the target)
+  end dgIndex
+
+  getProp dgLine
+    return xtOfRow("dgLine", the long id of the target)
+  end dgLine
+
+  getProp dgControl
+    return the long id of me
+  end dgControl
+
+  getProp dgDataControl
+    return xtRowOf(the long id of the target)
+  end dgDataControl
+
+  private function xtOfRow pName, pControl
+    local tRow
+    put xtRowOf(pControl) into tRow
+    if tRow is empty then return empty
+    if pName is "dgLine" then return itemOffset(xtIndexOfRow(tRow), xtOrder())
+    return xtIndexOfRow(tRow)
+  end xtOfRow
+
+  private function xtIndexOfRow pRow
+    repeat for each line tIndex in the keys of sRows
+      if sRows[tIndex] is pRow then return tIndex
+    end repeat
+    return empty
+  end xtIndexOfRow
+
+  ---------------------------------------------------------------- records --
+
+  private function xtOrder
+    return the dgCache["sequencing"] of me
+  end xtOrder
+
+  private function xtRecord pIndex
+    local tData
+    put the dgCache["data"] of me into tData
+    return tData[pIndex]
+  end xtRecord
+
+  private function xtCount
+    return the number of items of xtOrder()
+  end xtCount
+
+  private function xtLineOf pIndex
+    if pIndex is empty then return 0
+    return itemOffset(pIndex, xtOrder())
+  end xtLineOf
+
+  private function xtIndexAt pLine
+    if pLine is not an integer or pLine < 1 then return empty
+    return item pLine of xtOrder()
+  end xtIndexAt
+
+  private command xtKeep pData, pOrder
+    local tCache
+    put the customProperties["dgCache"] of me into tCache
+    put pData into tCache["data"]
+    put pOrder into tCache["sequencing"]
+    set the customProperties["dgCache"] of me to tCache
+  end xtKeep
+
+  getProp dgData
+    local tAll, tData
+    put the dgCache["data"] of me into tData
+    repeat for each item tIndex in xtOrder()
+      add 1 to tCount
+      put tData[tIndex] into tAll[tCount]
+    end repeat
+    return tAll
+  end dgData
+
+  setProp dgData pData
+    local tKeys
+    if pData is an array then put the keys of pData into tKeys
+    sort lines of tKeys numeric
+    replace return with comma in tKeys
+    xtNewData pData, tKeys
+  end dgData
+
+  private command xtNewData pData, pOrder
+    if pData is not an array then put empty into pData
+    lock screen
+    xtKeep pData, pOrder
+    put empty into sHilited
+    set the vScroll of xtMask() to 0
+    RefreshList
+    unlock screen
+  end xtNewData
+
+  getProp dgNumberOfRecords
+    return xtCount()
+  end dgNumberOfRecords
+
+  getProp dgNumberOfLines
+    return xtCount()
+  end dgNumberOfLines
+
+  getProp dgIndexes
+    return xtOrder()
+  end dgIndexes
+
+  getProp dgDataOfIndex[pIndex]
+    return xtRecord(pIndex)
+  end dgDataOfIndex
+
+  getProp dgDataOfLine[pLine]
+    return xtRecord(xtIndexAt(pLine))
+  end dgDataOfLine
+
+  setProp dgDataOfIndex[pIndex] pRecord
+    SetDataOfIndex pIndex, empty, pRecord
+    RefreshIndex pIndex
+  end dgDataOfIndex
+
+  setProp dgDataOfLine[pLine] pRecord
+    SetDataOfLine pLine, empty, pRecord
+    RefreshLine pLine
+  end dgDataOfLine
+
+  getProp dgIndexOfLine[pLine]
+    return xtIndexAt(pLine)
+  end dgIndexOfLine
+
+  getProp dgLineOfIndex[pIndex]
+    return xtLineOf(pIndex)
+  end dgLineOfIndex
+
+  function GetDataOfIndex pIndex, pKey
+    local tRecord
+    put xtRecord(pIndex) into tRecord
+    if pKey is empty then return tRecord
+    return tRecord[pKey]
+  end GetDataOfIndex
+
+  function GetDataOfLine pLine, pKey
+    return GetDataOfIndex(xtIndexAt(pLine), pKey)
+  end GetDataOfLine
+
+  -- Changes the record only; RefreshIndex or RefreshList shows it.
+  command SetDataOfIndex pIndex, pKey, pValue
+    local tCache
+    if xtLineOf(pIndex) is 0 then return "no such index"
+    put the customProperties["dgCache"] of me into tCache
+    if pKey is empty then
+      put pValue into tCache["data"][pIndex]
+    else
+      put pValue into tCache["data"][pIndex][pKey]
+    end if
+    set the customProperties["dgCache"] of me to tCache
+    return empty
+  end SetDataOfIndex
+
+  command SetDataOfLine pLine, pKey, pValue
+    SetDataOfIndex xtIndexAt(pLine), pKey, pValue
+    return the result
+  end SetDataOfLine
+
+  -- A new record, last or at a line; the result is its index, never one
+  -- used before while the grid is open (DGR-2).
+  command AddData pRecord, pLine
+    local tOrder, tIndex, tData
+    put xtOrder() into tOrder
+    put the dgCache["highest"] of me into tIndex
+    repeat for each item tUsed in tOrder
+      if tUsed is a number then put max(tIndex, tUsed) into tIndex
+    end repeat
+    add 1 to tIndex
+    if pLine is not an integer or pLine > the number of items of tOrder then put the number of items of tOrder + 1 into pLine
+    if pLine < 1 then put 1 into pLine
+    if pLine > the number of items of tOrder then
+      if tOrder is not empty then put comma after tOrder
+      put tIndex after tOrder
+    else
+      put tIndex & comma before item pLine of tOrder
+    end if
+    put the dgCache["data"] of me into tData
+    put pRecord into tData[tIndex]
+    xtKeep tData, tOrder
+    set the dgCache["highest"] of me to tIndex
+    lock screen
+    xtPlace
+    xtShow false
+    unlock screen
+    return tIndex
+  end AddData
+
+  command DeleteIndex pIndexes
+    local tOrder, tData, tAt
+    put xtOrder() into tOrder
+    put the dgCache["data"] of me into tData
+    repeat for each item tIndex in pIndexes
+      put itemOffset(tIndex, tOrder) into tAt
+      if tAt > 0 then
+        delete item tAt of tOrder
+        delete variable tData[tIndex]
+        put itemOffset(tIndex, sHilited) into tAt
+        if tAt > 0 then delete item tAt of sHilited
+        if sRows[tIndex] is not empty then
+          put sRows[tIndex] & return after sFree
+          delete variable sRows[tIndex]
+        end if
+      end if
+    end repeat
+    xtKeep tData, tOrder
+    lock screen
+    xtPlace
+    xtKeepScroll
+    xtShow false
+    unlock screen
+  end DeleteIndex
+
+  command DeleteIndexes pIndexes
+    DeleteIndex pIndexes
+  end DeleteIndexes
+
+  command DeleteLine pLines
+    local tIndexes
+    repeat for each item tLine in pLines
+      put xtIndexAt(tLine) & comma after tIndexes
+    end repeat
+    DeleteIndex tIndexes
+  end DeleteLine
+
+  command DeleteLines pLines
+    DeleteLine pLines
+  end DeleteLines
+
+  command RefreshIndex pIndex
+    if sRows[pIndex] is empty then exit RefreshIndex
+    lock screen
+    xtPlaceRow sRows[pIndex], pIndex, xtLineOf(pIndex), true
+    unlock screen
+  end RefreshIndex
+
+  command RefreshLine pLine
+    RefreshIndex xtIndexAt(pLine)
+  end RefreshLine
+
+  function FindIndex pKey, pValue
+    local tData
+    put the dgCache["data"] of me into tData
+    repeat for each item tIndex in xtOrder()
+      if tData[tIndex][pKey] is pValue then return tIndex
+    end repeat
+    return 0
+  end FindIndex
+
+  function FindLine pKey, pValue
+    return xtLineOf(FindIndex(pKey, pValue))
+  end FindLine
+
+  -------------------------------------------------------------- selection --
+
+  getProp dgHilitedIndexes
+    return sHilited
+  end dgHilitedIndexes
+
+  getProp dgHilitedIndex
+    return sHilited
+  end dgHilitedIndex
+
+  getProp dgHilitedLines
+    local tLines
+    repeat for each item tIndex in sHilited
+      put xtLineOf(tIndex) & comma after tLines
+    end repeat
+    if tLines is not empty then delete the last char of tLines
+    sort items of tLines numeric
+    return tLines
+  end dgHilitedLines
+
+  getProp dgHilitedLine
+    return the dgHilitedLines of me
+  end dgHilitedLine
+
+  setProp dgHilitedIndexes pIndexes
+    xtChoose pIndexes
+  end dgHilitedIndexes
+
+  setProp dgHilitedIndex pIndexes
+    xtChoose pIndexes
+  end dgHilitedIndex
+
+  setProp dgHilitedLines pLines
+    xtChooseLines pLines
+  end dgHilitedLines
+
+  setProp dgHilitedLine pLines
+    xtChooseLines pLines
+  end dgHilitedLine
+
+  private command xtChooseLines pLines
+    local tIndexes
+    repeat for each item tLine in pLines
+      put xtIndexAt(tLine) & comma after tIndexes
+    end repeat
+    xtChoose tIndexes
+  end xtChooseLines
+
+  private command xtChoose pIndexes
+    local tBefore, tRow
+    put sHilited into tBefore
+    put empty into sHilited
+    repeat for each item tIndex in pIndexes
+      if xtLineOf(tIndex) > 0 and tIndex is not among the items of sHilited then
+        if sHilited is not empty then put comma after sHilited
+        put tIndex after sHilited
+      end if
+    end repeat
+    if sHilited is tBefore then exit xtChoose
+    lock screen
+    repeat for each line tIndex in the keys of sRows
+      if (tIndex is among the items of sHilited) is not (tIndex is among the items of tBefore) then
+        xtHiliteRow sRows[tIndex], tIndex is among the items of sHilited, xtLineOf(tIndex)
+      end if
+    end repeat
+    -- To the row chosen, if it shows, and on to the grid.
+    put sRows[item 1 of sHilited] into tRow
+    if tRow is empty then put the long id of me into tRow
+    dispatch "selectionChanged" to tRow with sHilited, tBefore
+    unlock screen
+  end xtChoose
+
+  on selectionChanged
+  end selectionChanged
+
+  command SelectAll
+    xtChoose xtOrder()
+  end SelectAll
+
+  -- A press in a row chooses it: with Shift up to it, with the Command key
+  -- (Control elsewhere) it is added or taken out.
+  on mouseDown pButton
+    local tRow, tIndex, tAt, tMany
+    put xtRowOf(the long id of the target) into tRow
+    if tRow is empty then
+      if the long id of the target is the long id of me then xtChoose empty
+      pass mouseDown
+    end if
+    if the dgProps["auto hilite"] of me is false then pass mouseDown
+    put xtIndexOfRow(tRow) into tIndex
+    put the dgProps["multiple lines"] of me into tMany
+    if tMany is true and the commandKey is down then
+      put sHilited into tMany
+      put itemOffset(tIndex, tMany) into tAt
+      if tAt > 0 then delete item tAt of tMany
+      else if tMany is empty then put tIndex into tMany
+      else put comma & tIndex after tMany
+      xtChoose tMany
+    else if tMany is true and the shiftKey is down and sHilited is not empty then
+      put xtLineOf(item 1 of sHilited) into tAt
+      put empty into tMany
+      repeat with i = min(tAt, xtLineOf(tIndex)) to max(tAt, xtLineOf(tIndex))
+        put xtIndexAt(i) & comma after tMany
+      end repeat
+      xtChoose tMany
+    else
+      xtChoose tIndex
+    end if
+    pass mouseDown
+  end mouseDown
+
+  -- The names some templates give their own messages end here.
+  on dgMouseDown
+  end dgMouseDown
+
+  on dgMouseUp
+  end dgMouseUp
+
+  getProp dgFocus
+    return the xtGridFocus of me is true
+  end dgFocus
+
+  setProp dgFocus pOn
+    set the xtGridFocus of me to pOn
+  end dgFocus
+
+  on rawKeyDown pKey
+    local tLine
+    put item 1 of the dgHilitedLines of me into tLine
+    if tLine is not a number or pKey is not among the items of "65362,65364" then pass rawKeyDown
+    if pKey is 65362 then subtract 1 from tLine
+    else add 1 to tLine
+    if tLine < 1 or tLine > xtCount() then exit rawKeyDown
+    xtChooseLines tLine
+    ScrollLineIntoView tLine
+  end rawKeyDown
+
+  -------------------------------------------------------------- scrolling --
+
+  getProp dgVScroll
+    return the vScroll of xtMask()
+  end dgVScroll
+
+  setProp dgVScroll pTo
+    if pTo is not a number then exit dgVScroll
+    put max(0, min(round(pTo), xtMostScroll())) into pTo
+    if pTo is the vScroll of xtMask() then exit dgVScroll
+    lock screen
+    set the vScroll of xtMask() to pTo
+    xtShow false
+    unlock screen
+  end dgVScroll
+
+  getProp dgHScroll
+    return 0
+  end dgHScroll
+
+  getProp dgFormattedHeight
+    return xtCount() * xtRowHeight()
+  end dgFormattedHeight
+
+  private function xtMostScroll
+    return max(0, xtCount() * xtRowHeight() - the height of me)
+  end xtMostScroll
+
+  private command xtKeepScroll
+    if the vScroll of xtMask() > xtMostScroll() then set the vScroll of xtMask() to xtMostScroll()
+  end xtKeepScroll
+
+  -- Where it shows now, which scrolling changes.
+  getProp dgRectOfLine[pLine]
+    local tRect
+    if xtIndexAt(pLine) is empty then return empty
+    put the rect of xtList() into tRect
+    add (pLine - 1) * xtRowHeight() - the vScroll of xtMask() to item 2 of tRect
+    put item 2 of tRect + xtRowHeight() into item 4 of tRect
+    return tRect
+  end dgRectOfLine
+
+  getProp dgRectOfIndex[pIndex]
+    return the dgRectOfLine[xtLineOf(pIndex)] of me
+  end dgRectOfIndex
+
+  getProp dgVisibleLines
+    local tFirst
+    put the vScroll of xtMask() div xtRowHeight() + 1 into tFirst
+    return tFirst & comma & min(xtCount(), (the vScroll of xtMask() + the height of me - 1) div xtRowHeight() + 1)
+  end dgVisibleLines
+
+  getProp dgDataControlOfIndex[pIndex]
+    return sRows[pIndex]
+  end dgDataControlOfIndex
+
+  getProp dgDataControlOfLine[pLine]
+    return sRows[xtIndexAt(pLine)]
+  end dgDataControlOfLine
+
+  command ScrollLineIntoView pLine
+    local tTop
+    if xtIndexAt(pLine) is empty then exit ScrollLineIntoView
+    put (pLine - 1) * xtRowHeight() into tTop
+    if tTop < the vScroll of xtMask() then
+      set the dgVScroll of me to tTop
+    else if tTop + xtRowHeight() > the vScroll of xtMask() + the height of me then
+      -- A row higher than the grid shows its top.
+      set the dgVScroll of me to min(tTop, tTop + xtRowHeight() - the height of me)
+    end if
+  end ScrollLineIntoView
+
+  command ScrollIndexIntoView pIndex
+    ScrollLineIntoView xtLineOf(pIndex)
+  end ScrollIndexIntoView
+
+  command ScrollSelectionIntoView
+    ScrollIndexIntoView item 1 of sHilited
+  end ScrollSelectionIntoView
+
+  --------------------------------------------------------------- settings --
+
+  -- dgProps itself is an ordinary set; by this name a change shows at once.
+  getProp dgProp[pName]
+    return the dgProps[pName] of me
+  end dgProp
+
+  setProp dgProp[pName] pValue
+    set the dgProps[pName] of me to pValue
+    if pName is "row template" then ResetList
+    else RefreshList
+  end dgProp
+
+  ------------------------------------------------------------- not yet --
+
+  -- DGR-5: a dispatch nobody hears would be silent.
+  private command xtNotYet pName
+    throw "libreXTalk's data grid can't" && pName && "yet"
+  end xtNotYet
+
+  command EditCell
+    xtNotYet "edit cells"
+  end EditCell
+
+  command EditCellOfIndex
+    xtNotYet "edit cells"
+  end EditCellOfIndex
+
+  command EditFieldText
+    xtNotYet "edit cells"
+  end EditFieldText
+
+  command SortByColumn
+    xtNotYet "sort by column"
+  end SortByColumn
+
+  command SortDataByKey
+    xtNotYet "sort by key"
+  end SortDataByKey
+end part

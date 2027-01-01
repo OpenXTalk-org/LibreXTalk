@@ -1728,6 +1728,28 @@ set the script of button "B" to "on mouseDown; put down; end mouseDown" & return
   assert.deepEqual(said.slice(-4), ["down", "up", "dbldown", "dblup"]);
 });
 
+test("the doubleClickDelta says how near the second click must be", { skip }, async () => {
+  // EVT-30
+  const page = await pageWith(`
+create button "B"
+set the rect of button "B" to "20,20,120,50"
+set the script of button "B" to "on mouseUp; put up; end mouseUp" & return & "on mouseDoubleUp; put dblup; end mouseDoubleUp"
+`);
+  const b = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-button").getBoundingClientRect())`));
+  const twice = async (apart) => {
+    for (const n of [0, 1]) {
+      await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: b.x + 30 + n * apart, y: b.y + 10, button: "left", clickCount: 1 });
+      await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: b.x + 30 + n * apart, y: b.y + 10, button: "left", clickCount: 1 });
+    }
+  };
+  const said = (count) => page.waitFor(`window.xtUi.puts.length >= ${count} && JSON.stringify(window.xtUi.puts)`, { what: `${count} messages` });
+  await twice(20); // farther than 4 pixels
+  await said(2);
+  await page.eval(`new Promise((done) => setTimeout(done, 600))`);
+  await twice(3);
+  assert.deepEqual(JSON.parse(await said(4)), ["up", "up", "up", "dblup"]);
+});
+
 test("the button tool draws a new button", { skip }, async () => {
   // TL-3: a drag makes one with the rect it covered; a click one of the
   // kind's size; the tool stays.

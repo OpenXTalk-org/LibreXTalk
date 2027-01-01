@@ -3154,11 +3154,6 @@ impl Interpreter {
                     let v = self.hints.get(name.as_str()).cloned();
                     self.push(v.unwrap_or_else(|| first.to_string()));
                 }
-                // KEY-16: whether arrow keys go from card to card.
-                "navigationarrows" => {
-                    let on = self.hints.get("navigationarrows").map_or("true", |v| v);
-                    self.push(on.to_string());
-                }
                 // How the mouse selects in edit mode (EDM-4).
                 "selectgroupedcontrols" | "selectionmode" => {
                     let first = if name == "selectionmode" {
@@ -3977,7 +3972,7 @@ impl Interpreter {
                     self.hints.insert(name.clone(), size.to_string());
                 } else if matches!(
                     name.as_str(),
-                    "grid" | "selectgroupedcontrols" | "selectionmode" | "navigationarrows"
+                    "grid" | "selectgroupedcontrols" | "selectionmode"
                 ) {
                     let choices = if name == "selectionmode" {
                         ["intersect", "surround"]
@@ -11561,6 +11556,17 @@ impl Interpreter {
         set.unwrap_or(4)
     }
 
+    /// `the doubleClickInterval` and `the doubleClickDelta` (EVT-30): the
+    /// milliseconds and the pixels between two clicks that make one
+    /// double-click.
+    pub fn double_click(&self) -> (u32, u32) {
+        let set = |name: &str| self.hints.get(name).and_then(|n| n.parse().ok());
+        (
+            set("doubleclickinterval").unwrap_or(500),
+            set("doubleclickdelta").unwrap_or(4),
+        )
+    }
+
     /// A drag from inside a stack is over another object now, or over none
     /// (DRG-3), and `at` a place in its text.
     pub fn drag_over(&mut self, destination: Option<&str>, at: Option<usize>) {
@@ -18432,6 +18438,15 @@ const IDE_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("toolTipDelay", "500", SettingCheck::Whole(0, i64::MAX)),
     // HND-33: OXT's default; how many handlers may wait for each other.
     ("recursionLimit", "400000", SettingCheck::Whole(0, i64::MAX)),
+    // KEY-16: whether the arrow keys go from card to card.
+    ("navigationArrows", "true", SettingCheck::Boolean),
+    // EVT-30: how soon and how near a second click makes a double-click.
+    ("doubleClickInterval", "500", SettingCheck::Whole(0, 65535)),
+    ("doubleClickDelta", "4", SettingCheck::Whole(0, 32767)),
+    // SET-8: taken and kept for scripts that set them, with no effect yet
+    // (macOS itself no longer uses types and creators).
+    ("hideConsoleWindows", "false", SettingCheck::Boolean),
+    ("fileType", "", SettingCheck::Any),
     // WIN-57: false on every system, as in OXT-Beyond (2027-01-01). Until a
     // script sets it, a native Mac app hides its palettes as Macs do.
     ("hidePalettes", "false", SettingCheck::Boolean),
@@ -18859,6 +18874,10 @@ impl Default for NumberFormat {
 impl NumberFormat {
     /// Read a pattern such as `0.00`, `#.##`, or `000`.
     pub fn parse(pattern: &str) -> Result<Self, XtError> {
+        // `set the numberFormat to default`, as real stacks write it.
+        if pattern.eq_ignore_ascii_case("default") {
+            return Ok(Self::default());
+        }
         let bad = || {
             XtError::new(format!(
                 "\"{pattern}\" isn't a number format. Use zeros and # signs, as in 0.00 or 0.######"

@@ -1050,6 +1050,12 @@ put 2 / 3
 }
 
 #[test]
+fn the_number_format_can_go_back_to_its_default() {
+    let script = "set the numberFormat to \"0.00\"\nput 1 / 4\nset the numberFormat to default\nput 1 / 8\nput the numberFormat";
+    assert_eq!(run(script), vec!["0.25", "0.125", "0.##########"]);
+}
+
+#[test]
 fn a_bad_number_format_is_an_error() {
     let err = run_err("set the numberFormat to \"abc\"");
     assert!(

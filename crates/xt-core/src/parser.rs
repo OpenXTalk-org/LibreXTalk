@@ -8573,7 +8573,6 @@ impl Parser {
                 | "pseudofonts"
                 | "gridsize"
                 | "selectgroupedcontrols"
-                | "navigationarrows"
                 | "selectionmode"
                 | "stacksinuse"
                 | "fontfilesinuse"

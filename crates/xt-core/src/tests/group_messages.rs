@@ -100,7 +100,37 @@ end try"#);
             "true",
             "2",
             "2 false",
-            "The navigationarrows is true or false, not \"maybe\""
+            "The navigationArrows is true or false, not \"maybe\""
         ]
     );
+}
+
+#[test]
+fn evt_30_the_double_click_settings() {
+    let out = run(r#"put the doubleClickInterval && the doubleClickDelta
+set the doubleClickInterval to 250
+set the doubleClickDelta to 0
+put the doubleClickInterval && the doubleClickDelta
+try
+  set the doubleClickDelta to -1
+catch e
+  put e
+end try"#);
+    assert_eq!(
+        out,
+        [
+            "500 4",
+            "250 0",
+            "The doubleClickDelta is a whole number from 0 to 32767, not \"-1\""
+        ]
+    );
+}
+
+#[test]
+fn set_8_settings_kept_for_scripts() {
+    let out = run(r#"put the hideConsoleWindows
+set the hideConsoleWindows to true
+set the fileType to "ttxtTEXT"
+put the hideConsoleWindows && the fileType"#);
+    assert_eq!(out, ["false", "true ttxtTEXT"]);
 }

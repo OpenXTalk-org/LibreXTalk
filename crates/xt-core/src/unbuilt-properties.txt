@@ -78,8 +78,6 @@ dontresize
 dontusens
 dontuseqt
 dontuseqteffects
-doubleclickdelta
-doubleclickinterval
 dragaction
 dragdata
 dragdelta
@@ -109,7 +107,6 @@ externalcommands
 externalfunctions
 externalpackages
 externals
-filetype
 fillback
 flagged
 flaggedranges
@@ -132,7 +129,6 @@ gridsize
 hcimportstat
 hcstack
 hidebackdrop
-hideconsolewindows
 home
 hotspots
 htmltext
