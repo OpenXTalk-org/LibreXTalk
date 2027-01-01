@@ -1570,6 +1570,17 @@ impl Engine {
         self.view_with(say_parts_once)
     }
 
+    /// The fonts loaded (FNT-9), or one's file left in `bytes`.
+    fn font(&mut self, address: &str) -> String {
+        if !address.is_empty() {
+            self.bytes = self.interp.font_bytes(address).unwrap_or_default();
+            return self.answer("font", None);
+        }
+        let fonts = Value::from(self.interp.fonts_view().unwrap_or_default());
+        let json = xt_core::json::to_json(&fonts, xt_core::json::Layout::Minified, None);
+        self.answer("fonts", Some(("fonts", Json::Raw(json))))
+    }
+
     /// The same for a page that keeps the controls it was sent: one that is
     /// as it was in the last view is only `{"same": ref}` (BKD-7). `first`
     /// is for a page that has none.
@@ -1795,6 +1806,13 @@ pub extern "C" fn xt_bytes_ptr() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn xt_bytes_len() -> u32 {
     MODULE.with(|m| m.borrow().engine.bytes.len() as u32)
+}
+
+/// A font's file (FNT-9), by its address in the view's `fonts`, for the page
+/// to read as `xt_bytes_ptr`; the input empty, those fonts as a list.
+#[no_mangle]
+pub extern "C" fn xt_font() -> i32 {
+    call(|engine, address| engine.font(address))
 }
 
 /// Give the page pictures of at least `from` bytes apart from the view, for

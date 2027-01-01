@@ -10,6 +10,7 @@
 
 mod apart;
 mod edit;
+mod fonts;
 mod kept;
 mod paint;
 mod picture;
@@ -1316,6 +1317,10 @@ enum Waiting {
     UsingFile {
         path: String,
     },
+    /// Reading a font file (FNT-8).
+    UsingFont {
+        path: String,
+    },
     /// Running JavaScript (JS-1).
     JavaScript,
     /// A shell command the host runs (SHL-1).
@@ -1394,6 +1399,7 @@ impl Waiting {
             Waiting::Clipboard => "what is on the clipboard (HostReply::Read)",
             Waiting::PlayFile { .. } => "the sound file (HostReply::Read)",
             Waiting::UsingFile { .. } => "the part file (HostReply::Read)",
+            Waiting::UsingFont { .. } => "the font file (HostReply::Read)",
             Waiting::JavaScript => "the script's value (HostReply::Script)",
             Waiting::Foreign { .. } | Waiting::Web { .. } => {
                 "what the call gave (HostReply::Foreign)"
@@ -1439,6 +1445,7 @@ impl Waiting {
                 | (Waiting::Clipboard, HostReply::Read(_))
                 | (Waiting::PlayFile { .. }, HostReply::Read(_))
                 | (Waiting::UsingFile { .. }, HostReply::Read(_))
+                | (Waiting::UsingFont { .. }, HostReply::Read(_))
                 | (Waiting::JavaScript, HostReply::Script(_))
                 | (Waiting::Shell, HostReply::Script(_))
                 | (Waiting::Foreign { .. }, HostReply::Foreign(_))
@@ -1879,6 +1886,8 @@ pub struct Interpreter {
     /// Part files loaded with `start using file` or carried by an opened
     /// stack (PRT-7, PRT-8): lowercase file name -> (name, source).
     part_files: HashMap<String, (String, Rc<str>)>,
+    /// Font files in use (FNT-8).
+    fonts: fonts::Fonts,
     /// Each mainstack as it was when it was opened, saved, or made, for
     /// `the xtChanged` (IDE-4): what it would save now is compared with it.
     saved_trees: HashMap<ObjId, PartNode>,
@@ -2122,6 +2131,7 @@ impl Interpreter {
             hints: HashMap::new(),
             drag: Drag::default(),
             part_files: HashMap::new(),
+            fonts: fonts::Fonts::default(),
             saved_trees: HashMap::new(),
             // Seeded from the host's clock on the first `run`.
             rng: 0,
@@ -3359,6 +3369,7 @@ impl Interpreter {
                         .collect();
                     self.push(names.join("\n"));
                 }
+                "fontfilesinuse" => self.push(self.font_files_in_use()),
                 "userlevel" => {
                     let v = self.effective_level(host);
                     self.push(v.to_string());
@@ -4596,6 +4607,32 @@ impl Interpreter {
                     match host.read_url(&url) {
                         Pending::Ready(read) => self.finish_using(&path, read?)?,
                         Pending::Later => return Ok(self.wait_for(Waiting::UsingFile { path })),
+                    }
+                }
+            }
+            Op::UsingFont { start, globally } => {
+                let path = self.pop()?;
+                let path = path.trim().to_string();
+                let url = match path.to_lowercase().starts_with("file:") {
+                    true => path,
+                    false => format!("file:{path}"),
+                };
+                let url = self.resolve_url(&url, host)?;
+                let (scheme, file) = url_parts(&url)?;
+                let path = file.to_string();
+                if !start {
+                    self.stop_font(&path);
+                } else {
+                    self.require_url(scheme, file, host)?;
+                    if globally {
+                        self.warn(
+                            "The font is loaded for this program only: libreXTalk can't give one to other programs".into(),
+                            host,
+                        );
+                    }
+                    match host.read_url(&url) {
+                        Pending::Ready(read) => self.finish_font(path, read),
+                        Pending::Later => return Ok(self.wait_for(Waiting::UsingFont { path })),
                     }
                 }
             }
@@ -7747,6 +7784,10 @@ impl Interpreter {
                         self.push(value);
                         return Ok(());
                     }
+                    if let Some(value) = self.font_function(name, &args) {
+                        self.push(value);
+                        return Ok(());
+                    }
                     if let Some(value) = self.pack_function(name, &args)? {
                         self.push(value);
                         return Ok(());
@@ -10493,6 +10534,7 @@ impl Interpreter {
             (Waiting::UsingFile { path }, HostReply::Read(read)) => {
                 self.finish_using(&path, read?)?;
             }
+            (Waiting::UsingFont { path }, HostReply::Read(read)) => self.finish_font(path, read),
             (Waiting::JavaScript, HostReply::Script(value)) => {
                 self.result = Value::from(value?);
             }
@@ -13688,6 +13730,10 @@ impl Interpreter {
         let fonts = self.pseudo_fonts_view(false);
         if !fonts.is_empty() {
             view.set("pseudoFonts", Value::from(fonts));
+        }
+        // FNT-8
+        if let Some(fonts) = self.fonts_view() {
+            view.set("fonts", Value::from(fonts));
         }
         // IMG-23: which pictures the page is to read by themselves.
         if let Some(pictures) = self.pictures_given() {
@@ -18853,7 +18899,8 @@ fn script_text_size(text: &str) -> Result<String, XtError> {
 
 /// Global properties `the propertyNames` also gives (LST-4), as OXT's does:
 /// other lists of the engine's have them.
-const GLOBAL_PROPERTIES: [&str; 6] = [
+const GLOBAL_PROPERTIES: [&str; 7] = [
+    "fontFilesInUse",
     "loadedExtensions",
     "logMessage",
     "screenMouseLoc",

@@ -1456,6 +1456,9 @@ async function drawnPicture(container, what) {
   page.style.cssText = `position: absolute; left: ${-region.left}px; top: ${-region.top}px; width: ${right}px; height: ${bottom}px; margin: 0; font: ${look.font}; color: ${look.color};`;
   const effects = doc.getElementById("xt-effects");
   page.append(style, ...(effects ? [effects.cloneNode(true)] : []), copy);
+  // FNT-9: such a picture can't use the page's own fonts.
+  const fonts = what.fontCss?.(copy.outerHTML);
+  if (fonts) style.textContent = `${fonts}\n${style.textContent}`;
   // XML has no place for control characters, which a field may hold.
   const inside = new XMLSerializer().serializeToString(page).replace(/[\0-\x08\x0b\x0c\x0e-\x1f]/g, "");
   const markup =
@@ -1501,7 +1504,7 @@ export async function printPdf(container, job) {
   for (const page of list(job.pages)) {
     const cards = [];
     for (const what of list(page.cards)) {
-      cards.push({ ...(await drawnPicture(container, what)), to: parseRect(what.rect) });
+      cards.push({ ...(await drawnPicture(container, { ...what, fontCss: job.fontCss })), to: parseRect(what.rect) });
     }
     if (!cards.length) {
       pages.push(null);

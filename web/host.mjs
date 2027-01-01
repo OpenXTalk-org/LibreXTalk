@@ -329,7 +329,9 @@ export class BrowserHost {
   view() {
     const view = this.engine.view();
     // IMG-23: large pictures as Blob URLs, on a page that draws.
-    return this.pictureUrls ? this.pictureUrls.fill(view) : view;
+    if (this.pictureUrls) this.pictureUrls.fill(view);
+    // FNT-9
+    return this.loadedFonts ? this.loadedFonts.fill(view) : view;
   }
 
   /** The handlers XtEngine.runScript calls for each kind of request. */
@@ -445,7 +447,12 @@ export class BrowserHost {
         return this.native.shell(req.command, req.shell, req.environment);
       },
       // The room a control's text needs (MSR-1); the screen measures it.
-      measure: async (req) => this.measure?.(req.part) ?? null,
+      measure: async (req) => {
+        // FNT-9: in a font this very handler may have loaded.
+        this.loadedFonts?.use(this.engine.fonts());
+        await this.loadedFonts?.loaded();
+        return this.measure?.(req.part) ?? null;
+      },
       // An object as a PNG file (SNP-1); the screen draws it.
       snapshot: async (req) => {
         if (!this.snapshot) throw new Error("nothing is drawn here");

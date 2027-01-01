@@ -6,6 +6,9 @@ function textOutlines pText, pFont, pSize
   if pSize is empty then put 12 into pSize
   -- A font file always has zero bytes in it, and a file's path never does.
   if numToByte(0) is not in pFont then
+    -- The name of a font from a font file in use (FNT-8).
+    get xtFontData(pFont)
+    if it is not empty then return xtTextOutlines(pText, it, pSize)
     put url ("binfile:" & pFont) into tData
     if tData is empty then throw "textOutlines: can't read the font file" && quote & pFont & quote
     return xtTextOutlines(pText, tData, pSize)

@@ -568,6 +568,11 @@ pub enum Op {
     UsingFile {
         start: bool,
     },
+    /// Pop a path; load or unload that font file (FNT-8).
+    UsingFont {
+        start: bool,
+        globally: bool,
+    },
     /// Pop a key; push that entry of a global array property (DRG-1).
     TheKey(String),
     /// Pop the value and the key; set that entry (DRG-1).
@@ -1755,6 +1760,17 @@ impl Compiler {
             StmtKind::UsingFile { path, start } => {
                 self.expr(path);
                 self.emit(Op::UsingFile { start: *start });
+            }
+            StmtKind::UsingFont {
+                path,
+                start,
+                globally,
+            } => {
+                self.expr(path);
+                self.emit(Op::UsingFont {
+                    start: *start,
+                    globally: *globally,
+                });
             }
             StmtKind::PutUrl { value, url, append } => {
                 self.expr(value);

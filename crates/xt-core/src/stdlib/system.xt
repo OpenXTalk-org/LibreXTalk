@@ -28,10 +28,17 @@ function fontNames
       "(Styled Text)" & return & "(System)" & return & "(Text)" & return & ¬
       "(Tooltip)" after tNames
   get hostInfo("fontNames")
-  if it is not empty then return tNames & return & it
-  return tNames & return & "Helvetica" & return & "Arial" & return & ¬
-      "Times" & return & "Times New Roman" & return & "Courier" & return & ¬
-      "Courier New" & return & "Georgia" & return & "Verdana"
+  if it is empty then
+    put "Helvetica" & return & "Arial" & return & ¬
+        "Times" & return & "Times New Roman" & return & "Courier" & return & ¬
+        "Courier New" & return & "Georgia" & return & "Verdana" into it
+  end if
+  put return & it after tNames
+  -- The fonts of the font files in use (FNT-8).
+  repeat for each line tName in xtFontFamilies()
+    if tName is not among the lines of tNames then put return & tName after tNames
+  end repeat
+  return tNames
 end fontNames
 
 -- A folder the system keeps for something, by name (STR-7): home,

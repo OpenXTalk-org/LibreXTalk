@@ -890,6 +890,13 @@ pub enum StmtKind {
         path: Expr,
         start: bool,
     },
+    /// `start using font file "x.ttf" [globally]`, `stop using font file`
+    /// (FNT-8).
+    UsingFont {
+        path: Expr,
+        start: bool,
+        globally: bool,
+    },
     /// `beep [n]` (SND-1)
     Beep(Option<Expr>),
     /// `quit [exitCode]` (QIT-1).

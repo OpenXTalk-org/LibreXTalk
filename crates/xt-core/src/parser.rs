@@ -3060,6 +3060,25 @@ impl Parser {
                 let language = self.take_word()?.to_lowercase();
                 Ok(StmtKind::Do { script, language })
             }
+            // `start using font file "x.ttf" [globally]` (FNT-8)
+            "start" | "stop"
+                if self.is_word_at(1, "using")
+                    && self.is_word_at(2, "font")
+                    && self.is_word_at(3, "file") =>
+            {
+                let start = self.is_word("start");
+                self.pos += 4;
+                let path = self.parse_expr()?;
+                let globally = self.is_word("globally");
+                if globally {
+                    self.pos += 1;
+                }
+                Ok(StmtKind::UsingFont {
+                    path,
+                    start,
+                    globally,
+                })
+            }
             // `start using file "x.xtpart"`, `stop using file ...` (PRT-7)
             // `start using stack "Lib"` (LIB-7)
             "start" | "stop" if self.is_word_at(1, "using") && !self.is_word_at(2, "file") => {
@@ -8532,6 +8551,7 @@ impl Parser {
                 | "selectgroupedcontrols"
                 | "selectionmode"
                 | "stacksinuse"
+                | "fontfilesinuse"
                 | "executioncontexts"
                 | "breakpoints"
                 | "debugcontext"

@@ -426,6 +426,19 @@ export class XtEngine {
     return frame;
   }
 
+  /** The fonts of the font files in use (FNT-8), by address, as the view's
+   *  `fonts` has them. */
+  fonts() {
+    return this.#call("xt_font", "").fonts;
+  }
+
+  /** The file of one of them, as bytes; null when it is gone. */
+  fontBytes(address) {
+    this.#call("xt_font", address);
+    const len = this.x.xt_bytes_len();
+    return len ? new Uint8Array(this.x.memory.buffer, this.x.xt_bytes_ptr(), len).slice() : null;
+  }
+
   /**
    * A picture file no browser draws, such as a QuickDraw picture (IMG-22),
    * as PNG bytes, or null when it can't be read.

@@ -7,6 +7,7 @@
 //
 // Without Chrome the tests are skipped, unless REQUIRE_CHROME is set (CI).
 
+import { testFont } from "./test-font.mjs";
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -205,6 +206,60 @@ put "ready"`);
   assert.deepEqual(await at("One"), place);
   assert.equal(await page.eval(`document.querySelector('[data-name="One"]') === window.first`), false);
   assert.ok(await page.eval(`window.kept.every((el) => el.isConnected)`), "only the button was drawn");
+});
+
+test("a font from a font file is drawn, measured, and let go of (FNT-9)", { skip }, async () => {
+  const data = Buffer.from(testFont("Test Runes")).toString("base64");
+  const page = await pageWith(`create field "F"
+set the rect of field "F" to 20,80,420,140
+set the textFont of field "F" to "Test Runes"
+set the textSize of field "F" to 20
+put "ABCDE" into field "F"
+create button "B"
+set the rect of button "B" to 20,160,320,190
+set the textFont of button "B" to "Test Runes"
+set the textSize of button "B" to 20
+set the label of button "B" to "ABCDE"
+create button "Stop"
+set the rect of button "Stop" to 430,20,500,44
+set the script of button "Stop" to "on mouseUp" & return & "stop using font file" && quote & "/runes.ttf" & quote & return & "put quote & the result & the fontFilesInUse & quote" & return & "end mouseUp"
+put the formattedWidth of field "F" into tBefore
+put base64Decode("${data}") into url "binfile:/runes.ttf"
+start using font file "/runes.ttf"
+put the result into tResult
+put the formattedWidth of field "F" into tAfter
+export snapshot from field "F" to file "/shot.png" as PNG
+put base64Encode(url "binfile:/shot.png")
+put "done [" & tResult & "]" && tBefore && tAfter && ("Test Runes" is among the lines of the fontNames)`);
+  const [shot, said] = (await messages(page)).slice(-2);
+  const [, result, before, after, listed] = /done \[(.*)\] (\d+) (\d+) (\w+)/.exec(said);
+  assert.deepEqual([result, listed], ["", "true"]);
+  // Five letters as wide as they are high, and the field's margins.
+  assert.ok(after >= 100 && after <= 125 && before < 100, `${before} then ${after}`);
+  const wide = (name) => page.eval(`(() => {
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector('[data-name="${name}"]'));
+    return range.getBoundingClientRect().width;
+  })()`);
+  const button = await wide("B");
+  assert.ok(Math.abs(button - 100) < 2, `the button's text is ${button} wide`);
+  assert.equal(await page.eval(`document.fonts.size`), 1);
+  // In a picture of it too, whose boxes are all ink.
+  const dark = await page.eval(`(async () => {
+    const png = atob(${JSON.stringify(shot.replace(/\s/g, ""))});
+    const picture = await createImageBitmap(new Blob([Uint8Array.from(png, (c) => c.charCodeAt(0))]));
+    const canvas = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+    canvas.drawImage(picture, 0, 0);
+    const pixels = canvas.getImageData(0, 0, picture.width, picture.height).data;
+    let dark = 0;
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3] > 200 && pixels[i] < 90) dark++;
+    return dark / (picture.width / 400) ** 2;
+  })()`);
+  assert.ok(dark > 1300, `${dark} dark pixels of 1600`);
+  await page.click('[data-name="Stop"]');
+  await waitForMessage(page, '""');
+  assert.equal(await page.eval(`document.fonts.size`), 0);
+  assert.ok((await wide("B")) < 90);
 });
 
 test("only the group being edited is shown, whole, and its parts can be moved (EDT-3, EDT-4)", { skip }, async () => {

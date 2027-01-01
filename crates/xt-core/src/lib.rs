@@ -22,6 +22,7 @@ pub mod drawing;
 pub mod drawing_write;
 pub mod effects;
 mod error;
+pub mod font_file;
 pub mod foreign;
 mod functions;
 pub mod gradients;
