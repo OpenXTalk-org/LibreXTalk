@@ -3037,6 +3037,17 @@ export function showCursor(doc, view, developing = false) {
   }
 }
 
+/** Texts of parts, to compare them: a card's worth takes a while to write,
+ *  and most are the same objects as before (BKD-7). */
+const partTexts = new WeakMap();
+function partText(part, typed = false) {
+  const write = (props) => JSON.stringify({ ...part, props, selection: undefined });
+  if (typed) return write({ ...part.props, text: undefined });
+  let text = partTexts.get(part);
+  if (text === undefined) partTexts.set(part, (text = write(part.props)));
+  return text;
+}
+
 /** The kinds of part that can be drawn again alone, beside a field. */
 const ALONE = new Set(["button", "field", "graphic", "image", "scrollbar"]);
 
@@ -3057,14 +3068,15 @@ function drawnBeside(container, last, now, events) {
   const ref = typing ? typedField : null;
   if (last.width !== now.width || last.height !== now.height || Number(now.view?.userLevel ?? 5) < 2) return false;
   // The view with each part on a card as just its reference, and the parts.
+  // A part the engine kept is the very same object (BKD-7), and so is its
+  // text.
   const split = (view) => {
     const parts = new Map();
     const rest = JSON.stringify(view, (name, value) => {
       // Where the person moved the typed field's selection (SEL-2).
       if (name === "selection" && ref) return undefined;
       if (!value?.ref || !value.props || !ALONE.has(value.kind)) return value;
-      const props = value.ref === ref ? { ...value.props, text: undefined } : value.props;
-      parts.set(value.ref, JSON.stringify({ ...value, props, selection: undefined }));
+      parts.set(value.ref, value.ref === ref ? partText(value, true) : partText(value));
       return { part: value.ref };
     });
     return { rest, parts };
@@ -3077,20 +3089,30 @@ function drawnBeside(container, last, now, events) {
   const selected = (json) => /"selected":(true|"true")/.test(json ?? "");
   for (const r of changed) if (selected(a.parts.get(r)) || selected(b.parts.get(r))) return false;
   const found = [];
-  // Outside typing (WIN-43): not while a press is under way, whose part
-  // the full redraw finds again; not a part with handles of its own (GRC-6,
+  // Outside typing (WIN-43): not the part being pressed, which the full
+  // redraw finds again; not a part with handles of its own (GRC-6,
   // GRD-7), drawn beside it; and in a window being edited, only a part
   // that works as in Browse there (EDM-3), as a palette's buttons do.
-  if (!ref && pressing) return false;
+  if (!ref && pressing && changed.has(pressing.ref)) return false;
+  // In groups too (BKD-8), whose parts are drawn inside them; but not where
+  // Tab stops once in the group (GRP-8), which is set for all its parts.
+  const within = (parts) => parts.flatMap((d) => (d.children && !d.tabGroup && d.traversal !== false ? [d, ...within(d.children)] : [d]));
+  const elements = new Map();
+  for (const el of container.querySelectorAll(".xt-card [data-ref]")) {
+    const holder = el.parentElement;
+    if (changed.has(el.dataset.ref) && !elements.has(el.dataset.ref) && (holder.classList.contains("xt-card") || holder.classList.contains("xt-group"))) {
+      elements.set(el.dataset.ref, el);
+    }
+  }
   for (const w of describeWindows(now.view)) {
-    for (const d of w.parts) {
+    for (const d of within(w.parts)) {
       if (d.ref === ref && d.text !== el.value) return false;
       if (!changed.delete(d.ref)) continue;
       if (!ref) {
         if ((w.editing || w.creating || w.painting) && !d.browse) return false;
         if (d.editPoints || d.gradients || /"editmode":"[a-z]/i.test(b.parts.get(d.ref) ?? "")) return false;
       }
-      const old = container.querySelector(`.xt-card > [data-ref="${CSS.escape(d.ref)}"]`);
+      const old = elements.get(d.ref);
       // Its colors are drawn in a layer of their own beside it (IDE-8).
       if (!old || d.scriptColors) return false;
       found.push([old, d]);

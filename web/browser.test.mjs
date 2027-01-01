@@ -183,6 +183,30 @@ put "ready"`);
   assert.equal(await page.eval(shown), before);
 });
 
+test("a control that changes in a group is drawn again alone (BKD-8)", { skip }, async () => {
+  const page = await pageWith(`create group "Outer"
+create group "Inner" in group "Outer"
+create button "One" in group "Inner"
+set the rect of button "One" to 20,80,120,104
+create button "Two" in group "Inner"
+set the rect of button "Two" to 20,120,120,144
+create button "Go"
+set the rect of button "Go" to 200,80,260,104
+set the script of button "Go" to "on mouseUp" & return & "send change to me in 400 milliseconds" & return & "end mouseUp" & return & "on change" & return & "set the label of button 1 of group 1 of group 1 to 42" & return & "end change"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const at = (name) => page.eval(`(({ x, y, width }) => [x, y, width])(document.querySelector('[data-name="${name}"]').getBoundingClientRect())`);
+  const place = await at("One");
+  await page.click('[data-name="Go"]');
+  // After the click's own drawing.
+  await new Promise((r) => setTimeout(r, 150));
+  await page.eval(`window.kept = ["Two", "Inner", "Go"].map((n) => document.querySelector('[data-name="' + n + '"]')); window.first = document.querySelector('[data-name="One"]'); 0`);
+  await page.waitFor(`document.querySelector('[data-name="One"]').textContent.includes("42")`, { what: "the new label" });
+  assert.deepEqual(await at("One"), place);
+  assert.equal(await page.eval(`document.querySelector('[data-name="One"]') === window.first`), false);
+  assert.ok(await page.eval(`window.kept.every((el) => el.isConnected)`), "only the button was drawn");
+});
+
 test("only the group being edited is shown, whole, and its parts can be moved (EDT-3, EDT-4)", { skip }, async () => {
   const page = await pageWith(`hide message box
 create stack "Work"

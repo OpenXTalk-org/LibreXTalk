@@ -116,7 +116,33 @@ export class XtEngine {
 
   /** What the page should show now: the stack, the card, and its parts. */
   view() {
-    const view = this.#call("xt_view").view;
+    // BKD-7: a control that is as it was comes as `{ same: ref }`, and is
+    // the very object it was in the last view.
+    const before = this.shown;
+    const shown = new Map();
+    const whole = (value) => {
+      if (value === null || typeof value !== "object") return value;
+      if (value.same !== undefined) {
+        const was = shown.get(value.same) ?? before?.get(value.same);
+        if (!was) throw new Error(`The view has no "${value.same}" to keep`);
+        shown.set(value.same, was);
+        return was;
+      }
+      if (value.ref !== undefined && value.props !== undefined) {
+        shown.set(value.ref, value);
+        if (value.parts === undefined) return value;
+      }
+      for (const key in value) {
+        const inner = value[key];
+        // Properties hold whatever a script put there.
+        if (key !== "props" && inner !== null && typeof inner === "object") value[key] = whole(inner);
+      }
+      return value;
+    };
+    // If this one can't be read whole, the next starts afresh.
+    this.shown = null;
+    const view = whole(this.#call("xt_view", before ? "changes" : "first").view);
+    this.shown = shown;
     // BKD-5: said once, in their window.
     if (view?.partsOf) {
       view.parts = Object.values(view.windows).find((w) => w.ref === view.partsOf).parts;

@@ -29,6 +29,7 @@
 //! out, and the engine reads its own buffer afterwards.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use xt_core::foreign::{self, ForeignCall};
@@ -611,6 +612,8 @@ pub struct Engine {
     /// straight from memory (`xt_bytes_ptr`, `xt_bytes_len`), as text or
     /// base64 would make every frame larger and slower.
     bytes: Vec<u8>,
+    /// The controls of the last view (BKD-7).
+    sent: Sent,
 }
 
 impl Default for Engine {
@@ -640,6 +643,7 @@ impl Default for Engine {
             interp,
             host: WebHost::default(),
             bytes: Vec::new(),
+            sent: Sent::new(),
         }
     }
 }
@@ -1563,9 +1567,30 @@ impl Engine {
 
     /// What the page should show now (BKD-3), as `view` in the answer.
     pub fn view(&mut self) -> String {
+        self.view_with(say_parts_once)
+    }
+
+    /// The same for a page that keeps the controls it was sent: one that is
+    /// as it was in the last view is only `{"same": ref}` (BKD-7). `first`
+    /// is for a page that has none.
+    fn view_changes(&mut self, first: bool) -> String {
+        let before = match first {
+            true => Sent::new(),
+            false => std::mem::take(&mut self.sent),
+        };
+        let mut sending = Sent::new();
+        let answer = self.view_with(|view| {
+            say_parts_once(view);
+            say_changes(view, &before, &mut sending);
+        });
+        self.sent = sending;
+        answer
+    }
+
+    fn view_with(&mut self, shorten: impl FnOnce(&mut Value)) -> String {
         match self.interp.view_with(&mut self.host) {
             Ok(mut view) => {
-                say_parts_once(&mut view);
+                shorten(&mut view);
                 let json = xt_core::json::to_json(&view, xt_core::json::Layout::Minified, None);
                 self.answer("view", Some(("view", Json::Raw(json))))
             }
@@ -2004,7 +2029,11 @@ pub extern "C" fn xt_menu() -> i32 {
 /// What to show now, as `view` in the answer.
 #[no_mangle]
 pub extern "C" fn xt_view() -> i32 {
-    call(|engine, _| engine.view())
+    call(|engine, text| match text {
+        "first" => engine.view_changes(true),
+        "changes" => engine.view_changes(false),
+        _ => engine.view(),
+    })
 }
 
 /// `pick` (PCK-1): the input is the button pressed (from 0), a return, and
@@ -2112,6 +2141,45 @@ impl Engine {
             .request
             .as_deref()
             .is_some_and(|r| r.starts_with(&format!("{{\"kind\":\"{kind}\"")))
+    }
+}
+
+/// The controls sent in a view, by `ref`.
+type Sent = HashMap<String, Rc<xt_core::Array>>;
+
+/// BKD-7: put `{"same": ref}` for each control that is the very one in
+/// `before`. The engine keeps the description of a control that hasn't
+/// changed (BKD-6), so the same memory is the same control; holding it here
+/// keeps that memory from being used for another. What is sent, or stands,
+/// goes in `now`.
+fn say_changes(value: &mut Value, before: &Sent, now: &mut Sent) {
+    let Value::Array(array) = value else {
+        return;
+    };
+    let name = match (array.get("ref"), array.get("props")) {
+        (Some(name), Some(_)) => Some(name.text().to_string()),
+        _ => None,
+    };
+    if let Some(name) = name {
+        let same = before.get(&name).is_some_and(|a| Rc::ptr_eq(a, array));
+        // A control in two places is sent in the first.
+        let twice = now.get(&name).is_some_and(|a| Rc::ptr_eq(a, array));
+        now.insert(name.clone(), array.clone());
+        if same || twice {
+            let mut only = xt_core::Array::new();
+            only.set("same", Value::from(name));
+            *value = Value::from(only);
+            return;
+        }
+        // Nothing inside it to look at, and it isn't copied to do so.
+        if array.get("parts").is_none() {
+            return;
+        }
+    }
+    // Its properties hold whatever a script put there, so not those.
+    let inside = Rc::make_mut(array).iter_mut();
+    for (_, inner) in inside.filter(|(key, _)| *key != "props") {
+        say_changes(inner, before, now);
     }
 }
 

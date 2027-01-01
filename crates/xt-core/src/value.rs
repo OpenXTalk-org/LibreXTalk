@@ -389,6 +389,11 @@ impl Array {
     }
 
     /// The entries, in the order of `keys`.
+    /// Each key with its value, to change the values in place.
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (&str, &mut Value)> {
+        self.entries.iter_mut().map(|(k, v)| (&**k, v))
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = (&str, &Value)> {
         self.entries
             .iter()
