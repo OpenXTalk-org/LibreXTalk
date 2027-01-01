@@ -8,7 +8,7 @@
 // programs, so what isn't the drawing is left out: comments, titles, the
 // program's own names, and above all pictures inside a file, which can be
 // the ones it was drawn from.
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -70,12 +70,20 @@ export function iconPack(rows) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [folder, ...leave] = process.argv.slice(2);
   if (!folder) throw new Error("Usage: node tools/hypercard-icons.mjs <folder> [file to leave out]...");
+  // Names that can't be a file's, as Windows allows no "?" there.
+  const names = new Map();
+  if (existsSync(join(folder, "names.tsv"))) {
+    for (const line of readFileSync(join(folder, "names.tsv"), "utf8").split(/\r?\n/)) {
+      const [number, name] = line.split("\t");
+      if (name && /^\d+$/.test(number)) names.set(Number(number), name.trim());
+    }
+  }
   const rows = [];
   for (const file of readdirSync(folder)) {
     if (!file.endsWith(".svg") || leave.includes(file)) continue;
     const m = /^(\d+)(?:\s+-\s*(.*?))?\s*\.svg$/.exec(file);
     if (!m) throw new Error(`${file}: its name doesn't start with a number`);
-    rows.push([Number(m[1]), (m[2] ?? "").replace(/\s+/g, " "), readFileSync(join(folder, file), "utf8")]);
+    rows.push([Number(m[1]), names.get(Number(m[1])) ?? (m[2] ?? "").replace(/\s+/g, " "), readFileSync(join(folder, file), "utf8")]);
   }
   const text = iconPack(rows);
   writeFileSync(fileURLToPath(new URL("../web/pictures/hypercard.tsv", import.meta.url)), text);
