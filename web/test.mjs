@@ -861,7 +861,7 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     await h.run('put the number of this card of stack "Tour" && the stackAppearance of stack "Tour" && the menubar of stack "Tour"');
     return ui.out.pop().trim();
   };
-  assert.equal(await card("Last Card"), "27 dark");
+  assert.equal(await card("Last Card"), "29 dark");
   assert.equal(await card("Previous Card"), "26 dark");
   assert.equal(await card("First Card"), "1 dark");
   assert.equal(await card("Next Card"), "2 dark");

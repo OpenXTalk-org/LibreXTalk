@@ -2151,9 +2151,16 @@ pub extern "C" fn xt_reply_failed() -> i32 {
         let error = XtError::new(text);
         let reply = if engine.waiting_for("open") {
             HostReply::Opened(Err(error))
-        } else if ["readUrl", "listFolder", "clipboard", "snapshot", "print"]
-            .iter()
-            .any(|kind| engine.waiting_for(kind))
+        } else if [
+            "readUrl",
+            "listFolder",
+            "clipboard",
+            "snapshot",
+            "print",
+            "socket",
+        ]
+        .iter()
+        .any(|kind| engine.waiting_for(kind))
         {
             HostReply::Read(Err(error))
         } else if engine.waiting_for("foreign") {

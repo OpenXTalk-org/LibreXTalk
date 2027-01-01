@@ -67,7 +67,6 @@ impl News {
 struct Listening {
     owner: String,
     message: String,
-    secure: Option<Server>,
     /// Its thread ends at the next connection after this is set.
     done: Arc<AtomicBool>,
 }
@@ -113,9 +112,6 @@ struct Conn {
     closed: bool,
     /// What went wrong while it was made secure.
     failed: Option<String>,
-    /// SCK-7: someone who connected to us, and the message to send once it
-    /// is secure.
-    arriving: Option<String>,
 }
 
 /// A `read ... with message` waiting for its data.
@@ -196,7 +192,7 @@ fn take(buffer: &mut Vec<u8>, until: Option<&[u8]>, count: Option<usize>) -> Opt
 
 /// Without `xt-tls` there are no secure sockets, and a script is told so.
 #[cfg(feature = "secure")]
-use xt_tls::{Secure, Server};
+use xt_tls::Secure;
 
 #[cfg(feature = "secure")]
 fn new_secure(how: &SecureOptions) -> Result<Secure, String> {
@@ -210,24 +206,12 @@ fn new_secure(how: &SecureOptions) -> Result<Secure, String> {
 }
 
 #[cfg(not(feature = "secure"))]
-use plain::{new_secure, Secure, Server};
+use plain::{new_secure, Secure};
 
 #[cfg(not(feature = "secure"))]
 mod plain {
     /// Never made, so none of this runs.
     pub enum Secure {}
-
-    #[derive(Clone)]
-    pub enum Server {}
-
-    impl Server {
-        pub fn new(_: &str, _: &str) -> Result<Server, String> {
-            Err("this program was made without secure sockets".to_string())
-        }
-        pub fn accept(&self) -> Result<Secure, String> {
-            match *self {}
-        }
-    }
 
     pub fn new_secure(_: &xt_core::SecureOptions) -> Result<Secure, String> {
         Err("this program was made without secure sockets".to_string())
@@ -372,15 +356,12 @@ impl Sockets {
                 self.waiting.retain(|w| w.socket != socket);
                 Ok(Vec::new())
             }
-            SocketRequest::Accept { port, kind } => {
+            SocketRequest::Accept { port, datagram } => {
                 let message = call.callback.unwrap_or_default();
-                let port = match kind {
-                    SocketKind::Datagram => self.listen_for_datagrams(port, call.owner, message),
-                    SocketKind::Stream => self.listen(port, call.owner, message, None),
-                    SocketKind::Secure(how) => match Server::new(&how.certificate, &how.key) {
-                        Ok(server) => self.listen(port, call.owner, message, Some(server)),
-                        Err(e) => Err(format!("Can't accept secure connections: {e}")),
-                    },
+                let port = if datagram {
+                    self.listen_for_datagrams(port, call.owner, message)
+                } else {
+                    self.listen(port, call.owner, message)
                 };
                 // What went wrong is the answer too.
                 Ok(port.map_or_else(|e| e, |p| p.to_string()).into_bytes())
@@ -397,8 +378,7 @@ impl Sockets {
             SocketRequest::List => {
                 let mut names: Vec<String> = self.listening.keys().map(u16::to_string).collect();
                 names.extend(self.datagrams.keys().map(u16::to_string));
-                let known = self.conns.iter().filter(|(_, c)| c.arriving.is_none());
-                names.extend(known.map(|(name, _)| name.clone()));
+                names.extend(self.conns.keys().cloned());
                 names.sort();
                 Ok(names.join("\n").into_bytes())
             }
@@ -525,11 +505,6 @@ impl Sockets {
         }
     }
 
-    fn is_arriving(&self, socket: &str) -> bool {
-        let conn = self.conns.get(socket);
-        conn.is_some_and(|c| c.arriving.is_some())
-    }
-
     /// Close it from this side.
     fn drop_conn(&mut self, socket: &str) {
         if let Some(mut conn) = self.conns.remove(socket) {
@@ -548,7 +523,6 @@ impl Sockets {
             link,
             secure: None,
             failed: None,
-            arriving: None,
             buffer: Vec::new(),
             owner,
             closed: false,
@@ -641,15 +615,9 @@ impl Sockets {
     }
 
     /// The port, which the system picks for port 0.
-    fn listen(
-        &mut self,
-        port: u16,
-        owner: String,
-        message: String,
-        secure: Option<Server>,
-    ) -> Result<u16, String> {
+    fn listen(&mut self, port: u16, owner: String, message: String) -> Result<u16, String> {
         if let Some(open) = self.listening.get_mut(&port) {
-            (open.owner, open.message, open.secure) = (owner, message, secure);
+            (open.owner, open.message) = (owner, message);
             return Ok(port);
         }
         let bad = |e| format!("Can't accept connections on port {port}: {e}");
@@ -674,7 +642,6 @@ impl Sockets {
         let listening = Listening {
             owner,
             message,
-            secure,
             done,
         };
         self.listening.insert(port, listening);
@@ -785,34 +752,18 @@ impl Sockets {
                 // Its own messages: part of agreeing, or why it gave up.
                 let answer = secure.take_outgoing();
                 let _ = conn.link.send(&answer);
-                let agreed = starting && !secure.is_starting();
                 match plain {
-                    Ok(plain) => {
-                        conn.buffer.extend(plain);
-                        if let Some(message) = conn.arriving.take_if(|_| agreed) {
-                            let owner = conn.owner.clone();
-                            self.ready.push(event(&owner, &message, vec![name.into()]));
-                        }
-                    }
-                    // Someone who never got in: no script knows of them.
-                    Err(_) if conn.arriving.is_some() => self.drop_conn(&name),
+                    Ok(plain) => conn.buffer.extend(plain),
                     Err(why) if starting => conn.failed = Some(why),
                     Err(why) => self.note(NetEvent::Error(name, why)),
                 }
             }
             NetEvent::Closed(name) => {
-                // SCK-7: no script knows of one who never got in.
-                if self.is_arriving(&name) {
-                    return self.drop_conn(&name);
-                }
                 if let Some(conn) = self.conns.get_mut(&name) {
                     conn.closed = true;
                 }
             }
             NetEvent::Error(name, message) => {
-                if self.is_arriving(&name) {
-                    return self.drop_conn(&name);
-                }
                 if let Some(conn) = self.conns.remove(&name) {
                     self.waiting.retain(|w| w.socket != name);
                     self.ready.push(event(
@@ -839,19 +790,7 @@ impl Sockets {
                     return;
                 };
                 let (owner, message) = (listening.owner.clone(), listening.message.clone());
-                let secure = match listening.secure.as_ref().map(Server::accept).transpose() {
-                    Ok(secure) => secure,
-                    Err(_) => return,
-                };
-                let (is_secure, asked) = (secure.is_some(), message.clone());
-                if self.add(name.clone(), stream, owner.clone()).is_err() {
-                    return;
-                }
-                if let Some(conn) = self.conns.get_mut(&name) {
-                    conn.secure = secure;
-                    conn.arriving = is_secure.then_some(asked);
-                }
-                if !is_secure {
+                if self.add(name.clone(), stream, owner.clone()).is_ok() {
                     self.ready.push(event(&owner, &message, vec![name.into()]));
                 }
             }
@@ -888,7 +827,7 @@ mod tests {
         let accept = |p| SocketCall {
             request: SocketRequest::Accept {
                 port: p,
-                kind: SocketKind::Stream,
+                datagram: false,
             },
             owner: owner.to_string(),
             callback: Some("newClient".to_string()),
@@ -1007,7 +946,7 @@ mod tests {
         // Port 0: the system picks a free one and says which.
         let accept = SocketRequest::Accept {
             port: 0,
-            kind: SocketKind::Datagram,
+            datagram: true,
         };
         let port = ask(&mut net, accept, Some("gotDatagram"));
         assert_ne!(port, "0");
@@ -1045,56 +984,56 @@ mod tests {
         assert_eq!(ask(&mut net, SocketRequest::List, None), "");
     }
 
+    /// A server that answers each secure connection's line with the line.
+    #[cfg(feature = "secure")]
+    fn secure_echo() -> u16 {
+        use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
+        use std::io::{BufRead, BufReader};
+        let chain = include_bytes!("../../xt-tls/src/test-certificates/server.pem");
+        let chain = CertificateDer::pem_slice_iter(chain).map(Result::unwrap);
+        let key = include_bytes!("../../xt-tls/src/test-certificates/server-key.pem");
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let config = rustls::ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(chain.collect(), PrivateKeyDer::from_pem_slice(key).unwrap())
+            .unwrap();
+        let config = Arc::new(config);
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let server = rustls::ServerConnection::new(Arc::clone(&config)).unwrap();
+                let mut both = BufReader::new(rustls::StreamOwned::new(server, stream));
+                let mut line = String::new();
+                // A client that didn't trust us is gone by now.
+                if both.read_line(&mut line).is_ok() {
+                    let _ = both.get_mut().write_all(line.as_bytes());
+                }
+            }
+        });
+        port
+    }
+
     #[cfg(feature = "secure")]
     #[test]
     #[ignore = "uses the network (this machine only); CI runs it"]
     fn sck_3_a_secure_socket_on_this_machine() {
         let mut net = Sockets::default();
-        let folder = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../xt-tls/src/test-certificates/"
-        );
-        // SCK-7: our own server at the other end.
-        let accept = SocketRequest::Accept {
-            port: 0,
-            kind: SocketKind::Secure(SecureOptions {
-                certificate: format!("{folder}server.pem"),
-                key: format!("{folder}server-key.pem"),
-                ..SecureOptions::default()
-            }),
-        };
-        let (known, clients) = channel();
-        // A thread of its own, as the client's handshake waits for it. What
-        // it sends first is its port.
-        thread::spawn(move || {
-            let mut server = Sockets::default();
-            let port = ask(&mut server, accept, Some("newClient"));
-            known.send(port).unwrap();
-            loop {
-                for e in server.poll() {
-                    if e.message == "newClient" {
-                        let socket = e.args[0].text().to_string();
-                        let line = read_line(&mut server, &socket);
-                        if known.send(line.clone()).is_err() {
-                            return;
-                        }
-                        let data = line.into_bytes();
-                        ask(&mut server, SocketRequest::Write { socket, data }, None);
-                    }
-                }
-                thread::sleep(Duration::from_millis(5));
-            }
-        });
-        let port = clients.recv_timeout(Duration::from_secs(5)).unwrap();
-        let to = format!("127.0.0.1:{port}");
+        let to = format!("127.0.0.1:{}", secure_echo());
         let open = |kind| SocketRequest::Open {
             to: to.clone(),
             from: String::new(),
             kind,
         };
+        let root = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../xt-tls/src/test-certificates/root.pem"
+        );
         let trusting = SecureOptions {
             verify: true,
-            trusted: vec![format!("{folder}root.pem")],
+            trusted: vec![root.to_string()],
             ..SecureOptions::default()
         };
         let write = |data: &[u8]| SocketRequest::Write {
@@ -1118,9 +1057,6 @@ mod tests {
         ask(&mut net, write(b"again\n"), None);
         assert_eq!(read_line(&mut net, &to), "again\n");
         ask(&mut net, SocketRequest::Close { socket: to.clone() }, None);
-        // The server heard of each once it was secure.
-        let heard: Vec<String> = clients.try_iter().collect();
-        assert_eq!(heard, ["hello\n", "again\n"]);
         // A certificate no one vouches for: SCK-4, and the socket is closed.
         let doubting = SecureOptions {
             verify: true,
@@ -1138,7 +1074,7 @@ mod tests {
         let mut net = Sockets::default();
         let accept = SocketRequest::Accept {
             port: 0,
-            kind: SocketKind::Stream,
+            datagram: false,
         };
         let port = ask(&mut net, accept, Some("newClient"));
         // `from` chooses this side: a port that was free a moment ago.

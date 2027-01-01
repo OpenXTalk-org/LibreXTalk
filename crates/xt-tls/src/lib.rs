@@ -17,8 +17,7 @@ use rustls::crypto::{aws_lc_rs, CryptoProvider};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
 use rustls::{
-    ClientConfig, ClientConnection, Connection, DigitallySignedStruct, Error, RootCertStore,
-    ServerConfig, ServerConnection, SignatureScheme,
+    ClientConfig, ClientConnection, DigitallySignedStruct, Error, RootCertStore, SignatureScheme,
 };
 
 /// How to make a connection secure.
@@ -36,51 +35,9 @@ pub struct Options {
     pub key: String,
 }
 
-/// What a server shows to those who connect (SCK-7): its certificate, read
-/// once for all of them.
-#[derive(Clone)]
-pub struct Server {
-    config: Arc<ServerConfig>,
-}
-
-impl Server {
-    /// `certificate` and `key` are files, as in [`Options`].
-    pub fn new(certificate: &str, key: &str) -> Result<Self, String> {
-        let (chain, key) = own_certificate(certificate, key)?;
-        let config = ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
-            .with_safe_default_protocol_versions()
-            .map_err(|e| e.to_string())?
-            .with_no_client_auth()
-            .with_single_cert(chain, key)
-            .map_err(|e| e.to_string())?;
-        Ok(Server {
-            config: Arc::new(config),
-        })
-    }
-
-    /// This side of a connection someone opened to it.
-    pub fn accept(&self) -> Result<Secure, String> {
-        let connection =
-            ServerConnection::new(Arc::clone(&self.config)).map_err(|e| e.to_string())?;
-        Ok(Secure {
-            connection: connection.into(),
-        })
-    }
-}
-
-fn own_certificate(
-    certificate: &str,
-    key: &str,
-) -> Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>), String> {
-    let chain = certificates(Path::new(certificate))?;
-    let key =
-        PrivateKeyDer::from_pem_file(key).map_err(|e| format!("can't read the key {key}: {e}"))?;
-    Ok((chain, key))
-}
-
-/// One end of a secure connection.
+/// One end of a secure connection, the one that opened it.
 pub struct Secure {
-    connection: Connection,
+    connection: ClientConnection,
 }
 
 impl Secure {
@@ -97,16 +54,16 @@ impl Secure {
         let config = if options.certificate.is_empty() {
             config.with_no_client_auth()
         } else {
-            let (chain, key) = own_certificate(&options.certificate, &options.key)?;
+            let chain = certificates(Path::new(&options.certificate))?;
+            let key = PrivateKeyDer::from_pem_file(&options.key)
+                .map_err(|e| format!("can't read the key {}: {e}", options.key))?;
             config
                 .with_client_auth_cert(chain, key)
                 .map_err(|e| e.to_string())?
         };
         let connection =
             ClientConnection::new(Arc::new(config), name).map_err(|e| e.to_string())?;
-        Ok(Secure {
-            connection: connection.into(),
-        })
+        Ok(Secure { connection })
     }
 
     /// Are both sides still agreeing on how to go on?

@@ -1184,7 +1184,7 @@ pub enum SocketRequest {
     /// wrong.
     Accept {
         port: u16,
-        kind: SocketKind,
+        datagram: bool,
     },
     /// The address of this side of a socket, or of its `peer` (SCK-5).
     Address {

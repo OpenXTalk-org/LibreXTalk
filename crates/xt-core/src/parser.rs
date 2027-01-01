@@ -5373,12 +5373,10 @@ impl Parser {
             }
             "accept"
                 if self.is_word_at(1, "connections")
-                    || ((self.is_word_at(1, "datagram") || self.is_word_at(1, "secure"))
-                        && self.is_word_at(2, "connections")) =>
+                    || (self.is_word_at(1, "datagram") && self.is_word_at(2, "connections")) =>
             {
                 let datagram = self.is_word_at(1, "datagram");
-                let mut secure = self.is_word_at(1, "secure").then(Box::default);
-                self.pos += 2 + usize::from(datagram || secure.is_some());
+                self.pos += 2 + usize::from(datagram);
                 if !(self.is_word("on") && self.is_word_at(1, "port")) {
                     return Err(self.err_here("Expected 'on port' here, as in: accept connections on port 8080 with message \"newClient\""));
                 }
@@ -5387,17 +5385,9 @@ impl Parser {
                 let Some(message) = self.with_message()? else {
                     return Err(self.err_here("Expected 'with message' here: accept needs a message to send for each connection"));
                 };
-                // SCK-7: a server shows its certificate.
-                while self.secure_clause(secure.as_deref_mut())? {}
-                if secure.as_ref().is_some_and(|how| how.certificate.is_none()) {
-                    return Err(self.err_here(
-                        "Expected 'using certificate <file> and key <file>' here: a secure server shows who it is",
-                    ));
-                }
                 Ok(StmtKind::Socket(SocketStmt::Accept {
                     port,
                     datagram,
-                    secure,
                     message,
                 }))
             }

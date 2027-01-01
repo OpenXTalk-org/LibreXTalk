@@ -35,6 +35,8 @@ pub(super) enum SocketGives {
     Port,
     /// A function's value.
     Value,
+    /// `the openSockets`: none where there are no sockets.
+    List,
     /// A lookup's value; what went wrong goes in `the result`. With a
     /// message, the value is sent to this object instead.
     Found(Option<(String, String)>),
@@ -71,6 +73,7 @@ impl Interpreter {
         // result` says so.
         let (bytes, problem) = match (done, &gives) {
             (Err(e), SocketGives::Found(_)) => (Vec::new(), e.message),
+            (Err(_), SocketGives::List) => (Vec::new(), String::new()),
             (done, _) => (done?, String::new()),
         };
         match gives {
@@ -90,7 +93,7 @@ impl Interpreter {
                 self.result = Value::from(problem);
                 self.push(port);
             }
-            SocketGives::Value => self.push(text(&bytes)),
+            SocketGives::Value | SocketGives::List => self.push(text(&bytes)),
             SocketGives::Found(message) => {
                 self.result = Value::from(problem);
                 match message {
@@ -111,7 +114,7 @@ impl Interpreter {
 
     /// `the openSockets` (SCK-1).
     pub(super) fn open_sockets(&mut self, host: &mut dyn Host) -> Result<Option<Flow>, XtError> {
-        self.ask_socket(SocketRequest::List, None, SocketGives::Value, host)
+        self.ask_socket(SocketRequest::List, None, SocketGives::List, host)
     }
 
     /// A socket command, its values on the stack.
@@ -171,17 +174,12 @@ impl Interpreter {
                     timeout: Duration::from_millis(ms as u64),
                 }
             }
-            SocketOp::Accept { datagram, secure } => {
-                let kind = match secure {
-                    Some(verify) => SocketKind::Secure(self.secure_options(verify)?),
-                    None if datagram => SocketKind::Datagram,
-                    None => SocketKind::Stream,
-                };
+            SocketOp::Accept { datagram } => {
                 let p = self.pop()?;
                 let port = p.trim().parse::<u16>().map_err(|_| {
                     XtError::new(format!("accept needs a port number, not \"{p}\""))
                 })?;
-                SocketRequest::Accept { port, kind }
+                SocketRequest::Accept { port, datagram }
             }
         };
         self.require(Capability::Network, host)?;
@@ -282,8 +280,9 @@ impl SocketCall {
                     until.clone().unwrap_or_default().into(),
                 ],
             ),
-            SocketRequest::Accept { port, kind: k } => {
-                ("accept", [vec![text(&port.to_string())], kind(k)].concat())
+            SocketRequest::Accept { port, datagram } => {
+                let kind = if *datagram { "datagram" } else { "stream" };
+                ("accept", vec![text(&port.to_string()), text(kind)])
             }
             SocketRequest::Address { socket, peer } => {
                 let side = if *peer { "peer" } else { "host" };
@@ -350,7 +349,7 @@ impl SocketCall {
             },
             "accept" => SocketRequest::Accept {
                 port: text(3).parse().unwrap_or(0),
-                kind: kind(4),
+                datagram: text(4) == "datagram",
             },
             "address" => SocketRequest::Address {
                 socket: text(3),

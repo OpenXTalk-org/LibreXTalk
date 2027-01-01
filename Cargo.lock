@@ -1499,6 +1499,7 @@ name = "xt-sockets"
 version = "26.0.0-beta.4"
 dependencies = [
  "dns-lookup",
+ "rustls",
  "socket2",
  "xt-core",
  "xt-tls",
