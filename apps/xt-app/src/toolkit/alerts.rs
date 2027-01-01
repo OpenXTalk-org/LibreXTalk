@@ -2,7 +2,7 @@
 //! `NSAlert`, from `objc2-app-kit`, whose calls used here are all safe.
 
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSTextField};
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSTextField};
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 
 use super::{Alert, Answered};
@@ -16,6 +16,14 @@ pub fn show(ask: Alert) -> Option<Answered> {
     let mtm = MainThreadMarker::new()?;
     let alert = NSAlert::new(mtm);
     alert.setMessageText(&NSString::from_str(&ask.prompt));
+    // DLG-5 (maintainer, 2027-01-01): a system alert has the system's own
+    // pictures. macOS has two looks: the program's icon, and with a caution
+    // sign for the critical style.
+    alert.setAlertStyle(if ask.trouble {
+        NSAlertStyle::Critical
+    } else {
+        NSAlertStyle::Informational
+    });
     // NSAlert makes the first button added the default (Return), as the
     // page's dialog does with the first button (DLG-1).
     for label in &ask.buttons {

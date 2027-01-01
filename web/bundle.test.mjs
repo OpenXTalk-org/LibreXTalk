@@ -76,6 +76,9 @@ test("a standalone carries only the pictures its stack uses", () => {
   assert.equal(kept("set the icon of me to tIcon").length, 507);
   assert.equal(kept('put 5 into tLook["backPattern"]').length, 104);
   assert.deepEqual(kept("choose brush tool\nset the brush to 5"), ["brush 2", "brush 5", "brush 8", "brush 34"]);
+  // HCI-4: a HyperCard stack's alerts; DLG-5: what its dialogs show.
+  assert.deepEqual(kept('<xt-button icon="2">'), ["icon 995"]);
+  assert.deepEqual(kept('answer error "No"\nask question "Who?"\nanswer "error"'), ["icon 996", "icon 998"]);
   // The license goes with them.
   assert.match(usedPictures(pack, '<xt-button icon="301">'), /^# .*Permission is hereby granted/m);
   // The page here has them all, and the template a place for some.

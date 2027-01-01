@@ -4,7 +4,7 @@ type: command
 layer: host
 status: built
 synonyms:
-rules: DLG-1, DLG-2, DLG-9, DLG-10, HST-1 to HST-3, STA-20
+rules: DLG-1, DLG-2, DLG-5, DLG-9, DLG-10, HST-1 to HST-3, STA-20
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -33,7 +33,9 @@ answer record
 
 `answer program` lets the person pick a program and puts its path in `it` (DLG-10). In the native app on macOS it offers only applications (`.app` bundles), starting in Applications; on Windows, `.exe`, `.com`, `.bat`, and `.cmd` files, starting in Program Files; on Linux, any file, starting in `/usr/bin`. The browser page can't see the computer's programs, so there it says so and cancels. The script isn't given the right to read or write the program's files. HyperCard 2 used the same words to pick a program on the network to send Apple events to; libreXTalk keeps the words, and gives the path of a program on this computer, which `launch` and `shell` can use.
 
-`titled <title>` and `as sheet` are read and set aside: the host shows the dialog its own way (DLG-7, DLG-8). The icon word (`warning`, `information`, `question`, or `error`) is set aside too (DLG-5).
+`titled <title>` and `as sheet` are read and set aside: the host shows the dialog its own way (DLG-7, DLG-8).
+
+`error`, `warning`, `information`, and `question` before the prompt show a picture beside it (DLG-5): MetaCard's 996, 995, 997, and 998, the same that OpenXTalk has under those numbers. The page shows them in its own dialogs. The native app on macOS shows the system's alert with the system's own look: a caution sign for `error` and `warning`. The terminal shows none.
 
 Each is a host call, so it can finish later: the script waits without blocking the host. Cancelling a dialog leaves `it` empty and sets `the result` to Cancel. A host with no dialogs picks the first button and cancels the choosing dialogs.
 

@@ -949,13 +949,30 @@ fn livecode_forms_bare_object_names_answer_icons_and_there_is() {
     // variable, a variable's value when it is).
     let src = "create stack \"revTools\"\nput the short name of stack revTools\nput \"revTools\" into tName\nput the short name of stack tName";
     assert_eq!(run(src), vec!["revTools", "revTools"]);
-    // DLG-5: answer's icon word is read and set aside.
+    // DLG-5: answer's icon word isn't the prompt, and may be a variable.
     let mut host = Capture::default();
     Interpreter::new()
         .run_source("answer warning \"Careful\"\nput warning & \"!\"", &mut host)
         .unwrap();
     assert_eq!(host.prompts, vec!["Careful|OK"]);
     assert_eq!(host.out, vec!["warning!"]);
+    assert_eq!(host.dialog_icons, ["warning none"]);
+    let mut interp = Interpreter::new();
+    interp
+        .add_pictures(include_str!("../../../../web/pictures/metacard.tsv"))
+        .unwrap();
+    let mut host = Capture::default();
+    let source =
+        "answer error \"No\"\nask question \"Who?\"\nanswer information \"So\"\nanswer \"Plain\"";
+    interp.run_source(source, &mut host).unwrap();
+    assert_eq!(
+        host.dialog_icons,
+        [
+            "error data:image/png",
+            "question data:image/png",
+            "information data:image/png"
+        ]
+    );
     // OBJ-20: there is a / there is no.
     let src = "create button \"OK\"\nput there is a button \"OK\"\nput there is no button \"OK\"\nput there is a card 9\nput there is not a field 1 of card 9";
     assert_eq!(run(src), vec!["true", "false", "false", "true"]);

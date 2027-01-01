@@ -318,6 +318,8 @@ Effects are drawn by the toolkit backend; a headless host has no previews, and t
 (The `visual effect` command and the page's animations are built: VFX-1 to VFX-3, section 5.18.)
 
 `answer files` (DLG-9, built 2026-12-02) gives the paths one a line; the page and the terminal give one file for now.
+`answer` and `ask` with `error`, `warning`, `information`, or `question` (DLG-5; maintainer, 2027-01-01: use the MetaCard numbers) show MetaCard's picture 996, 995, 997, or 998 beside the prompt: the engine gives its address through `Host::dialog_icon` just before the dialog, the page draws it; a standalone carries the pictures its scripts name.
+A system's own alert has the system's pictures (maintainer, 2027-01-01): the macOS app gets only the word, and `error` and `warning` are its critical style, with a caution sign.
 `answer program` (DLG-10, maintainer, 2026-12-24) picks a program: in the native app the system's open panel with only `.app` bundles on macOS (an `.app` is a folder, but the panel picks it as one file), `.exe`, `.com`, `.bat`, and `.cmd` on Windows, every file on Linux, starting in `/Applications`, `C:\Program Files`, or `/usr/bin`; the terminal asks for a path, and the page says it can't and cancels.
 It grants no file access (URL-3), as the program is to run, not to read.
 HyperCard 2's `answer program` chose a networked program for Apple events, which libreXTalk has no use for; the same words now do the thing a script needs here.

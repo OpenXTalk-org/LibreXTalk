@@ -49,6 +49,9 @@ use json::Json;
 /// dialog and file call `Later`, describing it for the page to carry out.
 #[derive(Default)]
 struct WebHost {
+    /// The picture of the next `answer` or `ask` (DLG-5): a word and an
+    /// address.
+    dialog_icon: Option<(String, String)>,
     messages: Vec<String>,
     /// How many beeps the script asked for since the last answer (SND-1).
     beeps: u32,
@@ -89,6 +92,16 @@ struct WebHost {
 }
 
 impl WebHost {
+    /// The next dialog's picture, used once (DLG-5).
+    fn icon_json(&mut self) -> Option<(&'static str, Json)> {
+        let (word, src) = self.dialog_icon.take()?;
+        let icon = Json::object([
+            ("word", Json::from(word.as_str())),
+            ("src", Json::from(src.as_str())),
+        ]);
+        Some(("icon", icon))
+    }
+
     fn later<T>(&mut self, request: Json) -> Pending<T> {
         self.request = Some(request.to_string());
         Pending::Later
@@ -330,12 +343,19 @@ impl Host for WebHost {
         }
     }
 
+    fn dialog_icon(&mut self, word: &str, src: Option<&str>) {
+        // The word alone is enough for a system's own alert (STA-20).
+        self.dialog_icon = Some((word.to_string(), src.unwrap_or("").to_string()));
+    }
+
     fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> {
-        self.later(Json::object([
+        let icon = self.icon_json();
+        let request = [
             ("kind", Json::from("answer")),
             ("prompt", Json::from(prompt)),
             ("buttons", Json::strings(buttons)),
-        ]))
+        ];
+        self.later(Json::object(request.into_iter().chain(icon)))
     }
 
     /// `pick` (PCK-1): the page shows a list; `xt_reply_picked` answers.
@@ -351,11 +371,13 @@ impl Host for WebHost {
     }
 
     fn ask(&mut self, prompt: &str, default: &str) -> Pending<Option<String>> {
-        self.later(Json::object([
+        let icon = self.icon_json();
+        let request = [
             ("kind", Json::from("ask")),
             ("prompt", Json::from(prompt)),
             ("default", Json::from(default)),
-        ]))
+        ];
+        self.later(Json::object(request.into_iter().chain(icon)))
     }
 
     fn choose(&mut self, request: &DialogRequest) -> Pending<Option<String>> {

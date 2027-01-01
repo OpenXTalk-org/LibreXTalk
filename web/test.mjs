@@ -1610,6 +1610,10 @@ test("in a native app on macOS, answer and ask are the system's alerts (STA-20)"
       ["alert", "Name?", undefined, "Ann"],
     ],
   );
+  // DLG-5: the system shows its own picture, so it gets the word.
+  page.asked.length = 0;
+  await h.run('answer error "No"\nanswer "Yes"\nask question "Who?"');
+  assert.deepEqual(page.asked.map((r) => r.kind), ["error", undefined, "question"]);
   // An app that can't show one: the page's dialog.
   const other = fakeProgram({});
   other.xtNativeApp.alerts = true;

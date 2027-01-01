@@ -47,6 +47,8 @@ struct Capture {
     slept: Vec<Duration>,
     /// Prompts shown by `answer` and `ask`, for the tests to check.
     prompts: Vec<String>,
+    /// The pictures they had (DLG-5): a word, and how its address begins.
+    dialog_icons: Vec<String>,
     /// Button choices for `answer`, used in order. Empty means the first button.
     answers: Vec<usize>,
     /// Replies for `pick` (PCK-1): a button and line numbers, used in order.
@@ -122,6 +124,11 @@ impl Host for Capture {
 
     fn allow_shell(&mut self, _shell: &str, _script: &str) -> bool {
         true
+    }
+
+    fn dialog_icon(&mut self, word: &str, src: Option<&str>) {
+        let kind = src.and_then(|s| s.split(';').next()).unwrap_or("none");
+        self.dialog_icons.push(format!("{word} {kind}"));
     }
 
     fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> {

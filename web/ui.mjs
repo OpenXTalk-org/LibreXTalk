@@ -163,7 +163,7 @@ export class PageUi {
     if (this.puts.length > 1000) this.puts.shift();
   }
 
-  answer(prompt, buttons) {
+  answer(prompt, buttons, icon) {
     return this.#dialog(prompt, (form, done) => {
       buttons.forEach((label, i) => {
         const b = button(label, () => done(i));
@@ -173,7 +173,7 @@ export class PageUi {
       // Three or more stack in a column, the default on top (PCK-4).
       if (buttons.length >= 3) form.actions.classList.add("stacked");
       return 0; // Escape picks the first button, like Return in the terminal
-    });
+    }, icon);
   }
 
   /**
@@ -208,7 +208,7 @@ export class PageUi {
     });
   }
 
-  ask(prompt, initial) {
+  ask(prompt, initial, icon) {
     return this.#dialog(prompt, (form, done) => {
       const input = document.createElement("input");
       input.type = "text";
@@ -221,7 +221,7 @@ export class PageUi {
       form.onSubmit = () => done(input.value);
       form.focus = input;
       return null;
-    });
+    }, icon);
   }
 
   pickFile(prompt, types) {
@@ -287,9 +287,10 @@ export class PageUi {
   /**
    * Show a modal dialog with `prompt`, let `build` add its controls, and
    * settle with whatever the controls pass to `done`. `build` returns the
-   * value for Escape (closing the dialog without a choice).
+   * value for Escape (closing the dialog without a choice). `icon` is a
+   * picture beside the prompt (DLG-5): a word and an address.
    */
-  #dialog(prompt, build) {
+  #dialog(prompt, build, icon) {
     const doc = this.home?.() ?? document;
     return new Promise((resolve) => {
       // Made in the window it shows in; the controls made with this page's
@@ -303,6 +304,16 @@ export class PageUi {
       const actions = document.createElement("div");
       actions.className = "actions";
       dialog.append(p, body, actions);
+      if (icon?.src) {
+        const picture = document.createElement("img");
+        picture.src = icon.src;
+        // Said by a screen reader before the prompt.
+        picture.alt = icon.word;
+        const head = document.createElement("div");
+        head.className = "head";
+        p.replaceWith(head);
+        head.append(picture, p);
+      }
 
       const form = { body, actions, onSubmit: null, focus: null };
       let settled = false;

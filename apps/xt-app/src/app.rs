@@ -180,6 +180,7 @@ fn read_alert(request: &Value) -> Option<Alert> {
         prompt: field(request, "prompt").to_string(),
         buttons,
         field: text,
+        trouble: matches!(field(request, "kind"), "error" | "warning"),
     })
 }
 
@@ -816,6 +817,15 @@ mod tests {
             scripts,
             [r#"window.xtNative?.reply(7,{ok:true,value:"Ann!"})"#]
         );
+        // DLG-5: an error and a warning are told apart.
+        let trouble = |kind: &str| {
+            let text = format!(r#"{{"prompt":"No","kind":"{kind}"}}"#);
+            read_alert(&xt_core::json::from_json(&text).unwrap())
+                .unwrap()
+                .trouble
+        };
+        let all = ["error", "warning", "information", "question", ""].map(trouble);
+        assert_eq!(all, [true, true, false, false, false]);
         // No buttons: OK.
         let (asked, _) = send(r#"{"key":"k","id":8,"op":"alert","prompt":"Hi"}"#);
         assert_eq!(asked, [r#"alert Hi ["OK"] None"#]);
