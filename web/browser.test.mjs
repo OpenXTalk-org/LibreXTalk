@@ -145,7 +145,7 @@ ${make("Rough", false, 20)}${make("Smooth", true, 120)}put "ready"`);
 test("Alt and a button's mnemonic click it, but not on a Mac (BTN-24)", { skip }, async () => {
   const page = await pageWith(`create button "Save it"
 set the mnemonic of button "Save it" to 3
-set the script of button "Save it" to "on mouseUp" & return & "global gTimes" & return & "add 1 to gTimes" & return & "put gTimes" & return & "end mouseUp"
+set the script of button "Save it" to "on mouseUp" & return & "global gTimes" & return & "add 1 to gTimes" & return & "set the label of me to" && quote & "Save it" & quote && "& gTimes" & return & "put gTimes" & return & "end mouseUp"
 create field "F"
 set the rect of field "F" to 10,100,200,160
 put "ready"`);
@@ -158,7 +158,7 @@ put "ready"`);
   await press();
   assert.deepEqual(await messages(page), ["ready"]);
   await on("Win32");
-  // Any change draws the button again.
+  // A change to the button draws it again (BKD-8).
   await page.click('[data-name="Save it"]');
   await waitForMessage(page, "1");
   await page.waitFor(`${letter} === "v"`, { what: "the underlined letter" });
