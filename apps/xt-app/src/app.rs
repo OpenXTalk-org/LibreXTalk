@@ -180,6 +180,7 @@ fn read_alert(request: &Value) -> Option<Alert> {
         prompt: field(request, "prompt").to_string(),
         buttons,
         field: text,
+        kind: field(request, "kind").to_string(),
     })
 }
 
@@ -816,6 +817,10 @@ mod tests {
             scripts,
             [r#"window.xtNative?.reply(7,{ok:true,value:"Ann!"})"#]
         );
+        // DLG-5: the kind, for the system's picture.
+        let request = r#"{"prompt":"No","kind":"error"}"#;
+        let request = xt_core::json::from_json(request).unwrap();
+        assert_eq!(read_alert(&request).unwrap().kind, "error");
         // No buttons: OK.
         let (asked, _) = send(r#"{"key":"k","id":8,"op":"alert","prompt":"Hi"}"#);
         assert_eq!(asked, [r#"alert Hi ["OK"] None"#]);

@@ -258,6 +258,12 @@ pub trait Host {
         std::thread::sleep(duration);
     }
 
+    /// The `answer` or `ask` that follows at once has a picture (DLG-5):
+    /// `error`, `warning`, `information`, or `question`, and its address
+    /// (`data:`) if the pictures the engine was given have it. A host
+    /// without pictures needn't say anything.
+    fn dialog_icon(&mut self, _word: &str, _src: Option<&str>) {}
+
     /// Show a dialog with buttons and return the index of the chosen one.
     /// The default picks the first button, which suits a headless host.
     fn answer(&mut self, _prompt: &str, _buttons: &[String]) -> Pending<usize> {
@@ -5311,6 +5317,11 @@ impl Interpreter {
             Op::Throw => {
                 let message = self.pop()?;
                 return Err(XtError::new(message));
+            }
+            Op::DialogIcon(icon) => {
+                let picture = self.pictures.get(PictureKind::Icon, icon.number());
+                let src = picture.and_then(|p| data_url(&p.bytes));
+                host.dialog_icon(icon.word(), src.as_deref());
             }
             Op::Answer { buttons } => {
                 let mut labels = Vec::with_capacity(buttons);

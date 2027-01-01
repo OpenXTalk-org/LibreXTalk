@@ -410,6 +410,8 @@ pub enum Op {
     Answer {
         buttons: usize,
     },
+    /// The next `Answer` or `Ask` shows this picture (DLG-5).
+    DialogIcon(DialogIcon),
     /// Pop a place (if there is one), `buttons` labels, a list and a prompt;
     /// ask the host to have lines chosen (PCK-1).
     Pick {
@@ -1911,10 +1913,17 @@ impl Compiler {
                 self.expr(e);
                 self.emit(Op::Throw);
             }
-            StmtKind::Answer { prompt, buttons } => {
+            StmtKind::Answer {
+                icon,
+                prompt,
+                buttons,
+            } => {
                 self.expr(prompt);
                 for b in buttons {
                     self.expr(b);
+                }
+                if let Some(icon) = icon {
+                    self.emit(Op::DialogIcon(*icon));
                 }
                 self.emit(Op::Answer {
                     buttons: buttons.len(),
@@ -1963,17 +1972,21 @@ impl Compiler {
                     types: types.len(),
                 });
             }
-            StmtKind::Ask { prompt, default } => {
+            StmtKind::Ask {
+                icon,
+                prompt,
+                default,
+            } => {
                 self.expr(prompt);
-                match default {
-                    Some(d) => {
-                        self.expr(d);
-                        self.emit(Op::Ask { has_default: true });
-                    }
-                    None => {
-                        self.emit(Op::Ask { has_default: false });
-                    }
+                if let Some(d) = default {
+                    self.expr(d);
                 }
+                if let Some(icon) = icon {
+                    self.emit(Op::DialogIcon(*icon));
+                }
+                self.emit(Op::Ask {
+                    has_default: default.is_some(),
+                });
             }
         }
     }

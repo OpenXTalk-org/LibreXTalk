@@ -1432,6 +1432,26 @@ test("an answer dialog is answered by clicking its button", { skip }, async () =
   assert.deepEqual(await messages(page), ["B"]);
 });
 
+test("answer error shows a picture beside its prompt (DLG-5)", { skip }, async () => {
+  const page = await browser.open(autorunPage('answer error "Wrong" with "OK"\nanswer "Plain" with "Fine"\nput "done"'));
+  const dialog = () => page.eval(`(() => {
+    const d = document.querySelector("dialog[open]"), i = d?.querySelector("img"), p = d?.querySelector(".prompt");
+    const r = i?.getBoundingClientRect();
+    return JSON.stringify([p?.textContent, i?.alt, i?.naturalWidth, r && r.right <= p.getBoundingClientRect().left]);
+  })()`);
+  await page.waitFor(`document.querySelector("dialog[open] img")?.complete`, { what: "the picture" });
+  assert.deepEqual(JSON.parse(await dialog()), ["Wrong", "error", 32, true]);
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(process.env.XT_SHOT, Buffer.from(data, "base64"));
+  }
+  await page.click({ selector: "dialog button", text: "OK" });
+  await page.waitFor(`document.querySelector("dialog[open] .prompt")?.textContent === "Plain"`, { what: "the next" });
+  assert.deepEqual(JSON.parse(await dialog()), ["Plain", null, null, null]);
+  await page.click({ selector: "dialog button", text: "Fine" });
+  await waitForMessage(page, "done");
+});
+
 test("a modal stack blocks the rest and its opener waits for it", { skip }, async () => {
   const page = await pageWith(`
 create button "Behind"

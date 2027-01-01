@@ -393,9 +393,9 @@ export class BrowserHost {
       // In a native app on macOS, the system's alerts (STA-20); if it
       // can't show one, the page's dialog.
       answer: (req) =>
-        this.#alert({ prompt: req.prompt, buttons: req.buttons }, () => ui.answer(req.prompt, req.buttons)),
+        this.#alert({ prompt: req.prompt, buttons: req.buttons, icon: req.icon }, () => ui.answer(req.prompt, req.buttons, req.icon)),
       pick: (req) => ui.pick(req.prompt, req.items, req.buttons, req.multiple),
-      ask: (req) => this.#alert({ prompt: req.prompt, field: req.default ?? "" }, () => ui.ask(req.prompt, req.default)),
+      ask: (req) => this.#alert({ prompt: req.prompt, field: req.default ?? "", icon: req.icon }, () => ui.ask(req.prompt, req.default, req.icon)),
       dialog: (req) => this.#dialog(req),
       // OXT-20: OpenXTalk's format comes as base64 bytes in data.
       save: async (req) => {

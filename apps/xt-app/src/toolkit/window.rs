@@ -502,6 +502,7 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
                     prompt: memory.ended_message(),
                     buttons: vec!["Start Again".into(), "Quit".into()],
                     field: None,
+                    kind: "warning".into(),
                 });
                 if answered.is_some_and(|a| a.button == 0) {
                     start_again();

@@ -757,6 +757,28 @@ impl Parser {
         }
     }
 
+    /// The picture an `answer` or `ask` shows, if a word says so (DLG-5). A
+    /// variable may have such a name: `answer error & "!"`.
+    fn dialog_icon(&mut self) -> Option<DialogIcon> {
+        let icon = match () {
+            _ if self.is_word("error") => DialogIcon::Error,
+            _ if self.is_word("warning") => DialogIcon::Warning,
+            _ if self.is_word("information") => DialogIcon::Information,
+            _ if self.is_word("question") => DialogIcon::Question,
+            _ if self.lenient && self.is_word("info") => DialogIcon::Information,
+            _ => return None,
+        };
+        if self.is_line_end_at(1)
+            || self.operator_at(1)
+            || self.is_op_at(1, "&")
+            || self.is_op_at(1, "&&")
+        {
+            return None;
+        }
+        self.pos += 1;
+        Some(icon)
+    }
+
     /// What names an object after `id`: also a number below 0, as the
     /// resources of the classic Mac had (IMG-25): `image id -16491`.
     fn starts_id(&self, offset: usize) -> bool {
@@ -4511,21 +4533,8 @@ impl Parser {
             }
             "answer" => {
                 self.pos += 1;
-                // LiveCode's icon word: `answer warning "Careful"`. The
-                // dialog's icon is the host's choice, so it is read and
-                // set aside (DLG-5).
-                if (self.is_word("warning")
-                    || self.is_word("information")
-                    || self.is_word("question")
-                    || self.is_word("error")
-                    || (self.lenient && self.is_word("info")))
-                    && !self.is_line_end_at(1)
-                    && !self.operator_at(1)
-                    && !self.is_op_at(1, "&")
-                    && !self.is_op_at(1, "&&")
-                {
-                    self.pos += 1;
-                }
+                // LiveCode's icon word: `answer warning "Careful"` (DLG-5).
+                let icon = self.dialog_icon();
                 if let Some(form) = self.dialog_form_at(false) {
                     return self.parse_dialog(form);
                 }
@@ -4547,7 +4556,11 @@ impl Parser {
                 self.skip_titled()?;
                 // `as sheet`: how the host shows it (DLG-7).
                 self.skip_as_sheet();
-                Ok(StmtKind::Answer { prompt, buttons })
+                Ok(StmtKind::Answer {
+                    icon,
+                    prompt,
+                    buttons,
+                })
             }
             "ask" => {
                 self.pos += 1;
@@ -4561,18 +4574,7 @@ impl Parser {
                 }
                 // `ask question "Name?"`: the icon word, as for answer
                 // (DLG-5).
-                if (self.is_word("warning")
-                    || self.is_word("information")
-                    || self.is_word("question")
-                    || self.is_word("error")
-                    || (self.lenient && self.is_word("info")))
-                    && !self.is_line_end_at(1)
-                    && !self.operator_at(1)
-                    && !self.is_op_at(1, "&")
-                    && !self.is_op_at(1, "&&")
-                {
-                    self.pos += 1;
-                }
+                let icon = self.dialog_icon();
                 if let Some(form) = self.dialog_form_at(true) {
                     return self.parse_dialog(form);
                 }
@@ -4585,7 +4587,11 @@ impl Parser {
                 };
                 self.skip_titled()?;
                 self.skip_as_sheet();
-                Ok(StmtKind::Ask { prompt, default })
+                Ok(StmtKind::Ask {
+                    icon,
+                    prompt,
+                    default,
+                })
             }
             // REC-3: stops a recording; the standard library does it.
             "set"
