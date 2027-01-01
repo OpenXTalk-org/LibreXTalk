@@ -262,6 +262,20 @@ put "done [" & tResult & "]" && tBefore && tAfter && ("Test Runes" is among the 
   assert.ok((await wide("B")) < 90);
 });
 
+test("the card isn't left when the button under the pointer is drawn again (BKD-8)", { skip }, async () => {
+  const page = await pageWith(`create button "B"
+set the rect of button "B" to 20,80,220,140
+set the script of this card to "on mouseMove x" & return & "set the label of button 1 to x" & return & "end mouseMove" & return & "on mouseLeave" & return & "if the target contains" && quote & "card id 2 of stack" & quote && "and word 1 of the target is not" && quote & "button" & quote && "then put" && quote & "left" & quote & return & "end mouseLeave"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector('[data-name="B"]').getBoundingClientRect())`));
+  await page.eval(`window.first = document.querySelector('[data-name="B"]'); 0`);
+  for (let i = 0; i < 20; i++) await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.x + 20 + 5 * i, y: r.y + 30, button: "none", buttons: 0 });
+  await new Promise((done) => setTimeout(done, 200));
+  assert.equal(await page.eval(`window.first.isConnected`), false, "the button was drawn again");
+  assert.deepEqual(await messages(page), ["ready"]);
+});
+
 test("only the group being edited is shown, whole, and its parts can be moved (EDT-3, EDT-4)", { skip }, async () => {
   const page = await pageWith(`hide message box
 create stack "Work"

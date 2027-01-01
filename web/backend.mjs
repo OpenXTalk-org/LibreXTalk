@@ -4944,7 +4944,9 @@ function mouseMessages(el, ref, events) {
     if (pointerInside.delete(ref)) events.send(ref, "mouseLeave");
   });
   el.addEventListener("pointermove", (e) => {
-    leaveOthers(e.target);
+    // One drawn again by what this very move sent (BKD-8) is in nothing any
+    // more, though the pointer is still in all it was in.
+    if (e.target.isConnected) leaveOthers(e.target);
     // The innermost part under the pointer says where it is.
     if (e.target.closest("[data-ref]") !== el) return;
     const [x, y] = cardPoint(el, e);
