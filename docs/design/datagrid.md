@@ -46,6 +46,14 @@ The maintainer's "My MIDI Data Grid", a step sequencer, in several generations: 
 4. **A new grid** in the Tools palette, with its templates substack, and its settings in the Inspector.
 5. **DataGrid 2:** swiping, edit mode, reordering by dragging, and animation.
 
+### Step 1, measured (2027-01-01, the maintainer's Mac)
+
+- **The engine alone** (`xt`, optimized, the Drum Grid's own template and a record of its data): copying the row's 391 controls 6 to 7 ms, filling its 384 steps with the template's loop 10 ms, moving it under 1 ms, deleting it 21 ms.
+- **The page** (headless Chrome, 384 plain buttons sharing a behavior, no icons), from the click to the drawn change: one row filled again about 50 ms, moved 5 pixels 42 to 49 ms, a second copy made and filled 87 ms.
+- **Every row on the card slows every change**, by about 40 ms each: with four rows a 5-pixel move takes 155 ms. Of that, 100 ms is the engine describing the whole card again, and about 40 the page comparing and drawing it.
+- So a new measure meets the goal, and smooth scrolling doesn't, with even one row. Before the grid, the engine should keep the description of a part that hasn't changed, and the page should skip a group whose description is the same; that would help every card with many controls.
+- `cache controls` (a copy for each record) is the wrong way here: it is kept as a setting, and only the rows in view have copies.
+
 ## 5. To watch in OXT-Beyond
 
 - The order and number of `FillInData`, `LayoutControl`, and `dgHilite` when a grid opens, scrolls, is resized, and is selected in.
