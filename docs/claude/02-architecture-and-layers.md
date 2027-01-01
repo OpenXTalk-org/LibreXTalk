@@ -250,6 +250,7 @@ SCK-8 (2027-01-01): sockets in the native app, as in `xt`: both use `crates/xt-s
   The engine in the page writes a command as one line (`SocketCall::to_wire`), the page passes it on, and events come back as `xtNative.socket`; a new engine closes the last one's sockets.
   A read without a message holds up the app's other socket commands until it is done, as it does in `xt`.
   Closing a listening port frees it at once (it stayed taken before).
+  Each connection has a number besides its name, so late news of a closed one doesn't close another opened to the same address at once (it did before).
 To do later, if a stack needs to be a server of other kinds (maintainer, 2027-01-01): SFTP, which runs over SSH, not TLS, and needs its own library; asking those who connect for a certificate.
 New syntax only where it is really needed (maintainer, 2027-01-01).
 Not yet: `the defaultNetworkInterface`, `return ... for value`.

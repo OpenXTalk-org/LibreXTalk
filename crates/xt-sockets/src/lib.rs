@@ -28,11 +28,20 @@ pub use background::Background;
 /// reach this machine, as in LiveCode. In tests, only this machine itself.
 const LISTEN_ON: &str = if cfg!(test) { "127.0.0.1" } else { "0.0.0.0" };
 
+/// A connection: its name and its number. Scripts use the name; the number
+/// tells it from an earlier one to the same address, whose last news may
+/// come after the new one is open.
+#[derive(Clone)]
+struct Which {
+    name: String,
+    number: u64,
+}
+
 /// What the reader and listener threads report.
 enum NetEvent {
-    Data(String, Vec<u8>),
-    Closed(String),
-    Error(String, String),
+    Data(Which, Vec<u8>),
+    Closed(Which),
+    Error(Which, String),
     Accepted {
         port: u16,
         stream: TcpStream,
@@ -102,6 +111,7 @@ impl Link {
 }
 
 struct Conn {
+    number: u64,
     link: Link,
     /// SCK-3: what is read and written goes through this.
     secure: Option<Secure>,
@@ -128,6 +138,8 @@ struct WaitingRead {
 }
 
 pub struct Sockets {
+    /// How many connections there have been.
+    opened: u64,
     conns: HashMap<String, Conn>,
     /// Listening ports: who accepts, and the message for each connection.
     listening: HashMap<u16, Listening>,
@@ -162,6 +174,7 @@ impl Sockets {
         let (tx, rx) = channel();
         let tx = News { tx, wake };
         Sockets {
+            opened: 0,
             conns: HashMap::new(),
             listening: HashMap::new(),
             datagrams: HashMap::new(),
@@ -533,6 +546,8 @@ impl Sockets {
     /// Close it from this side.
     fn drop_conn(&mut self, socket: &str) {
         if let Some(mut conn) = self.conns.remove(socket) {
+            // Its reads don't go over to the next one of that name.
+            self.waiting.retain(|w| w.socket != socket);
             if let Some(secure) = &mut conn.secure {
                 let bye = secure.closing();
                 let _ = conn.link.send(&bye);
@@ -543,8 +558,18 @@ impl Sockets {
         }
     }
 
-    fn insert(&mut self, name: String, link: Link, owner: String) {
+    /// The next connection's name and number.
+    fn next(&mut self, name: String) -> Which {
+        self.opened += 1;
+        Which {
+            name,
+            number: self.opened,
+        }
+    }
+
+    fn insert(&mut self, which: Which, link: Link, owner: String) {
         let conn = Conn {
+            number: which.number,
             link,
             secure: None,
             failed: None,
@@ -553,7 +578,7 @@ impl Sockets {
             owner,
             closed: false,
         };
-        self.conns.insert(name, conn);
+        self.conns.insert(which.name, conn);
     }
 
     /// A datagram socket, whose thread reads what is sent back to it. The
@@ -563,19 +588,20 @@ impl Sockets {
         // Weak, so that closing the socket here ends the thread.
         let reader = Arc::downgrade(&socket);
         let _ = socket.set_read_timeout(Some(Duration::from_millis(500)));
-        let thread_name = name.clone();
+        let here = self.next(name);
+        let which = here.clone();
         thread::spawn(move || {
             let mut buf = vec![0u8; 65536];
             while let Some(socket) = reader.upgrade() {
                 if let Ok(n) = socket.recv(&mut buf) {
-                    let data = NetEvent::Data(thread_name.clone(), buf[..n].to_vec());
+                    let data = NetEvent::Data(which.clone(), buf[..n].to_vec());
                     if !tx.send(data) {
                         break;
                     }
                 }
             }
         });
-        self.insert(name, Link::Datagram(socket), owner);
+        self.insert(here, Link::Datagram(socket), owner);
     }
 
     /// Each datagram that comes to the port sends the message (SCK-6).
@@ -615,28 +641,29 @@ impl Sockets {
             .try_clone()
             .map_err(|e| XtError::new(format!("Can't use socket {name}: {e}")))?;
         let tx = self.tx.clone();
-        let thread_name = name.clone();
+        let here = self.next(name);
+        let which = here.clone();
         thread::spawn(move || {
             let mut buf = [0u8; 8192];
             loop {
                 match reader.read(&mut buf) {
                     Ok(0) => {
-                        tx.send(NetEvent::Closed(thread_name));
+                        tx.send(NetEvent::Closed(which));
                         break;
                     }
                     Ok(n) => {
-                        if !tx.send(NetEvent::Data(thread_name.clone(), buf[..n].to_vec())) {
+                        if !tx.send(NetEvent::Data(which.clone(), buf[..n].to_vec())) {
                             break;
                         }
                     }
                     Err(e) => {
-                        tx.send(NetEvent::Error(thread_name, e.to_string()));
+                        tx.send(NetEvent::Error(which, e.to_string()));
                         break;
                     }
                 }
             }
         });
-        self.insert(name, Link::Stream(stream), owner);
+        self.insert(here, Link::Stream(stream), owner);
         Ok(())
     }
 
@@ -771,8 +798,15 @@ impl Sockets {
     }
 
     fn note(&mut self, ev: NetEvent) {
+        if let NetEvent::Data(which, _) | NetEvent::Closed(which) | NetEvent::Error(which, _) = &ev
+        {
+            let open = self.conns.get(&which.name).map(|c| c.number);
+            if open != Some(which.number) {
+                return;
+            }
+        }
         match ev {
-            NetEvent::Data(name, bytes) => {
+            NetEvent::Data(Which { name, number }, bytes) => {
                 let Some(conn) = self.conns.get_mut(&name) else {
                     return;
                 };
@@ -797,10 +831,10 @@ impl Sockets {
                     // Someone who never got in: no script knows of them.
                     Err(_) if conn.arriving.is_some() => self.drop_conn(&name),
                     Err(why) if starting => conn.failed = Some(why),
-                    Err(why) => self.note(NetEvent::Error(name, why)),
+                    Err(why) => self.note(NetEvent::Error(Which { name, number }, why)),
                 }
             }
-            NetEvent::Closed(name) => {
+            NetEvent::Closed(Which { name, .. }) => {
                 // SCK-7: no script knows of one who never got in.
                 if self.is_arriving(&name) {
                     return self.drop_conn(&name);
@@ -809,7 +843,7 @@ impl Sockets {
                     conn.closed = true;
                 }
             }
-            NetEvent::Error(name, message) => {
+            NetEvent::Error(Which { name, .. }, message) => {
                 if self.is_arriving(&name) {
                     return self.drop_conn(&name);
                 }
@@ -829,7 +863,8 @@ impl Sockets {
                 // A socket by the sender's name, to answer with.
                 let name = from.to_string();
                 if !self.conns.contains_key(&name) {
-                    self.insert(name.clone(), Link::Answer(socket, from), owner.clone());
+                    let which = self.next(name.clone());
+                    self.insert(which, Link::Answer(socket, from), owner.clone());
                 }
                 let args = vec![name.into(), data.into()];
                 self.ready.push(event(&owner, &message, args));
@@ -1152,6 +1187,21 @@ mod tests {
         };
         assert_eq!(ask(&mut net, open, None), "");
         assert_eq!(message(&mut net, "newClient"), [ours]);
+        // Closed and opened again at once: news of the one before, which
+        // may come late, doesn't close the new one.
+        let to = format!("127.0.0.1:{port}");
+        for _ in 0..50 {
+            let socket = to.clone();
+            ask(&mut net, SocketRequest::Close { socket }, None);
+            let again = SocketRequest::Open {
+                to: to.clone(),
+                from: String::new(),
+                kind: SocketKind::Stream,
+            };
+            assert_eq!(ask(&mut net, again, None), "");
+            net.poll();
+            assert!(ask(&mut net, SocketRequest::List, None).contains(&to));
+        }
         // Closing the port ends the thread that listened.
         let number: u16 = port.parse().unwrap();
         ask(&mut net, SocketRequest::Close { socket: port }, None);
