@@ -304,6 +304,7 @@ export class Screen {
     this.shownWindows = new Set();
     // The last engine's pictures go once the page no longer shows them.
     this.host?.pictureUrls?.close();
+    this.host?.stopLoads();
     this.host = new BrowserHost(engine, this.ui, this.library);
     this.host.pictureUrls = new PictureUrls(engine, () => this.#documents());
     this.host.browserParts = runInBrowserPart;
@@ -311,6 +312,8 @@ export class Screen {
     this.host.snapshot = (what) => snapshotPart(this.#measuringBox(), what);
     this.host.print = (job) => (job.pdf ? printPdf(this.#measuringBox(), job) : this.#print(job));
     this.host.native = this.native;
+    // URL-17: news of a load may have a message to send.
+    this.host.onNews = () => this.enqueue(() => this.host.tick());
     this.host.onFlush = (kind) => this.#flush(kind);
     this.host.onSleep = () => this.show({ waiting: true });
     // `popup button` (MNU-30), over the stacks wherever they are drawn.

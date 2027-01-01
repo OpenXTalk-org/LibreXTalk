@@ -954,6 +954,13 @@ pub enum StmtKind {
     Nothing,
     /// `create folder <path>` (URL-5).
     CreateFolder(Expr),
+    /// `post data to url address` (URL-13).
+    PostUrl {
+        data: Expr,
+        url: Expr,
+    },
+    /// `delete url address` (URL-13).
+    DeleteUrl(Expr),
     /// `delete file <path>`, `delete folder <path>` (URL-9).
     DeletePath {
         path: Expr,

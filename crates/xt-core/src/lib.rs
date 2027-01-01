@@ -64,6 +64,7 @@ pub mod theme;
 pub mod tonal;
 mod turned;
 mod value;
+pub mod web;
 
 #[cfg(test)]
 mod tests;
@@ -116,6 +117,11 @@ pub mod names {
             "messagedigest",
             "uuid",
             "randombytes",
+            "urlstatus",
+            "cachedurls",
+            "urlerrordata",
+            "urllasthttpheaders",
+            "urllastrhheaders",
         ]
     }
     /// The commands the engine understands (LST-1).

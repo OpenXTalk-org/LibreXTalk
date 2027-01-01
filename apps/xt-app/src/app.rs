@@ -11,6 +11,7 @@
 //! browser part (a sandboxed frame) can't read it. Requests without the key
 //! are ignored.
 
+use std::collections::HashMap;
 use std::hash::{BuildHasher, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -292,6 +293,8 @@ pub struct App {
     /// TTS-1: what is being spoken, and how.
     pub speech: Arc<Mutex<Speech>>,
     pub music: Arc<Mutex<xt_midi::Music>>,
+    /// URL-17: what is loading in the background, by its request's id.
+    pub loads: Arc<Mutex<HashMap<String, xt_web::Running>>>,
 }
 
 /// SHL-2: a standalone built with `--allow-shell` starts with this. Only at
@@ -443,6 +446,46 @@ impl App {
                     });
                 }
             }
+            // URL-17: a web address in the background. How much has come is
+            // told as it comes; the reply is the answer.
+            "webLoad" => {
+                let request = xt_core::foreign::from_wire(field(&request, "args"))
+                    .and_then(|args| xt_core::web::WebRequest::from_args(&args));
+                let mut request = match request {
+                    Ok(request) => request,
+                    Err(e) => return page(reply(id, Err(e.message))),
+                };
+                if !request.file.is_empty() {
+                    request.file = files::local_path(&request.file)
+                        .to_string_lossy()
+                        .into_owned();
+                }
+                let (loads, key) = (self.loads.clone(), id.to_string());
+                let running = xt_web::Running::default();
+                loads
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(key.clone(), running.clone());
+                thread::spawn(move || {
+                    let done =
+                        xt_web::Web::default().follow(&request, &running, &mut |got, total| {
+                            let total = total.map_or("null".to_string(), |n| n.to_string());
+                            page(format!("window.xtNative?.webProgress({id},{got},{total})"));
+                        });
+                    loads
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .remove(&key);
+                    let answer = xt_core::foreign::answer_to_wire(&Ok(done.to_value()));
+                    page(reply(id, Ok(js_string(&answer))));
+                });
+            }
+            "webStop" => {
+                let loads = self.loads.lock().unwrap_or_else(PoisonError::into_inner);
+                if let Some(running) = loads.get(field(&request, "load")) {
+                    running.stop();
+                }
+            }
             // FGN-1: a call to a library outside the engine, on another
             // thread, since a query can take a while.
             "foreign" => {
@@ -462,6 +505,9 @@ impl App {
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .call_by_wire(&name, &args),
+                        // Each request is a curl of its own, so they need
+                        // not wait for one another.
+                        xt_web::LIBRARY => xt_web::Web::default().call_by_wire(&name, &args),
                         xt_speech::LIBRARY => speech
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
@@ -653,6 +699,7 @@ mod tests {
             databases: Default::default(),
             speech: Default::default(),
             music: Default::default(),
+            loads: Default::default(),
         }
         .message(body, &mut fake, &page);
         let scripts = scripts.lock().unwrap().clone();
@@ -873,6 +920,7 @@ mod tests {
             databases: Default::default(),
             speech: Default::default(),
             music: Default::default(),
+            loads: Default::default(),
         };
         let mut ask = |body: &str| {
             app.message(body, &mut Fake::default(), &page);

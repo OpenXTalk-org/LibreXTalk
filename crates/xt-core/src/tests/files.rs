@@ -1199,7 +1199,7 @@ fn saving_a_stack_to_a_new_file_and_opening_one_need_level_6() {
 
 #[test]
 fn url_needs_a_known_kind_and_a_variable_named_url_still_works() {
-    let err = run_err("put url \"ftp://x\"");
+    let err = run_err("put url \"gopher://x\"");
     assert!(err.message.contains("isn't a url"), "{}", err.message);
     assert_eq!(run("put 5 into url\nput url + 1"), vec!["6"]);
 }

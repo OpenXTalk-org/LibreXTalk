@@ -15,6 +15,7 @@ mod picture;
 mod print;
 
 mod debugger;
+mod internet;
 pub use debugger::{DebugPlace, DebugScope, DebugStep, DebugVariable};
 
 use crate::foreign::{ForeignCall, ForeignFn};
@@ -49,6 +50,7 @@ use crate::shell;
 use crate::theme::Look;
 use crate::topics;
 use crate::value::{Array, Bytes, Kind, Mark, Value};
+use crate::web::{is_web_scheme, WebNews, WebReply, WebRequest};
 pub use edit::EditEvent;
 pub use paint::PreviewFrame;
 
@@ -597,6 +599,22 @@ pub trait Host {
     /// engine sends them when nothing else runs, like messages sent `in`
     /// some time. The default has none.
     fn poll_events(&mut self) -> Vec<HostEvent> {
+        Vec::new()
+    }
+
+    /// Start a request in the background (URL-17). What becomes of it comes
+    /// from `poll_web`, or is given to [`Interpreter::web_news`] by a host
+    /// that is told of it itself, as a page is; both with this number.
+    fn web_start(&mut self, _id: u64, _request: &WebRequest) -> Result<(), XtError> {
+        Err(XtError::new(
+            "this program can't load web addresses in the background",
+        ))
+    }
+
+    /// Stop it: nobody wants what it gives any more.
+    fn web_stop(&mut self, _id: u64) {}
+
+    fn poll_web(&mut self) -> Vec<(u64, WebNews)> {
         Vec::new()
     }
 
@@ -1222,6 +1240,10 @@ enum Waiting {
     Text {
         grants: bool,
     },
+    /// A web address (URL-12): whether the script wants what it gave.
+    Web {
+        wants_value: bool,
+    },
     /// Reading a url: `binary` for binfile: (URL-1).
     ReadUrl {
         binary: bool,
@@ -1359,7 +1381,9 @@ impl Waiting {
             Waiting::PlayFile { .. } => "the sound file (HostReply::Read)",
             Waiting::UsingFile { .. } => "the part file (HostReply::Read)",
             Waiting::JavaScript => "the script's value (HostReply::Script)",
-            Waiting::Foreign { .. } => "what the call gave (HostReply::Foreign)",
+            Waiting::Foreign { .. } | Waiting::Web { .. } => {
+                "what the call gave (HostReply::Foreign)"
+            }
             Waiting::Shell | Waiting::DoShell => {
                 "the command's status and output (HostReply::Script)"
             }
@@ -1404,6 +1428,7 @@ impl Waiting {
                 | (Waiting::JavaScript, HostReply::Script(_))
                 | (Waiting::Shell, HostReply::Script(_))
                 | (Waiting::Foreign { .. }, HostReply::Foreign(_))
+                | (Waiting::Web { .. }, HostReply::Foreign(_))
                 | (Waiting::DoShell, HostReply::Script(_))
                 | (Waiting::Save { .. }, HostReply::Saved(_))
                 | (Waiting::Open { .. }, HostReply::Opened(_))
@@ -1738,6 +1763,8 @@ pub struct Interpreter {
     /// (DBG-2). Boxed, as it is large and nearly always absent.
     debug: Option<Box<debugger::Debugger>>,
     debug_wait: Option<Duration>,
+    /// What `load url` is loading and has loaded (URL-17).
+    internet: internet::Internet,
     /// INT-3: they asked, and it may not (`the interrupt`), until every
     /// handler has finished.
     interrupted: bool,
@@ -2034,6 +2061,7 @@ impl Interpreter {
             stop_asked: false,
             debug: None,
             debug_wait: None,
+            internet: Default::default(),
             interrupted: false,
             asks_interrupt: false,
             allow_interrupts: true,
@@ -2410,21 +2438,7 @@ impl Interpreter {
                     // CUR-1: with no handler running, the cursor is what
                     // the pointer is over again, unless it is locked.
                     self.free_cursor();
-                    // Events the host has for us (SCK-2) are due at once.
-                    for event in host.poll_events() {
-                        if let Ok(target) = self.world.lookup_ref(&event.target) {
-                            let id = self.next_timer;
-                            self.next_timer += 1;
-                            self.timers.push(Timer {
-                                id,
-                                due: Duration::ZERO,
-                                target,
-                                message: event.message,
-                                args: event.args,
-                                text: None,
-                            });
-                        }
-                    }
+                    self.take_host_events(host);
                     // Then any message sent `in` some time that is due.
                     if let Some(i) = self.earliest_timer() {
                         let now = host.now();
@@ -3252,6 +3266,11 @@ impl Interpreter {
                         .unwrap_or_else(|| "10000".to_string());
                     self.push(v);
                 }
+                // Sent with each web request (URL-14).
+                "httpheaders" => {
+                    let v = self.hints.get("httpheaders").cloned();
+                    self.push(v.unwrap_or_default());
+                }
                 "cursor" | "lockcursor" => {
                     let v = self.hints.get(name.as_str()).cloned().unwrap_or_else(|| {
                         if name == "cursor" {
@@ -3780,6 +3799,8 @@ impl Interpreter {
                         )));
                     }
                     self.hints.insert(name.clone(), ms.to_string());
+                } else if name == "httpheaders" {
+                    self.hints.insert(name.clone(), value.text().to_string());
                 } else if name == "cursor" || name == "lockcursor" {
                     // CUR-2: each time, the ball turns a little.
                     if name == "cursor" && value.text().trim().eq_ignore_ascii_case("busy") {
@@ -4821,6 +4842,31 @@ impl Interpreter {
                     }
                 }
             }
+            Op::PostUrl => {
+                let url = self.pop()?;
+                let data = self.pop_value()?.bytes().into_owned();
+                let (scheme, path) = url_parts(&url)?;
+                if !is_web_scheme(scheme) {
+                    return Err(XtError::new(format!(
+                        "post sends to a web address, and \"{url}\" isn't one"
+                    )));
+                }
+                self.require_url(scheme, path, host)?;
+                return self.web_request("POST", url, data, true, host);
+            }
+            Op::DeleteUrl => {
+                let url = self.pop()?;
+                let url = self.resolve_url(&url, host)?;
+                let (scheme, path) = url_parts(&url)?;
+                self.require_url(scheme, path, host)?;
+                if is_web_scheme(scheme) {
+                    return self.web_request("DELETE", url, Vec::new(), false, host);
+                }
+                match host.delete_path(path, false) {
+                    Pending::Ready(done) => self.path_deleted(done, host),
+                    Pending::Later => return Ok(self.wait_for(Waiting::DeletePath)),
+                }
+            }
             Op::DeletePath { folder } => {
                 let path = self.pop()?;
                 let path = self.resolve_path(&path, host);
@@ -4894,6 +4940,16 @@ impl Interpreter {
                 let url = self.resolve_url(&url, host)?;
                 let (scheme, path) = url_parts(&url)?;
                 self.require_url(scheme, path, host)?;
+                if is_web_scheme(scheme) {
+                    // URL-17: here already, by `load url`.
+                    self.take_web_news(host);
+                    if let Some(body) = self.cached_url(&url) {
+                        self.result = Value::default();
+                        self.push(whole_url_value(body, true));
+                        return Ok(Flow::Continue);
+                    }
+                    return self.web_request("GET", url, Vec::new(), true, host);
+                }
                 let binary = scheme != "file";
                 let file = is_file_scheme(scheme);
                 match host.read_url(&url) {
@@ -4906,10 +4962,16 @@ impl Interpreter {
                 let url = self.resolve_url(&url, host)?;
                 let value = self.pop_value()?;
                 let (scheme, path) = url_parts(&url)?;
-                if scheme == "http" || scheme == "https" {
-                    return Err(XtError::new("Writing to a web address is not built yet"));
-                }
                 self.require_url(scheme, path, host)?;
+                if is_web_scheme(scheme) {
+                    if append {
+                        return Err(XtError::new(
+                            "Only put ... into works with a web address, not after",
+                        ));
+                    }
+                    let data = value.bytes().into_owned();
+                    return self.web_request("PUT", url, data, false, host);
+                }
                 // file: is text, written as UTF-8; binfile: is bytes.
                 let bytes = if scheme == "file" && !value.is_data() {
                     value.text().as_bytes().to_vec()
@@ -7194,16 +7256,41 @@ impl Interpreter {
         Ok(Flow::Continue)
     }
 
+    /// What the host has for us (SCK-2, URL-17), as messages due at once.
+    fn take_host_events(&mut self, host: &mut dyn Host) {
+        self.take_web_news(host);
+        for event in host.poll_events() {
+            if let Ok(target) = self.world.lookup_ref(&event.target) {
+                let id = self.next_timer;
+                self.next_timer += 1;
+                self.timers.push(Timer {
+                    id,
+                    due: Duration::ZERO,
+                    target,
+                    message: event.message,
+                    args: event.args,
+                    text: None,
+                });
+            }
+        }
+    }
+
     /// In `wait ... with messages` (CTL-14): send the earliest message sent
     /// `in` some time, if it is due, on top of the waiting handler, and
     /// answer `None`; else how long until one is due (a long time if none).
     fn timer_while_waiting(&mut self, host: &mut dyn Host) -> Result<Option<Duration>, XtError> {
+        self.take_host_events(host);
+        // The host still expects some: look again soon, as when idle.
+        let longest = match host.expects_events() {
+            true => Duration::from_millis(20),
+            false => Duration::from_secs(3600),
+        };
         let Some(i) = self.earliest_timer() else {
-            return Ok(Some(Duration::from_secs(3600)));
+            return Ok(Some(longest));
         };
         let now = host.now();
         if self.timers[i].due > now {
-            return Ok(Some(self.timers[i].due - now));
+            return Ok(Some(longest.min(self.timers[i].due - now)));
         }
         let timer = self.timers.remove(i);
         if self.world.get(timer.target).is_some() {
@@ -7522,6 +7609,10 @@ impl Interpreter {
                         self.result = value;
                     }
                     return Ok(());
+                }
+                // The Internet library's words (URL-17 to URL-20).
+                if internet::has(name, wants_value) {
+                    return self.internet_call(name, &args, wants_value, host);
                 }
                 // A library outside the engine (FGN-1).
                 if let Some((library, function)) = self.foreign.get(&name.to_lowercase()) {
@@ -10264,6 +10355,9 @@ impl Interpreter {
                 self.frame_mut().pc -= 1;
             }
             (Waiting::Shell, HostReply::Script(done)) => self.finish_shell(done),
+            (Waiting::Web { wants_value }, HostReply::Foreign(done)) => {
+                self.web_answered(done, wants_value);
+            }
             (Waiting::Foreign { wants_value }, HostReply::Foreign(done)) => {
                 self.finish_foreign(done, wants_value)?;
             }
@@ -12608,6 +12702,61 @@ impl Interpreter {
 
     /// A url write finished (URL-2, URL-10): as a read, a `file:` url that
     /// can't be written leaves "can't open file" in the result.
+    /// One request to a web address (URL-12), by the library `web` outside
+    /// the engine. The caller has checked that the script may.
+    fn web_request(
+        &mut self,
+        method: &str,
+        url: String,
+        data: Vec<u8>,
+        wants_value: bool,
+        host: &mut dyn Host,
+    ) -> Result<Flow, XtError> {
+        let hint = |name| self.hints.get(name).cloned().unwrap_or_default();
+        let request = WebRequest {
+            method: method.to_string(),
+            url,
+            headers: hint("httpheaders"),
+            data,
+            timeout: hint("sockettimeoutinterval").parse().unwrap_or(10_000),
+            file: String::new(),
+        };
+        self.note_web_headers(Some(&request.headers), None);
+        let call = ForeignCall {
+            library: crate::web::LIBRARY,
+            name: crate::web::REQUEST,
+            args: request.to_args(),
+        };
+        match host.call_foreign(&call) {
+            Pending::Ready(done) => {
+                self.web_answered(done, wants_value);
+                Ok(Flow::Continue)
+            }
+            Pending::Later => Ok(self.wait_for(Waiting::Web { wants_value })),
+        }
+    }
+
+    /// URL-13: as in OpenXTalk, a web address that fails isn't an error: it
+    /// gives empty, and the result says why, starting with "error".
+    fn web_answered(&mut self, done: Result<Value, XtError>, wants_value: bool) {
+        let reply = done.and_then(|value| WebReply::from_value(&value));
+        if let Ok(reply) = &reply {
+            self.note_web_headers(None, Some(&reply.headers));
+        }
+        let (problem, body) = match reply {
+            Ok(reply) if reply.problem.is_empty() => (String::new(), reply.body),
+            Ok(reply) => (reply.problem, Vec::new()),
+            Err(e) => (e.message, Vec::new()),
+        };
+        self.result = match problem.as_str() {
+            "" => Value::default(),
+            problem => Value::from(format!("error {problem}")),
+        };
+        if wants_value {
+            self.push(whole_url_value(body, true));
+        }
+    }
+
     fn url_written(
         &mut self,
         done: Result<(), XtError>,
@@ -15337,7 +15486,7 @@ impl Interpreter {
                 return Ok(None);
             }
             let urls = match url_parts(link) {
-                Ok(("http" | "https", _)) => vec![link.to_string()],
+                Ok((scheme, _)) if is_web_scheme(scheme) => vec![link.to_string()],
                 // A file url, or a plain path, which is no url.
                 other => {
                     let path = other.map_or(link, |(_, path)| path);
@@ -15425,7 +15574,7 @@ impl Interpreter {
         while let Some(url) = urls.next() {
             let (scheme, path) = url_parts(&url)?;
             match scheme {
-                "http" | "https" => self.require_url(scheme, &url, host)?,
+                scheme if is_web_scheme(scheme) => self.require_url(scheme, &url, host)?,
                 _ => self.require_url("file", path, host)?,
             }
             match host.read_url(&url) {
@@ -15593,7 +15742,7 @@ impl Interpreter {
     /// web addresses as they are.
     fn resolve_url(&mut self, url: &str, host: &mut dyn Host) -> Result<String, XtError> {
         let (scheme, path) = url_parts(url)?;
-        if scheme == "http" || scheme == "https" {
+        if is_web_scheme(scheme) {
             return Ok(url.to_string());
         }
         let (scheme, path) = (scheme.to_string(), path.to_string());
@@ -15846,7 +15995,7 @@ impl Interpreter {
     }
 
     fn require_url(&self, scheme: &str, path: &str, host: &mut dyn Host) -> Result<(), XtError> {
-        if scheme != "http" && scheme != "https" {
+        if !is_web_scheme(scheme) {
             // S-2 (audit 2026-12-13), URL-7: compare the paths with `.` and `..`
             // worked out, or `chosen/../secret.txt` walks out of a folder
             // the person chose. A path that still climbs above its start
@@ -17465,13 +17614,13 @@ fn same_file(a: &str, b: &str) -> bool {
 /// kind is an error.
 pub fn url_parts(url: &str) -> Result<(&'static str, &str), XtError> {
     let trimmed = url.trim();
-    for scheme in ["binfile", "file", "https", "http"] {
+    for scheme in ["binfile", "file", "https", "http", "ftps", "ftp"] {
         if let Some(rest) = trimmed
             .get(..scheme.len() + 1)
             .filter(|p| p.eq_ignore_ascii_case(&format!("{scheme}:")))
             .map(|_| &trimmed[scheme.len() + 1..])
         {
-            let path = if scheme.starts_with("http") {
+            let path = if is_web_scheme(scheme) {
                 rest
             } else {
                 rest.strip_prefix("//").unwrap_or(rest)
@@ -17480,7 +17629,7 @@ pub fn url_parts(url: &str) -> Result<(&'static str, &str), XtError> {
         }
     }
     Err(XtError::new(format!(
-        "\"{url}\" isn't a url this engine knows: use file:, binfile:, http:, or https:"
+        "\"{url}\" isn't a url this engine knows: use file:, binfile:, http:, https:, or ftp:"
     )))
 }
 

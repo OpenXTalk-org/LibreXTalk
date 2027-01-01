@@ -1,0 +1,9 @@
+[package]
+name = "xt-web"
+description = "Web addresses for libreXTalk, by the system's own curl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+xt-core = { path = "../xt-core" }

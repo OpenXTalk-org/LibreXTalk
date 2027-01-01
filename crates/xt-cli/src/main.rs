@@ -30,6 +30,10 @@ use xt_core::{
 struct StdoutHost {
     /// Text to speech (TTS-1).
     speech: xt_speech::Speech,
+    /// Web addresses, by the system's curl (URL-12).
+    web: xt_web::Web,
+    /// `load url` (URL-17).
+    loads: xt_web::Background,
     /// The system's synthesizer (SBK-1).
     music: xt_midi::Music,
     /// Open databases (DB-1).
@@ -417,11 +421,17 @@ impl Host for StdoutHost {
         let result = (|| {
             let (scheme, path) = xt_core::url_parts(url)?;
             if scheme.starts_with("http") {
-                return Err(XtError::new("xt can't fetch web addresses yet"));
+                return Ok(Err(url.to_string()));
             }
-            Ok(path.to_string())
+            Ok(Ok(path.to_string()))
         })();
-        let result = result.and_then(|path| {
+        let result = result.and_then(|place| {
+            // A clip linked to a web address (MED-5); `url` itself asks the
+            // web library.
+            let path = match place {
+                Ok(path) => path,
+                Err(address) => return self.web.get(&address),
+            };
             let read = fs::read(local_path(&path));
             self.note(read)
                 .map_err(|e| XtError::new(format!("Can't read \"{path}\": {}", plain(&e))))
@@ -439,6 +449,7 @@ impl Host for StdoutHost {
             #[cfg(feature = "databases")]
             xt_database::LIBRARY => self.databases.call(call),
             xt_midi::LIBRARY => self.music.call(call),
+            xt_web::LIBRARY => self.web.call(call),
             _ => self.speech.call(call),
         })
     }
@@ -514,8 +525,25 @@ impl Host for StdoutHost {
         events
     }
 
+    fn web_start(&mut self, id: u64, request: &xt_core::web::WebRequest) -> Result<(), XtError> {
+        let mut request = request.clone();
+        if !request.file.is_empty() {
+            request.file = local_path(&request.file).to_string_lossy().into_owned();
+        }
+        self.loads.start(id, &request);
+        Ok(())
+    }
+
+    fn web_stop(&mut self, id: u64) {
+        self.loads.stop(id);
+    }
+
+    fn poll_web(&mut self) -> Vec<(u64, xt_core::web::WebNews)> {
+        self.loads.poll()
+    }
+
     fn expects_events(&self) -> bool {
-        self.sockets.expects_events() || self.processes.expects_events()
+        self.sockets.expects_events() || self.processes.expects_events() || self.loads.is_busy()
     }
 
     /// Processes, `launch`, and standard input and output (STR-3 to
@@ -922,6 +950,8 @@ fn run_file(path: &str, arguments: Vec<String>, allow_shell: bool, warnings: boo
     register_modules(&mut interp);
     let mut host = StdoutHost {
         speech: Default::default(),
+        web: Default::default(),
+        loads: Default::default(),
         music: Default::default(),
         #[cfg(feature = "databases")]
         databases: Default::default(),
@@ -1035,6 +1065,8 @@ fn repl(max_level: u8) {
     // At the prompt you are the one typing, so shell commands are allowed.
     let mut host = StdoutHost {
         speech: Default::default(),
+        web: Default::default(),
+        loads: Default::default(),
         music: Default::default(),
         #[cfg(feature = "databases")]
         databases: Default::default(),
@@ -1298,9 +1330,97 @@ mod tests {
         std::env::temp_dir().join(format!("xt repl load {} {id}.xt", process::id()))
     }
 
+    /// URL-12, URL-13, URL-17 with the real curl and a small web server here.
+    // Run it with: cargo test -p xt-cli -- --ignored on_this_machine
+    #[test]
+    #[ignore = "uses the network (this machine only); CI runs it"]
+    fn curl_and_a_web_server_on_this_machine() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for stream in server.incoming() {
+                let mut stream = BufReader::new(stream.unwrap());
+                let (mut first, mut length, mut key) = (String::new(), 0, String::new());
+                stream.read_line(&mut first).unwrap();
+                loop {
+                    let mut line = String::new();
+                    stream.read_line(&mut line).unwrap();
+                    let line = line.trim().to_lowercase();
+                    if line.is_empty() {
+                        break;
+                    }
+                    if let Some(n) = line.strip_prefix("content-length:") {
+                        length = n.trim().parse().unwrap();
+                    }
+                    if let Some(k) = line.strip_prefix("x-key:") {
+                        key = k.trim().to_string();
+                    }
+                }
+                let mut data = vec![0; length];
+                stream.read_exact(&mut data).unwrap();
+                let first = first.trim().trim_end_matches(" HTTP/1.1").to_string();
+                let status = match first.as_str() {
+                    "GET /old" => "302 Found\r\nLocation: /new",
+                    "GET /none" => "404 Not Found",
+                    _ => "200 OK",
+                };
+                let body = format!("{first}|{key}|{}", String::from_utf8_lossy(&data));
+                write!(
+                    stream.get_mut(),
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        let script = r#"put "http://127.0.0.1:PORT" into tSite
+on check pWhat
+  if the result is empty then put pWhat into tLine else put "[" & pWhat & "]" && the result into tLine
+  put tLine & return after gSeen
+end check
+global gSeen
+get url (tSite & "/a b")
+check it
+get url (tSite & "/old")
+check it
+get url (tSite & "/none")
+check it
+set the httpHeaders to "X-Key: k1"
+post "a=1&b=2" to url (tSite & "/form")
+check it
+put "file" into url (tSite & "/up")
+check "put"
+delete url (tSite & "/up")
+check "deleted"
+get url "http://127.0.0.1:1/"
+put the result begins with "error " into tClosed
+load url (tSite & "/behind")
+wait until the URLStatus of (tSite & "/behind") is not "requested" with messages
+wait until the URLStatus of (tSite & "/behind") is among the items of "cached,error" with messages
+put url (tSite & "/behind") && the URLStatus of (tSite & "/behind") into tLoaded"#;
+        let script = script.replace("on check", "global gSeen\non check");
+        let script = script.replace("PORT", &port.to_string());
+        let mut interp = Interpreter::new();
+        interp.run_source(&script, &mut test_host()).unwrap();
+        let seen = interp.variables();
+        let value = |name: &str| {
+            let found = seen.iter().find(|(n, _)| n.eq_ignore_ascii_case(name));
+            found.map(|(_, v)| v.to_string()).unwrap_or_default()
+        };
+        assert_eq!(
+            value("gSeen"),
+            "GET /a%20b||\nGET /new||\n[] error 404 Not Found\nPOST /form|k1|a=1&b=2\nput\ndeleted\n"
+        );
+        assert_eq!(value("tClosed"), "true");
+        assert_eq!(value("tLoaded"), "GET /behind|k1| cached");
+    }
+
     fn test_host() -> StdoutHost {
         StdoutHost {
             speech: Default::default(),
+            web: Default::default(),
+            loads: Default::default(),
             music: Default::default(),
             #[cfg(feature = "databases")]
             databases: Default::default(),

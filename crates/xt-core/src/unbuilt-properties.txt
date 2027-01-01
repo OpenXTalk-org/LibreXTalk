@@ -143,7 +143,6 @@ hidepalettes
 home
 hotspots
 htmltext
-httpheaders
 httpproxy
 hypertalkcompatible
 iconmenu

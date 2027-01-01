@@ -50,6 +50,10 @@ struct WebHost {
     messages: Vec<String>,
     /// How many beeps the script asked for since the last answer (SND-1).
     beeps: u32,
+    /// Web addresses to load in the background since then, and the numbers
+    /// of those to stop (URL-17).
+    loads: Vec<Json>,
+    stop_loads: Vec<Json>,
     /// The kinds of events a script flushed since then (EVT-24).
     flushed: Vec<Json>,
     /// A menu for the page to open (`popup button`, MNU-30).
@@ -185,6 +189,21 @@ impl Host for WebHost {
     /// its name, a tab, and its data in base64.
     fn read_clipboard(&mut self) -> Option<Pending<Result<Vec<u8>, XtError>>> {
         Some(self.later(Json::object([("kind", Json::from("clipboard"))])))
+    }
+
+    /// The page loads it (URL-17): `loads` in the answer. `xt_web_news`
+    /// tells what becomes of it.
+    fn web_start(&mut self, id: u64, request: &xt_core::web::WebRequest) -> Result<(), XtError> {
+        let args = xt_core::foreign::to_wire(&request.to_args());
+        self.loads.push(Json::object([
+            ("id", Json::Number(id as f64)),
+            ("args", Json::from(args.as_str())),
+        ]));
+        Ok(())
+    }
+
+    fn web_stop(&mut self, id: u64) {
+        self.stop_loads.push(Json::Number(id as f64));
     }
 
     /// The page plays it (SND-2): `sounds` in the answer.
@@ -1309,6 +1328,32 @@ impl Engine {
     /// The keys held down (KEY-4): `{"shift", "option", "command",
     /// "control", "capsLock"}` as true or false, and `"keys"`, the codes of
     /// every key held down, separated by commas.
+    /// What became of an address the page loads (URL-17): `{"id", "got",
+    /// "total"}` while it comes, `{"id", "reply"}` when it is done, the
+    /// reply as a library's answer (FGN-4). The page then calls `run`.
+    pub fn web_news(&mut self, request: &str) -> String {
+        use xt_core::web::{WebNews, WebReply};
+        let news = parse_request(request).and_then(|r| {
+            let text = |k: &str| r.get(k).map(|v| v.text().to_string()).unwrap_or_default();
+            let id: u64 = text("id").parse().unwrap_or(0);
+            let reply = text("reply");
+            if reply.is_empty() {
+                let got = text("got").parse().unwrap_or(0);
+                let total = text("total").parse().ok();
+                return Ok((id, WebNews::Loading { got, total }));
+            }
+            let value = xt_core::foreign::answer_from_wire(&reply)?;
+            Ok((id, WebNews::Done(WebReply::from_value(&value)?)))
+        });
+        match news {
+            Ok((id, news)) => {
+                self.interp.web_news(id, news);
+                self.answer("set", None)
+            }
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// The page's sound ended (SND-2): the input is its name. A sound
     /// started since then keeps playing.
     pub fn sound_done(&mut self, name: &str) -> String {
@@ -1531,6 +1576,14 @@ impl Engine {
         let beeps = std::mem::take(&mut self.host.beeps);
         if beeps > 0 {
             fields.push(("beeps", Json::Number(f64::from(beeps))));
+        }
+        for (name, list) in [
+            ("loads", std::mem::take(&mut self.host.loads)),
+            ("stopLoads", std::mem::take(&mut self.host.stop_loads)),
+        ] {
+            if !list.is_empty() {
+                fields.push((name, Json::Array(list)));
+            }
         }
         let flushed = std::mem::take(&mut self.host.flushed);
         if !flushed.is_empty() {
@@ -1854,6 +1907,12 @@ pub extern "C" fn xt_focus() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_debugging() -> i32 {
     call(|engine, text| engine.debugging(text))
+}
+
+/// What became of a web address the page loads (URL-17).
+#[no_mangle]
+pub extern "C" fn xt_web_news() -> i32 {
+    call(|engine, text| engine.web_news(text))
 }
 
 /// A sound the page played has ended: the input is its name (SND-2).

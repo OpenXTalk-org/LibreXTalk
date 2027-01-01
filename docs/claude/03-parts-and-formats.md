@@ -189,7 +189,19 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   **Stack files too (URL-8, audit S-3, 2026-12-16):** `save stack ... as <path>` and `open stack <path>` (when the stack isn't already open) need the same permission as `url`; saving a stack back to its own file does not.
   `xt` reads and writes real files (`~` is the home folder); the web page reads the files the person picked (text and bytes) and keeps files scripts write in memory (WebAssembly `readUrl`/`writeUrl` requests, `xt_reply_data`).
   With everything allowed by default, a web page also reads `http:`/`https:` urls with `fetch`, within the browser's own rules (CORS).
-  **Web addresses outside the page (maintainer, 2026-12-31; not built):** a replacement for libURL is still needed, and by default it uses the system's own `curl`, which most systems have; the page keeps `fetch`.
+  **Web addresses (maintainer, 2026-12-31: the system's `curl` by default, as most systems have it):** the engine asks the library `web` outside it (FGN-1, `crates/xt-core/src/web.rs`) for one request and its reply; `xt` and the native app answer with `curl` (`crates/xt-web`), a page with `fetch` (`web/fetch.mjs`), so either can be replaced.
+  URL-12 (2026-12-31): `url "http:..."`, `https:`, `ftp:`, and `ftps:` read a web address; a space is sent as `%20`, and redirects are followed, only to http and https.
+  URL-13 (2026-12-31): `post <data> to url` (the answer in `it`), `put ... into url` (PUT or upload), and `delete url`; a failure isn't an error but empty, with `the result` "error" and why, as OpenXTalk does (before, a page's failed fetch stopped the script).
+  URL-14 (2026-12-31): `the httpHeaders` go with every request, and `the socketTimeoutInterval` is how long the connection may take.
+  URL-15 (2026-12-31): curl is started directly, not through a shell, so it needs user level 6 but not shell permission; it gets its settings through standard input, as others can see a program's arguments and an address may hold a password; the person's `~/.curlrc` is not read, and `file:` is refused.
+  URL-16 (2026-12-31): without curl, or in a host without the library, the result says so.
+  URL-17 (2026-12-31): `load [url] <address> [with message <name>]` fetches in the background and keeps what came, which `url` then gives; the message (address, status) goes to the object whose script ran it.
+  The engine keeps the list (`interp/internet.rs`); the host does the request (`Host::web_start`) and brings news (`poll_web`, or `web_news` from a page, which is told itself), so nothing polls in scripts, and `wait ... with messages` in `xt` now takes the host's events too.
+  `the URLStatus` is `requested`, `loading,<got>,<total>`, `cached`, `downloaded`, `uploaded`, `error`, `timeout`, or empty; `queued`, `contacted`, and `uploading` aren't used.
+  URL-18 (2026-12-31): `unload` forgets or stops one ("can't find url" otherwise), which ends its curl or fetch; `urlErrorData` says why one failed.
+  URL-19 (2026-12-31): `urlDownloadToFile`, `urlFtpUpload`, and `urlFtpUploadFile` use the file directly; a download is written beside it as `<name>.download` and renamed when complete, so a failure keeps the old file.
+  URL-20 (2026-12-31): `urlSetStatusCallback` gets each step of the loads in the background, at most about ten a second; not those of a `url` a script waits for, which OpenXTalk also reports.
+  Our names are OpenXTalk's without `lib`; the `libURL...` ones are synonyms.
   Open: `delete file`, folder listings, `the defaultFolder`.
 - The kind registry and the synonym table are data (5.10), so a dialect profile can add its own synonyms.
 
