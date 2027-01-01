@@ -128,12 +128,15 @@ end midiStartRecording
 -- each has its time, in milliseconds since the start, and its text. Here
 -- the first one's delta counts from the start too.
 function midiStopRecording pHandle
-  local tLines, tTake, tCount, tBefore, tEvent
-  put xtMidiRecorded(pHandle) into tLines
+  return xtMidiTake(xtMidiRecorded(pHandle))
+end midiStopRecording
+
+private function xtMidiTake pLines
+  local tTake, tCount, tBefore, tEvent
   put empty into tTake
   put 0 into tCount
   put 0 into tBefore
-  repeat for each line tLine in tLines
+  repeat for each line tLine in pLines
     add 1 to tCount
     put xtMidiEvent(base64Decode(word 2 of tLine), (word 1 of tLine - tBefore) / 1000) into tEvent
     put word 1 of tLine into tBefore
@@ -142,7 +145,28 @@ function midiStopRecording pHandle
     put tEvent into tTake[tCount]
   end repeat
   return tTake
-end midiStopRecording
+end xtMidiTake
+
+-- MID-15: a MIDI file's data as a take.
+function midiTakeFromMIDIData pData
+  return xtMidiTake(xtMidiFileLines(pData))
+end midiTakeFromMIDIData
+
+-- MID-14: the host keeps the time, and goes on while scripts run. With a
+-- callback, the object whose script this is hears when the take ends by
+-- itself.
+command midiPlayTake pHandle, pTake, pCallback
+  get xtMidiPlay(pHandle, xtMidiTakeLines(pTake), xtMidiCaller(the executionContexts), pCallback)
+end midiPlayTake
+
+-- The notes still sounding end too.
+command midiStopTake pHandle
+  get xtMidiStop(pHandle)
+end midiStopTake
+
+function midiTakeIsPlaying pHandle
+  return xtMidiPlaying(pHandle)
+end midiTakeIsPlaying
 
 -- MID-12: a message in words, for lists.
 function midiEventText pEvent
@@ -244,8 +268,13 @@ private function xtMidiEvent pBytes, pDelta
   return tEvent
 end xtMidiEvent
 
--- The host's word that a message came (MID-6).
+-- The host's word that a message came (MID-6), or, with no bytes, that a
+-- take played to its end (MID-14).
 on xtMidiArrived pCallback, pHandle, pDelta, pBytes
+  if pBytes is empty then
+    dispatch pCallback to the target with pHandle
+    exit xtMidiArrived
+  end if
   dispatch pCallback to the target with pHandle, xtMidiEvent(base64Decode(pBytes), pDelta)
 end xtMidiArrived
 

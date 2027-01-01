@@ -138,3 +138,71 @@ put midiTakeToMIDIData(tTake) into tFile"#;
         .unwrap_err()
         .contains("tempo"));
 }
+
+/// Lines as a port's player gets them (MID-14).
+#[test]
+fn mid_14_a_take_for_a_port() {
+    let said = run("put xtMidiTakeLines(midiStopRecording(1))").unwrap();
+    // In one answer, without the clock.
+    assert_eq!(said, ["250 kDxk\n750.4 gDxA\n750.4 sEB/"]);
+}
+
+const SHOW: &str = r#"
+repeat with i = 1 to the number of elements of tTake
+  put tTake[i]["time"] && tTake[i]["text"]
+end repeat"#;
+
+fn read(hex: &str) -> Result<Vec<String>, String> {
+    let bytes = format!("put midiTakeFromMIDIData(binaryEncode(\"H*\", \"{hex}\")) into tTake");
+    run(&(bytes + SHOW))
+}
+
+#[test]
+fn mid_15_a_file_comes_back_as_the_take_it_was() {
+    let again = run(&format!(
+        "put midiTakeFromMIDIData(midiTakeToMIDIData(midiStopRecording(1), 90)) into tTake{SHOW}"
+    ));
+    assert_eq!(
+        again.unwrap(),
+        [
+            "250 noteOn C4 velocity 100 channel 1",
+            "750 noteOff C4 velocity 64 channel 1",
+            "750 controlChange 64 (sustain) value 127 channel 1",
+        ]
+    );
+}
+
+/// Two tracks, the first with the tempos: 96 ticks a beat, 120 beats a
+/// minute, then 60 from the second beat. The second leaves out the bytes
+/// that say again what kind of message it is, and has a name.
+#[test]
+fn mid_15_tracks_and_tempos() {
+    let tempos = "4d54726b00000012 00ff510307a120 60ff51030f4240 00ff2f00".replace(' ', "");
+    let notes = "4d54726b00000019 00ff03024869 00913c64 603c00 60c005 00f0027ef7 00ff2f00";
+    let notes = notes.replace(' ', "");
+    let head = "4d546864000000060001000200 60".replace(' ', "");
+    assert_eq!(
+        read(&format!("{head}{tempos}{notes}")).unwrap(),
+        [
+            "0 noteOn C4 velocity 100 channel 2",
+            "500 noteOff C4 velocity 0 channel 2",
+            "1500 programChange 5 channel 1",
+            "1500 sysex 3 bytes",
+        ]
+    );
+}
+
+#[test]
+fn mid_15_film_frames_and_broken_files() {
+    // 25 frames of 40 ticks a second: a tick is a millisecond.
+    let head = "4d5468640000000600000001e728";
+    let track = "4d54726b0000000c8168903c648168803c4000ff2f00";
+    let cut = &track[..track.len() - 12];
+    let whole = read(&format!("{head}{track}")).unwrap();
+    assert_eq!(whole[0], "232 noteOn C4 velocity 100 channel 1");
+    assert_eq!(whole[1], "464 noteOff C4 velocity 64 channel 1");
+    // What there is of a file that broke off.
+    assert_eq!(read(&format!("{head}{cut}")).unwrap(), whole[..1]);
+    assert!(read("00112233").unwrap_err().contains("isn't the data"));
+    assert!(read("").is_err());
+}

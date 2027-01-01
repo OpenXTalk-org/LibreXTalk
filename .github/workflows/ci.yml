@@ -113,7 +113,12 @@ jobs:
       - run: node --test web/test.mjs
       - run: node --test web/bundle.test.mjs web/backend.test.mjs web/dictionary.test.mjs
       # Real clicks in headless Chrome (preinstalled on GitHub's Linux runners).
-      - run: node --test web/browser.test.mjs
+      # GitHub has shut this runner down partway three times (2026-12-31,
+      # 2027-01-01) with no test failing, so it says how much memory is used.
+      - name: Run node --test web/browser.test.mjs
+        run: |
+          while sleep 20; do free -m | awk '/Mem/ { print "memory used:", $3, "of", $2, "MB" }'; done &
+          node --test web/browser.test.mjs
         env:
           REQUIRE_CHROME: "1"
       - run: cargo test --locked -p xt-core -p xt-stackfile -p xt-mhc-stak -p xt-wasm --target wasm32-wasip1

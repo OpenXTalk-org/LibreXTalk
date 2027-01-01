@@ -9,7 +9,7 @@ The sections are in the order suggested for building: first what stacks are like
 
 ## 1. Under way or already agreed
 
-- **MIDI ports** are built (MID-1 to MID-8); takes too (MID-11 to MID-13); left: trying them on Windows and Linux, reading a `.mid` file as a take, and playing a take to a port.
+- **MIDI ports** are built (MID-1 to MID-8); takes too (MID-11 to MID-13); left: trying them on Windows and Linux, and the tracks, titles, and lyrics of a `.mid` file.
 - **Debugger:** a Debug button on errors (`traceError`), arrays as a tree, breakpoints kept between sessions.
 - **Internet library:** `libURLSetFTPMode`, `libURLSetSSLVerification`, `libURLMultipartFormData`, and the other settings; `httpProxy`, `ftpProxy`.
 - **Standalone App Settings** (STA-27): choosing what a standalone carries.

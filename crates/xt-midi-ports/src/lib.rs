@@ -10,6 +10,8 @@ use xt_core::foreign::ForeignFn;
 use xt_core::Interpreter;
 
 #[cfg(feature = "system")]
+mod player;
+#[cfg(feature = "system")]
 mod ports;
 #[cfg(feature = "system")]
 pub use ports::{Arrival, Ports};
@@ -40,6 +42,11 @@ const fn function(name: &'static str) -> ForeignFn {
 ///   arrives goes in it besides where it goes otherwise.
 /// - `xtMidiRecorded(number)`: end the take and give it, one message a line:
 ///   the milliseconds since it started, a space, and the bytes in base64.
+/// - `xtMidiPlay(number, take, target, callback)`: play lines such as
+///   `xtMidiRecorded` gives (MID-14). At its end `target` is sent
+///   `xtMidiArrived` with no bytes.
+/// - `xtMidiStop(number)`: stop it, and the notes that sound.
+/// - `xtMidiPlaying(number)`: true or false.
 /// - `xtMidiIgnore(number, sysex, time, sensing)`: what not to take.
 /// - `xtMidiClose(number)`.
 /// - `xtMidiError()`: why the last call failed; empty if it didn't.
@@ -50,6 +57,9 @@ pub const FUNCTIONS: &[ForeignFn] = &[
     function("xtMidiWaiting"),
     function("xtMidiRecord"),
     function("xtMidiRecorded"),
+    function("xtMidiPlay"),
+    function("xtMidiStop"),
+    function("xtMidiPlaying"),
     function("xtMidiIgnore"),
     function("xtMidiClose"),
     function("xtMidiError"),

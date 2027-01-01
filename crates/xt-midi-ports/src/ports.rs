@@ -4,6 +4,8 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use crate::player::Player;
+
 use xt_core::foreign::{self, ForeignCall, Handles};
 use xt_core::{HostEvent, Value, XtError};
 
@@ -33,6 +35,7 @@ pub struct Arrival {
     pub port: u64,
     /// Seconds since the message before it; 0 for the first.
     pub delta: f64,
+    /// None when it is a take played to the port that came to its end.
     pub bytes: Vec<u8>,
 }
 
@@ -110,7 +113,12 @@ fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 enum Port {
-    Out(backend::Output),
+    Out {
+        /// What is playing to it. Before the port itself, as the fields go
+        /// in this order and its last notes still have to be ended.
+        playing: Option<Playing>,
+        port: Arc<Mutex<backend::Output>>,
+    },
     In {
         inbox: Arc<Mutex<Inbox>>,
         /// Whom to tell: the object and its handler.
@@ -118,6 +126,12 @@ enum Port {
         /// Dropping it closes the port.
         _open: backend::Input,
     },
+}
+
+struct Playing {
+    player: Player,
+    /// Whom to tell of its end, if `poll` is to.
+    callback: Option<(String, String)>,
 }
 
 /// Which port to open.
@@ -183,12 +197,42 @@ impl Ports {
                 }
             )
         };
+        // `xt` must not end before the music does.
+        if self.is_playing() {
+            return true;
+        }
         self.open.iter().any(|(_, p)| told(p))
+    }
+
+    fn is_playing(&self) -> bool {
+        let plays = |p: &Port| {
+            // One that has finished still has someone to tell.
+            matches!(p, Port::Out { playing: Some(p), .. }
+                if !p.player.finished() || p.callback.is_some())
+        };
+        self.open.iter().any(|(_, p)| plays(p))
     }
 
     /// What arrived for callbacks since the last time, oldest first.
     pub fn poll(&mut self) -> Vec<HostEvent> {
         let mut events = Vec::new();
+        let numbers: Vec<u64> = self.open.iter().map(|(n, _)| n).collect();
+        for port in numbers {
+            let Some(Port::Out { playing, .. }) = self.open.get_mut(port) else {
+                continue;
+            };
+            let ended = playing.as_mut().filter(|p| p.player.finished());
+            if let Some((target, callback)) = ended.and_then(|p| p.callback.take()) {
+                let end = Arrival {
+                    target,
+                    callback,
+                    port,
+                    delta: 0.0,
+                    bytes: Vec::new(),
+                };
+                events.push(end.event());
+            }
+        }
         for (number, port) in self.open.iter() {
             let Port::In {
                 inbox,
@@ -256,7 +300,10 @@ impl Ports {
                 let which = text(1);
                 let which = Which::read(kind.starts_with("virtual"), &which);
                 let port = match kind.ends_with(['t', 'T']) {
-                    true => Port::Out(backend::Output::open(&which)?),
+                    true => Port::Out {
+                        playing: None,
+                        port: Arc::new(Mutex::new(backend::Output::open(&which)?)),
+                    },
                     false => self.open_input(&which, text(2), text(3))?,
                 };
                 Ok(self.open.add(port).to_string().into())
@@ -268,7 +315,7 @@ impl Ports {
                     .map(|v| v.bytes().into_owned())
                     .unwrap_or_default();
                 match self.open.get_mut(number()) {
-                    Some(Port::Out(port)) => port.send(&bytes)?,
+                    Some(Port::Out { port, .. }) => lock(port).send(&bytes)?,
                     Some(Port::In { .. }) => return Err("That MIDI port is an input".into()),
                     None => return Err(not_open()),
                 }
@@ -282,7 +329,7 @@ impl Ports {
                     let lines: Vec<String> = lock(inbox).waiting.drain(..).map(line).collect();
                     Ok(lines.join("\n").into())
                 }
-                Some(Port::Out(_)) => Err("That MIDI port is an output".into()),
+                Some(Port::Out { .. }) => Err("That MIDI port is an output".into()),
                 None => Err(not_open()),
             },
             "xtMidiRecord" => match self.open.get(number()) {
@@ -293,7 +340,7 @@ impl Ports {
                     });
                     Ok("".into())
                 }
-                Some(Port::Out(_)) => Err("That MIDI port is an output".into()),
+                Some(Port::Out { .. }) => Err("That MIDI port is an output".into()),
                 None => Err(not_open()),
             },
             "xtMidiRecorded" => match self.open.get(number()) {
@@ -306,9 +353,59 @@ impl Ports {
                     let lines: Vec<String> = take.events.iter().map(line).collect();
                     Ok(lines.join("\n").into())
                 }
-                Some(Port::Out(_)) => Err("That MIDI port is an output".into()),
+                Some(Port::Out { .. }) => Err("That MIDI port is an output".into()),
                 None => Err(not_open()),
             },
+            "xtMidiPlay" => {
+                let take = read_take(&text(1))?;
+                let tell = (!text(3).is_empty()).then(|| (text(2), text(3)));
+                let listener = self.listener.clone();
+                let number = number();
+                match self.open.get_mut(number) {
+                    Some(Port::Out { playing, port }) => {
+                        // The one before ends first, with its notes.
+                        *playing = None;
+                        let output = Arc::clone(port);
+                        // A message that fails is left out, as the take
+                        // must go on.
+                        let send = move |bytes: &[u8]| {
+                            let _ = lock(&output).send(bytes);
+                        };
+                        let told = tell.clone().zip(listener.clone());
+                        let done = move || {
+                            if let Some(((target, callback), listener)) = told {
+                                listener(Arrival {
+                                    target,
+                                    callback,
+                                    port: number,
+                                    delta: 0.0,
+                                    bytes: Vec::new(),
+                                });
+                            }
+                        };
+                        *playing = Some(Playing {
+                            player: Player::start(take, send, done),
+                            callback: tell.filter(|_| listener.is_none()),
+                        });
+                        Ok("".into())
+                    }
+                    Some(Port::In { .. }) => Err("That MIDI port is an input".into()),
+                    None => Err(not_open()),
+                }
+            }
+            "xtMidiStop" => match self.open.get_mut(number()) {
+                Some(Port::Out { playing, .. }) => {
+                    *playing = None;
+                    Ok("".into())
+                }
+                Some(Port::In { .. }) => Err("That MIDI port is an input".into()),
+                None => Err(not_open()),
+            },
+            "xtMidiPlaying" => {
+                let plays = matches!(self.open.get(number()),
+                    Some(Port::Out { playing: Some(p), .. }) if !p.player.finished());
+                Ok(plays.to_string().into())
+            }
             "xtMidiIgnore" => match self.open.get(number()) {
                 Some(Port::In { inbox, .. }) => {
                     let mut inbox = lock(inbox);
@@ -317,7 +414,7 @@ impl Ports {
                     inbox.sensing.0 = text(3) == "true";
                     Ok("".into())
                 }
-                Some(Port::Out(_)) => Err("That MIDI port is an output".into()),
+                Some(Port::Out { .. }) => Err("That MIDI port is an output".into()),
                 None => Err(not_open()),
             },
             // Closing one that isn't open does nothing.
@@ -373,6 +470,19 @@ impl Ports {
             callback,
         })
     }
+}
+
+/// Lines of milliseconds, a space, and a message in base64, as a take.
+fn read_take(lines: &str) -> Result<Vec<(f64, Vec<u8>)>, String> {
+    let one = |line: &str| {
+        let (time, code) = line.split_once(' ')?;
+        let time = time.parse::<f64>().ok();
+        // A day is long enough, and keeps the clock from overflowing.
+        let time = time.filter(|t| (0.0..=86_400_000.0).contains(t))?;
+        Some((time, xt_core::base64::decode(code).ok()?))
+    };
+    let take: Option<Vec<_>> = lines.lines().map(one).collect();
+    take.ok_or_else(|| "That isn't a take".into())
 }
 
 #[cfg(test)]
@@ -485,6 +595,26 @@ mod tests {
         assert_eq!([took[1], took[3]], [bytes[0].as_str(), bytes[1].as_str()]);
         let first: f64 = took[0].parse().unwrap();
         assert!((100.0..300.0).contains(&first), "{take}");
+        // MID-14: and it can be played again. The port has a callback, which
+        // is told of the notes, and then of the end.
+        call(
+            &mut ports,
+            "xtMidiPlay",
+            &[&output, &take, "card 1", "over"],
+        );
+        assert_eq!(call(&mut ports, "xtMidiPlaying", &[&output]), "true");
+        let mut told = Vec::new();
+        for _ in 0..100 {
+            told.extend(ports.poll());
+            if told.len() >= 3 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let mut told: Vec<&str> = told.iter().map(|e| e.args[3].text()).collect();
+        told.sort_unstable();
+        assert_eq!(told, ["", &coded(&[0x80, 60, 0]), &coded(&[0x90, 60, 64])]);
+        assert_eq!(call(&mut ports, "xtMidiPlaying", &[&output]), "false");
         call(&mut ports, "xtMidiClose", &[&input]);
         assert!(!ports.expects_events());
     }

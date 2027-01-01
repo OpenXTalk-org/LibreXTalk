@@ -136,13 +136,18 @@ pub fn register(interp: &mut Interpreter) {
             })
         })?;
         let take = args.first().cloned().unwrap_or_default();
-        if !take.is_array() && !take.text().is_empty() {
-            return Err(XtError::new(
-                "midiTakeToMIDIData takes a take, as midiStopRecording gives",
-            ));
-        }
         let from_first = given(2).is_some_and(|t| t.eq_ignore_ascii_case("true"));
         Ok(Value::from(take::write(&take, tempo, from_first)?))
+    });
+    // For the handlers in stdlib/midi.xt: a take to a port's lines (MID-14),
+    // and a file to them (MID-15).
+    interp.register_native("xtMidiTakeLines", |args| {
+        Ok(take::lines(&args.first().cloned().unwrap_or_default())?.into())
+    });
+    interp.register_native("xtMidiFileLines", |args| {
+        let file = args.first().cloned().unwrap_or_default();
+        let lines = take::read(&file.bytes())?;
+        Ok(lines.into())
     });
     let text = |args: &[Value], at: usize| {
         args.get(at)
