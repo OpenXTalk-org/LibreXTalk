@@ -18,7 +18,3 @@ dns-lookup = "4"
 [features]
 default = ["secure"]
 secure = ["dep:xt-tls"]
-
-# The other end of a secure socket, for its test.
-[dev-dependencies]
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }

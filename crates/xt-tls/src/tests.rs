@@ -2,55 +2,27 @@
 //! certificate made for these tests, whose root no system trusts.
 
 use super::*;
-use rustls::{ServerConfig, ServerConnection};
 
 const ROOT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/src/test-certificates/root.pem"
 );
 
-fn server() -> ServerConnection {
-    let chain = CertificateDer::pem_slice_iter(include_bytes!("test-certificates/server.pem"));
-    let key = PrivateKeyDer::from_pem_slice(include_bytes!("test-certificates/server-key.pem"));
-    let config = ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(chain.map(Result::unwrap).collect(), key.unwrap())
-        .unwrap();
-    ServerConnection::new(Arc::new(config)).unwrap()
+fn server() -> Secure {
+    let key = ROOT.replace("root.pem", "server-key.pem");
+    let server = Server::new(&ROOT.replace("root.pem", "server.pem"), &key);
+    server.unwrap().accept().unwrap()
 }
 
-/// Give the server these bytes: what it reads in them, and what it answers.
-fn serve(server: &mut ServerConnection, mut bytes: &[u8]) -> (Vec<u8>, Vec<u8>) {
-    let (mut text, mut out) = (Vec::new(), Vec::new());
-    while !bytes.is_empty() {
-        server.read_tls(&mut bytes).unwrap();
-        // An error here is ours, told to the server.
-        let Ok(state) = server.process_new_packets() else {
-            break;
-        };
-        let mut part = vec![0; state.plaintext_bytes_to_read()];
-        server.reader().read_exact(&mut part).unwrap();
-        text.extend(part);
-    }
-    while server.wants_write() {
-        server.write_tls(&mut out).unwrap();
-    }
-    (text, out)
-}
-
-fn connect(options: &Options) -> Result<(Secure, ServerConnection), String> {
+/// Both ends, once they agreed, which takes each of them some messages.
+fn connect(options: &Options) -> Result<(Secure, Secure), String> {
     let (mut ours, mut theirs) = (Secure::new(options)?, server());
-    while ours.is_starting() {
-        let out = ours.take_outgoing();
-        let (_, answer) = serve(&mut theirs, &out);
-        ours.received(&answer)?;
+    while ours.is_starting() || theirs.is_starting() {
+        // An error here is ours, told to the server.
+        let _ = theirs.received(&ours.take_outgoing());
+        assert!(ours.received(&theirs.take_outgoing())?.is_empty());
     }
-    let out = ours.take_outgoing();
-    // The server's own last words, which hold no text.
-    let (_, answer) = serve(&mut theirs, &out);
-    assert!(ours.received(&answer)?.is_empty());
+    assert!(ours.received(&theirs.take_outgoing())?.is_empty());
     Ok((ours, theirs))
 }
 
@@ -70,10 +42,8 @@ fn text_goes_both_ways_and_is_not_readable_between() {
     let text = b"a secret. ".repeat(30_000);
     let sent = ours.sending(&text).unwrap();
     assert!(!sent.windows(8).any(|w| w == b"a secret"));
-    let (got, _) = serve(&mut theirs, &sent);
-    assert!(got == text);
-    theirs.writer().write_all(b"and back").unwrap();
-    let (_, out) = serve(&mut theirs, &[]);
+    assert!(theirs.received(&sent).unwrap() == text);
+    let out = theirs.sending(b"and back").unwrap();
     // In pieces, as the network may bring it.
     let (first, rest) = out.split_at(5);
     assert_eq!(ours.received(first).unwrap(), b"");
@@ -107,4 +77,6 @@ fn what_cannot_be_read_is_said() {
     assert!(said.starts_with("can't read /none/such.pem"), "{said}");
     let said = fails(&options("not a name", &[]));
     assert_eq!(said, "\"not a name\" is not a host's name");
+    let said = Server::new("/none/such.pem", "/none/key.pem").err();
+    assert!(said.unwrap().starts_with("can't read /none/such.pem"));
 }

@@ -174,12 +174,17 @@ impl Interpreter {
                     timeout: Duration::from_millis(ms as u64),
                 }
             }
-            SocketOp::Accept { datagram } => {
+            SocketOp::Accept { datagram, secure } => {
+                let kind = match secure {
+                    Some(verify) => SocketKind::Secure(self.secure_options(verify)?),
+                    None if datagram => SocketKind::Datagram,
+                    None => SocketKind::Stream,
+                };
                 let p = self.pop()?;
                 let port = p.trim().parse::<u16>().map_err(|_| {
                     XtError::new(format!("accept needs a port number, not \"{p}\""))
                 })?;
-                SocketRequest::Accept { port, datagram }
+                SocketRequest::Accept { port, kind }
             }
         };
         self.require(Capability::Network, host)?;
@@ -280,9 +285,8 @@ impl SocketCall {
                     until.clone().unwrap_or_default().into(),
                 ],
             ),
-            SocketRequest::Accept { port, datagram } => {
-                let kind = if *datagram { "datagram" } else { "stream" };
-                ("accept", vec![text(&port.to_string()), text(kind)])
+            SocketRequest::Accept { port, kind: k } => {
+                ("accept", [vec![text(&port.to_string())], kind(k)].concat())
             }
             SocketRequest::Address { socket, peer } => {
                 let side = if *peer { "peer" } else { "host" };
@@ -349,7 +353,7 @@ impl SocketCall {
             },
             "accept" => SocketRequest::Accept {
                 port: text(3).parse().unwrap_or(0),
-                datagram: text(4) == "datagram",
+                kind: kind(4),
             },
             "address" => SocketRequest::Address {
                 socket: text(3),

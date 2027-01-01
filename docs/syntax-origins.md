@@ -227,6 +227,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `open datagram socket`, `accept datagram connections` | LiveCode (OXT dictionary) | Datagrams (UDP) | built in `xt` and the native app | SCK-6 |
 | `open secure socket`, `secure socket`, `the sslCertificates` | LiveCode (OXT dictionary) | Encrypted (TLS) connections | built in `xt` and the native app | SCK-3 |
 | `hostAddress`, `peerAddress`, `hostNameToAddress`, `hostAddressToName` | LiveCode (OXT dictionary) | Addresses of a socket's two ends, of a name, and the name of an address | built in `xt` and the native app | SCK-5 |
+| `accept secure connections ... using certificate` | libreXTalk, 2027-01-01 | A server with encrypted connections | built in `xt` and the native app | SCK-7 |
 | `the defaultNetworkInterface` | LiveCode (OXT dictionary) | Which network to use | planned | |
 | `read from file/process ... with message` | libreXTalk (by analogy with sockets; not in the OXT dictionary) | One background read, sent to a handler | built in `xt` | STR-6 |
 | `open process ... with callback` (or `with message`) | libreXTalk, 2026-12-13 | Output sent to a handler as it arrives, then `eof` | built in `xt` | STR-8 |

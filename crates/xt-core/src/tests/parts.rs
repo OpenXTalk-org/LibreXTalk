@@ -103,8 +103,12 @@ impl Host for EchoNet {
                 Ok(Vec::new())
             }
             R::Accept { port: 1, .. } => Ok(b"not allowed".to_vec()),
-            R::Accept { port, datagram } => {
-                Ok(format!("{}", port + u16::from(datagram)).into_bytes())
+            R::Accept { port, kind } => {
+                if let crate::SocketKind::Secure(how) = &kind {
+                    self.out.push(format!("{} {}", how.certificate, how.key));
+                }
+                let other = kind == crate::SocketKind::Datagram;
+                Ok(format!("{}", port + u16::from(other)).into_bytes())
             }
             R::NameOf { address } => Ok(format!("name of {address}").into_bytes()),
             R::List => Ok(self.open.join("\n").into_bytes()),
@@ -775,19 +779,19 @@ accept datagram connections on port 80 with message "x"
 put it
 accept connections on port 1 with message "x"
 put "[" & it & "]" && the result
+accept secure connections on port 90 with message "x" using certificate "c.pem" and key "k.pem"
+put it
 put hostAddressToName("10.0.0.1")"#,
     );
-    assert_eq!(
-        out,
-        [
-            "[no one]",
-            "[]",
-            "80",
-            "81",
-            "[] not allowed",
-            "name of 10.0.0.1"
-        ]
-    );
+    let secure = ["c.pem k.pem", "90", "name of 10.0.0.1"];
+    assert_eq!(out[..5], ["[no one]", "[]", "80", "81", "[] not allowed"]);
+    assert_eq!(out[5..], secure);
+    // SCK-7: a secure server must say who it is.
+    let err = crate::parse_script("accept secure connections on port 9 with message \"x\"")
+        .err()
+        .map(|e| e.message)
+        .unwrap_or_default();
+    assert!(err.contains("using certificate"), "{err}");
 }
 
 #[test]

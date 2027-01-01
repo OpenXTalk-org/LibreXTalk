@@ -245,13 +245,13 @@ SCK-3 (2027-01-01): secure sockets, `open secure socket` and `secure socket s`, 
 SCK-4 (2027-01-01): a socket that can't open or be made secure is no longer an error: `the result` says why and its owner gets `socketError`, as OpenXTalk's dictionary has it; ours still waits for the connection (up to 10 s), where OpenXTalk connects in the background.
 SCK-5 (2027-01-01): `hostAddress(s)`, `peerAddress(s)`, `hostNameToAddress(name [, message])`, `hostAddressToName(address)`; a name or address not found is empty with the reason in `the result`.
 SCK-6 (2027-01-01): datagrams (UDP), `open datagram socket [from ":port"]` and `accept datagram connections`, whose message has the sender and the contents; `accept` puts the port in `it`, a free one for port 0.
+SCK-7 (2027-01-01): `accept secure connections on port p with message m using certificate c and key k`, our own form from words the language has, as OpenXTalk documents none; the message comes once the connection is secure.
 SCK-8 (2027-01-01): sockets in the native app, as in `xt`: both use `crates/xt-sockets`, and in the app it runs on a thread of its own (`Background`), which sleeps until a command or data comes.
   The engine in the page writes a command as one line (`SocketCall::to_wire`), the page passes it on, and events come back as `xtNative.socket`; a new engine closes the last one's sockets.
   A read without a message holds up the app's other socket commands until it is done, as it does in `xt`.
   Closing a listening port frees it at once (it stayed taken before).
-No secure servers: OpenXTalk has no form for them, and none is made up (maintainer, 2027-01-01: no new syntax unless it is really needed).
-  Possible later (maintainer, 2027-01-01), if a stack must accept encrypted connections, as an https or FTPS server does: it was built and taken out the same day, as `accept secure connections on port p with message m using certificate c and key k`, with rustls's server side in `xt-tls`.
-  SFTP is another matter: it runs over SSH, not TLS, and would need its own library.
+To do later, if a stack needs to be a server of other kinds (maintainer, 2027-01-01): SFTP, which runs over SSH, not TLS, and needs its own library; asking those who connect for a certificate.
+New syntax only where it is really needed (maintainer, 2027-01-01).
 Not yet: `the defaultNetworkInterface`, `return ... for value`.
 Example: `examples/sockets.xt`, a server and a client in one script.
 

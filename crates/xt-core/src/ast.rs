@@ -1310,6 +1310,8 @@ pub enum SocketStmt {
     Accept {
         port: Expr,
         datagram: bool,
+        /// With the certificate and key to show (SCK-7).
+        secure: Option<Box<SecureStmt>>,
         message: Expr,
     },
 }
