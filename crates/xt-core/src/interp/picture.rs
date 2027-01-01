@@ -80,11 +80,16 @@ impl Interpreter {
         let text = |p: &str| self.world.get_prop(id, p).unwrap_or_default();
         let blend: f64 = text("blendlevel").parse().unwrap_or(0.0);
         let mix = crate::inks::css(&text("ink"));
-        if drawn.is_empty() || (blend == 0.0 && mix.is_none()) {
+        // GRC-34: whole pixels, no smooth edges.
+        let jagged = text("antialiased") == "false";
+        if drawn.is_empty() || (blend == 0.0 && mix.is_none() && !jagged) {
             picture.body += &drawn;
             return;
         }
         picture.body += "<g";
+        if jagged {
+            picture.body += " shape-rendering=\"crispEdges\"";
+        }
         if blend != 0.0 {
             picture.body += &format!(" opacity=\"{}\"", num(1.0 - blend / 100.0));
         }

@@ -17,7 +17,6 @@ allowfieldredraw
 allowinlineinput
 allowkeyinfield
 alwaysbuffer
-antialiased
 arm
 audiopan
 availableprinters
@@ -159,7 +158,6 @@ itemdelimiter
 keyboardtype
 kind
 layercliprect
-layermode
 leftbalance
 libraries
 linedel
@@ -352,7 +350,6 @@ themeclass
 thumbcolor
 tilt
 timescale
-tooltipdelay
 tracedelay
 traceuntil
 trackcount

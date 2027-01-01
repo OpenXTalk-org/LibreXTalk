@@ -201,7 +201,10 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `customPropertySet`, `customPropertySets` | LiveCode and OXT | Named sets of custom properties, and the one in use | built 2026-12-26 (PRP-16) | OXT-Beyond 9.7.1, observed |
 | `behavior` (`parentScript`) | LiveCode 3.5 (`parentScript`, OXT-Beyond's dictionary: "Introduced in 3.5"); a stack as one from 6.7.5; a behavior's behavior from 6.1 | Another object's script acting as the object's own, with `me` the object | built; binary stacks' behaviors not read yet | BHV-1 to BHV-5 |
 | image animation | MC, LC, OXT (patterns from HC) | Appearance | planned | |
-| `layerMode`, `alwaysBuffer`, `constantMask`, `metal`, `externals`, `formatForPrinting`, `windowManagerPlace` | MC, LC, OXT | Rarely needed | not planned yet | |
+| `layerMode` | LC 5.0 | How the engine keeps an object's picture while it draws | built (kept, changes nothing) | PRT-20 |
+| `antialiased` | LC 2.7 | Whether a graphic's edges are smooth | built | GRC-34 |
+| `toolTipDelay` | MC, LC, OXT | How long the mouse rests before a tool tip | built | TIP-2 |
+| `alwaysBuffer`, `constantMask`, `metal`, `externals`, `formatForPrinting`, `windowManagerPlace` | MC, LC, OXT | Rarely needed | not planned yet | |
 | `dynamicPaths` | HC behavior; MC, LC, OXT property | A handler that goes to another card finds its handlers | built | DYN-1 |
 
 ## Processes and callbacks

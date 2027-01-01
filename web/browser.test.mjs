@@ -94,6 +94,49 @@ put "ready"`);
   await page.waitFor(`${handles} === 0`, { what: "no handles" });
 });
 
+test("a tool tip shows once the mouse has rested for the toolTipDelay (TIP-2)", { skip }, async () => {
+  const page = await pageWith(`hide message box
+set the toolTipDelay to 150
+create button "Tip"
+set the toolTip of button "Tip" to "First" & return & "Second"
+set the topLeft of button "Tip" to 60,60
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const move = (x, y) => page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  const { x, y } = await page.eval(`(() => { const r = document.querySelector('[data-name="Tip"]').getBoundingClientRect(); return { x: r.left + 10, y: r.top + 8 }; })()`);
+  const shown = `document.querySelector(".xt-tool-tip")?.textContent ?? ""`;
+  await move(x, y);
+  assert.equal(await page.eval(shown), "", "not at once");
+  await page.waitFor(`${shown} === "First\\nSecond"`, { what: "the tool tip" });
+  // It stays on the same control, and goes with the mouse.
+  await move(x + 5, y);
+  assert.notEqual(await page.eval(shown), "");
+  await move(x - 60, y - 40);
+  await page.waitFor(`${shown} === ""`, { what: "no tool tip" });
+});
+
+test("a graphic that isn't antialiased has no smooth edges (GRC-34)", { skip }, async () => {
+  const make = (name, smooth, left) => `create graphic "${name}"
+set the style of graphic "${name}" to "oval"
+set the lineSize of graphic "${name}" to 0
+set the backColor of graphic "${name}" to "0,0,0"
+set the antialiased of graphic "${name}" to ${smooth}
+set the rect of graphic "${name}" to ${left},40,${left + 60},100
+`;
+  const page = await pageWith(`set the backColor of this card to "255,255,255"
+${make("Rough", false, 20)}${make("Smooth", true, 120)}put "ready"`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const shot = await page.send("Page.captureScreenshot", { format: "png", clip: { x: box.x, y: box.y, width: 200, height: 110, scale: 1 } });
+  // How many pixels are neither the card's white nor the oval's black.
+  const grays = JSON.parse(await page.eval(`new Promise((done) => { const i = new Image(); i.onload = () => { const c = document.createElement("canvas"); [c.width, c.height] = [200, 110]; const x = c.getContext("2d"); x.drawImage(i, 0, 0); const count = (left) => { const d = x.getImageData(left, 35, 70, 70).data; let gray = 0, black = 0; for (let k = 0; k < d.length; k += 4) { if (d[k] < 5) black++; else if (d[k] < 250) gray++; } return { gray, black }; }; done(JSON.stringify([count(15), count(115)])); }; i.src = "data:image/png;base64,${shot.data}"; })`));
+  const [rough, smooth] = grays;
+  assert.ok(rough.black > 2000 && smooth.black > 2000, JSON.stringify(grays));
+  assert.equal(rough.gray, 0, JSON.stringify(grays));
+  assert.ok(smooth.gray > 50, JSON.stringify(grays));
+});
+
 test("only the group being edited is shown, whole, and its parts can be moved (EDT-3, EDT-4)", { skip }, async () => {
   const page = await pageWith(`hide message box
 create stack "Work"

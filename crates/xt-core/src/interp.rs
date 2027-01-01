@@ -13620,6 +13620,10 @@ impl Interpreter {
             view.set("pictures", Value::from(pictures));
         }
         // CUR-1
+        // TIP-2: only when a script has set it.
+        if let Some(delay) = self.hints.get("tooltipdelay") {
+            view.set("toolTipDelay", Value::from(delay.as_str()));
+        }
         for (hint, key) in [("cursor", "cursor"), ("defaultcursor", "defaultCursor")] {
             if let Some(cursor) = self.hints.get(hint).and_then(|c| self.cursor_view(card, c)) {
                 view.set(key, cursor);
@@ -14916,6 +14920,9 @@ impl Interpreter {
                 .filter(|v| !v.is_empty())
         };
         Ok(match key.as_str() {
+            // PRT-20: without a compositor of OpenXTalk's, as its
+            // Dictionary says.
+            "layermode" => "static".to_string(),
             // EFF-2: the nearest set, else nothing for the font.
             "textfont" => self
                 .world
@@ -18166,6 +18173,8 @@ const IDE_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("selectionHandleColor", "0,0,0", SettingCheck::Color),
     ("showInvisibles", "false", SettingCheck::Boolean),
     ("backdrop", "none", SettingCheck::Backdrop),
+    // TIP-2: milliseconds the mouse rests before a tool tip; 0 for none.
+    ("toolTipDelay", "500", SettingCheck::Whole(0, i64::MAX)),
     // CUR-1: the cursor over a card, for the browse tool.
     ("defaultCursor", "arrow", SettingCheck::Any),
     ("hideBackdrop", "false", SettingCheck::Boolean),

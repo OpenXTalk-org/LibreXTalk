@@ -37,7 +37,6 @@ The sections are in the order suggested for building: first what stacks are like
 | Word | What is missing |
 |---|---|
 | `windowShape` | the Mac app's separate windows; clicks in the cut-out parts |
-| `markerPoints` | markers aren't drawn |
 | `clipboardData` | one format isn't made from another |
 | `threeD`, `borderPattern`, `shadowPattern`, `focusPattern` | some kinds of control (images, players, scrollbars) |
 | `backdrop` | patterns |
@@ -58,7 +57,8 @@ Another 30 or so entries say `status: partial` for small reasons: `grep -l "^sta
 
 Of 390 names on the engine's list, about 110 have a dictionary entry already and work on some kind of object. About 280 have none. By group:
 
-- **Worth building for imported stacks:** `layerMode`, `antialiased`, `magnify`, `markerColor`, `markerFillColor`, `penWidth`, `penHeight`, `penBack`, `xOffset`, `yOffset`, `xScale`, `yScale`, `scaleIndependently`, `mnemonic`, `toolTipDelay`, `hidePalettes`, `raiseWindows`, `recursionLimit`, `convertOctals`, `useSystemDate`, `boundingBox`, `wideMargins`, `metadata`.
+- **Worth building for imported stacks:** `magnify`, `penWidth`, `penHeight`, `penBack`, `mnemonic`, `hidePalettes`, `raiseWindows`, `recursionLimit`, `convertOctals`, `useSystemDate`, `wideMargins`, `metadata`.
+- **Of EPS objects, which are never coming:** `boundingBox`, `xOffset`, `yOffset`, `xScale`, `yScale`, `scaleIndependently`. **On the list, but not in OXT's Dictionary:** `markerColor`, `markerFillColor` (a marker uses the `borderColor` and `hiliteColor`).
 - **Image animation and paint settings:** `constantMask`, `multiEffect`, `textArrows`.
 - **Sound:** `beepDuration`, `beepLoudness`, `beepPitch`, `beepSound`, `soundChannel`, `leftBalance`, `rightBalance`, `audioPan`.
 - **Status menus and icons:** `iconMenu`, `statusIcon`, `statusIconMenu`, `statusIconToolTip`.

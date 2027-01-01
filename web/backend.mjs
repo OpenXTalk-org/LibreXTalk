@@ -499,9 +499,11 @@ function describePart(part, originLeft, originTop) {
       if (style === "roundrect") d.style.borderRadius = `${Number(props.roundradius ?? 15) || 0}px`;
       // A browser's own dashed border picks its own lengths, so a dashed
       // box or oval is drawn as SVG too (GRC-31), as is one whose line has
-      // a pattern.
+      // a pattern, and a round one without smooth edges (GRC-34), which CSS
+      // can't draw.
       const dashes = String(props.dashes ?? "").trim();
-      if ((dashes || lineTile) && !d.shape && !["line", "polygon", "curve", "regular"].includes(style) && !props.svgpath) {
+      const jagged = props.antialiased !== undefined && !isTrue(props.antialiased);
+      if ((dashes || lineTile || (jagged && ["oval", "roundrect"].includes(style))) && !d.shape && !["line", "polygon", "curve", "regular"].includes(style) && !props.svgpath) {
         d.style.border = "0";
         d.style.background = "";
         d.style.borderRadius = "";
@@ -597,6 +599,7 @@ function describePart(part, originLeft, originTop) {
         d.shape.join = d.shape.style === "box" ? "miter" : one(props.joinstyle, ["bevel", "miter"]);
         d.shape.miter = Number(props.miterlimit) || 10;
         d.shape.dashes = dashes.split(",").join(" ");
+        d.shape.jagged = jagged;
         // A path with neither line nor fill is filled as its line would be.
         const filling = fillTile ?? (d.shape.style === "path" && !fill && d.shape.width <= 0 ? lineTile : null);
         if (filling || lineTile) d.shape.tiles = { fill: filling, stroke: lineTile };
@@ -3145,6 +3148,7 @@ export function renderScreen(container, view, events) {
   const screen = doc.createElement("div");
   screen.className = "xt-screen";
   const size = { width: container.clientWidth, height: container.clientHeight - (minimized.length ? TASKBAR_HEIGHT : 0) };
+  setToolTipDelay(view?.toolTipDelay ?? 500);
   // The backdrop (BDR-1): a borderless layer behind every window, covering
   // what is behind the program, for a presentation or a kiosk. A click on
   // it goes to the current card as mouseDownInBackdrop and
@@ -4049,6 +4053,7 @@ function lineStyle(path, shape) {
 function buildShape(doc, el, shape) {
   const NS = "http://www.w3.org/2000/svg";
   const svg = doc.createElementNS(NS, "svg");
+  if (shape.jagged) svg.setAttribute("shape-rendering", "crispEdges");
   // GRD-5: gradients as patterns of their pictures, laid over the
   // graphic's box (a path's own numbers, or the box from 0,0).
   if (shape.gradientUrls) {
@@ -7293,6 +7298,72 @@ export function partOpacity(d) {
   return (d.opacity ?? 1) * (d.enabled === false ? 0.5 : 1);
 }
 
+// TIP-2: the page shows tool tips itself, as a browser's own (an element's
+// title) come after a delay nobody can set.
+let toolTipDelay = 500;
+const toolTipDocs = new WeakSet();
+
+/** How long the mouse rests on a control before its tool tip, in
+ *  milliseconds; 0 for no tool tips. */
+export function setToolTipDelay(ms) {
+  toolTipDelay = Number.isFinite(Number(ms)) ? Math.max(0, Number(ms)) : 500;
+}
+
+function watchToolTips(doc) {
+  if (toolTipDocs.has(doc) || !doc.addEventListener) return;
+  toolTipDocs.add(doc);
+  let timer;
+  let tip = null;
+  let over = null;
+  let at = null;
+  const hide = () => {
+    clearTimeout(timer);
+    tip?.remove();
+    tip = null;
+  };
+  const show = () => {
+    // What is there now: it may have been drawn again meanwhile.
+    const el = doc.elementFromPoint(at.x, at.y)?.closest("[data-tool-tip]");
+    if (!el || el.dataset.toolTip !== over) return;
+    tip = doc.createElement("div");
+    tip.className = "xt-tool-tip";
+    tip.setAttribute("role", "tooltip");
+    tip.textContent = over;
+    Object.assign(tip.style, {
+      position: "fixed",
+      zIndex: "2147483647",
+      pointerEvents: "none",
+      whiteSpace: "pre-line",
+      maxWidth: "320px",
+      padding: "2px 6px",
+      font: "12px system-ui, sans-serif",
+      color: "CanvasText",
+      background: "Canvas",
+      border: "1px solid GrayText",
+      borderRadius: "3px",
+      boxShadow: "0 1px 4px rgba(0, 0, 0, 0.3)",
+    });
+    doc.body.append(tip);
+    // Below the pointer, or above it where there is no room.
+    const view = doc.defaultView;
+    const { width, height } = tip.getBoundingClientRect();
+    tip.style.left = `${Math.max(4, Math.min(at.x + 8, view.innerWidth - width - 4))}px`;
+    tip.style.top = `${at.y + 20 + height > view.innerHeight - 4 ? Math.max(4, at.y - height - 6) : at.y + 20}px`;
+  };
+  doc.addEventListener("pointermove", (e) => {
+    const text = e.pointerType === "touch" ? null : (e.target.closest?.("[data-tool-tip]")?.dataset.toolTip ?? null);
+    // One that shows stays while the mouse moves over the same control.
+    if (tip && text === over) return;
+    hide();
+    over = text;
+    at = { x: e.clientX, y: e.clientY };
+    // The mouse has to be still for that long, so each move starts again.
+    if (text && toolTipDelay > 0 && !e.buttons) timer = setTimeout(show, toolTipDelay);
+  }, true);
+  for (const type of ["pointerdown", "keydown", "wheel"]) doc.addEventListener(type, hide, { capture: true, passive: true });
+  doc.documentElement?.addEventListener("pointerleave", hide);
+}
+
 function build(doc, d, events) {
   const el = doc.createElement(d.tag);
   el.className = `xt-part xt-${d.kind}`;
@@ -7301,7 +7372,11 @@ function build(doc, d, events) {
   // Its name, for finding it (tests, styles); never shown.
   if (d.name) el.dataset.name = d.name;
   if (d.grabbed) el.dataset.grabbed = "true";
-  if (d.toolTip) el.title = d.toolTip;
+  if (d.toolTip) {
+    el.dataset.toolTip = d.toolTip;
+    el.setAttribute("aria-description", d.toolTip);
+    watchToolTips(doc);
+  }
   Object.assign(el.style, d.style, {
     left: `${d.box.left}px`,
     top: `${d.box.top}px`,

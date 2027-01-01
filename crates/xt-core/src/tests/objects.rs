@@ -5287,3 +5287,28 @@ put word 1 of the owner of button "w"
         .message
         .contains("editB"));
 }
+
+#[test]
+fn prt_20_and_grc_34_layer_mode_and_antialiased() {
+    let out = run(r#"create graphic "G"
+put the layerMode of graphic "G" && the antialiased of graphic "G"
+set the layerMode of graphic "G" to "dynamic"
+set the antialiased of graphic "G" to false
+put the layerMode of graphic "G" && the effective layerMode of graphic "G" && the antialiased of graphic "G"
+create button "B"
+put the layerMode of button "B""#);
+    assert_eq!(out, ["static true", "dynamic static false", "static"]);
+}
+
+#[test]
+fn tip_2_the_tool_tip_delay() {
+    let out = run(r#"put the toolTipDelay
+set the toolTipDelay to 0
+put the toolTipDelay
+try
+  set the toolTipDelay to "soon"
+catch e
+  put "no"
+end try"#);
+    assert_eq!(out, ["500", "0", "no"]);
+}
