@@ -18,6 +18,8 @@ on arrowKey pWhich
   end if
   -- A slider's arrows move the slider (KEY-15).
   if word 1 of the name of the target is "scrollbar" then pass arrowKey
+  -- KEY-16
+  if the navigationArrows is false then pass arrowKey
   if pWhich is "right" then
     go next card
   else if pWhich is "left" then

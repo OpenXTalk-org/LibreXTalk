@@ -3154,6 +3154,11 @@ impl Interpreter {
                     let v = self.hints.get(name.as_str()).cloned();
                     self.push(v.unwrap_or_else(|| first.to_string()));
                 }
+                // KEY-16: whether arrow keys go from card to card.
+                "navigationarrows" => {
+                    let on = self.hints.get("navigationarrows").map_or("true", |v| v);
+                    self.push(on.to_string());
+                }
                 // How the mouse selects in edit mode (EDM-4).
                 "selectgroupedcontrols" | "selectionmode" => {
                     let first = if name == "selectionmode" {
@@ -3972,7 +3977,7 @@ impl Interpreter {
                     self.hints.insert(name.clone(), size.to_string());
                 } else if matches!(
                     name.as_str(),
-                    "grid" | "selectgroupedcontrols" | "selectionmode"
+                    "grid" | "selectgroupedcontrols" | "selectionmode" | "navigationarrows"
                 ) {
                     let choices = if name == "selectionmode" {
                         ["intersect", "surround"]
@@ -10342,6 +10347,13 @@ impl Interpreter {
                 .collect()
         };
         let (closing, opening) = (only_in(&left, &entered), only_in(&entered, &left));
+        // EVT-29: closeControl, preOpenControl, and openControl, for groups.
+        let left_groups = before.map(|old| self.group_messages(old, "closeControl", new_card));
+        let pre_groups =
+            self.group_messages(new_card, "preOpenControl", before.unwrap_or(new_card));
+        let open_groups = self.group_messages(new_card, "openControl", before.unwrap_or(new_card));
+        let starts = opens && std::mem::take(&mut self.starting_up);
+        let is_background = |id: &ObjId| self.kind_is_background(*id);
         let mut messages = String::new();
         let mut add = |name: &str, card: ObjId, background: Option<i64>| {
             let reference = self.world.ref_string(card).unwrap_or_default();
@@ -10349,7 +10361,14 @@ impl Interpreter {
             messages.push_str(&format!("{name}\t{reference}\t{background}\n"));
         };
         if let Some(old) = before {
+            let groups = left_groups.unwrap_or_default();
+            for (_, group) in groups.iter().filter(|(top, _)| !is_background(top)) {
+                add("closeControl", *group, None);
+            }
             add("closeCard", old, None);
+            for (_, group) in groups.iter().filter(|(top, _)| is_background(top)) {
+                add("closeControl", *group, None);
+            }
             for id in closing {
                 add("closeBackground", old, Some(id));
             }
@@ -10358,7 +10377,7 @@ impl Interpreter {
             add(SWITCH, new_card, None);
         }
         // STU-1: the program's first stack hears `startup` first.
-        if opens && std::mem::take(&mut self.starting_up) {
+        if starts {
             add("startup", new_card, None);
         }
         for prefix in ["preOpen", "open"] {
@@ -10368,9 +10387,78 @@ impl Interpreter {
             for id in &opening {
                 add(&format!("{prefix}Background"), new_card, Some(*id));
             }
+            let groups = if prefix == "preOpen" {
+                &pre_groups
+            } else {
+                &open_groups
+            };
+            for (_, group) in groups.iter().filter(|(top, _)| is_background(top)) {
+                add(&format!("{prefix}Control"), *group, None);
+            }
             add(&format!("{prefix}Card"), new_card, None);
+            for (_, group) in groups.iter().filter(|(top, _)| !is_background(top)) {
+                add(&format!("{prefix}Control"), *group, None);
+            }
         }
         Ok(messages)
+    }
+
+    /// EVT-29: the groups of a card that hear `message` as it opens or
+    /// closes, each with the group of the card it is in: front to back, a
+    /// group before those in it. A background only when it isn't on `other`,
+    /// the card left or gone to, if that is another. A message goes up the
+    /// message path, so a group in one that handles it gets its own only if
+    /// it is a scripted part, which has to hear it to work.
+    fn group_messages(&self, card: ObjId, message: &str, other: ObjId) -> Vec<(ObjId, ObjId)> {
+        let shared = match other == card {
+            true => Vec::new(),
+            false => self.world.backgrounds(other),
+        };
+        let key = message.to_lowercase();
+        let mut out = Vec::new();
+        let groups = |id: ObjId| -> Vec<ObjId> {
+            let children = self.world.get(id).map(|o| o.children.as_slice());
+            let children = children.unwrap_or_default().iter().rev().copied();
+            children
+                .filter(|c| {
+                    let kind = self.world.get(*c).map(|o| o.kind);
+                    kind.is_some_and(crate::objects::is_group)
+                })
+                .collect()
+        };
+        // What is still to look at: a group, and whether one it is in
+        // handles the message.
+        for top in groups(card) {
+            if shared.contains(&top) {
+                continue;
+            }
+            let mut todo = vec![(top, false)];
+            while let Some((group, handled)) = todo.pop() {
+                let Some(object) = self.world.get(group) else {
+                    continue;
+                };
+                let own = object.handlers.contains_key(&key)
+                    || self.definition_handler(group, &key, 1).is_some();
+                let hears = match handled {
+                    true => own && object.part.is_some(),
+                    // By the card, the stack, or a library; not by a
+                    // background, which hears of itself.
+                    false => {
+                        let found = || self.find_handler(group, message, None);
+                        let elsewhere = |owner: Option<ObjId>| {
+                            !owner.is_some_and(|o| self.kind_is_background(o))
+                        };
+                        own || (group == top && found().is_some_and(|(o, _)| elsewhere(o)))
+                    }
+                };
+                if hears {
+                    out.push((top, group));
+                }
+                let inside = groups(group).into_iter().rev();
+                todo.extend(inside.map(|g| (g, handled || own)));
+            }
+        }
+        out
     }
 
     // ----- host calls that finish now or later (HST-1 to HST-3) -------------
@@ -13575,7 +13663,25 @@ impl Interpreter {
             let id = vec![Value::from(id.to_string())];
             let _ = self.send_message_args(card, "closeBackground", id, true);
         }
+        // EVT-29: a background's groups after the card, the others before.
+        let (back, front): (Vec<_>, Vec<_>) = self
+            .group_messages(card, "closeControl", card)
+            .into_iter()
+            .rev()
+            .partition(|(top, _)| self.kind_is_background(*top));
+        for (_, group) in back {
+            let _ = self.send_message(group, "closeControl", true);
+        }
         let _ = self.send_message(card, "closeCard", true);
+        for (_, group) in front {
+            let _ = self.send_message(group, "closeControl", true);
+        }
+    }
+
+    fn kind_is_background(&self, id: ObjId) -> bool {
+        self.world
+            .get(id)
+            .is_some_and(|o| o.kind == ObjKind::Background)
     }
 
     /// Whether a property of an object is true; false when it can't be read.
