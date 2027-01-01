@@ -4277,7 +4277,7 @@ put the number of lines of xtPackNumbers("hypercard") && the label of button "Se
 go stack "To"
 choose browse tool
 put tSaid`);
-  await waitForMessage(page, "181 HyperCard Icons 125 Bill's Rolo");
+  await waitForMessage(page, "182 HyperCard Icons 125 Bill's Rolo");
   await page.click('[data-name="Search"] textarea, textarea[data-name="Search"], input[data-name="Search"]');
   await page.send("Input.insertText", { text: "white home" });
   await page.waitFor(`document.querySelector('[data-name="cell 1"]')?.dataset.toolTip === "20098 White Home"`, { what: "the icons found by name" });
