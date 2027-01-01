@@ -1699,7 +1699,7 @@ put the rect of field \"Script\" of stack \"Script Editor\""
             "716,570,796,594",
             "630,570,710,594",
             // IDE-25: after the line numbers.
-            "204,30,796,566"
+            "224,30,796,566"
         ]
     );
 }
@@ -1724,7 +1724,7 @@ xtPickEditorView \"Handler List\"
 put the visible of field \"Handlers\" of stack \"Script Editor\" && the left of field \"Script\" of stack \"Script Editor\""
     ));
     // The line numbers (IDE-25) are still to the script's left.
-    assert_eq!(out, ["mouseUp\ntwice()", "2", "2", "false 50"]);
+    assert_eq!(out, ["mouseUp\ntwice()", "2", "2", "false 70"]);
 }
 
 #[test]
@@ -2174,7 +2174,7 @@ put line 2 of the text of button \"View\" of stack \"Script Editor\""
             "1\n2\n3\n4\n5",
             "12",
             "true",
-            "false 158",
+            "false 178",
             "Line Numbers",
             "!cLine Numbers"
         ]

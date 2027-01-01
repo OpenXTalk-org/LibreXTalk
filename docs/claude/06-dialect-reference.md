@@ -259,8 +259,12 @@ INT-1 (maintainer, 2026-12-26): `run` answers `Paused` after `set_turn` instruct
   Nothing polls for the key: the browser tells the page of it. No events run and nothing is drawn meanwhile; what is clicked waits its turn, as during a `wait`.
 INT-2: Command-period, or Control-period and Control-Break off macOS, ends every handler running (`Interpreter::interrupt`), without an error that `try` could catch; a sleep ends at once, a dialog or a file is answered first, and messages sent `in` some time still come. A script parked on a modal stack isn't stopped.
 INT-3: `the allowInterrupts` (true at first, and until it is set) and a stack's `cantAbort` (for any handler running in it) keep a script from being stopped; the key then makes `the interrupt` true until every handler has finished.
-DBG-2 to DBG-9 (2026-12-31): the engine can pause a script at a line or at `breakpoint`, step, and read and set its variables, for a host that turns debugging on; none does yet (`docs/design/debugger.md`).
+DBG-2 to DBG-9 (2026-12-31): the engine can pause a script at a line or at `breakpoint`, step, and read and set its variables, for a host that turns debugging on, as the IDE's page does (`docs/design/debugger.md`).
+  DBG-4 (2026-12-31): while one is paused, messages, typing, clicks in lists, menus, editing, and window actions for any but the debugger's stacks do nothing, and only those stacks' messages sent `in` some time come.
+  DBG-5 (2026-12-31): the order of the windows is put back too, so `the topStack` isn't the Script Editor.
+DBG-15 (2026-12-31, after MetaCard's messages): when a script pauses, the first of the debugger's stacks that there is, or else the library, gets `traceBreak handler, line, object, behavior`, and `traceDone` when that script has ended.
 DBG-12 (2026-12-31, from OpenXTalk's Dictionary): `the executionContexts` is the handlers running, one a line, the newest last: the object's long id, the handler, the line, and a behavior's long id when it is in one. The library's and code run by `do` are left out.
+DBG-13, DBG-14 (2026-12-31, as MetaCard's scripts use them): `debugDo`, `the debugContext`, `the breakpoints`, `the traceReturn` (also "into", "over", "out", our own), `the traceAbort`, and `the traceStack` work the debugger; they do nothing while it is off.
   Such a script isn't paused for the browser unless it has read `the interrupt` (maintainer, 2026-12-26).
 IDL-2: `the idleRate` is 200 at first and at least 1; `the idleTicks` is the same in sixtieths of a second (12 at first), and setting either sets both.
 

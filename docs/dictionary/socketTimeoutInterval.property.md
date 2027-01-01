@@ -22,7 +22,7 @@ the socketTimeoutInterval
 
 ## Description
 
-The default is 10000, ten seconds. A read that waits longer is an error, and `socketTimeout` is sent.
+It is also how long a web address may take to answer at all ([`url`](url.keyword.md)). The default is 10000, ten seconds. A read that waits longer is an error, and `socketTimeout` is sent.
 
 ## Examples
 

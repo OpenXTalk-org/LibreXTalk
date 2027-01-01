@@ -101,6 +101,8 @@ export class Screen {
    * @param {boolean} [options.allInOwnWindows] the same, but only where the
    *   app makes the windows itself and sets their kinds (STA-17, macOS), so
    *   the engine's own window can be hidden: the player's choice
+   * @param {() => string[]} [options.debuggerStacks] for an IDE: its own
+   *   stacks' names. Scripts then pause at breakpoints (DBG-2)
    * @param {boolean} [options.developing] the development page: its menus
    *   stay the system's (STA-18), and its own window, the Console, stays
    *   usable behind a modal window
@@ -117,6 +119,7 @@ export class Screen {
     allInSystemWindows = false,
     allInOwnWindows = false,
     developing = false,
+    debuggerStacks = null,
   }) {
     this.view = view;
     this.menubar = menubar;
@@ -164,6 +167,7 @@ export class Screen {
     // The stacks whose windows have been shown since they opened (WIN-41).
     this.shownWindows = new Set();
     this.developing = developing;
+    this.debuggerStacks = debuggerStacks;
     this.allInSystemWindows = allInSystemWindows || (allInOwnWindows && !!this.native?.windows);
     // The page's numbers for its system windows, which the app knows them
     // by (STA-17).
@@ -295,10 +299,12 @@ export class Screen {
     engine.onStop = (why) => this.onEngineStop(why);
     // PIC-1
     if (this.pictures) engine.addPictures(this.pictures);
+    if (this.debuggerStacks) engine.setDebugging(this.debuggerStacks());
     forgetScrolls();
     this.shownWindows = new Set();
     // The last engine's pictures go once the page no longer shows them.
     this.host?.pictureUrls?.close();
+    this.host?.stopLoads();
     this.host = new BrowserHost(engine, this.ui, this.library);
     this.host.pictureUrls = new PictureUrls(engine, () => this.#documents());
     this.host.browserParts = runInBrowserPart;
@@ -306,6 +312,8 @@ export class Screen {
     this.host.snapshot = (what) => snapshotPart(this.#measuringBox(), what);
     this.host.print = (job) => (job.pdf ? printPdf(this.#measuringBox(), job) : this.#print(job));
     this.host.native = this.native;
+    // URL-17: news of a load may have a message to send.
+    this.host.onNews = () => this.enqueue(() => this.host.tick());
     this.host.onFlush = (kind) => this.#flush(kind);
     this.host.onSleep = () => this.show({ waiting: true });
     // `popup button` (MNU-30), over the stacks wherever they are drawn.
@@ -348,7 +356,11 @@ export class Screen {
     // here, rather than each giving the same error.
     this.queue = this.queue
       .then(() => (this.host?.engine.stopped ? undefined : job()))
-      .catch((e) => this.onError(e))
+      .catch((e) => {
+        this.onError(e);
+        // DBG-15: the debugger hears that the script has ended.
+        if (this.debuggerStacks) return this.host.tick().catch((e) => this.onError(e));
+      })
       .finally(() => this.#afterRun());
     return this.queue;
   }

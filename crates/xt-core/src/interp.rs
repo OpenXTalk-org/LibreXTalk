@@ -15,6 +15,7 @@ mod picture;
 mod print;
 
 mod debugger;
+mod internet;
 pub use debugger::{DebugPlace, DebugScope, DebugStep, DebugVariable};
 
 use crate::foreign::{ForeignCall, ForeignFn};
@@ -49,6 +50,7 @@ use crate::shell;
 use crate::theme::Look;
 use crate::topics;
 use crate::value::{Array, Bytes, Kind, Mark, Value};
+use crate::web::{is_web_scheme, WebNews, WebReply, WebRequest};
 pub use edit::EditEvent;
 pub use paint::PreviewFrame;
 
@@ -597,6 +599,22 @@ pub trait Host {
     /// engine sends them when nothing else runs, like messages sent `in`
     /// some time. The default has none.
     fn poll_events(&mut self) -> Vec<HostEvent> {
+        Vec::new()
+    }
+
+    /// Start a request in the background (URL-17). What becomes of it comes
+    /// from `poll_web`, or is given to [`Interpreter::web_news`] by a host
+    /// that is told of it itself, as a page is; both with this number.
+    fn web_start(&mut self, _id: u64, _request: &WebRequest) -> Result<(), XtError> {
+        Err(XtError::new(
+            "this program can't load web addresses in the background",
+        ))
+    }
+
+    /// Stop it: nobody wants what it gives any more.
+    fn web_stop(&mut self, _id: u64) {}
+
+    fn poll_web(&mut self) -> Vec<(u64, WebNews)> {
         Vec::new()
     }
 
@@ -1222,6 +1240,10 @@ enum Waiting {
     Text {
         grants: bool,
     },
+    /// A web address (URL-12): whether the script wants what it gave.
+    Web {
+        wants_value: bool,
+    },
     /// Reading a url: `binary` for binfile: (URL-1).
     ReadUrl {
         binary: bool,
@@ -1359,7 +1381,9 @@ impl Waiting {
             Waiting::PlayFile { .. } => "the sound file (HostReply::Read)",
             Waiting::UsingFile { .. } => "the part file (HostReply::Read)",
             Waiting::JavaScript => "the script's value (HostReply::Script)",
-            Waiting::Foreign { .. } => "what the call gave (HostReply::Foreign)",
+            Waiting::Foreign { .. } | Waiting::Web { .. } => {
+                "what the call gave (HostReply::Foreign)"
+            }
             Waiting::Shell | Waiting::DoShell => {
                 "the command's status and output (HostReply::Script)"
             }
@@ -1404,6 +1428,7 @@ impl Waiting {
                 | (Waiting::JavaScript, HostReply::Script(_))
                 | (Waiting::Shell, HostReply::Script(_))
                 | (Waiting::Foreign { .. }, HostReply::Foreign(_))
+                | (Waiting::Web { .. }, HostReply::Foreign(_))
                 | (Waiting::DoShell, HostReply::Script(_))
                 | (Waiting::Save { .. }, HostReply::Saved(_))
                 | (Waiting::Open { .. }, HostReply::Opened(_))
@@ -1508,6 +1533,9 @@ struct Frame {
     /// For code run by `do` or `value`: it borrowed the variables of the
     /// frame below, and gives them back when it ends (DO-1, DO-2).
     borrows: bool,
+    /// Which running handler lent them: the one just below for `do`, a
+    /// paused one further down for `debugDo` (DBG-13).
+    lender: usize,
     /// `the numberFormat` for this handler: it starts at the default in
     /// every handler and lasts until the handler ends (NUM-1).
     number_format: NumberFormat,
@@ -1633,6 +1661,7 @@ impl Frame {
             result_before: None,
             saves_state: None,
             borrows: false,
+            lender: 0,
             number_format: NumberFormat::default(),
             text_rules: TextRules::default(),
             delims: chunk::Delims::default(),
@@ -1733,6 +1762,9 @@ pub struct Interpreter {
     /// Breakpoints and the paused script; `None` while debugging is off
     /// (DBG-2). Boxed, as it is large and nearly always absent.
     debug: Option<Box<debugger::Debugger>>,
+    debug_wait: Option<Duration>,
+    /// What `load url` is loading and has loaded (URL-17).
+    internet: internet::Internet,
     /// INT-3: they asked, and it may not (`the interrupt`), until every
     /// handler has finished.
     interrupted: bool,
@@ -2028,6 +2060,8 @@ impl Interpreter {
             turn_used: 0,
             stop_asked: false,
             debug: None,
+            debug_wait: None,
+            internet: Default::default(),
             interrupted: false,
             asks_interrupt: false,
             allow_interrupts: true,
@@ -2116,6 +2150,11 @@ impl Interpreter {
     /// Parse and compile source text. Handler definitions are remembered.
     /// Loose statements are queued to run on the next call to `run`.
     pub fn load(&mut self, src: &str) -> Result<(), XtError> {
+        if self.is_paused() {
+            return Err(XtError::new(
+                "A script is paused: use debugDo in the Message Box, or Continue in the Debugger",
+            ));
+        }
         if !self.frames.is_empty() {
             return Err(XtError::new("A script is still running"));
         }
@@ -2361,9 +2400,10 @@ impl Interpreter {
                 self.tell_environment(host);
             }
             // DBG-2: one test for each instruction while debugging is off.
-            if self.debug.is_some() {
-                if let Some(status) = self.debug_turn() {
-                    return Ok(status);
+            if self.debug.is_some() && self.debug_turn()?.is_some() && self.is_paused() {
+                match self.paused_turn(host)? {
+                    Some(status) => return Ok(status),
+                    None => continue,
                 }
             }
             let (op, line) = match self.frames.last() {
@@ -2398,21 +2438,7 @@ impl Interpreter {
                     // CUR-1: with no handler running, the cursor is what
                     // the pointer is over again, unless it is locked.
                     self.free_cursor();
-                    // Events the host has for us (SCK-2) are due at once.
-                    for event in host.poll_events() {
-                        if let Ok(target) = self.world.lookup_ref(&event.target) {
-                            let id = self.next_timer;
-                            self.next_timer += 1;
-                            self.timers.push(Timer {
-                                id,
-                                due: Duration::ZERO,
-                                target,
-                                message: event.message,
-                                args: event.args,
-                                text: None,
-                            });
-                        }
-                    }
+                    self.take_host_events(host);
                     // Then any message sent `in` some time that is due.
                     if let Some(i) = self.earliest_timer() {
                         let now = host.now();
@@ -3240,6 +3266,11 @@ impl Interpreter {
                         .unwrap_or_else(|| "10000".to_string());
                     self.push(v);
                 }
+                // Sent with each web request (URL-14).
+                "httpheaders" => {
+                    let v = self.hints.get("httpheaders").cloned();
+                    self.push(v.unwrap_or_default());
+                }
                 "cursor" | "lockcursor" => {
                     let v = self.hints.get(name.as_str()).cloned().unwrap_or_else(|| {
                         if name == "cursor" {
@@ -3290,6 +3321,10 @@ impl Interpreter {
                 }
                 "clipboarddata" | "fullclipboarddata" => {
                     let v = Value::from(self.clipboard_data.clone());
+                    self.push(v);
+                }
+                "breakpoints" | "debugcontext" | "tracestack" | "tracereturn" | "traceabort" => {
+                    let v = self.debug_property(name.as_str());
                     self.push(v);
                 }
                 "executioncontexts" => {
@@ -3751,6 +3786,11 @@ impl Interpreter {
                             a
                         }
                     };
+                } else if matches!(
+                    name.as_str(),
+                    "breakpoints" | "debugcontext" | "tracestack" | "tracereturn" | "traceabort"
+                ) {
+                    self.set_debug_property(&name, value.text())?;
                 } else if name == "sockettimeoutinterval" {
                     let ms = value.text().trim();
                     if ms.parse::<f64>().map_or(true, |n| n < 0.0) {
@@ -3759,6 +3799,8 @@ impl Interpreter {
                         )));
                     }
                     self.hints.insert(name.clone(), ms.to_string());
+                } else if name == "httpheaders" {
+                    self.hints.insert(name.clone(), value.text().to_string());
                 } else if name == "cursor" || name == "lockcursor" {
                     // CUR-2: each time, the ball turns a little.
                     if name == "cursor" && value.text().trim().eq_ignore_ascii_case("busy") {
@@ -4800,6 +4842,31 @@ impl Interpreter {
                     }
                 }
             }
+            Op::PostUrl => {
+                let url = self.pop()?;
+                let data = self.pop_value()?.bytes().into_owned();
+                let (scheme, path) = url_parts(&url)?;
+                if !is_web_scheme(scheme) {
+                    return Err(XtError::new(format!(
+                        "post sends to a web address, and \"{url}\" isn't one"
+                    )));
+                }
+                self.require_url(scheme, path, host)?;
+                return self.web_request("POST", url, data, true, host);
+            }
+            Op::DeleteUrl => {
+                let url = self.pop()?;
+                let url = self.resolve_url(&url, host)?;
+                let (scheme, path) = url_parts(&url)?;
+                self.require_url(scheme, path, host)?;
+                if is_web_scheme(scheme) {
+                    return self.web_request("DELETE", url, Vec::new(), false, host);
+                }
+                match host.delete_path(path, false) {
+                    Pending::Ready(done) => self.path_deleted(done, host),
+                    Pending::Later => return Ok(self.wait_for(Waiting::DeletePath)),
+                }
+            }
             Op::DeletePath { folder } => {
                 let path = self.pop()?;
                 let path = self.resolve_path(&path, host);
@@ -4873,6 +4940,16 @@ impl Interpreter {
                 let url = self.resolve_url(&url, host)?;
                 let (scheme, path) = url_parts(&url)?;
                 self.require_url(scheme, path, host)?;
+                if is_web_scheme(scheme) {
+                    // URL-17: here already, by `load url`.
+                    self.take_web_news(host);
+                    if let Some(body) = self.cached_url(&url) {
+                        self.result = Value::default();
+                        self.push(whole_url_value(body, true));
+                        return Ok(Flow::Continue);
+                    }
+                    return self.web_request("GET", url, Vec::new(), true, host);
+                }
                 let binary = scheme != "file";
                 let file = is_file_scheme(scheme);
                 match host.read_url(&url) {
@@ -4885,10 +4962,16 @@ impl Interpreter {
                 let url = self.resolve_url(&url, host)?;
                 let value = self.pop_value()?;
                 let (scheme, path) = url_parts(&url)?;
-                if scheme == "http" || scheme == "https" {
-                    return Err(XtError::new("Writing to a web address is not built yet"));
-                }
                 self.require_url(scheme, path, host)?;
+                if is_web_scheme(scheme) {
+                    if append {
+                        return Err(XtError::new(
+                            "Only put ... into works with a web address, not after",
+                        ));
+                    }
+                    let data = value.bytes().into_owned();
+                    return self.web_request("PUT", url, data, false, host);
+                }
                 // file: is text, written as UTF-8; binfile: is bytes.
                 let bytes = if scheme == "file" && !value.is_data() {
                     value.text().as_bytes().to_vec()
@@ -6448,20 +6531,14 @@ impl Interpreter {
                 // The message's id, for `cancel` (TMR-3).
                 self.result = Value::from(id.to_string());
             }
+            Op::DebugDo => {
+                let text = self.pop()?;
+                let handler = self.do_handler(&text)?;
+                self.debug_do(handler)?;
+            }
             Op::DoScript => {
                 let text = self.pop()?;
-                let script = parse_script_with(&text, &self.part_names()).map_err(|e| {
-                    XtError::new(format!(
-                        "The script given to do has an error: {}",
-                        e.message
-                    ))
-                })?;
-                if !script.handlers.is_empty() || !script.parts.is_empty() {
-                    return Err(XtError::new(
-                        "do can run statements, but can't define handlers",
-                    ));
-                }
-                let handler = compile_handler("<do>", &[], &script.main);
+                let handler = self.do_handler(&text)?;
                 self.push_borrowing_frame(handler, false)?;
             }
             Op::SelectObjects(count) => {
@@ -7179,16 +7256,41 @@ impl Interpreter {
         Ok(Flow::Continue)
     }
 
+    /// What the host has for us (SCK-2, URL-17), as messages due at once.
+    fn take_host_events(&mut self, host: &mut dyn Host) {
+        self.take_web_news(host);
+        for event in host.poll_events() {
+            if let Ok(target) = self.world.lookup_ref(&event.target) {
+                let id = self.next_timer;
+                self.next_timer += 1;
+                self.timers.push(Timer {
+                    id,
+                    due: Duration::ZERO,
+                    target,
+                    message: event.message,
+                    args: event.args,
+                    text: None,
+                });
+            }
+        }
+    }
+
     /// In `wait ... with messages` (CTL-14): send the earliest message sent
     /// `in` some time, if it is due, on top of the waiting handler, and
     /// answer `None`; else how long until one is due (a long time if none).
     fn timer_while_waiting(&mut self, host: &mut dyn Host) -> Result<Option<Duration>, XtError> {
+        self.take_host_events(host);
+        // The host still expects some: look again soon, as when idle.
+        let longest = match host.expects_events() {
+            true => Duration::from_millis(20),
+            false => Duration::from_secs(3600),
+        };
         let Some(i) = self.earliest_timer() else {
-            return Ok(Some(Duration::from_secs(3600)));
+            return Ok(Some(longest));
         };
         let now = host.now();
         if self.timers[i].due > now {
-            return Ok(Some(self.timers[i].due - now));
+            return Ok(Some(longest.min(self.timers[i].due - now)));
         }
         let timer = self.timers.remove(i);
         if self.world.get(timer.target).is_some() {
@@ -7507,6 +7609,10 @@ impl Interpreter {
                         self.result = value;
                     }
                     return Ok(());
+                }
+                // The Internet library's words (URL-17 to URL-20).
+                if internet::has(name, wants_value) {
+                    return self.internet_call(name, &args, wants_value, host);
                 }
                 // A library outside the engine (FGN-1).
                 if let Some((library, function)) = self.foreign.get(&name.to_lowercase()) {
@@ -10249,6 +10355,9 @@ impl Interpreter {
                 self.frame_mut().pc -= 1;
             }
             (Waiting::Shell, HostReply::Script(done)) => self.finish_shell(done),
+            (Waiting::Web { wants_value }, HostReply::Foreign(done)) => {
+                self.web_answered(done, wants_value);
+            }
             (Waiting::Foreign { wants_value }, HostReply::Foreign(done)) => {
                 self.finish_foreign(done, wants_value)?;
             }
@@ -11475,6 +11584,9 @@ impl Interpreter {
         end: usize,
     ) -> Result<(), XtError> {
         let field = self.world.lookup_ref(reference)?;
+        if self.debug_holds_back(field) {
+            return Ok(());
+        }
         self.require_field(field)?;
         let len = self.world.get_prop(field, "text")?.chars().count();
         self.selection = Some((field, start.min(len), end.min(len).max(start.min(len))));
@@ -11545,6 +11657,9 @@ impl Interpreter {
         toggle: bool,
     ) -> Result<bool, XtError> {
         let field = self.world.lookup_ref(reference)?;
+        if self.debug_holds_back(field) {
+            return Ok(true);
+        }
         let chose = self.choose_list_lines(field, line, extend, toggle)?;
         if chose {
             self.send_event(reference, "selectionChanged")?;
@@ -11619,6 +11734,9 @@ impl Interpreter {
         text: Option<&str>,
     ) -> Result<bool, XtError> {
         let field = self.world.lookup_ref(reference)?;
+        if self.debug_holds_back(field) {
+            return Ok(false);
+        }
         let prop = |p: &str| self.world.get_prop(field, p).unwrap_or_default();
         if !prop("style").eq_ignore_ascii_case("table")
             || prop("locktext") == "true"
@@ -11818,6 +11936,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let card = self.current_card_or_err()?;
+        if self.debug_holds_back(card) {
+            return Ok(());
+        }
         self.send_message(card, "systemAppearanceChanged", true)
     }
 
@@ -11833,6 +11954,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
+        if self.debug_holds_back(stack) {
+            return Ok(());
+        }
         if !self.world.open.contains(&stack) {
             return Ok(());
         }
@@ -11847,7 +11971,7 @@ impl Interpreter {
         self.world.show(card);
         // Frames run last-pushed first: suspend the old stack, then resume.
         self.send_message(stack, "resumeStack", true)?;
-        if let Some(old) = old {
+        if let Some(old) = old.filter(|old| !self.debug_holds_back(*old)) {
             self.send_message(old, "suspendStack", true)?;
         }
         Ok(())
@@ -11883,6 +12007,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let button = self.world.lookup_ref(reference)?;
+        if self.debug_holds_back(button) {
+            return Ok(());
+        }
         if self.world.get(button).map(|o| o.kind) != Some(ObjKind::Button) {
             return Err(XtError::new(format!("{reference} is not a menu button")));
         }
@@ -12575,6 +12702,61 @@ impl Interpreter {
 
     /// A url write finished (URL-2, URL-10): as a read, a `file:` url that
     /// can't be written leaves "can't open file" in the result.
+    /// One request to a web address (URL-12), by the library `web` outside
+    /// the engine. The caller has checked that the script may.
+    fn web_request(
+        &mut self,
+        method: &str,
+        url: String,
+        data: Vec<u8>,
+        wants_value: bool,
+        host: &mut dyn Host,
+    ) -> Result<Flow, XtError> {
+        let hint = |name| self.hints.get(name).cloned().unwrap_or_default();
+        let request = WebRequest {
+            method: method.to_string(),
+            url,
+            headers: hint("httpheaders"),
+            data,
+            timeout: hint("sockettimeoutinterval").parse().unwrap_or(10_000),
+            file: String::new(),
+        };
+        self.note_web_headers(Some(&request.headers), None);
+        let call = ForeignCall {
+            library: crate::web::LIBRARY,
+            name: crate::web::REQUEST,
+            args: request.to_args(),
+        };
+        match host.call_foreign(&call) {
+            Pending::Ready(done) => {
+                self.web_answered(done, wants_value);
+                Ok(Flow::Continue)
+            }
+            Pending::Later => Ok(self.wait_for(Waiting::Web { wants_value })),
+        }
+    }
+
+    /// URL-13: as in OpenXTalk, a web address that fails isn't an error: it
+    /// gives empty, and the result says why, starting with "error".
+    fn web_answered(&mut self, done: Result<Value, XtError>, wants_value: bool) {
+        let reply = done.and_then(|value| WebReply::from_value(&value));
+        if let Ok(reply) = &reply {
+            self.note_web_headers(None, Some(&reply.headers));
+        }
+        let (problem, body) = match reply {
+            Ok(reply) if reply.problem.is_empty() => (String::new(), reply.body),
+            Ok(reply) => (reply.problem, Vec::new()),
+            Err(e) => (e.message, Vec::new()),
+        };
+        self.result = match problem.as_str() {
+            "" => Value::default(),
+            problem => Value::from(format!("error {problem}")),
+        };
+        if wants_value {
+            self.push(whole_url_value(body, true));
+        }
+    }
+
     fn url_written(
         &mut self,
         done: Result<(), XtError>,
@@ -13039,6 +13221,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
+        if self.debug_holds_back(stack) {
+            return Ok(());
+        }
         if self
             .find_handler(stack, "closeStackRequest", None)
             .is_none()
@@ -13059,6 +13244,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
+        if self.debug_holds_back(stack) {
+            return Ok(());
+        }
         let old = self.stack_size(stack)?;
         // WIN-51: the screen changed, or has a menubar's room less.
         if self.world.is_fullscreen(stack) {
@@ -13151,6 +13339,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
+        if self.debug_holds_back(stack) {
+            return Ok(());
+        }
         let old = self.stack_size(stack)?;
         self.world.set_prop(stack, "fullscreen", "false")?;
         self.stack_resized(stack, old)
@@ -13176,6 +13367,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
+        if self.debug_holds_back(stack) {
+            return Ok(());
+        }
         if self.world.is_iconic(stack) == iconic {
             return Ok(());
         }
@@ -13195,6 +13389,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
+        if self.debug_holds_back(stack) {
+            return Ok(());
+        }
         self.world.set_prop(stack, "rect", rect)?;
         self.send_message(stack, "moveStack", true)
     }
@@ -13289,6 +13486,9 @@ impl Interpreter {
         value: impl Into<Value>,
     ) -> Result<(), XtError> {
         let id = self.world.lookup_ref(reference)?;
+        if self.debug_holds_back(id) {
+            return Ok(());
+        }
         let value = value.into();
         if name.eq_ignore_ascii_case("script") {
             return self.set_script_value(id, &value);
@@ -14412,20 +14612,48 @@ impl Interpreter {
         Ok(())
     }
 
+    /// The statements given to `do` or `debugDo`, ready to run.
+    fn do_handler(&self, text: &str) -> Result<Handler, XtError> {
+        let script = parse_script_with(text, &self.part_names()).map_err(|e| {
+            XtError::new(format!(
+                "The script given to do has an error: {}",
+                e.message
+            ))
+        })?;
+        if !script.handlers.is_empty() || !script.parts.is_empty() {
+            return Err(XtError::new(
+                "do can run statements, but can't define handlers",
+            ));
+        }
+        Ok(compile_handler("<do>", &[], &script.main))
+    }
+
     /// Run code from `do` or `value` as a frame that borrows the current
     /// frame's variables, `me`, `the target`, and parameters (DO-1, DO-2).
     fn push_borrowing_frame(&mut self, handler: Handler, wants_value: bool) -> Result<(), XtError> {
+        let lender = self.frames.len().saturating_sub(1);
+        self.push_frame_borrowing_from(lender, handler, wants_value)
+    }
+
+    fn push_frame_borrowing_from(
+        &mut self,
+        lender: usize,
+        handler: Handler,
+        wants_value: bool,
+    ) -> Result<(), XtError> {
         if self.frames.len() >= MAX_DEPTH {
             return Err(XtError::new(
                 "Too many nested handler calls. Is do calling itself forever?",
             ));
         }
-        let caller = self.frame_mut();
+        let caller = &mut self.frames[lender];
         let locals = std::mem::take(&mut caller.locals);
         let globals = std::mem::take(&mut caller.globals);
         let (me, target, args) = (caller.me, caller.target, caller.args.clone());
         let part = caller.part.clone();
         let script_of = caller.script_of;
+        let (number_format, text_rules) = (caller.number_format.clone(), caller.text_rules);
+        let delims = caller.delims.clone();
         let mut frame = Frame::new(Rc::new(handler), false, wants_value, locals);
         frame.globals = globals;
         frame.me = me;
@@ -14434,9 +14662,10 @@ impl Interpreter {
         frame.target = target;
         frame.args = args;
         frame.borrows = true;
-        frame.number_format = self.frame_mut().number_format.clone();
-        frame.text_rules = self.frame_mut().text_rules;
-        frame.delims = self.delims().clone();
+        frame.lender = lender;
+        frame.number_format = number_format;
+        frame.text_rules = text_rules;
+        frame.delims = delims;
         self.frames.push(frame);
         Ok(())
     }
@@ -14528,7 +14757,7 @@ impl Interpreter {
             }
         }
         if frame.borrows {
-            if let Some(below) = self.frames.last_mut() {
+            if let Some(below) = self.frames.get_mut(frame.lender) {
                 below.locals = std::mem::take(&mut frame.locals);
                 below.globals = std::mem::take(&mut frame.globals);
                 below.number_format = frame.number_format.clone();
@@ -15257,7 +15486,7 @@ impl Interpreter {
                 return Ok(None);
             }
             let urls = match url_parts(link) {
-                Ok(("http" | "https", _)) => vec![link.to_string()],
+                Ok((scheme, _)) if is_web_scheme(scheme) => vec![link.to_string()],
                 // A file url, or a plain path, which is no url.
                 other => {
                     let path = other.map_or(link, |(_, path)| path);
@@ -15345,7 +15574,7 @@ impl Interpreter {
         while let Some(url) = urls.next() {
             let (scheme, path) = url_parts(&url)?;
             match scheme {
-                "http" | "https" => self.require_url(scheme, &url, host)?,
+                scheme if is_web_scheme(scheme) => self.require_url(scheme, &url, host)?,
                 _ => self.require_url("file", path, host)?,
             }
             match host.read_url(&url) {
@@ -15513,7 +15742,7 @@ impl Interpreter {
     /// web addresses as they are.
     fn resolve_url(&mut self, url: &str, host: &mut dyn Host) -> Result<String, XtError> {
         let (scheme, path) = url_parts(url)?;
-        if scheme == "http" || scheme == "https" {
+        if is_web_scheme(scheme) {
             return Ok(url.to_string());
         }
         let (scheme, path) = (scheme.to_string(), path.to_string());
@@ -15766,7 +15995,7 @@ impl Interpreter {
     }
 
     fn require_url(&self, scheme: &str, path: &str, host: &mut dyn Host) -> Result<(), XtError> {
-        if scheme != "http" && scheme != "https" {
+        if !is_web_scheme(scheme) {
             // S-2 (audit 2026-12-13), URL-7: compare the paths with `.` and `..`
             // worked out, or `chosen/../secret.txt` walks out of a folder
             // the person chose. A path that still climbs above its start
@@ -15861,7 +16090,11 @@ impl Interpreter {
 
     /// The timer due first, if any.
     fn earliest_timer(&self) -> Option<usize> {
-        (0..self.timers.len()).min_by_key(|&i| (self.timers[i].due, self.timers[i].id))
+        // DBG-4: while a script is paused, only the debugger's stacks' own.
+        let due = |i: &usize| !self.debug_holds_back(self.timers[*i].target);
+        (0..self.timers.len())
+            .filter(due)
+            .min_by_key(|&i| (self.timers[i].due, self.timers[i].id))
     }
 
     /// `the pendingMessages` (TMR-4): one line per message not yet sent,
@@ -16128,7 +16361,10 @@ impl Interpreter {
             (None, _) => {
                 // Code from `do` belongs to the handler that ran it. The
                 // loose statements themselves have these as their own.
-                let handler = self.frames.iter().rev().find(|f| !f.borrows)?;
+                let mut handler = self.frames.last()?;
+                while handler.borrows {
+                    handler = self.frames.get(handler.lender)?;
+                }
                 let shared =
                     self.loose_locals.contains(key) && !handler.is_main && !handler.handler.trusted;
                 shared.then_some(ScriptLocal::Loose)
@@ -16197,11 +16433,20 @@ impl Interpreter {
     /// their own, or that of a `do` which has borrowed them (DO-1).
     fn loose_frame(&self) -> Option<usize> {
         let main = self.frames.iter().position(|f| f.is_main)?;
-        let borrowed = self.frames[main + 1..]
-            .iter()
-            .take_while(|f| f.borrows)
-            .count();
-        Some(main + borrowed)
+        Some(self.holder_of(main))
+    }
+
+    /// The frame that has a handler's variables now: code it runs with `do`
+    /// borrows them (DO-1), and so does `debugDo` (DBG-13), which can lend
+    /// them again.
+    fn holder_of(&self, level: usize) -> usize {
+        let mut holder = level;
+        for (i, frame) in self.frames.iter().enumerate().skip(level + 1) {
+            if frame.borrows && frame.lender == holder {
+                holder = i;
+            }
+        }
+        holder
     }
 
     /// Constants first, then variables. A name that is neither evaluates to
@@ -16267,14 +16512,28 @@ impl Interpreter {
     /// its own, the script locals it sees, and the globals it declared, each
     /// a line's text by commas. Our lists are in alphabetical order.
     fn variable_names(&self) -> [String; 4] {
-        let Some(frame) = self.frames.last() else {
+        // In `do` and `debugDo`, of the handler whose variables they use.
+        let Some(newest) = self.frames.len().checked_sub(1) else {
             return Default::default();
         };
-        let handler = &frame.handler;
+        let frame = &self.frames[newest];
+        let mut writer = newest;
+        while self.frames[writer].borrows {
+            writer = self.frames[writer].lender;
+        }
+        let handler = &self.frames[writer].handler;
         // Variables are kept in lowercase; the code has them as written.
         let mut written: HashMap<String, String> = HashMap::new();
         for op in &handler.code {
-            if let Op::Load(n) | Op::Store(n) | Op::Local(n) | Op::Global(n) = op {
+            if let Op::Load(n)
+            | Op::Store(n)
+            | Op::StoreBefore(n)
+            | Op::StoreAfter(n)
+            | Op::Local(n)
+            | Op::Global(n)
+            | Op::PutChunk { name: n, .. }
+            | Op::StoreElement { name: n, .. } = op
+            {
                 written.entry(n.to_lowercase()).or_insert_with(|| n.clone());
             }
         }
@@ -17355,13 +17614,13 @@ fn same_file(a: &str, b: &str) -> bool {
 /// kind is an error.
 pub fn url_parts(url: &str) -> Result<(&'static str, &str), XtError> {
     let trimmed = url.trim();
-    for scheme in ["binfile", "file", "https", "http"] {
+    for scheme in ["binfile", "file", "https", "http", "ftps", "ftp"] {
         if let Some(rest) = trimmed
             .get(..scheme.len() + 1)
             .filter(|p| p.eq_ignore_ascii_case(&format!("{scheme}:")))
             .map(|_| &trimmed[scheme.len() + 1..])
         {
-            let path = if scheme.starts_with("http") {
+            let path = if is_web_scheme(scheme) {
                 rest
             } else {
                 rest.strip_prefix("//").unwrap_or(rest)
@@ -17370,7 +17629,7 @@ pub fn url_parts(url: &str) -> Result<(&'static str, &str), XtError> {
         }
     }
     Err(XtError::new(format!(
-        "\"{url}\" isn't a url this engine knows: use file:, binfile:, http:, or https:"
+        "\"{url}\" isn't a url this engine knows: use file:, binfile:, http:, https:, or ftp:"
     )))
 }
 

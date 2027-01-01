@@ -26,6 +26,7 @@ export const MODULES = [
   "web/picture-urls.mjs",
   "web/timer.mjs",
   "web/speech.mjs",
+  "web/fetch.mjs",
   "web/database.mjs",
   "web/music.mjs",
   "web/host.mjs",

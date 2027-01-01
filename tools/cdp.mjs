@@ -188,6 +188,9 @@ export class Browser {
     // Ended by a signal it has no exit code: waiting for the exit then, which
     // has come already, hung a run whose tests had all passed.
     await new Promise((r) => (this.proc.exitCode !== null || this.proc.signalCode !== null ? r() : this.proc.on("exit", r)));
+    // Chrome's crash handler and its updater have this pipe too, and can
+    // outlive it: while it is open, Node waits for them and never ends.
+    this.proc.stderr.destroy();
     rmSync(this.profile, { recursive: true, force: true });
   }
 }

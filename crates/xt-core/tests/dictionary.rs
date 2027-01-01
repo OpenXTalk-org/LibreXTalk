@@ -474,7 +474,7 @@ fn run_examples(entries: Vec<Entry>, ran: &mut usize, failures: &mut Vec<String>
 #[test]
 #[cfg(not(target_family = "wasm"))] // the native run is enough
 fn every_example_shows_the_same_a_line_at_a_time() {
-    let setup = "create stack \"Meddler\"\nset the script of this stack to \"on meddle\" & return & \"get random(9)\" & return & \"set the itemDelimiter to tab\" & return & \"lock screen\" & return & \"lock messages\" & return & \"set the cursor to watch\" & return & \"return 99\" & return & \"end meddle\"\nclose stack \"Meddler\"\ngo stack 1\nget empty";
+    let setup = "create stack \"Meddler\"\nset the script of this stack to \"on meddle\" & return & \"get random(9)\" & return & \"set the itemDelimiter to tab\" & return & \"lock screen\" & return & \"lock messages\" & return & \"set the cursor to watch\" & return & \"return 99\" & return & \"end meddle\" & return & \"on traceBreak; end traceBreak\" & return & \"on traceDone; end traceDone\"\nclose stack \"Meddler\"\ngo stack 1\nget empty";
     // What differs from one run to the next by itself.
     let own_time = [
         "ticks",

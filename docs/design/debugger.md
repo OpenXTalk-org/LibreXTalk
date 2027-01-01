@@ -1,4 +1,4 @@
-# The debugger (DBG-2 to DBG-12)
+# The debugger (DBG-2 to DBG-17)
 
 Status: **approved by the maintainer, 2026-12-31**, with both proposals under "To decide".
 
@@ -17,7 +17,7 @@ It is for the IDE: in `xt`, in standalones, and in a web page made from a stack,
    - buttons: **Continue**, **Step Over**, **Step Into**, **Step Out**, and **Stop**.
 4. A double-click on a variable changes its value.
 
-Arrays open as a tree, as the arrayEditor shows them (TRV-1).
+Arrays open as a tree, as the arrayEditor shows them (TRV-1). (Not built: the palette says how many keys one has.)
 
 ## How a script pauses
 
@@ -38,7 +38,7 @@ So a pause must let the Debugger's scripts run while another script stands still
 
 - DBG-2 (built): Debugging is a switch of the interpreter, off at first. Only the IDE turns it on. While it is off, `breakpoint` does nothing and the run loop does one extra test for each instruction; that cost is measured before and after (2026-12-31: under 1% on a loop of 3 million turns, within the noise).
 - DBG-3 (built): With it on, a script pauses before the first instruction of a line that has a breakpoint, or at `breakpoint`. `breakpoint` must become an instruction; today it compiles to nothing.
-- DBG-4 (built for events to objects; what is done to windows comes with step 2): While a script is paused, only the IDE's own stacks get events. Clicks on the person's stacks do nothing, and their timers, `idle`, and socket messages wait. Otherwise other handlers could change what is being looked at.
+- DBG-4 (built): While a script is paused, only the IDE's own stacks get events. Clicks on the person's stacks do nothing, and their timers, `idle`, and socket messages wait. Otherwise other handlers could change what is being looked at.
 - DBG-5 (built): What the Debugger runs is put back afterwards: `it` and `the result`, `the target`, the delimiters, the locks, the default stack, and the cursor. While paused, the screen is drawn even when the script had locked it, and the cursor is the arrow.
 - DBG-6 (built; also not in `part` definitions, whose lines are of another text): The standard library and the IDE's own stacks are never paused, and stepping goes over them. Otherwise the Debugger could stop itself. A preference may allow the library later, for whoever works on it.
 
@@ -51,7 +51,7 @@ So a pause must let the Debugger's scripts run while another script stands still
 **Breakpoints**
 
 - DBG-10 (the engine's part built): A breakpoint belongs to an object and a line. The editor moves it as lines are added or taken away above it. One on an empty line or a comment stops at the next line that runs.
-- DBG-11: They are remembered by the IDE, not saved in the stack, so a stack given to someone else carries none.
+- DBG-11 (built, for the session): They are remembered by the IDE, not saved in the stack, so a stack given to someone else carries none.
 
 **Words for scripts**
 
@@ -60,8 +60,7 @@ So a pause must let the Debugger's scripts run while another script stands still
 ## Left out at first
 
 - Conditional breakpoints: `if x > 3 then breakpoint` already does it.
-- `debugDo` and the message box reading a paused handler's variables. It needs code that runs with the variables of a handler further down; `do` only borrows those just below it.
-- `traceReturn`, `traceDelay`, `traceStack`, and the other trace properties: OpenXTalk's Dictionary warns that they may change, and they are for writing debuggers.
+- `traceDelay`, `traceUntil`, `the watchedVariables`, and pausing when a variable changes.
 - Watching a variable for a change; HyperCard's Variable Watcher and Message Watcher. The palette's list of variables is a start on the first.
 - Going back a step.
 - A debugger in `xt`, in the terminal. The engine's part would serve it.
@@ -71,9 +70,9 @@ So a pause must let the Debugger's scripts run while another script stands still
 Each ends with its tests, the dictionary, and the spec.
 
 1. **Built, 2026-12-31** (`crates/xt-core/src/interp/debugger.rs`). **The engine pauses.** The switch, breakpoints, `breakpoint`, stepping, and reading and setting the variables of a paused handler, from Rust. Whole-script tests, no screen. `the executionContexts` too. This step is the one that shows whether the plan holds.
-2. **The page and the Mac app** keep the IDE working while a script is paused, and hold back the person's stacks.
-3. **The Debugger palette**: the handlers, the variables, and the buttons.
-4. **Dots in the Script Editor**, and the line marked where the script stopped.
+2. **Built, 2026-12-31. The page and the Mac app** keep the IDE working while a script is paused, and hold back the person's stacks.
+3. **Built, 2026-12-31 (DBG-16). The Debugger palette**: the handlers, the variables, and the buttons.
+4. **Built, 2026-12-31 (DBG-17). Dots in the Script Editor**, and the line marked where the script stopped.
 5. **Pause on an error.** When a script fails, the error says where, and a Debug button shows the variables as they were. The script can't go on from there, only Stop.
 
 Useful after step 3, as `breakpoint` can be typed into a script.
@@ -96,9 +95,19 @@ Read 2026-12-31 in MC IDE 4.1 (X11), none of it run or copied. The engine's side
 - Its error window has Script and Debug buttons, as step 5 proposes.
 - It has no Step Out, and its Step Over knows a handler by object and name only, so in one that calls itself it stops in the inner call. DBG-7 and DBG-8 do better.
 
-Its stacks can't run here as they are: libreXTalk lacks `debugDo`, `the debugContext`, `the breakpoints`, `the watchedVariables`, and the trace properties and messages.
+Its stacks can't run here as they are: libreXTalk lacks `the watchedVariables`, `the traceDelay`, and the trace messages (the other words are built since, DBG-13 and DBG-14).
 
-**Proposed for steps 2 and 3, not yet decided:** keep our own palette, but let it work the engine through these same words instead of new ones. They fit the engine's part as built, except `debugDo`, which is new work. MetaCard's windows could then be made to run later, and so could other people's debuggers. This would take `debugDo` and the trace properties off the list of what is left out.
+**Decided (maintainer, 2026-12-31):** our own palette, but it works the engine through these same words, not new ones, so that MetaCard's windows could be made to run later, and other people's debuggers too.
+
+- DBG-13 (built 2026-12-31): `debugDo` runs statements in a paused handler, with its variables, `me`, delimiters, and `the result`; `the debugContext` chooses which, by a line of `the executionContexts` or its number. A mistake in them ends only the debugger's own handler.
+- DBG-14 (built 2026-12-31): `the breakpoints`, `the traceReturn`, `the traceAbort`, and `the traceStack` work as MetaCard's scripts use them. Those have no word for a step over or out, which its scripts do by looking at each line; ours takes `set the traceReturn to "into"`, `"over"`, or `"out"`, so it needs no new word. They do nothing while debugging is off.
+- DBG-15 (built 2026-12-31): `traceBreak` and `traceDone` to the IDE. `traceError` comes with step 5.
+
+## Found while building steps 2 to 4
+
+- The Script Editor comes in front when a script stops, which would change `the topStack`; the order of the windows is put back before the script goes on.
+- With debugging on and no breakpoints, a loop runs about 1% slower; with one in another script, about 3%.
+- `add f(x) to x` has read x before it calls f, so changing x while paused in f has no effect on the sum.
 
 ## What is risky
 

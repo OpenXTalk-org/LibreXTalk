@@ -256,6 +256,7 @@ pub enum Op {
     },
     /// Pop xTalk text and run it in the current handler's variables (DO-1).
     DoScript,
+    DebugDo,
     /// Like `Send`, but later: also pops the delay (TMR-1).
     SendLater(WaitUnit),
     /// Pop a message id and cancel that timer (TMR-3).
@@ -313,6 +314,9 @@ pub enum Op {
     CreateFolder,
     /// SYS-2: the new path is on top, the old one below it.
     RenamePath,
+    /// URL-13: the data, then the address; gives what the site answered.
+    PostUrl,
+    DeleteUrl,
     DeletePath {
         folder: bool,
     },
@@ -1673,6 +1677,16 @@ impl Compiler {
                 self.expr(to);
                 self.emit(Op::RenamePath);
             }
+            StmtKind::PostUrl { data, url } => {
+                self.expr(data);
+                self.expr(url);
+                self.emit(Op::PostUrl);
+                self.emit(Op::Store("it".to_string()));
+            }
+            StmtKind::DeleteUrl(url) => {
+                self.expr(url);
+                self.emit(Op::DeleteUrl);
+            }
             StmtKind::DeletePath { path, folder } => {
                 self.expr(path);
                 self.emit(Op::DeletePath { folder: *folder });
@@ -1850,6 +1864,10 @@ impl Compiler {
                 self.emit(Op::DoJavaScript {
                     in_object: target.is_some(),
                 });
+            }
+            StmtKind::DebugDo(script) => {
+                self.expr(script);
+                self.emit(Op::DebugDo);
             }
             StmtKind::DoScript(script) => {
                 self.expr(script);

@@ -33,6 +33,7 @@
 import { databaseModuleBytes, databaseModuleText, databaseTextOf, PageDatabases } from "./database.mjs";
 import { bankModuleText, BankMusic, PageMusic } from "./music.mjs";
 import { PageSpeech } from "./speech.mjs";
+import { webLoad, webRequest } from "./fetch.mjs";
 import { after } from "./timer.mjs";
 import { acceptFor } from "./ui.mjs";
 
@@ -77,6 +78,33 @@ export class BrowserHost {
     this.startMusic = () => PageMusic.start();
     /** The same for music with a sound bank (SBK-2). */
     this.startBankMusic = async () => BankMusic.start(await databaseModuleBytes((await bankModuleText()).split("\n").pop()));
+  }
+
+  /** The loads going on (URL-17), by number: each can be stopped. */
+  #loads = new Map();
+
+  /** URL-17: load an address in the background, and tell the engine. */
+  async #load({ id, args }) {
+    const stop = new AbortController();
+    this.#loads.set(id, stop);
+    const tell = (news) => {
+      if (stop.signal.aborted || this.engine.stopped) return;
+      this.engine.webNews({ id, ...news });
+      this.onNews?.();
+    };
+    const reply = await webLoad(args, {
+      signal: stop.signal,
+      progress: (got, total) => tell({ got, total }),
+      native: this.native,
+      library: this.library,
+    });
+    this.#loads.delete(id);
+    tell({ reply });
+  }
+
+  /** Stop every load: this engine is done. */
+  stopLoads() {
+    for (const stop of this.#loads.values()) stop.abort();
   }
 
   /** Run a script to the end. Rejects with the script's error. */
@@ -325,6 +353,8 @@ export class BrowserHost {
         this.#stopMidi();
         return ui.play ? ui.play(sound, done) : done();
       },
+      load: (load) => this.#load(load),
+      stopLoad: (id) => this.#loads.get(id)?.abort(),
       stopSound: () => {
         ui.stopSound?.();
         this.#stopMidi();
@@ -374,6 +404,8 @@ export class BrowserHost {
         }
         // SBK-1, SBK-14: the app's system plays MIDI, or the page does.
         if (req.library === "music") return this.#music(req);
+        // URL-12: the app's curl, or the browser's fetch.
+        if (!this.native && req.library === "web") return webRequest(req.args);
         if (!this.native && req.library === "database") return this.#database(req.name, req.args);
         if (!this.native) throw new Error(`${req.name}: a web page has no ${req.library} library; the libreXTalk app and xt do`);
         return this.native.foreign(req.library, req.name, req.args);

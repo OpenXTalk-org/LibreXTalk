@@ -157,6 +157,8 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `lineInc`, `pageInc`, `thumbSize`, `showValue` | MC, LC, OXT | A scrollbar's steps, how much its thumb covers, and a scale's value in view | built | SCB-3 to SCB-5 |
 | `revert`, `clear`, `seek`, `compact`, `breakpoint` | MC, LC, OXT (`compact` HC) | Go back to the saved stack; delete what is selected; move in an open file; the last two have nothing to do here | built | RVT-1, SEL-20, STR-9, CMP-2, DBG-1 |
 | `the executionContexts` | LC, OXT 1.1 | The handlers running, with their lines | built | DBG-12 |
+| `debugDo`, `the breakpoints`, `the debugContext`, `the traceReturn`, `the traceAbort`, `the traceStack` | MetaCard; LC 1.0 (OXT Dictionary, read 2026-12-31, has `debugDo`, `traceReturn`, and `traceStack`) | For a debugger's own scripts | built | DBG-13, DBG-14 |
+| `traceBreak`, `traceDone` | MetaCard (IDE 4.1, X11; read for its design) | Messages telling a debugger that a script paused or ended | built; `trace` and `traceError` not yet | DBG-15 |
 | `sheet`, `drawer` | MC 2.x, LC, OXT | A stack as a modal dialog, and as a palette | built | WIN-48 |
 | `log`, `logMessage` | LC 9.5, OXT | Call the handler for notes, or none | built | LOG-1 |
 | `stackFiles` | MC, LC, OXT | The files of stacks a stack's scripts name | built | STF-1 |
@@ -302,6 +304,10 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `of of` | MC (its IDE), OXT (observed 2026-12-17) | Read as one `of` | built | CHK-19 |
 | `char x theBits` (no `of`) | OXT (observed 2026-12-23) | A chunk of the name after it | built | CHK-20 |
 | `ac`, `vc` | OXT (observed 2026-12-23) | Short for audioClip and videoClip | built (play, stop playing) | SND-7 |
+| `post ... to url`, `delete url`, `the httpHeaders` | LC 1.0 (OXT Dictionary, read 2026-12-31) | Send to a web address, delete there, headers for each request | built | URL-13, URL-14 |
+| `load url`, `unload url`, `the cachedURLs`, `the URLStatus` | LC 1.0 (OXT Dictionary, read 2026-12-31) | Fetch in the background and keep what came | built | URL-17, URL-18 |
+| `libURLDownloadToFile`, `libURLftpUpload`, `libURLftpUploadFile`, `libURLSetStatusCallback`, `libURLErrorData`, `libURLLastRHHeaders`, `libURLLastHTTPHeaders` (ours: without `lib`) | LC 1.1 to 2.0 (OXT Dictionary, read 2026-12-31) | The Internet library's own words | built | URL-18 to URL-20 |
+| The other `libURL` commands (`libURLSetFTPMode`, `libURLSetSSLVerification`, `libURLMultipartFormData`, ...) | LC 1.1 to 2.9 (OXT Dictionary) | Settings and tools of the Internet library | planned | |
 | `load extension`, `unload extension` | LiveCode 8 (OXT Dictionary, read 2026-12-22) | Load or unload an extension | built (script libraries, package folders and .xtpkg, extension folders and .lce; never .lcm) | PKG-16, PKG-17, PKG-18 |
 | `load package`, `unload package`, `the loadedPackages`, `packageInfo` | libreXTalk | The package manager's own words | built | PKG-11 |
 | `the effective filename` | LiveCode (OXT Dictionary) | A stack's file, or its main stack's | built | PKG-5 |

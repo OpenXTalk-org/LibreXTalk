@@ -427,6 +427,22 @@ export class XtEngine {
   }
 
   /**
+   * Turn debugging on (DBG-2), for an IDE: `stacks` are the names of its own
+   * stacks, which go on while a script is paused. None turns it off.
+   */
+  setDebugging(stacks) {
+    return this.#check(this.#call("xt_debugging", JSON.stringify({ stacks })), {});
+  }
+
+  /**
+   * What became of an address being loaded (URL-17): `{id, got, total}`, or
+   * `{id, reply}` when it is done. Call `tick` then, for the messages.
+   */
+  webNews(news) {
+    return this.#call("xt_web_news", JSON.stringify(news));
+  }
+
+  /**
    * The keys held down (KEY-4): `{shift, option, command, control,
    * capsLock}` as booleans and `keys`, an array of key codes.
    */
@@ -469,6 +485,12 @@ export class XtEngine {
       this.idleMs = answer.status === "idle" ? answer.ms : null;
       // Idle: the script is done; a timer is due later.
       if (answer.status === "idle") return "finished";
+      // Paused for the debugger (DBG-3): its windows' events carry it on,
+      // or a message due for one of them.
+      if (answer.status === "debugging") {
+        this.idleMs = answer.ms ?? null;
+        return "debugging";
+      }
       if (answer.status === "finished" || answer.status === "modal") return answer.status;
       if (answer.status === "sleeping") {
         const sleep = handlers.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -647,6 +669,9 @@ export class XtEngine {
     // What a script put on the clipboard (CPY-5), for the system's: each
     // kind's name and data (base64).
     if (answer.clipboard) handlers.writeClipboard?.(answer.clipboard);
+    // URL-17: addresses to load in the background, and ones to stop.
+    for (const load of answer.loads ?? []) handlers.load?.(load);
+    for (const id of answer.stopLoads ?? []) handlers.stopLoad?.(id);
     // Sounds (SND-2): stop the one playing, then play the new one. The
     // handler calls `done` when it ends, which `soundDone` reports.
     if (answer.stopSound) handlers.stopSound?.();

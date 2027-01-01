@@ -34,6 +34,10 @@ impl Interpreter {
         if !self.can_take_events() {
             return Err(XtError::new("A script is still running"));
         }
+        let target = self.world.lookup_ref(card)?;
+        if self.debug_holds_back(target) {
+            return Ok(false);
+        }
         // A polygon still open when another tool is chosen is painted with
         // the tool it was begun with (TL-11).
         if let Some(tool) = tool.filter(|t| *t == "polygon tool" && *t != self.tool) {

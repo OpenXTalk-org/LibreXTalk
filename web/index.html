@@ -257,6 +257,9 @@ const screen = new Screen({
   // This window stays as the Console, a tool window for debugging, and its
   // menus are the system's (STA-18).
   developing: true,
+  // DBG-2: scripts pause at breakpoints, all but those of the IDE's own
+  // stacks. The Tour's do, as people try things in it.
+  debuggerStacks: () => ["Debugger", "Script Editor", "Array Editor", "Property Text", ...[...IDE_STACKS].filter((name) => name !== "Tour")],
   ui,
   library,
   onError: showError,
@@ -372,7 +375,7 @@ globalThis.xtShowConsole = () => {
 // IDE-4: before the IDE ends, a warning of the person's stacks with
 // changes not saved (`the xtChanged`), unless File > Warn About Unsaved
 // Stacks is off. The IDE's own stacks don't count.
-const IDE_STACKS = new Set(["Tour", "Tools", "Menubar", "Message Box", "Dictionary", "Inspector", "My Snippets", "Object Menu", "Color Swatches",
+const IDE_STACKS = new Set(["Tour", "Tools", "Menubar", "Message Box", "Dictionary", "Inspector", "My Snippets", "Object Menu", "Color Swatches", "Debugger",
   // The palettes of the ide folder (xtPaletteNames, IDE-20).
   "Align & Distribute Objects", "TextPalette", "Window Manager", "Environment Viewer", "Brush Settings", "SVG Icon Browser", "Image Library", "Unicode Glyph Browser", "About libreXTalk"]);
 /** The Script Editor's windows are numbered, after the first (IDE-10). */

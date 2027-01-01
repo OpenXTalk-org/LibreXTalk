@@ -302,5 +302,6 @@ Most of the code was written by an AI assistant (Claude) working with the mainta
 | OXT-Beyond's Dictionary, 2026-12-31: `dynamicPaths` | docs | *docs only*: DYN-1 |
 | OpenXION Syntax Dictionary, the pages of the comparison operators in words, read 2026-12-31 | GFDL-1.3; no text copied | *docs only*: OPR-7 |
 | OXT-Beyond's Dictionary, 2026-12-31: `editBackground` | docs | *docs only*: EDT-1, EDT-2 |
-| OXT-Beyond's Dictionary, 2026-12-31: `breakpoint`, `debugDo`, `executionContexts`, `traceReturn` | docs | *docs only*: `docs/design/debugger.md` |
+| OXT-Beyond's Dictionary, 2026-12-31: `breakpoint`, `debugDo`, `executionContexts`, `traceReturn`, `traceStack` | docs | *docs only*: `docs/design/debugger.md` |
 | MC IDE 4.1 (`mctools.mc`, the maintainer's copy), 2026-12-31: the debugging handlers of the MetaCard Menu Bar, Script Editor, and Message Box, and the Execution Contexts, Execution Error, and Variable Watcher stacks | X11, as above | *read for design*: `docs/design/debugger.md`; read as text, none of it run or copied |
+| OXT-Beyond's Dictionary, 2026-12-31: `post`, `load`, `URLStatus`, `httpHeaders`, `URL`, `libURLDownloadToFile`, `unload`, `cachedURLs`, `libURLSetStatusCallback`, `libURLErrorData`, `libURLLastRHHeaders`, `libURLLastHTTPHeaders`; curl's own manual (`man curl`) | docs | *docs only*: URL-12 to URL-20. The `libURL` stack itself was not read |

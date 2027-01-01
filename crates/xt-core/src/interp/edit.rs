@@ -264,6 +264,9 @@ impl Interpreter {
             return Ok(None);
         }
         let card = self.world.lookup_ref(card)?;
+        if self.debug_holds_back(card) {
+            return Ok(None);
+        }
         let Some(stack) = self.world.stack_of(card) else {
             return Ok(None);
         };
@@ -1258,6 +1261,9 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let card = self.world.lookup_ref(card)?;
+        if self.debug_holds_back(card) {
+            return Ok(false);
+        }
         if let EditEvent::Point {
             control,
             index,

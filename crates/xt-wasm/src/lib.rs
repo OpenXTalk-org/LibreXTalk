@@ -50,6 +50,10 @@ struct WebHost {
     messages: Vec<String>,
     /// How many beeps the script asked for since the last answer (SND-1).
     beeps: u32,
+    /// Web addresses to load in the background since then, and the numbers
+    /// of those to stop (URL-17).
+    loads: Vec<Json>,
+    stop_loads: Vec<Json>,
     /// The kinds of events a script flushed since then (EVT-24).
     flushed: Vec<Json>,
     /// A menu for the page to open (`popup button`, MNU-30).
@@ -185,6 +189,21 @@ impl Host for WebHost {
     /// its name, a tab, and its data in base64.
     fn read_clipboard(&mut self) -> Option<Pending<Result<Vec<u8>, XtError>>> {
         Some(self.later(Json::object([("kind", Json::from("clipboard"))])))
+    }
+
+    /// The page loads it (URL-17): `loads` in the answer. `xt_web_news`
+    /// tells what becomes of it.
+    fn web_start(&mut self, id: u64, request: &xt_core::web::WebRequest) -> Result<(), XtError> {
+        let args = xt_core::foreign::to_wire(&request.to_args());
+        self.loads.push(Json::object([
+            ("id", Json::Number(id as f64)),
+            ("args", Json::from(args.as_str())),
+        ]));
+        Ok(())
+    }
+
+    fn web_stop(&mut self, id: u64) {
+        self.stop_loads.push(Json::Number(id as f64));
     }
 
     /// The page plays it (SND-2): `sounds` in the answer.
@@ -634,6 +653,25 @@ impl Engine {
         self.answer(status, None)
     }
 
+    /// DBG-2: turn debugging on, for an IDE: the input is a JSON object whose
+    /// `stacks` are the names of its own stacks, which are never paused. None
+    /// turns it off.
+    pub fn debugging(&mut self, request: &str) -> String {
+        match parse_request(request) {
+            Ok(r) => {
+                let list = r.get("stacks").and_then(Value::as_array);
+                let names: Vec<String> = list
+                    .map(|a| a.iter().map(|(_, v)| v.text().to_string()).collect())
+                    .unwrap_or_default();
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                self.interp.set_debugging(!names.is_empty());
+                self.interp.set_debugger_stacks(&names);
+                self.answer("set", None)
+            }
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// Load a script. Its handlers are remembered; its loose statements run
     /// on the next `run`.
     pub fn load(&mut self, source: &str) -> String {
@@ -674,9 +712,15 @@ impl Engine {
             // Parked until a modal stack closes: the page keeps sending
             // events, and they carry the script on.
             Ok(Status::Waiting) if self.interp.is_waiting_for_modal() => self.answer("modal", None),
-            // Paused for the debugger (DBG-3), which the page doesn't turn
-            // on yet.
-            Ok(Status::AtBreakpoint) => self.answer("debugging", None),
+            // Paused for the debugger (DBG-3): its windows get events, as
+            // over a modal stack. `ms`: when one of them has a message due.
+            Ok(Status::AtBreakpoint) => {
+                let wait = self.interp.debug_wait();
+                let ms = wait.map_or(Json::Raw("null".into()), |w| {
+                    Json::Number(w.as_secs_f64() * 1000.0)
+                });
+                self.answer("debugging", Some(("ms", ms)))
+            }
             Ok(Status::Waiting) => {
                 let request = self.host.request.clone().unwrap_or_else(|| "null".into());
                 self.answer("waiting", Some(("request", Json::Raw(request))))
@@ -1284,6 +1328,32 @@ impl Engine {
     /// The keys held down (KEY-4): `{"shift", "option", "command",
     /// "control", "capsLock"}` as true or false, and `"keys"`, the codes of
     /// every key held down, separated by commas.
+    /// What became of an address the page loads (URL-17): `{"id", "got",
+    /// "total"}` while it comes, `{"id", "reply"}` when it is done, the
+    /// reply as a library's answer (FGN-4). The page then calls `run`.
+    pub fn web_news(&mut self, request: &str) -> String {
+        use xt_core::web::{WebNews, WebReply};
+        let news = parse_request(request).and_then(|r| {
+            let text = |k: &str| r.get(k).map(|v| v.text().to_string()).unwrap_or_default();
+            let id: u64 = text("id").parse().unwrap_or(0);
+            let reply = text("reply");
+            if reply.is_empty() {
+                let got = text("got").parse().unwrap_or(0);
+                let total = text("total").parse().ok();
+                return Ok((id, WebNews::Loading { got, total }));
+            }
+            let value = xt_core::foreign::answer_from_wire(&reply)?;
+            Ok((id, WebNews::Done(WebReply::from_value(&value)?)))
+        });
+        match news {
+            Ok((id, news)) => {
+                self.interp.web_news(id, news);
+                self.answer("set", None)
+            }
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// The page's sound ended (SND-2): the input is its name. A sound
     /// started since then keeps playing.
     pub fn sound_done(&mut self, name: &str) -> String {
@@ -1506,6 +1576,14 @@ impl Engine {
         let beeps = std::mem::take(&mut self.host.beeps);
         if beeps > 0 {
             fields.push(("beeps", Json::Number(f64::from(beeps))));
+        }
+        for (name, list) in [
+            ("loads", std::mem::take(&mut self.host.loads)),
+            ("stopLoads", std::mem::take(&mut self.host.stop_loads)),
+        ] {
+            if !list.is_empty() {
+                fields.push((name, Json::Array(list)));
+            }
         }
         let flushed = std::mem::take(&mut self.host.flushed);
         if !flushed.is_empty() {
@@ -1823,6 +1901,18 @@ pub extern "C" fn xt_click_char() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_focus() -> i32 {
     call(|engine, text| engine.focus(text))
+}
+
+/// Turn debugging on for an IDE's stacks (DBG-2).
+#[no_mangle]
+pub extern "C" fn xt_debugging() -> i32 {
+    call(|engine, text| engine.debugging(text))
+}
+
+/// What became of a web address the page loads (URL-17).
+#[no_mangle]
+pub extern "C" fn xt_web_news() -> i32 {
+    call(|engine, text| engine.web_news(text))
 }
 
 /// A sound the page played has ended: the input is its name (SND-2).

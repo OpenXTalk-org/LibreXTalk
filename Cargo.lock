@@ -495,6 +495,7 @@ dependencies = [
  "xt-outline",
  "xt-speech",
  "xt-stackfile",
+ "xt-web",
  "xt-xml",
 ]
 
@@ -618,6 +619,13 @@ dependencies = [
  "xt-speech",
  "xt-stackfile",
  "xt-xml",
+]
+
+[[package]]
+name = "xt-web"
+version = "26.0.0-beta.4"
+dependencies = [
+ "xt-core",
 ]
 
 [[package]]
