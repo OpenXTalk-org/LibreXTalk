@@ -3935,8 +3935,10 @@ impl World {
             collect_ids(child, &mut ids);
         }
         let mut seen = std::collections::HashSet::new();
-        for &id in &ids {
-            if id < 1 || !seen.insert(id) {
+        let mut own = tree.children.iter().filter(|c| !is_stack_node(c));
+        let impossible = own.find_map(impossible_id);
+        for id in impossible.into_iter().chain(ids) {
+            if Some(id) == impossible || !seen.insert(id) {
                 return Err(XtError::new(format!(
                     "The stack file uses the object id {id} more than once, or an id below 1"
                 )));
@@ -5925,17 +5927,33 @@ impl World {
         Ok(())
     }
 
+    /// Is this object in a stack that came from HyperCard, or in a substack
+    /// of one, as its icons are?
+    fn is_from_hypercard(&self, id: ObjId) -> bool {
+        let stack = self.stack_of(id);
+        let main = stack.and_then(|s| self.get(s)).and_then(|s| s.parent);
+        [stack, main]
+            .into_iter()
+            .flatten()
+            .any(|s| self.hc_addressing(s))
+    }
+
     /// IMG-24: an image's id can be set, as in OpenXTalk, so that icons keep
     /// their numbers. OpenXTalk leaves it to scripts not to take one that is
     /// in use in the stack; here that is an error, as one of the two objects
     /// couldn't be found any more.
+    ///
+    /// IMG-25 (maintainer, 2027-01-01): in a stack from HyperCard it can be
+    /// below 0. Resources of the classic Mac were numbered from -32768 to
+    /// 32767, so such a stack's icon can have such a number, and its scripts
+    /// ask for it by that. Elsewhere a number below 1 changes nothing, and
+    /// nor does 0 anywhere, as in OXT-Beyond 9.7.1 (observed that day).
     fn set_image_id(&mut self, id: ObjId, value: &str) -> Result<(), XtError> {
-        let new: i64 = value
-            .trim()
-            .parse()
-            .ok()
-            .filter(|n| *n > 0)
-            .ok_or_else(|| XtError::new("The id of an image is a whole number from 1"))?;
+        let new: i64 = (value.trim().parse())
+            .map_err(|_| XtError::new("The id of an image is a whole number"))?;
+        if new == 0 || (new < 0 && !self.is_from_hypercard(id)) {
+            return Ok(());
+        }
         let stack = self.stack_of(id).ok_or_else(gone)?;
         let old = self.get(id).ok_or_else(gone)?.id;
         if new == old {
@@ -6758,6 +6776,17 @@ fn is_stack_node(node: &PartNode) -> bool {
 
 /// The kind of an entry that stands for a shared group on a card (OBJ-33).
 pub const PLACED: &str = "placed";
+
+/// An id an object can't have: 0, or one below it that isn't an image's
+/// (IMG-25).
+fn impossible_id(node: &PartNode) -> Option<i64> {
+    let image = node.kind.eq_ignore_ascii_case("image");
+    let wrong = node.id == 0 || (node.id < 0 && !image);
+    wrong.then_some(node.id).or_else(|| {
+        let mut inside = node.children.iter().filter(|c| c.kind != PLACED);
+        inside.find_map(impossible_id)
+    })
+}
 
 fn collect_ids(node: &PartNode, out: &mut Vec<i64>) {
     out.push(node.id);

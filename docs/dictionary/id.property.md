@@ -4,14 +4,14 @@ type: property
 layer: object model
 status: built
 synonyms: short id, long id, abbreviated id
-rules: OBJ-15, NAM-1, OBJ-43, IMG-24
+rules: OBJ-15, NAM-1, OBJ-43, IMG-24, IMG-25
 compat: HyperCard, LiveCode
 platforms: all
 ---
 
 # id
 
-An object's id: unique within its stack (a stack's own id is unique in the engine), never reused, kept when saved. Read-only, but for an image's, which can be set to a number no other object of its stack has (IMG-24), so that icons keep their numbers.
+An object's id: unique within its stack (a stack's own id is unique in the engine), never reused, kept when saved. Read-only, but for an image's, which can be set to a number no other object of its stack has (IMG-24), so that icons keep their numbers. In a stack from HyperCard (its `HCAddressing` is true) an image's id can also be below 0, as icon resources of the classic Mac could be (IMG-25): `image id -16491`. Elsewhere setting one to 0 or below is ignored, as in OpenXTalk.
 
 ## Syntax
 

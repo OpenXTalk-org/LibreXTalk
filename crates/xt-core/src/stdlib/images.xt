@@ -100,6 +100,9 @@ on xtImportPaint pFile
   create image tName
   put it into tImage
   xtShowPicture tImage, tPicture, item 2 of tInfo, item 3 of tInfo
+  -- TWO-3: line art follows the look from the start; anything else has no
+  -- use for it, and a snapshot is a picture of the screen.
+  if xtIsLineArt(tPicture) then set the followColors of tImage to true
   return tImage for value
 end xtImportPaint
 

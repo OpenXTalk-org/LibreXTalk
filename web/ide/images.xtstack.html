@@ -149,11 +149,13 @@ command ilFill pImage, pItem, pBox
    put the loc of pImage into tMiddle
    if word 1 of pItem is "hypercard" then
       set the svgXML of pImage to textDecode(xtPackPicture("hypercard", word 2 of pItem), "UTF-8")
+      set the followColors of pImage to true
       put 32 into tWide
       put 32 into tHigh
    else if word 1 of pItem is not "image" then
       set the svgXML of pImage to empty
       set the text of pImage to xtPackPicture(word 1 of pItem, word 2 of pItem)
+      set the followColors of pImage to false
       put item 2 of xtPictureInfo(the text of pImage) into tWide
       put item 3 of xtPictureInfo(the text of pImage) into tHigh
    else
@@ -163,6 +165,7 @@ command ilFill pImage, pItem, pBox
          set the svgXML of pImage to empty
          set the text of pImage to the text of pItem
       end if
+      set the followColors of pImage to the followColors of pItem
       put the width of pItem into tWide
       put the height of pItem into tHigh
    end if
@@ -476,6 +479,12 @@ command ilAddFiles
       set the defaultStack to tWas
       try
          embed tNew from file tFile
+         -- TWO-3: line art follows the look, as with import paint.
+         if the svgXML of tNew is not empty then
+            set the followColors of tNew to xtIsLineArt(the svgXML of tNew)
+         else
+            set the followColors of tNew to xtIsLineArt(the text of tNew)
+         end if
          set the itemDelimiter to "/"
          set the name of tNew to the last item of tFile
          set the itemDelimiter to ","

@@ -3183,6 +3183,43 @@ save stack "Pics" as "/t/p.oxtstack""#,
 }
 
 #[test]
+fn oxt_38_an_image_numbered_below_0_gets_a_number_openxtalk_has() {
+    let node = |kind: &str, id: i64, props: Vec<(&str, &str)>, children: Vec<PartNode>| PartNode {
+        kind: kind.to_string(),
+        id,
+        props: props
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), Value::from(v)))
+            .collect(),
+        children,
+        ..PartNode::default()
+    };
+    let image = |id| node("image", id, vec![("name", "I")], vec![]);
+    let button = |id, icon| node("button", id, vec![("icon", icon)], vec![]);
+    let buttons = vec![button(3, "-16491"), button(4, "128"), button(5, "-9")];
+    let icons = node("card", 130, vec![], vec![image(-16491), image(128)]);
+    let sub = node("stack", 2, vec![("name", "Icons")], vec![icons]);
+    let card = node("card", 2, vec![], buttons);
+    let stack = node("stack", 1, vec![("name", "Jam")], vec![card, sub]);
+    let (written, notes) = crate::oxt_write::write_stack(&stack, 7000).unwrap();
+    assert!(
+        notes.iter().any(|n| n.ends_with(": -16491 is 131")),
+        "{notes:?}"
+    );
+    let read = decode(&written).unwrap();
+    let icon = |n: usize| {
+        let button = &read.children[0].children[n];
+        let icon = button.props.iter().find(|(k, _)| k == "icon");
+        icon.map(|(_, v)| v.text().to_string()).unwrap_or_default()
+    };
+    // One it doesn't hold stays as it is.
+    assert_eq!([icon(0), icon(1), icon(2)], ["131", "128", "-9"]);
+    let sub = read.children.iter().find(|c| c.kind == "stack").unwrap();
+    let ids: Vec<i64> = sub.children[0].children.iter().map(|i| i.id).collect();
+    assert_eq!(ids, [131, 128]);
+}
+
+#[test]
 fn oxt_36_an_images_svg_is_kept_as_a_custom_property() {
     let mut disk = Disk::default();
     xt_core::Interpreter::new()
@@ -3193,6 +3230,7 @@ create image "Dot"
 set the svgXML of image "Dot" to "<svg xmlns='http://www.w3.org/2000/svg' width='20' height='30'><path d='M0 0L9 9'/></svg>"
 set the id of image "Dot" to 231001
 set the cNote of image "Dot" to "mine"
+set the followColors of image "Dot" to true
 save stack "Pics" as "/t/p.oxtstack"
 put the result & "|saved""#,
             &mut disk,
@@ -3213,9 +3251,10 @@ put the result & "|saved""#,
     xt_core::Interpreter::new()
         .run_source(
             r#"open stack "/t/p.oxtstack"
-put the id of image "Dot" && the cNote of image "Dot" && char 1 to 4 of the svgXML of image "Dot" && the width of image "Dot""#,
+put the id of image "Dot" && the cNote of image "Dot" && char 1 to 4 of the svgXML of image "Dot" && the width of image "Dot" && the followColors of image "Dot""#,
             &mut disk,
         )
         .expect("it opens");
-    assert_eq!(disk.out, ["231001 mine <svg 100"]);
+    // TWO-4: and it still follows the colors.
+    assert_eq!(disk.out, ["231001 mine <svg 100 true"]);
 }

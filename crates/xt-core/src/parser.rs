@@ -757,6 +757,24 @@ impl Parser {
         }
     }
 
+    /// What names an object after `id`: also a number below 0, as the
+    /// resources of the classic Mac had (IMG-25): `image id -16491`.
+    fn starts_id(&self, offset: usize) -> bool {
+        let kind = |n: usize| self.tokens.get(self.pos + n).map(|t| &t.kind);
+        self.starts_selector(offset)
+            || (matches!(kind(offset), Some(TokenKind::Op(o)) if o.as_str() == "-")
+                && matches!(kind(offset + 1), Some(TokenKind::Number(_))))
+    }
+
+    fn parse_id(&mut self) -> Result<Expr, XtError> {
+        if self.is_op("-") {
+            self.pos += 1;
+            let number = self.selector(Self::parse_primary)?;
+            return Ok(Expr::Neg(Box::new(number)));
+        }
+        self.selector(Self::parse_primary)
+    }
+
     fn starts_selector(&self, offset: usize) -> bool {
         match self.tokens.get(self.pos + offset).map(|t| &t.kind) {
             Some(TokenKind::Str(_)) | Some(TokenKind::Number(_)) => true,
@@ -7511,14 +7529,14 @@ impl Parser {
             let follows = matches!(
                 self.tokens.get(self.pos + 1).map(|t| &t.kind),
                 Some(TokenKind::Str(_) | TokenKind::Number(_))
-            ) || (self.is_word_at(1, "id") && self.starts_selector(2));
+            ) || (self.is_word_at(1, "id") && self.starts_id(2));
             // (`char 1 to 5 of tRef` is a chunk of a variable's text.)
             let kind =
                 is_identifier(&word) && !is_constant(&word) && chunk_kind_of(&word).is_none();
             if follows && kind {
                 let sel = if self.is_word_at(1, "id") {
                     self.pos += 2;
-                    ObjSel::Id(Box::new(self.selector(Self::parse_primary)?))
+                    ObjSel::Id(Box::new(self.parse_id()?))
                 } else {
                     self.pos += 1;
                     ObjSel::At(Box::new(self.selector(Self::parse_primary)?))
@@ -7806,9 +7824,9 @@ impl Parser {
                 } else {
                     ObjSel::At(Box::new(e))
                 })
-            } else if self.is_word_at(1, "id") && self.starts_selector(2) {
+            } else if self.is_word_at(1, "id") && self.starts_id(2) {
                 self.pos += 2;
-                Some(ObjSel::Id(Box::new(self.selector(Self::parse_primary)?)))
+                Some(ObjSel::Id(Box::new(self.parse_id()?)))
             } else if self.starts_selector(1)
                 // `stack field "Name"` (MetaCard's IDE): the stack named
                 // by the field's text.

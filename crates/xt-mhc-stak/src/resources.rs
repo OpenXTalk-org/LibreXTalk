@@ -47,11 +47,12 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
     let mut clips: Vec<PartNode> = Vec::new();
     let mut pictures: Vec<(i16, String, Pixels)> = Vec::new();
 
-    // ICON first, so the black-and-white icons buttons use keep their
-    // numbers when a color or Finder icon has the same one.
+    // MHC-33 (maintainer, 2027-01-01): of two icons with one number, the
+    // color one (cicn) keeps it, so buttons show it. One that can't be read
+    // takes no number, and the next keeps it.
     let order = |r: &&Resource| match &r.kind {
-        b"ICON" => 0,
-        b"cicn" => 1,
+        b"cicn" => 0,
+        b"ICON" => 1,
         b"ICN#" => 2,
         _ => 3,
     };
@@ -129,7 +130,9 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
         match decoded {
             Some(Ok(pixels)) => {
                 let mut id = i64::from(r.id);
-                if id < 1 || !taken.insert(id) {
+                // MHC-32: below 0 is a number like any other (IMG-25), but 0
+                // is no icon.
+                if id == 0 || !taken.insert(id) {
                     moved.insert(format!("{kind} {}", r.id));
                     id = 0; // numbered below, after every icon is known
                 }
@@ -143,6 +146,11 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
                     ..PartNode::default()
                 };
                 set(&mut node, "name", name);
+                // TWO-3: ink and paper, as the Mac drew them. Color icons
+                // (cicn) keep their colors.
+                if kind != "cicn" {
+                    set(&mut node, "followcolors", "true");
+                }
                 icons.push((node, pixels));
             }
             Some(Err(why)) => notes.push(format!("{kind} {} wasn't kept: {why}", r.id)),
@@ -167,10 +175,10 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
     }
 
     if !icons.is_empty() {
-        let mut next = taken.iter().max().copied().unwrap_or(0) + 1;
+        let mut next = taken.iter().max().copied().unwrap_or(0).max(0) + 1;
         if !moved.is_empty() {
             notes.push(format!(
-                "Some icons share a number, or have one below 1, and were given new ones in the Icons substack: {}",
+                "Some icons share a number, or are numbered 0, and were given new ones in the Icons substack: {}",
                 moved.into_iter().collect::<Vec<_>>().join(", ")
             ));
         }
@@ -245,7 +253,7 @@ fn picture_stack(pictures: Vec<(i16, String, Pixels)>, notes: &mut Vec<String>) 
     let mut renumbered = Vec::new();
     for (number, name, pixels) in pictures {
         let mut id = i64::from(number);
-        if id < 1 || !taken.insert(id) {
+        if id == 0 || !taken.insert(id) {
             renumbered.push(format!("PICT {number}"));
             id = next;
             next += 1;
@@ -281,7 +289,7 @@ fn picture_stack(pictures: Vec<(i16, String, Pixels)>, notes: &mut Vec<String>) 
     }
     if !renumbered.is_empty() {
         notes.push(format!(
-            "Some pictures share a number, or have one below 1, and were given new ones in the Pictures substack: {}",
+            "Some pictures share a number, or are numbered 0, and were given new ones in the Pictures substack: {}",
             renumbered.join(", ")
         ));
     }
@@ -611,15 +619,23 @@ pub(crate) mod tests {
                 )
             })
             .collect();
-        assert_eq!(names, [(128, "Star"), (129, "cicn 128")]);
+        assert_eq!(names, [(128, "cicn 128"), (129, "Star")]);
         assert!(card.id > 129);
+        // TWO-3: a color icon keeps its colors.
+        let follows = |i: usize| {
+            card.children[i]
+                .props
+                .iter()
+                .any(|(k, _)| k == "followcolors")
+        };
+        assert_eq!((follows(0), follows(1)), (false, true));
         let notes = stack.notes.join("\n");
         assert!(
             notes.contains("ICON 129 wasn't kept: its data is 5 bytes"),
             "{notes}"
         );
         assert!(
-            notes.contains("given new ones in the Icons substack: cicn 128"),
+            notes.contains("given new ones in the Icons substack: ICON 128"),
             "{notes}"
         );
         assert!(
@@ -633,6 +649,39 @@ pub(crate) mod tests {
             notes.contains("aren't imported yet: 1 XCMD, 1 vers"),
             "{notes}"
         );
+    }
+
+    #[test]
+    fn mhc_32_a_button_keeps_an_icon_with_a_number_below_1() {
+        let button = |icon: &str| PartNode {
+            kind: "button".to_string(),
+            props: vec![("icon".to_string(), Value::from(icon))],
+            ..PartNode::default()
+        };
+        let mut stack = PartNode {
+            kind: "stack".to_string(),
+            children: vec![button("-16491"), button("0"), button("128")],
+            ..PartNode::default()
+        };
+        let rsrc = [
+            res(b"ICON", -16491, b"Sound", icon_data()),
+            res(b"ICON", 128, b"Star", icon_data()),
+            res(b"ICN#", -16491, b"", [icon_data(), icon_data()].concat()),
+        ];
+        attach(&mut stack, &rsrc);
+        let sound = (stack.children[3].children[0].children.iter())
+            .find(|i| i.props.iter().any(|(_, v)| v.text() == "Sound"))
+            .unwrap();
+        let icon = |n: usize| stack.children[n].props[0].1.text().to_string();
+        assert_eq!(sound.id, -16491);
+        assert_eq!(icon(0), "-16491");
+        assert_eq!((icon(1), icon(2)), ("0".to_string(), "128".to_string()));
+        let notes = stack.notes.join("\n");
+        assert!(!notes.contains("doesn't hold"), "{notes}");
+        // TWO-3: black and white icons follow the colors.
+        let follows = |i: &PartNode| i.props.iter().any(|(k, _)| k == "followcolors");
+        let icons = &stack.children[3].children[0].children;
+        assert_eq!(icons.iter().filter(|i| follows(i)).count(), 3);
     }
 
     #[test]

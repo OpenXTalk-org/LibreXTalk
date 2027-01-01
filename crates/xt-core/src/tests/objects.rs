@@ -3468,8 +3468,9 @@ fn setting_an_unbuilt_standard_property_warns_once_and_still_sets_it() {
 }
 
 #[test]
-fn an_images_colors_are_built_and_a_buttons_are_not() {
-    // IMG-14 and WRN-2.
+fn the_colors_are_built_for_images_and_for_buttons() {
+    // IMG-14, CLR-6, and WRN-2: a button's were warned about after they were
+    // built (found 2027-01-01).
     let warned = |kind: &str| {
         let mut interp = Interpreter::new();
         let mut host = Capture::default();
@@ -3479,7 +3480,7 @@ fn an_images_colors_are_built_and_a_buttons_are_not() {
         host.warnings.iter().any(|w| w.contains("hasn't built yet"))
     };
     assert!(!warned("image"));
-    assert!(warned("button"));
+    assert!(!warned("button"));
 }
 
 #[test]

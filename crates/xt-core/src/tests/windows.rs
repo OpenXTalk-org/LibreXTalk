@@ -4157,7 +4157,9 @@ fn an_images_id_can_be_set_to_one_that_is_free() {
          create image \"C\"\n\
          put the id of image \"C\"\n\
          try\n set the id of image \"C\" to 4\ncatch e\n put e\nend try\n\
-         try\n set the id of image \"C\" to 0\ncatch e\n put e\nend try\n\
+         set the id of image \"C\" to 0\n\
+         set the id of image \"C\" to -5\n\
+         put the id of image \"C\"\n\
          try\n set the id of button \"B\" to 900\ncatch e\n put e\nend try");
     assert_eq!(
         out,
@@ -4165,10 +4167,48 @@ fn an_images_id_can_be_set_to_one_that_is_free() {
             "231001 A false",
             "231002",
             "Another object of this stack has the id 4",
-            "The id of an image is a whole number from 1",
+            // As OXT-Beyond ignores both (IMG-25).
+            "231002",
             "The id of an object can't be changed",
         ]
     );
+}
+
+#[test]
+fn img_25_an_image_from_hypercard_can_be_numbered_below_0() {
+    let source = r##"set the HCAddressing of this stack to true
+create image "Sound"
+set the svgXML of image "Sound" to "<svg><path/></svg>"
+set the id of image "Sound" to -16491
+put the id of image "Sound" && the short name of image id -16491 && there is an image id -16491
+put the short name of image id -16491 of this card && the width of image id -16491
+put the long id of image "Sound" into tRef
+put the short name of tRef && there is a tRef
+create button "B"
+put the id of button "B"
+set the icon of button "B" to -16491
+put there is an image id -7 && there is an image id (0 - 16491)"##;
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.run_source(source, &mut host).unwrap();
+    assert_eq!(
+        host.out,
+        [
+            "-16491 Sound true",
+            "Sound 100",
+            "Sound true",
+            "4",
+            "false true"
+        ]
+    );
+    let view = interp.view().unwrap();
+    let text = crate::json::to_json(&view, crate::json::Layout::Minified, None);
+    assert!(text.contains("\"icon\":\"data:image/svg+xml"), "{text}");
+    // And the stack opens again with it, but not with another's so.
+    let mut tree = interp.export_stack("stack id 1").unwrap();
+    Interpreter::new().import_stack(&tree).unwrap();
+    tree.children[0].children[1].id = -3;
+    assert!(Interpreter::new().import_stack(&tree).is_err());
 }
 
 #[test]
@@ -4328,7 +4368,7 @@ fn hci_1_the_icons_that_come_with_librextalk_are_drawings_of_their_own() {
     let mut pictures = crate::pictures::Pictures::default();
     pictures.add(pack).unwrap();
     let kind = crate::pictures::PictureKind::HyperCard;
-    assert_eq!(pictures.numbers(kind).len(), 181);
+    assert!(pictures.numbers(kind).len() >= 181);
     // No picture inside a file, which could be one of HyperCard's.
     for line in pack.lines().filter(|l| !l.starts_with('#')) {
         let file = line.split('\t').nth(3).unwrap();

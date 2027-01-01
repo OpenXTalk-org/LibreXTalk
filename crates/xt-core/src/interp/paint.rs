@@ -1151,6 +1151,82 @@ impl Interpreter {
         src
     }
 
+    /// TWO-1: an image's picture as `painter` shows it, which is the image or
+    /// a button it is the icon of: where the image's `followColors` is true
+    /// and the picture is only pure black and white, black in the painter's
+    /// foreColor and white in its backColor. `None` shows it as it is.
+    pub(super) fn in_colors_of(
+        &self,
+        painter: ObjId,
+        image: ObjId,
+        picture: &Rc<Bytes>,
+        look: &Look,
+    ) -> Option<Rc<Bytes>> {
+        use std::hash::{Hash, Hasher};
+        let follows = self.world.get(image)?.props.get("followcolors")?;
+        if !follows.text().eq_ignore_ascii_case("true") {
+            return None;
+        }
+        let color = |id: ObjId, prop: &str| {
+            let text = self.color_for(id, prop, look).ok()?;
+            crate::color::parse(&text).ok().flatten()
+        };
+        let fore = color(painter, "forecolor")?;
+        // Inside a button whose face isn't drawn, white is what is under it:
+        // the card's color, not the face's.
+        let face = self.world.inherited_color(painter, "backcolor").ok()?;
+        let clear = self.world.get_prop(painter, "opaque").ok()? == "false";
+        let under = self.world.get(painter)?.parent;
+        let paper = match under {
+            Some(owner) if painter != image && clear && face.is_none() => owner,
+            _ => painter,
+        };
+        let back = color(paper, "backcolor")?;
+        let (fore, back) = (fore.to_hex(), back.to_hex());
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (picture.as_bytes(), &fore, &back).hash(&mut hasher);
+        let key = hasher.finish();
+        if let Some((made, src)) = self.two_color.borrow().get(&(painter, image)) {
+            if *made == key {
+                return src.clone();
+            }
+        }
+        let src = self
+            .in_two_colors(picture.as_bytes(), &fore, &back)
+            .map(|b| Rc::new(Bytes::new(b)));
+        self.two_color
+            .borrow_mut()
+            .insert((painter, image), (key, src.clone()));
+        src
+    }
+
+    fn in_two_colors(&self, picture: &[u8], fore: &str, back: &str) -> Option<Vec<u8>> {
+        if crate::svg::root(picture).is_some() {
+            let text = std::str::from_utf8(picture).ok()?;
+            return crate::two_color::svg(text, fore, back).map(String::into_bytes);
+        }
+        let codec = self.codec.as_ref()?;
+        // A moving picture would stand still.
+        if codec.frames(picture).is_some_and(|f| f.0.len() > 1) {
+            return None;
+        }
+        let parts = |hex: &str| -> [u8; 4] {
+            let at = |i: usize| {
+                hex.get(i..i + 2)
+                    .and_then(|h| u8::from_str_radix(h, 16).ok())
+            };
+            [1, 3, 5, 7].map(|i| at(i).unwrap_or(255))
+        };
+        let pixels = codec.decode(picture).ok()?;
+        let drawn = crate::two_color::pixels(&pixels, parts(fore), parts(back))?;
+        Some(codec.encode_png(&drawn))
+    }
+
+    /// TWO-3: does this picture have only pure black and white?
+    pub(super) fn is_line_art(&self, picture: &[u8]) -> bool {
+        self.in_two_colors(picture, "#000000", "#FFFFFF").is_some()
+    }
+
     /// An image's moving picture as a script has it play (IMG-15): the frame
     /// it stands still at, or the file written again so that the page plays
     /// it so. `None` when the file does already.

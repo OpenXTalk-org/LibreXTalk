@@ -344,6 +344,7 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `frameDurations`, `playRate` of an image | OXT-Beyond 0.2.8-dp.2 | How long each frame of a GIF shows, and how fast it plays | built | IMG-21 |
 | `the text of frame n of <image>`, also `imageData`, `alphaData`, `maskData` | libreXTalk | One frame of an animated GIF | built | IMG-20 |
 | `resizeQuality` | LC 2.5.1, OXT | How an image is drawn at another size | built | IMG-16 |
+| `followColors` of an image | libreXTalk | A black and white picture drawn in its object's colors | built | TWO-1 |
 | `centerRect` | LC 6.7, OXT | The part of an image that stretches | built | IMG-18 |
 | `angle` of an image | MC, LC, OXT | Shows an image turned, its pixels unchanged | built | IMG-19 |
 | `paintCompression` of an image, `dontDither` | MC 1.x, LC, OXT | The format of its picture; whether to dither on 256-color screens | built (dontDither does nothing) | IMG-17 |

@@ -69,6 +69,8 @@ pub fn write_stack(stack: &PartNode, version: u32) -> Result<(Vec<u8>, Vec<Strin
     out.u8(2);
     out.u16(0);
     let mut notes = Vec::new();
+    let renumbered = images_from_one(stack, &mut notes);
+    let stack = renumbered.as_ref().unwrap_or(stack);
     write_one_stack(&mut out, stack, version, &mut notes)?;
     for sub in stack.children.iter().filter(|c| c.kind == "stack") {
         write_one_stack(&mut out, sub, version, &mut notes)?;
@@ -76,6 +78,60 @@ pub fn write_stack(stack: &PartNode, version: u32) -> Result<(Vec<u8>, Vec<Strin
     out.u8(0); // The end.
     notes.dedup();
     Ok((out.0, notes))
+}
+
+/// OXT-38: OpenXTalk's ids are from 1, and a HyperCard stack's icon can be
+/// numbered below 0 (IMG-25). The stack with such images numbered after all
+/// its other objects, and its buttons' icons with them; `None` if it has none.
+fn images_from_one(stack: &PartNode, notes: &mut Vec<String>) -> Option<PartNode> {
+    fn look(node: &PartNode, below: &mut Vec<i64>, largest: &mut i64) {
+        *largest = node.id.max(*largest);
+        if node.kind == "image" && node.id < 0 {
+            below.push(node.id);
+        }
+        for child in &node.children {
+            look(child, below, largest);
+        }
+    }
+    fn renumber(node: &mut PartNode, to: &impl Fn(i64) -> Option<i64>) {
+        if node.kind == "image" {
+            node.id = to(node.id).unwrap_or(node.id);
+        }
+        if node.kind == "button" {
+            for (name, value) in &mut node.props {
+                let icon = xt_core::ICONS.contains(&name.as_str());
+                let number = value.text().trim().parse().ok().filter(|_| icon);
+                if let Some(new) = number.and_then(to) {
+                    *value = Value::from(new.to_string());
+                }
+            }
+        }
+        for child in &mut node.children {
+            renumber(child, to);
+        }
+    }
+    let (mut below, mut largest) = (Vec::new(), 0);
+    look(stack, &mut below, &mut largest);
+    below.sort_unstable();
+    below.dedup();
+    if below.is_empty() {
+        return None;
+    }
+    let new = |old: i64| {
+        let at = below.binary_search(&old).ok()?;
+        Some(largest + 1 + i64::try_from(at).ok()?)
+    };
+    let list: Vec<String> = below
+        .iter()
+        .filter_map(|old| Some(format!("{old} is {}", new(*old)?)))
+        .collect();
+    notes.push(format!(
+        "OpenXTalk has no image ids below 0, so its images have new ones, and a script that names the old ones needs them: {}",
+        list.join(", ")
+    ));
+    let mut stack = stack.clone();
+    renumber(&mut stack, &new);
+    Some(stack)
 }
 
 /// One stack record, its cards, and then every control it has.
@@ -418,6 +474,11 @@ impl Props {
     }
 
     /// A number a field or button writes as two bytes, when it has its own.
+    /// An icon's image id, which can be below 0 (OXT-38).
+    fn icon_id(&mut self, name: &str) -> u32 {
+        self.text(name).trim().parse::<i32>().unwrap_or(0) as u32
+    }
+
     fn whole(&mut self, name: &str, default: usize) -> usize {
         self.text(name).trim().parse().unwrap_or(default)
     }
@@ -629,7 +690,7 @@ impl Writer {
             // after a button's hover icon, then which parts of the font are this object's.
             let mut block = Bytes::default();
             if k.record == 8 {
-                block.u32(props.whole("hovericon", 0) as u32);
+                block.u32(props.icon_id("hovericon"));
             }
             if clips {
                 block.u32(1);
@@ -686,6 +747,10 @@ impl Writer {
             // script there can compile it, and here it is the drawing again.
             if name == "svgxml" && !custom && !value.bytes().is_empty() {
                 unnamed.set("svgXML", value.clone());
+            }
+            // TWO-4: the same for an image that follows the colors.
+            if name == "followcolors" && !custom && value.text() == "true" {
+                unnamed.set("followColors", value.clone());
             }
         }
         // A file's object with no custom properties at all has no empty
@@ -793,7 +858,7 @@ impl Writer {
             "icon",
             "visitedicon",
         ]
-        .map(|p| props.whole(p, 0) as u32);
+        .map(|p| props.icon_id(p));
         let has_icons = icons.iter().any(|n| *n != 0);
         on(&mut f, 25, has_icons);
         // Bit 17 comes with an icon in OXT (observed); libreXTalk's engine
