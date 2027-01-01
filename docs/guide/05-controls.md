@@ -192,7 +192,7 @@ For another icon, set its `iconPath` to any SVG path.
 
 ## Lists of records: data grids
 
-A [`dataGrid`](../dictionary/dataGrid.object.md) shows a list of records: as a table with columns, or as a form with a row you design. Stacks from OpenXTalk and LiveCode open with theirs working. To make a table, give it its text, with a tab between columns; `true` says the first line names them:
+A [`dataGrid`](../dictionary/dataGrid.object.md) shows a list of records: as a table with columns, or as a form with a row you design. Stacks from OpenXTalk and LiveCode open with theirs working. The Tools palette's **Data Grid** puts a table on the card, with three columns to replace with yours. To fill a table from a script, give it its text, with a tab between columns; `true` says the first line names them:
 
 ```xtalk
 create dataGrid "Prices"

@@ -2146,7 +2146,7 @@ put ready
 test("Polygon and Curve picked in the Tools palette draw as such", { skip }, async () => {
   // TL-10, the way a person does it: one shape after another, each picked
   // with the mouse, with no script in between.
-  const page = await pageWith(`set the topLeft of this stack to 560,160
+  const page = await pageWith(`set the topLeft of this stack to 690,160
 set the grid to false
 open stack "tools.xtstack.html"
 palette stack "Tools"
@@ -8742,7 +8742,7 @@ test("the Color Swatches palette's Gradients tab fills graphics by a click and b
   // (its red slash); a tile dragged onto a graphic or a button gives it its
   // backGradient. The drag shows a copy of the tile (DRG-6).
   const page = await pageWith(`
-set the topLeft of this stack to 560,160
+set the topLeft of this stack to 720,160
 create graphic "Box"
 set the rect of graphic "Box" to 20,20,120,120
 set the opaque of graphic "Box" to true
@@ -9673,7 +9673,7 @@ test("a press picks a tool in the Tools palette, and Edit lights with it", { ski
   // TL-7: the press chooses, though the release slides off the icon onto
   // the label; the Pointer (Edit) tool lights with any tool but Browse,
   // also when a script chooses; the SVG Icon tool makes one.
-  const page = await pageWith(`set the topLeft of this stack to 560,160
+  const page = await pageWith(`set the topLeft of this stack to 720,160
 create button "Go"
 set the rect of button "Go" to 20,20,120,50
 set the script of button "Go" to "on mouseUp" & return & "choose button tool" & return & "end mouseUp"
@@ -9745,6 +9745,59 @@ put ready
     await page.waitFor(`${count} === ${made}`, { what: `a ${name} on the card, the ${made}th part` });
   }
   assert.equal(await page.eval(inPalette), before, "nothing new in the palette");
+});
+
+test("the Tools palette's Data Grid puts a table on the card, ready to move, size, and use", { skip }, async () => {
+  // DGR-17: one press makes one grid, a second soon after no other. It is
+  // selected whole, so a drag on a cell moves it and the corner sizes it;
+  // with the browse tool a click chooses a line.
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+set the script of this stack to "on selectionChanged; put" && quote & "line" & quote && "&& the dgHilitedLine of the target; end selectionChanged"
+open stack "tools.xtstack.html"
+palette stack "Tools"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const press = async (name, clickCount) => {
+    const win = `[...document.querySelectorAll(".xt-window")].find((w) => w.querySelector(".xt-title")?.textContent === "Tools")`;
+    const r = JSON.parse(await page.eval(`JSON.stringify((${win}).querySelector('.xt-button[data-name="${name}"]').getBoundingClientRect())`));
+    const at = { x: r.x + 40, y: r.y + r.height / 2, button: "left", clickCount };
+    await page.send("Input.dispatchMouseEvent", { ...at, type: "mouseMoved", button: "none", buttons: 0 });
+    await page.send("Input.dispatchMouseEvent", { ...at, type: "mousePressed", buttons: 1 });
+    await page.send("Input.dispatchMouseEvent", { ...at, type: "mouseReleased", buttons: 0 });
+  };
+  await press("datagrid", 1);
+  const all = ["Column 1", "Column 2", "Column 3", "Item 1", "Item 2", "Item 3"];
+  const shown = `[...document.querySelectorAll(".xt-top .xt-field, .xt-top textarea")].map((f) => f.value ?? f.textContent)`;
+  await page.waitFor(`${JSON.stringify(all)}.every((t) => ${shown}.includes(t))`, { what: "the columns and lines" });
+  await press("datagrid", 2);
+  const grids = `document.querySelectorAll(".xt-top .xt-card > .xt-group").length`;
+  assert.equal(await page.eval(grids), 1);
+  const rect = async () => JSON.parse(await page.eval(`(() => { const r = document.querySelector(".xt-top .xt-card > .xt-group").getBoundingClientRect(); return JSON.stringify([r.x, r.y, r.width, r.height].map(Math.round)); })()`));
+  const drag = async (x, y, dx, dy) => {
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none", buttons: 0 });
+    await page.mouse("mousePressed", x, y);
+    await page.mouse("mouseMoved", x + dx / 2, y + dy / 2);
+    await page.mouse("mouseMoved", x + dx, y + dy);
+    await page.mouse("mouseReleased", x + dx, y + dy);
+  };
+  const [x, y, width, height] = await rect();
+  assert.deepEqual([width, height], [315, 140]);
+  // On its third column, as the palette covers the first.
+  await drag(x + 250, y + 30, 20, 30);
+  // Within a few pixels, as a drag may snap to what it passes.
+  const moved = (w, h) => `(() => { const r = document.querySelector(".xt-top .xt-card > .xt-group").getBoundingClientRect(); return [r.x - ${x + 20}, r.y - ${y + 30}, r.width - ${w}, r.height - ${h}].every((by) => Math.abs(by) < 6); })()`;
+  await page.waitFor(moved(315, 140), { what: "the grid moved" });
+  await drag(x + 20 + 315, y + 30 + 140, -40, -20);
+  await page.waitFor(moved(275, 120), { what: "the grid sized" });
+  await press("browse", 1);
+  const item = `[...document.querySelectorAll('.xt-top [data-name="dgList"] [data-name="Column 1"]')].find((f) => f.value === "Item 2")`;
+  const at = JSON.parse(await page.eval(`JSON.stringify(${item}.getBoundingClientRect())`));
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + 240, y: at.y + 8, button: "none", buttons: 0 });
+  await page.mouse("mousePressed", x + 240, at.y + 8);
+  await page.mouse("mouseReleased", x + 240, at.y + 8);
+  await waitForMessage(page, "line 2");
 });
 
 test("an image turned by its angle is drawn turned, and clear beside its picture", { skip }, async () => {
