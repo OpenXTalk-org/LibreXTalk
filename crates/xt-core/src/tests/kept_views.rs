@@ -74,3 +74,37 @@ create button "B""#,
     assert!(seen[1].contains("first") && !seen[2].contains("first"));
     assert!(seen[3].contains("second") && seen[3].contains("third"));
 }
+
+#[test]
+fn bkd_12_setting_what_is_there_already_changes_nothing() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let mut wide_after = |script: &str| {
+        interp.run_source(script, &mut host).unwrap();
+        interp.world.wide
+    };
+    let first = wide_after(
+        r#"create group "G"
+set the backColor of group "G" to "red"
+set the visible of group "G" to true
+set the dgHilite of group "G" to false"#,
+    );
+    // The color, a built-in property, and a custom one, as they are.
+    let same = wide_after(
+        r#"set the backColor of group "G" to "red"
+set the visible of group "G" to TRUE
+set the dgHilite of group "G" to false"#,
+    );
+    assert_eq!(same, first);
+    for change in [
+        r#"set the backColor of group "G" to "blue""#,
+        r#"set the backColor of group "G" to empty"#,
+        r#"set the dgHilite of group "G" to true"#,
+        r#"set the dgHilite of group "G" to empty"#,
+        // Empty isn't the same as not there, for a custom property.
+        r#"set the another of group "G" to empty"#,
+    ] {
+        let before = wide_after("");
+        assert!(wide_after(change) > before, "{change}");
+    }
+}

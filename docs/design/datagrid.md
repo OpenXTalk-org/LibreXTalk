@@ -62,8 +62,21 @@ The maintainer's "My MIDI Data Grid", a step sequencer, in several generations: 
 ### Step 2, built and measured (2027-01-01)
 
 - The Drum Grid opens with its scripts unchanged, shows its measures, adds, deletes, duplicates, and flips them with the slide in the grid's rect only, and its steps are set by clicking and by dragging, tied notes joined. Three other generations of the sequencer work too, past their check for "macOS 10.9 or higher", which tests one character of the version and refuses 15.8.5.
-- In the page, from the click to the drawn change: a flip 80 to 115 ms, of which the engine takes under 1 and the drawing about 20; a step of scrolling draws in 6 to 8 ms, at worst 58 for the whole frame.
-- Not compared yet: OXT-Beyond while it draws. Hidden, it sets `dgVScroll` 20 times in 3.4 ms.
+- In the page, from the click to the drawn change: a flip 80 to 115 ms, of which the engine takes under 1 and the drawing about 20; a step of scrolling took the page 6 to 8 ms, which left out the engine's share (see below).
+
+### Compared with the original (2027-01-01)
+
+The same copy of the Drum Grid, two measures in view, 60 steps of `dgVScroll` by 5 pixels with `wait 5 milliseconds with messages` after each.
+
+| A step, with its pause | |
+|---|---|
+| DataGrid 2 in OXT-Beyond, its window in view | 16.7 ms |
+| libreXTalk in headless Chrome, before | 59 ms, 53 of it work |
+| libreXTalk in headless Chrome, now | 13.4 ms, 6.8 of it work |
+
+- **The cause (BKD-12):** each row was given the `dgHilite` it had, which counted as a change to a group, so the engine described the whole card again at every step: 36 ms of the 53, now 2.5.
+- **The page (BKD-13)** described every part several times for each redraw; it now keeps the description of a part that is the same object: 10 ms, now under 5.
+- Ours draws to no real screen there, so the Mac app may differ.
 
 Observed in OXT-Beyond, in a copy of the stack: rows are as high as the template (262), not the `row height` setting (220); choosing a line from a script scrolls to it and sends no `selectionChanged`; `dgText` of a form is a line a record, its keys sorted, `dgText[true]` with the keys first; the grid's scrollbar is drawn above the controls in front of it.
 

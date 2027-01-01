@@ -5365,6 +5365,34 @@ put "set up"`);
   assert.ok(await page.eval(`${field}.scrollTop > 100`), "scrolled to it");
 });
 
+test("putting the caret in a field doesn't draw it again (KEY-17)", { skip }, async () => {
+  const page = await pageWith(`create field "F"
+set the rect of field "F" to 20,20,220,120
+put "one two" & return & "three" into field "F"
+create field "G"
+set the rect of field "G" to 20,140,220,180
+create button "B"
+set the rect of button "B" to 240,20,320,50
+set the script of button "B" to "on mouseUp" & return & "select char 1 to 3 of field 1" & return & "put the selectedText" & return & "end mouseUp"
+hide message box
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const field = (name) => `document.querySelector('[data-name="${name}"]')`;
+  const drawn = () => page.eval("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))").then(() => new Promise((r) => setTimeout(r, 200)));
+  await page.eval(`(window.kept = ${field("F")}, window.other = ${field("G")}, 0)`);
+  await page.click('[data-name="F"]');
+  await drawn();
+  await page.key("ArrowLeft");
+  await drawn();
+  await page.click('[data-name="G"]');
+  await drawn();
+  assert.ok(await page.eval(`${field("F")} === window.kept && ${field("G")} === window.other`), "both fields stay");
+  // One that a script makes is shown.
+  await page.click('[data-name="B"]');
+  await waitForMessage(page, "one");
+  await page.waitFor(`${field("F")}.selectionStart === 0 && ${field("F")}.selectionEnd === 3`, { what: "the script's selection" });
+});
+
 test("the Script Editor has its own Script menu, and the IDE's Edit menu leaves script items to it", { skip }, async () => {
   // IDE-22.
   const page = await pageWith(`create button "Go"

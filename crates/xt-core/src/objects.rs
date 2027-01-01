@@ -6704,6 +6704,12 @@ impl World {
         if is_color_prop(kind, &key) {
             let text = value.trim();
             crate::color::parse(text)?;
+            // A file may hold both a color and a pattern for it.
+            let slot = COLOR_PROPS.iter().position(|p| *p == key);
+            let pattern = slot.and_then(|n| self.get(id)?.props.get(PATTERN_PROPS[n]));
+            if pattern.is_none() && self.holds(id, &key, text) {
+                return Ok(());
+            }
             if let Some(obj) = self.get_mut(id) {
                 if text.is_empty() {
                     obj.props.remove(&key);
@@ -6762,10 +6768,25 @@ impl World {
         } else {
             value.to_string()
         };
+        if self.holds(id, &key, &stored) {
+            return Ok(());
+        }
         if let Some(obj) = self.get_mut(id) {
             obj.props.insert(key, Value::from(stored));
         }
         Ok(())
+    }
+
+    /// Does the object have this very text there already, or, for empty
+    /// text, nothing? Then setting it changes nothing, and nothing has to be
+    /// described again: for a group, that is everything on the card (BKD-12).
+    fn holds(&self, id: ObjId, key: &str, text: &str) -> bool {
+        let held = self.get(id).map(|o| o.props.get(key));
+        match held {
+            Some(Some(Value::Text(held))) => held.as_str() == text,
+            Some(None) => text.is_empty() && !self.is_custom_prop(id, key),
+            _ => false,
+        }
     }
 }
 
