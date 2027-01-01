@@ -141,6 +141,32 @@ ${make("Rough", false, 20)}${make("Smooth", true, 120)}put "ready"`);
   assert.ok(smooth.gray > 50, JSON.stringify(grays));
 });
 
+test("Alt and a button's mnemonic click it, but not on a Mac (BTN-24)", { skip }, async () => {
+  const page = await pageWith(`create button "Save it"
+set the mnemonic of button "Save it" to 3
+set the script of button "Save it" to "on mouseUp" & return & "global gTimes" & return & "add 1 to gTimes" & return & "put gTimes" & return & "end mouseUp"
+create field "F"
+set the rect of field "F" to 10,100,200,160
+put "ready"`);
+  await waitForMessage(page, "ready");
+  // The page asks for the system each time, so a test can say which.
+  const on = (system) => page.eval(`Object.defineProperty(navigator, "platform", { value: "${system}", configurable: true }); 0`);
+  const press = () => page.eval(`(() => { const f = document.querySelector('[data-name="F"]'); f.focus(); f.dispatchEvent(new KeyboardEvent("keydown", { key: "v", code: "KeyV", altKey: true, bubbles: true, cancelable: true })); })()`);
+  const letter = `document.querySelector('[data-name="Save it"] u')?.textContent ?? ""`;
+  await on("MacIntel");
+  await press();
+  assert.deepEqual(await messages(page), ["ready"]);
+  await on("Win32");
+  // Any change draws the button again.
+  await page.click('[data-name="Save it"]');
+  await waitForMessage(page, "1");
+  await page.waitFor(`${letter} === "v"`, { what: "the underlined letter" });
+  // As long as it takes to reach for the keys.
+  await new Promise((r) => setTimeout(r, 300));
+  await press();
+  await waitForMessage(page, "2");
+});
+
 test("only the group being edited is shown, whole, and its parts can be moved (EDT-3, EDT-4)", { skip }, async () => {
   const page = await pageWith(`hide message box
 create stack "Work"

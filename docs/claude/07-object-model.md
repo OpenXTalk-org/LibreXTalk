@@ -249,6 +249,7 @@
 - **Margins (MRG-1, 2026-12-26, observed in OXT-Beyond 9.7.1):** `the margins` is one whole number for every side, or left, top, right, and bottom when they differ; `leftMargin`, `topMargin`, `rightMargin`, and `bottomMargin` are one side each.
   Kept in one form: the margins alone, or all four sides, so the order properties are set in makes no difference.
   Where text is (MRG-2, maintainer, 2026-12-26: "match OXT's default margins and other offsets"; observed there): a field's or button's text is in from its rect by the margin plus what the borderWidth is over 2, whether the border shows or not; a field's is 4 less above and below, so a plain field's text is 8 in and 4 down.
+  MRG-3 (2027-01-01, observed): a field's `wideMargins` keeps nothing of its own: true sets the margins to 14, false to 8, and it is true from a left margin of 14 (OXT's Dictionary says 20).
   A checkbox's or radio button's label is 13 pixels and twice the margin in; a list's rows are hilited from edge to edge; tab stops count from the margin, and a vertical grid puts 5 more before each cell's text; a field's lines are 4/3 of its textSize apart unless its styled text has sizes of its own.
   Not matched: with top margins under 4, OXT draws a field's text above its rect, cut off, and libreXTalk draws it at the top; pulldown and option menu buttons and buttons with an icon keep their own spacing.
 - **`formattedRect` and `the effective rect` (MSR-2, WIN-16, 2026-12-04, as observed in OpenXTalk):** the first is around what a card or group shows. The second adds a window's frame, which the page reports after drawing (host info `frame.<stack>`), so a window not drawn yet has none.
@@ -378,6 +379,8 @@ FLP-4: `textDirection`: auto, ltr, rtl.
 FLP-5: `dontSearch`: `find` leaves the field out unless the search names it.
 PRP-8 gains the short forms `lockLoc` and `mark`.
 BTN-22 (2026-12-26, from LiveCode's Dictionary): `menuMouseButton` says which mouse button opens a menu button: 0 any, 1 left, 2 middle, 3 right or Control-click; the keyboard always does.
+  BTN-24 (2027-01-01): a button's `mnemonic`, the number of the letter that clicks it with Alt, underlined; not on a Mac, as OXT (ours works on Linux too).
+  OXT-37 (2027-01-01, observed): a button's accelerator text, key (an X11 key symbol), modifiers (bits: shift, command, option, control), and mnemonic are read from OXT's files and written to them.
 BTN-21 (2026-12-26, from LiveCode's Dictionary): `titleWidth` (`labelWidth`) is room taken from the left of an option menu or combo box, where its name is drawn while showName is true; both file formats keep it.
 LFD-6 (2026-12-26, from LiveCode's Dictionary): `threeDHilite` draws a list's chosen lines with a sunken edge (bottomColor, topColor) and no fill.
 KEY-15 (maintainer, 2026-12-31: every focused object handles its own input messages or passes them up its path): a key pressed while a control has the keyboard goes to that control, then its group, card, and stack, never to another stack's card; with none, or one whose `traversalOn` is false (FOC-1), to the front card as before (KEY-2). A button that only has the focus from a click doesn't count, as on a Mac, nor does a control on a card being edited. The browser moves a slider and scrolls a locked field at once, so their handlers hear the keys but can't hold them back.

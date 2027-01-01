@@ -183,11 +183,9 @@ maskpixmapid
 mediatypes
 menumessage
 messagemessages
-metadata
 metal
 minstackfileversion
 mirrored
-mnemonic
 modifiedmark
 moviecontrollerid
 multieffect
@@ -370,7 +368,6 @@ vcplayer
 videoclipplayer
 watchedvariables
 wholematches
-widemargins
 windowboundingrect
 windowid
 windowmanagerplace

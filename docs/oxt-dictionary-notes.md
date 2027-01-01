@@ -176,3 +176,6 @@ Observed in OXT-Beyond, 2026-12-20, with snapshots of controls whose patterns ar
 - **`revXMLCreateTreeFromFile`'s second parameter** is described as "parse bad data"; it works as `revXMLCreateTree`'s does, the other way round: `true` refuses what isn't well-formed, and `false` tries to read it.
 - **A document with a DOCTYPE before its root** gets paths that begin `/r[2]`, not `/r` (`revXMLFirstChild`, `revXMLCopyNode`, and others).
 - **`copy` a control to a stack** (OXT-Beyond 9.7.1's Dictionary, 2026-12-31): the entry says "If a stack is specified, the copied object must be a card", but the maintainer's SVG Glyphs Browser copies a widget to a stack in OXT, and it goes on the card shown. libreXTalk does that (CPY-13).
+- **`wideMargins`** (OXT-Beyond 9.7.1, 2027-01-01): the entry says it sets the margins to 20; `set the wideMargins of field 1 to true` makes them 14, and it reads true from a left margin of 14.
+- **`metadata`** (2027-01-01): the entry doesn't say what a chunk whose characters differ gives (the first character's, not `mixed`), nor lines that differ (empty).
+- **`acceleratorKey`** (2027-01-01): `Prior` and `PageDown` aren't key names, and set the key to `P`.

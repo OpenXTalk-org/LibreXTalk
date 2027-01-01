@@ -286,14 +286,18 @@ impl Bytes {
 
     /// A byte count, in four bytes once two with a flag bit can't hold it,
     /// then UTF-8.
-    fn string(&mut self, text: &str) {
-        let n = text.len();
+    /// A count in two bytes, or four for a large one.
+    fn u16or32(&mut self, n: usize) {
         if n < 0x8000 {
             self.u16(n);
         } else {
             self.u16(0x8000 | (n & 0x7FFF));
             self.u16(n >> 15);
         }
+    }
+
+    fn string(&mut self, text: &str) {
+        self.u16or32(text.len());
         self.0.extend(text.as_bytes());
     }
 
@@ -843,8 +847,18 @@ impl Writer {
             out.u16(lines);
         }
         out.string(&props.text("acceltext"));
-        out.u16(0); // The key, its modifiers, and the mnemonic.
-        out.u16(0);
+        // OXT-37: the key, its modifiers, and the mnemonic.
+        out.u16(crate::oxt::key_number(&props.text("accelkey")).into());
+        let held = props.text("accelmods").to_lowercase();
+        let mut bits = 0u8;
+        for name in held.split(',').map(str::trim) {
+            let name = name.strip_suffix("key").unwrap_or(name);
+            let name = if name == "alt" { "option" } else { name };
+            let n = crate::oxt::KEY_MODIFIERS.iter().position(|m| *m == name);
+            bits |= n.map_or(0, |n| 1 << n);
+        }
+        out.u8(bits);
+        out.u8(props.whole("mnemonic", 0).min(255) as u8);
         let hilite = props.is("hilite", false);
         self.custom(out, node, props);
         match self.file.as_ref().map(|f| f.card) {
@@ -1096,13 +1110,20 @@ impl Writer {
                 }
                 let index = settings.get("listindex").and_then(|v| v.parse().ok());
                 let hidden = settings.contains_key("hidden");
-                if hidden || index.is_some() {
-                    values.u16(usize::from(hidden) | usize::from(index.is_some()) << 2);
+                let data = settings.get(styles::LINE_METADATA); // STY-22
+                let more = usize::from(hidden)
+                    | usize::from(data.is_some()) << 1
+                    | usize::from(index.is_some()) << 2;
+                if more != 0 {
+                    values.u16(more);
+                }
+                if let Some(data) = data {
+                    values.string(data);
                 }
                 if let Some(index) = index {
                     values.u16(index);
                 }
-                out.u16(2 + values.0.len());
+                out.u16or32(2 + values.0.len());
                 out.u16(flags);
                 out.0.extend(values.0);
             }
@@ -1150,7 +1171,12 @@ impl Writer {
         on(&mut f, 17, back.is_some());
         on(&mut f, 16, shift != 0.0);
         on(&mut f, 21, !link.is_empty());
-        out.u8(13);
+        // STY-22: a run with metadata has a tag of its own, and how long it
+        // is but for its place.
+        let data = get("metadata");
+        on(&mut f, 15, !data.is_empty());
+        let whole = out;
+        let out = &mut Bytes::default();
         out.u32(f);
         let size = if size == 0 { 12 } else { size };
         out.u16(self.font(font, size, style_word(names)));
@@ -1163,6 +1189,15 @@ impl Writer {
         if !link.is_empty() {
             out.string(link);
         }
+        if data.is_empty() {
+            whole.u8(13);
+        } else {
+            out.string(data);
+            whole.u8(27);
+            whole.u16or32(out.0.len());
+        }
+        whole.0.extend(&out.0);
+        let out = whole;
         // Format 7000 counts a run in two bytes, 8100 in four (OXT-20).
         if self.file.as_ref().is_some_and(|f| f.version < 8100) {
             out.u16(offset as usize);

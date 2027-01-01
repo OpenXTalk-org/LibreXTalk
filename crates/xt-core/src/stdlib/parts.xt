@@ -257,6 +257,9 @@ part button plural buttons, btns synonyms btn
   property accelKey default ""
   property accelMods default ""
   property accelText default ""
+  -- The character of its name that clicks it with Alt, from 1, or 0 for
+  -- none (BTN-24): on Windows, as in OpenXTalk.
+  property mnemonic default 0 type integer
   -- How many items a menu shows before it scrolls (BTN-13).
   property menuLines default 5 type integer
   -- Which mouse button opens its menu: 0 for any (BTN-22).

@@ -21,6 +21,8 @@ pub const ATTRIBUTES: &[&str] = &[
     "backcolor",
     "linktext",
     "textshift",
+    // What a script keeps with the text, never seen (STY-22).
+    "metadata",
 ];
 
 /// The text styles, in the order they are written (STY-1).
@@ -61,10 +63,15 @@ pub const LINE_ATTRIBUTES: &[(&str, &str)] = &[
     ("tabstops", "tabStops"),
     ("dontwrap", "dontWrap"),
     ("hidden", "hidden"),
+    // Not `metadata`, which is its characters' own (STY-22).
+    (LINE_METADATA, "metadata"),
 ];
 
 /// A whole line's background color, behind its characters' own (PAR-13).
 pub const LINE_COLOR: &str = "bgcolor";
+
+/// What a script keeps with a whole line (STY-22).
+pub const LINE_METADATA: &str = "paradata";
 
 /// The first of them, which are lengths any line can have.
 pub const LINE_LENGTHS: usize = 5;
@@ -136,6 +143,7 @@ fn html_attribute(key: &str, value: &str) -> String {
             Ok(Some(color)) => (key, color.to_hex()),
             _ => return String::new(),
         },
+        LINE_METADATA => ("metadata", value.to_string()),
         _ => (key, value.to_string()),
     };
     format!(" {name}=\"{}\"", escape(&value))
@@ -149,6 +157,7 @@ fn setting_of(name: &str, value: &str) -> Option<(String, String)> {
         "nowrap" => ("dontwrap", "true"),
         "wrap" => ("dontwrap", "false"),
         "align" => ("textalign", value),
+        "metadata" => (LINE_METADATA, value),
         _ if is_line_attribute(name) => (name, value),
         _ => return None,
     };
@@ -163,6 +172,9 @@ pub fn is_paragraph_attribute(name: &str) -> bool {
 /// A line setting's value in its usual form (PAR-2): whole pixels, or empty
 /// to unset it. Space above or below can't be less than none.
 pub fn line_value(key: &str, value: &str) -> Result<String, XtError> {
+    if key == LINE_METADATA {
+        return Ok(value.to_string());
+    }
     let value = value.trim();
     if value.is_empty() {
         return Ok(String::new());
@@ -679,6 +691,9 @@ impl Runs {
         let first = values.next().unwrap_or(unset);
         if values.all(|v| v == first) {
             first.to_string()
+        } else if key == LINE_METADATA {
+            // Any text may be metadata, `mixed` too (STY-22).
+            String::new()
         } else {
             "mixed".to_string()
         }
@@ -688,7 +703,10 @@ impl Runs {
     /// empty value, or `plain` for textStyle, removes it.
     pub fn set(&self, len: usize, start: usize, end: usize, key: &str, value: &str) -> Runs {
         let mut chars = self.per_char(len);
-        let value = value.trim();
+        let value = match key {
+            "metadata" => value,
+            _ => value.trim(),
+        };
         for style in chars.iter_mut().take(end.min(len)).skip(start) {
             if value.is_empty() {
                 style.remove(key);
@@ -715,6 +733,8 @@ impl Runs {
             let v = style.get(key).map(String::as_str).unwrap_or("");
             match seen {
                 None => seen = Some(v),
+                // STY-22 (observed): the first character's.
+                Some(_) if key == "metadata" => break,
                 Some(s) if s != v => return "mixed".to_string(),
                 _ => {}
             }
@@ -974,6 +994,12 @@ fn tags(style: &Style) -> Vec<(String, String)> {
         out.push((format!("<a href=\"{}\">", escape(link)), "</a>".to_string()));
     } else if has("link") {
         out.push(("<a>".to_string(), "</a>".to_string()));
+    }
+    if let Some(data) = style.get("metadata") {
+        out.push((
+            format!("<span metadata=\"{}\">", escape(data)),
+            "</span>".to_string(),
+        ));
     }
     // STY-13: OpenXTalk's htmlText has no way to say this, and a stack file
     // keeps a field's text as htmlText.
@@ -1430,6 +1456,14 @@ pub fn from_html(html: &str) -> (String, Runs) {
                         current.insert("textshift".into(), "4".into());
                         true
                     }
+                    "span" => {
+                        for (k, v) in attributes(body) {
+                            if k == "metadata" && !v.is_empty() {
+                                current.insert("metadata".into(), v);
+                            }
+                        }
+                        true
+                    }
                     "a" => {
                         on("link", &mut current);
                         for (k, v) in attributes(body) {
@@ -1535,15 +1569,22 @@ pub fn to_styled(text: &str, runs: &Runs) -> Value {
             let mut run = Array::new();
             run.set("text", chars[i..j].iter().collect::<String>().into());
             run.set("style", Value::Array(Rc::new(style)));
+            // STY-22 (observed): beside the style, not in it.
+            if let Some(data) = styles[i].get("metadata") {
+                run.set("metadata", data.as_str().into());
+            }
             run_values.push(Value::Array(Rc::new(run)));
             i = j;
         }
         let mut paragraph = Array::new();
         paragraph.set("runs", seq(run_values));
         let settings = runs.line(paragraphs.len());
-        if !settings.is_empty() {
+        if let Some(data) = settings.get(LINE_METADATA) {
+            paragraph.set("metadata", data.as_str().into());
+        }
+        if settings.keys().any(|key| key != LINE_METADATA) {
             let mut style = Array::new();
-            for (key, name) in LINE_ATTRIBUTES {
+            for (key, name) in LINE_ATTRIBUTES.iter().filter(|l| l.0 != LINE_METADATA) {
                 if let Some(v) = settings.get(*key) {
                     style.set(name, v.as_str().into());
                 }
@@ -1582,6 +1623,12 @@ fn line_settings(paragraph: &Value) -> Result<Style, XtError> {
             out.entry("liststyle".into()).or_insert("disc".into());
         }
         settle_list(&mut out);
+    }
+    if let Value::Array(p) = paragraph {
+        let data = p.get("metadata").map_or("", |v| v.text());
+        if !data.is_empty() {
+            out.insert(LINE_METADATA.to_string(), data.to_string());
+        }
     }
     Ok(out)
 }
@@ -1645,6 +1692,10 @@ pub fn from_styled(value: &Value) -> Result<(String, Runs), XtError> {
                     }
                     None => {}
                 }
+            }
+            let data = r.get("metadata").map_or("", |v| v.text());
+            if !data.is_empty() {
+                style.insert("metadata".into(), data.to_string());
             }
             let t = r
                 .get("text")

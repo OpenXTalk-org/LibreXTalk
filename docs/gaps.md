@@ -57,7 +57,7 @@ Another 30 or so entries say `status: partial` for small reasons: `grep -l "^sta
 
 Of 390 names on the engine's list, about 110 have a dictionary entry already and work on some kind of object. About 280 have none. By group:
 
-- **Worth building for imported stacks:** `magnify`, `penWidth`, `penHeight`, `penBack`, `mnemonic`, `hidePalettes`, `raiseWindows`, `recursionLimit`, `convertOctals`, `useSystemDate`, `wideMargins`, `metadata`.
+- **Worth building for imported stacks:** `magnify`, `penWidth`, `penHeight`, `penBack`, `hidePalettes`, `raiseWindows`, `recursionLimit`, `convertOctals`, `useSystemDate`.
 - **Of EPS objects, which are never coming:** `boundingBox`, `xOffset`, `yOffset`, `xScale`, `yScale`, `scaleIndependently`. **On the list, but not in OXT's Dictionary:** `markerColor`, `markerFillColor` (a marker uses the `borderColor` and `hiliteColor`).
 - **Image animation and paint settings:** `constantMask`, `multiEffect`, `textArrows`.
 - **Sound:** `beepDuration`, `beepLoudness`, `beepPitch`, `beepSound`, `soundChannel`, `leftBalance`, `rightBalance`, `audioPan`.
@@ -68,7 +68,7 @@ Of 390 names on the engine's list, about 110 have a dictionary entry already and
 ## 5. Larger work
 
 - **Import:** compressed Mac resources; HyperCard's styled text and resources to check against `docs/design/mhc-import.md`; a card's shared groups from OpenXTalk.
-- **Export to OpenXTalk:** the browser widget, clips that aren't 8- or 16-bit WAV, accelerator keys.
+- **Export to OpenXTalk:** the browser widget, clips that aren't 8- or 16-bit WAV.
 - **Native windows:** steps 3 to 5, and Windows and Linux.
 - **Packages:** the permission questions when one is installed (PKG-9).
 - **Foreign calls:** declaring a C function in a script, and callbacks.

@@ -14432,7 +14432,8 @@ impl Interpreter {
             for (n, (len, style)) in obj.styles.pieces(text.chars().count()).iter().enumerate() {
                 let piece: String = chars.by_ref().take(*len).collect();
                 let mut s = Array::new();
-                for (key, value) in style {
+                // STY-22: nothing to draw.
+                for (key, value) in style.iter().filter(|s| s.0 != "metadata") {
                     let value = if key == "forecolor" || key == "backcolor" {
                         match crate::color::parse(value) {
                             Ok(Some(c)) => c.to_hex(),
@@ -14453,13 +14454,14 @@ impl Interpreter {
             let mut lines = Array::new();
             let marks = crate::styles::list_marks(&obj.styles.lines);
             for (n, settings) in obj.styles.lines.iter().enumerate() {
-                if !settings.is_empty() {
+                if settings.keys().any(|k| k != crate::styles::LINE_METADATA) {
                     let mut s = Array::new();
                     // Its bullet or number (PAR-9), empty for `skip`.
                     if let Some(Some(mark)) = marks.get(n) {
                         s.set("marker", Value::from(mark.text.clone()));
                     }
-                    for (key, value) in settings {
+                    let drawn = |s: &(&String, &String)| s.0 != crate::styles::LINE_METADATA;
+                    for (key, value) in settings.iter().filter(drawn) {
                         let color =
                             matches!(key.as_str(), "bordercolor" | crate::styles::LINE_COLOR);
                         let value = match crate::color::parse(value) {
@@ -14965,7 +14967,7 @@ impl Interpreter {
             return self.world.effective_line_setting(field, a, b, key);
         }
         let own = self.world.chunk_style(field, a, b, key)?;
-        if own == "mixed" {
+        if own == "mixed" || key == "metadata" {
             return Ok(own);
         }
         if own.trim().is_empty() || key == "textfont" {
@@ -18846,7 +18848,11 @@ fn chunk_setting(steps: &[(ChunkKind, SelShape)], name: String) -> String {
 fn line_setting(whole: bool, name: String) -> String {
     match name.strip_suffix("backcolor") {
         Some(before) if whole => format!("{before}{}", crate::styles::LINE_COLOR),
-        _ => name,
+        // STY-22: so is its metadata.
+        _ => match name.strip_suffix("metadata") {
+            Some(before) if whole => format!("{before}{}", crate::styles::LINE_METADATA),
+            _ => name,
+        },
     }
 }
 

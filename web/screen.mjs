@@ -14,7 +14,7 @@ import { PictureUrls } from "./picture-urls.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { VFS_MOUNT } from "./native.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts, applyTextZoom } from "./fonts.mjs";
-import { changeText, cssColor, describeMenus, describeWindows, findAccelButton, findShortcut, forgetScrolls, fullscreenRect, isNamedKey, shortcutKey, insertSnippet, isMenuMode, keyTarget, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, printPages, printPdf, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, modifierMessage, typeInto, QUIET_KEYS } from "./backend.mjs";
+import { changeText, cssColor, describeMenus, describeWindows, findAccelButton, findShortcut, forgetScrolls, fullscreenRect, isNamedKey, shortcutKey, insertSnippet, isMacPlatform, isMenuMode, keyTarget, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, printPages, printPdf, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, modifierMessage, typeInto, QUIET_KEYS } from "./backend.mjs";
 import { linkedUrl, NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -1863,7 +1863,10 @@ export class Screen {
       const doc = e.target?.ownerDocument ?? document;
       const typing = e.target.closest?.("textarea, input, [contenteditable]");
       const card = e.target.closest?.(".xt-card") ?? doc.querySelector(".xt-top .xt-card");
-      const button = card && !(typing && !(e.metaKey || e.ctrlKey)) ? findAccelButton(card, e) : null;
+      // Alt and a letter types nothing, but on a Mac (BTN-24), and F1 and
+      // its like never do.
+      const types = typing && !(e.metaKey || e.ctrlKey || (e.altKey && !isMacPlatform()) || /^F\d+$/.test(e.key));
+      const button = card && !types ? findAccelButton(card, e) : null;
       if (button) {
         e.preventDefault();
         button.click();

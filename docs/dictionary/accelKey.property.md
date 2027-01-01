@@ -24,7 +24,7 @@ get the accelKey of <object>
 
 ## Description
 
-Pressing the key with exactly the modifiers in `accelMods` (by commas: `command`, `control`, `option` or `alt`, `shift`; Command is Control off a Mac, as for menu shortcuts) clicks the button in the front window, before any menu's shortcut. Without modifiers it isn't taken while you type in a field. `accelText` is only kept, for a script to show.
+Pressing the key with exactly the modifiers in `accelMods` (by commas: `command`, `control`, `option` or `alt`, `shift`; Command is Control off a Mac, as for menu shortcuts) clicks the button in the front window, before any menu's shortcut. Without modifiers it isn't taken while you type in a field. `accelText` is only kept, for a script to show. Keys that aren't characters go by name: `return`, `enter` (the keypad's), `tab`, `space`, `escape`, `delete`, `backspace`, `home`, `end`, `pgup`, `pgdown`, `left`, `right`, `up`, `down`, and `f1` on.
 
 ## Examples
 

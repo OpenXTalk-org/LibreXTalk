@@ -2119,10 +2119,29 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if bit(f, 26) {
                 set(&mut node, "menulines", r.u16()?.to_string());
             }
-            text(r, cx)?; // acceleratorText
-            r.u16()?;
-            r.u8()?;
-            r.u8()?;
+            // OXT-37: the key that clicks it, as text to show and as an X11
+            // key symbol, its modifiers, and its mnemonic.
+            let shown = text(r, cx)?;
+            if !shown.is_empty() {
+                set(&mut node, "acceltext", shown);
+            }
+            if let Some(key) = key_name(r.u16()?) {
+                set(&mut node, "accelkey", key);
+            }
+            let held = u32::from(r.u8()?);
+            let held: Vec<&str> = KEY_MODIFIERS
+                .iter()
+                .enumerate()
+                .filter(|(n, _)| bit(held, *n as u32))
+                .map(|(_, name)| *name)
+                .collect();
+            if !held.is_empty() {
+                set(&mut node, "accelmods", held.join(","));
+            }
+            let letter = r.u8()?;
+            if letter != 0 {
+                set(&mut node, "mnemonic", letter.to_string());
+            }
             if !bit(f, 18) {
                 set(&mut node, "showname", "false");
             }
@@ -2787,6 +2806,64 @@ fn crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
+/// The modifiers an accelerator key needs, by their bits (OXT-37, observed
+/// in OXT-Beyond 9.7.1, 2027-01-01).
+pub(crate) const KEY_MODIFIERS: [&str; 4] = ["shift", "command", "option", "control"];
+
+/// The keys that aren't characters, by X11's numbers for them, which a stack
+/// file has (OXT-37); a character's number is its own.
+const KEY_NAMES: [(u16, &str); 14] = [
+    (0xFF08, "backspace"),
+    (0xFF09, "tab"),
+    (0xFF0D, "return"),
+    (0xFF1B, "escape"),
+    (0xFF50, "home"),
+    (0xFF51, "left"),
+    (0xFF52, "up"),
+    (0xFF53, "right"),
+    (0xFF54, "down"),
+    (0xFF55, "pgup"),
+    (0xFF56, "pgdown"),
+    (0xFF57, "end"),
+    (0xFF8D, "enter"),
+    (0xFFFF, "delete"),
+];
+
+/// F1's number; the other function keys follow it.
+const F1: u16 = 0xFFBE;
+
+/// An accelerator key's name, or none for 0 and keys without one here.
+fn key_name(number: u16) -> Option<String> {
+    if let Some((_, name)) = KEY_NAMES.iter().find(|(n, _)| *n == number) {
+        return Some((*name).to_string());
+    }
+    match number {
+        F1..=0xFFC9 => Some(format!("f{}", number - F1 + 1)),
+        0x20 => Some("space".to_string()),
+        0x21..=0xFF => char::from_u32(number.into()).map(String::from),
+        _ => None,
+    }
+}
+
+/// The number of an accelerator key, 0 for one that has none.
+pub(crate) fn key_number(name: &str) -> u16 {
+    let name = name.trim().to_lowercase();
+    if let Some((number, _)) = KEY_NAMES.iter().find(|(_, n)| *n == name) {
+        return *number;
+    }
+    let function = name.strip_prefix('f').and_then(|n| n.parse::<u16>().ok());
+    let mut chars = name.chars();
+    match (function, chars.next(), chars.next()) {
+        (Some(n @ 1..=12), ..) => F1 + n - 1,
+        _ if name == "space" => 0x20,
+        (_, Some(c), None) => u16::try_from(u32::from(c))
+            .ok()
+            .filter(|n| *n <= 0xFF)
+            .unwrap_or(0),
+        _ => 0,
+    }
+}
+
 /// A paragraph's text in order, each piece with the style it sets.
 type Pieces = Vec<(String, Style)>;
 
@@ -2899,6 +2976,13 @@ fn paragraph_settings(bytes: &[u8], cx: &mut Cx) -> Result<Style, XtError> {
     if bit(more, 0) {
         out.insert("hidden".into(), "true".into());
     }
+    // STY-22 (observed)
+    if bit(more, 1) {
+        let data = text(&mut r, cx)?;
+        if !data.is_empty() {
+            out.insert(styles::LINE_METADATA.into(), data);
+        }
+    }
     if bit(more, 2) {
         out.insert("listindex".into(), r.u16()?.to_string());
     }
@@ -3000,9 +3084,11 @@ fn read_paragraph(
             cx.notes
                 .push("Pictures inside field text (imageSource) aren't kept yet".to_string());
         }
-        if ext && bit(flags, 15) && !text(r, cx)?.is_empty() {
-            cx.notes
-                .push("Metadata of field text isn't kept yet".to_string());
+        if ext && bit(flags, 15) {
+            let data = text(r, cx)?;
+            if !data.is_empty() {
+                style.insert("metadata".into(), data);
+            }
         }
         let (offset, length) = if cx.version >= 8100 {
             (r.u32()? as usize, r.u32()? as usize)

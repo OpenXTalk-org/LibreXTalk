@@ -300,6 +300,8 @@ function describePart(part, originLeft, originTop) {
       // BTN-12: the key that clicks it, and the modifiers it needs.
       d.accelKey = String(props.accelkey ?? "");
       d.accelMods = String(props.accelmods ?? "");
+      // BTN-24
+      d.mnemonic = Number(props.mnemonic) || 0;
       d.autoHilite = props.autohilite === undefined ? true : isTrue(props.autohilite);
       break;
     }
@@ -6253,7 +6255,7 @@ export function isNamedKey(key) {
   return typeof key === "string" && [...key].length > 1;
 }
 
-function isMacPlatform() {
+export function isMacPlatform() {
   return /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 }
 
@@ -7453,11 +7455,11 @@ function build(doc, d, events) {
           }
           if (d.label) {
             const label = doc.createElement("span");
-            label.textContent = d.label;
+            label.append(...withMnemonic(doc, d));
             el.append(label);
           }
         } else {
-          el.textContent = d.label;
+          el.append(...withMnemonic(doc, d));
         }
         el.disabled = !d.enabled;
         if (d.buttonStyle) el.classList.add(`xt-bstyle-${d.buttonStyle}`);
@@ -7621,6 +7623,7 @@ function build(doc, d, events) {
     for (const f of [el, ...el.querySelectorAll("input, textarea, button, [tabindex]")]) f.tabIndex = -1;
   }
   if (!d.focusRing) el.classList.add("xt-no-focus-ring");
+  if (d.kind === "button" && mnemonicOf(d)) el.dataset.mnemonic = mnemonicOf(d).toLowerCase();
   // BTN-12: found by its key (findAccelButton).
   if (d.accelKey) {
     el.dataset.accelKey = d.accelKey;
@@ -8581,21 +8584,42 @@ function fieldExtras(doc, el, d) {
   }
 }
 
+/** The letter that clicks a button with Alt (BTN-24), if it has one: not on a
+ *  Mac, where Option types characters, as in OpenXTalk. */
+export const mnemonicOf = (d) => (isMacPlatform() || !(d.mnemonic > 0) ? "" : ([...(d.label ?? "")][d.mnemonic - 1] ?? "").trim());
+
+/** A button's label, its mnemonic underlined. */
+function withMnemonic(doc, d) {
+  if (!mnemonicOf(d)) return [doc.createTextNode(d.label)];
+  const chars = [...d.label];
+  const letter = doc.createElement("u");
+  letter.textContent = chars[d.mnemonic - 1];
+  const text = (from, to) => doc.createTextNode(chars.slice(from, to).join(""));
+  return [text(0, d.mnemonic - 1), letter, text(d.mnemonic)];
+}
+
 /**
  * BTN-12: the button on a card whose accelKey is this key, with exactly
  * its accelMods held (command, control, option or alt, shift; Command is
  * Control off a Mac, as for menu shortcuts), or null.
  */
 export function findAccelButton(root, e) {
-  const mac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
+  const mac = isMacPlatform();
   const held = new Set();
   if (mac ? e.metaKey : e.ctrlKey) held.add("command");
   if (mac && e.ctrlKey) held.add("control");
   if (e.altKey) held.add("option");
   if (e.shiftKey) held.add("shift");
   const key = String(e.key ?? "").toLowerCase();
+  const word = shortcutKey(e);
+  // BTN-24
+  if (!mac && e.altKey && held.size === 1) {
+    for (const b of root.querySelectorAll("[data-mnemonic]")) {
+      if (!b.hidden && !b.disabled && b.dataset.mnemonic === key) return b;
+    }
+  }
   for (const b of root.querySelectorAll("[data-accel-key]")) {
-    if (b.hidden || b.disabled || b.dataset.accelKey.toLowerCase() !== key) continue;
+    if (b.hidden || b.disabled || ![key, word].includes(b.dataset.accelKey.toLowerCase())) continue;
     const mods = new Set(
       b.dataset.accelMods
         .toLowerCase()
