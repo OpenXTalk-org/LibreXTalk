@@ -301,7 +301,7 @@ In the page, `files()` of a folder under `/preferences` or `/support` now lists 
   Not yet: `undo` doesn't take back a dropped part (nor a pasted one); Delete removes it, as it is selected.
 **The Image Library (IDE-29, maintainer, 2026-12-31):** Tools > Image Library shows `web/ide/images.xtstack.html`, libreXTalk's answer to OpenXTalk's image library, written from the maintainer's description and a library file of theirs, never from the IDE's stacks.
 A double-click on a picture, or on an icon in the SVG Icon Browser, places it in the middle of the front stack's card (`xtPlacePart ..., "center"`), if that stack can be edited.
-  Its sets are the picture pack's (PIC-1, read with `xtPackNumbers` and `xtPackPicture`, PIC-3), libraries, and any open stack with its substacks; HyperCard replacement icons join when the maintainer's are ready.
+  Its sets are the picture pack's (PIC-1, read with `xtPackNumbers` and `xtPackPicture`, PIC-3), the HyperCard icons (HCI-3), libraries, and any open stack with its substacks.
   A library is a stack with images on its cards, as OpenXTalk's are (one card, no scripts, ids from 231001 in the maintainer's): the Library menu makes, opens, fills, empties, and saves one, as `.oxtstack` by default, so both use the same file.
   A library is opened with messages locked and its window closed; saving always asks where; a picture may hold pixels, `svgXML`, or both.
   IDE-30 (maintainer: "make it the button's icon, copy kept in Resources"): a picture dropped on a button is its icon, through `xtPictureAsIcon`, which keeps a copy in a "Resources" substack of the button's file, uses one that is there already, and keeps the picture's id if it is above 1000 and free, else gives one from 200001.

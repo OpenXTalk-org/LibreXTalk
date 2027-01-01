@@ -39,6 +39,8 @@ export const MODULES = [
 
 /** MetaCard's icons, patterns, and cursors (PIC-1). */
 export const PICTURES = "web/pictures/metacard.tsv";
+/** Our icons for HyperCard's built-in ones (HCI-1). */
+const HYPERCARD_ICONS = "web/pictures/hypercard.tsv";
 
 const IMPORT = /^import\s.*?from\s+["'][^"']+["'];?\s*$/gm;
 
@@ -151,6 +153,7 @@ export async function idePage(extra = {}) {
     XT_PALETTES: await palettes(text),
     // PIC-1: the pictures stacks ask for by number, with their license.
     XT_PICTURES: await text(PICTURES),
+    XT_HYPERCARD_ICONS: await text(HYPERCARD_ICONS),
     ...extra,
   });
 }

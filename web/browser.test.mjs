@@ -3752,6 +3752,48 @@ choose browse tool`);
   assert.deepEqual(errors, []);
 });
 
+test("the Image Library has the HyperCard icons, which keep their numbers on a button", { skip }, async () => {
+  // HCI-3.
+  const page = await pageWith(`set the rect of this stack to "560,40,860,300"
+set the name of this stack to "To"
+create button "Btn"
+set the rect of button "Btn" to 160,20,260,90
+create button "Tell"
+set the rect of button "Tell" to 10,10,90,34
+set the script of button "Tell" to "on mouseUp; put the icon of button 1 && the short id of image 1 of card 1 of stack " & quote & "Resources" & quote & " && (the svgXML of image 1 of card 1 of stack " & quote & "Resources" & quote & " is not empty); end mouseUp"
+xtShowPalette "images", "Image Library"
+set the rect of stack "Image Library" to "20,24,340,300"
+hide message box
+dispatch "ilShowSet" to card 1 of stack "Image Library" with "pack hypercard"
+put the number of lines of xtPackNumbers("hypercard") && the label of button "Set" of card 1 of stack "Image Library" && the tooltip of image "cell 1" of group "Grid" of card 1 of stack "Image Library" into tSaid
+go stack "To"
+choose browse tool
+put tSaid`);
+  await waitForMessage(page, "181 HyperCard Icons 125 Bill's Rolo");
+  await page.click('[data-name="Search"] textarea, textarea[data-name="Search"], input[data-name="Search"]');
+  await page.send("Input.insertText", { text: "white home" });
+  await page.waitFor(`document.querySelector('[data-name="cell 1"]')?.title === "20098 White Home"`, { what: "the icons found by name" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-hci.png`, Buffer.from(data, "base64"));
+  }
+  const middle = (name) => page.eval(`(() => { const r = document.querySelector('[data-name="${name}"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  const [sx, sy] = await middle("cell 1");
+  const [x, y] = await middle("Btn");
+  await page.mouse("mousePressed", sx, sy);
+  await new Promise((r) => setTimeout(r, 200));
+  await page.mouse("mouseMoved", sx + 10, sy + 10, { buttons: 1 });
+  await page.waitFor(`document.querySelector(".xt-drag-ghost")`, { what: "the drag" });
+  for (const d of [2, 1, 0]) {
+    await page.mouse("mouseMoved", x + d, y, { buttons: 1 });
+    await new Promise((r) => setTimeout(r, 60));
+  }
+  await page.mouse("mouseReleased", x, y);
+  await new Promise((r) => setTimeout(r, 400));
+  await page.click('[data-name="Tell"]');
+  await waitForMessage(page, "20098 20098 true");
+});
+
 test("the Image Library opens a library saved in OpenXTalk's format, and adds picture files to it", { skip }, async () => {
   // IDE-29. The library is saved by one page and opened by another, which
   // hasn't its stack in memory.

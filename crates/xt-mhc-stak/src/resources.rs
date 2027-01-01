@@ -166,22 +166,6 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
         }
     }
 
-    // The buttons' icons the stack doesn't hold: HyperCard's own, or the
-    // Home stack's, which are Apple's and aren't imported.
-    let mut wanted = BTreeSet::new();
-    icons_used(stack, &mut wanted);
-    let missing: Vec<String> = wanted
-        .iter()
-        .filter(|id| !taken.contains(id))
-        .map(|id| id.to_string())
-        .collect();
-    if !missing.is_empty() {
-        notes.push(format!(
-            "Buttons use icons this stack doesn't hold (HyperCard's own or the Home stack's, which aren't imported): {}",
-            missing.join(", ")
-        ));
-    }
-
     if !icons.is_empty() {
         let mut next = taken.iter().max().copied().unwrap_or(0) + 1;
         if !moved.is_empty() {
@@ -192,6 +176,10 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
         }
         stack.children.push(icon_stack(icons, &mut next));
     }
+    // The buttons' icons the stack doesn't hold: HyperCard's own, or the
+    // Home stack's, which are Apple's and aren't imported. The engine puts
+    // ours in their place where it has them (HCI-2).
+    notes.extend(xt_core::pictures::missing_icons_note(stack));
     // MHC-22: AddColor's colors, with the pictures they name.
     let by_name: std::collections::HashMap<String, Pixels> = pictures
         .iter()
@@ -233,19 +221,6 @@ fn max_id(node: &PartNode) -> i64 {
         .map(|c| c.id.max(max_id(c)))
         .max()
         .unwrap_or(0)
-}
-
-/// Every button icon number in a tree.
-fn icons_used(node: &PartNode, out: &mut BTreeSet<i64>) {
-    if node.kind == "button" {
-        let icon = node.props.iter().find(|(k, _)| k == "icon");
-        if let Some(n) = icon.and_then(|(_, v)| v.text().trim().parse::<i64>().ok()) {
-            out.insert(n);
-        }
-    }
-    for child in &node.children {
-        icons_used(child, out);
-    }
 }
 
 /// The Pictures substack (MHC-19): a card for each picture, named as it

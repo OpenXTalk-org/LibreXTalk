@@ -10483,6 +10483,7 @@ impl Interpreter {
         let mut tree = tree.clone();
         let mut loads = Vec::new();
         self.stand_in_widgets(&mut tree, &mut loads, &mut notes);
+        self.pictures.add_hypercard_icons(&mut tree, &mut notes);
         let tree = &tree;
         self.world.import_notes = tree.imported.then(Vec::new);
         let imported = self.world.import_stack(tree);
@@ -13675,10 +13676,11 @@ impl Interpreter {
     /// A picture pack's pictures for scripts (PIC-3): `xtPackNumbers(kind)`
     /// is the numbers of its icons, patterns, cursors, or brushes, one a
     /// line, and `xtPackPicture(kind, number)` is one's file, empty if there
-    /// is none.
+    /// is none. `xtPackName(kind, number)` is a HyperCard icon's name (HCI-3).
     fn pack_function(&self, name: &str, args: &[Value]) -> Result<Option<Value>, XtError> {
         let one = name.eq_ignore_ascii_case("xtPackPicture");
-        if !one && !name.eq_ignore_ascii_case("xtPackNumbers") {
+        let named = name.eq_ignore_ascii_case("xtPackName");
+        if !one && !named && !name.eq_ignore_ascii_case("xtPackNumbers") {
             return Ok(None);
         }
         let word = args.first().map(|a| a.text().to_lowercase());
@@ -13687,13 +13689,14 @@ impl Interpreter {
             "pattern" => PictureKind::Pattern,
             "cursor" => PictureKind::Cursor,
             "brush" => PictureKind::Brush,
+            "hypercard" => PictureKind::HyperCard,
             _ => {
                 return Err(XtError::new(format!(
-                    "{name} needs icon, pattern, cursor, or brush"
+                    "{name} needs icon, pattern, cursor, brush, or hypercard"
                 )))
             }
         };
-        if !one {
+        if !one && !named {
             let numbers: Vec<String> = self
                 .pictures
                 .numbers(kind)
@@ -13704,6 +13707,11 @@ impl Interpreter {
         }
         let number = args.get(1).and_then(|n| n.text().trim().parse().ok());
         let picture = number.and_then(|n| self.pictures.get(kind, n));
+        if named {
+            // Only those have names; the others keep a hot spot there.
+            let own = picture.filter(|_| kind == PictureKind::HyperCard);
+            return Ok(Some(Value::from(own.map_or("", |p| p.spot.as_str()))));
+        }
         Ok(Some(picture.map_or_else(Value::default, |p| {
             Value::Data(Rc::new(Bytes::new(p.bytes.clone())))
         })))
