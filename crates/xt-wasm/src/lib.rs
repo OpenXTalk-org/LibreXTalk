@@ -601,6 +601,20 @@ impl Host for WebHost {
     /// "folder"}`, answered with `xt_reply_script` (`folder` is whatever it
     /// is asked about): a page knows few of
     /// them, the native app around one knows them all.
+    /// Sockets (SCK-8): `{"kind": "socket", "call"}`, the call as
+    /// `SocketCall::to_wire` writes it, which only the app reads; answered
+    /// with `xt_reply_data` or `xt_reply_failed`.
+    fn socket(&mut self, call: xt_core::SocketCall) -> Pending<Result<Vec<u8>, XtError>> {
+        self.later(Json::object([
+            ("kind", Json::from("socket")),
+            (
+                "list",
+                Json::Raw((call.request == xt_core::SocketRequest::List).to_string()),
+            ),
+            ("call", Json::from(call.to_wire().as_str())),
+        ]))
+    }
+
     fn system_fact(&mut self, what: &xt_core::SystemFact) -> Pending<String> {
         self.later(Json::object([
             ("kind", Json::from("systemFact")),

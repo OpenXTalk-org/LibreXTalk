@@ -63,8 +63,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo build --locked --workspace --all-targets
       - run: cargo test --locked --workspace
-      # The test that uses the network, which only runs when asked for.
+      # The tests that use the network, which only run when asked for.
       - run: cargo test --locked -p xt-cli -- --ignored on_this_machine
+      - run: cargo test --locked -p xt-sockets -- --ignored on_this_machine
       # MID-9: MIDI through ALSA's sequencer, which runners don't have on.
       # Where its kernel module can't be had, this says so instead of failing.
       - if: runner.os == 'Linux'

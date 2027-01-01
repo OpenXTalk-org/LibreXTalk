@@ -26,7 +26,7 @@ The addresses come one a line, the IPv4 ones (`93.184.215.14`) before the IPv6 o
 
 With a message, the function gives empty, and the message is sent to the object whose script asked, with the addresses. The lookup itself still happens at once; only the answer comes later.
 
-It asks the network, so it needs user level 6 (the default) and a program that has sockets, as `xt` does. In a web page it is an error.
+It asks the network, so it needs user level 6 (the default) and a program that has sockets, as `xt` and the native app do. In a web page it is empty, and `the result` says so.
 
 ## Examples
 
@@ -41,4 +41,4 @@ put hostNameToAddress("localhost")
 
 ## Related
 
-[`hostName`](hostName.function.md), [`peerAddress`](peerAddress.function.md), [`open`](open.command.md)
+[`hostAddressToName`](hostAddressToName.function.md), [`hostName`](hostName.function.md), [`peerAddress`](peerAddress.function.md), [`open`](open.command.md)

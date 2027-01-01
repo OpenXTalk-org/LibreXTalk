@@ -1682,12 +1682,15 @@ impl Compiler {
                     SocketStmt::Accept {
                         port,
                         datagram,
+                        secure,
                         message,
                     } => {
                         self.expr(port);
+                        let secure = secure.as_deref().map(|how| self.secure(how));
                         self.expr(message);
                         let accept = SocketOp::Accept {
                             datagram: *datagram,
+                            secure,
                         };
                         (accept, None, None, &None)
                     }
@@ -3219,6 +3222,7 @@ pub enum SocketOp {
     Read,
     Accept {
         datagram: bool,
+        secure: Option<bool>,
     },
 }
 

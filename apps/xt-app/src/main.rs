@@ -75,6 +75,7 @@ fn main() {
             midi: Default::default(),
             music: Default::default(),
             loads: Default::default(),
+            sockets: None,
             key: key.clone(),
             shell: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(shell)),
         };

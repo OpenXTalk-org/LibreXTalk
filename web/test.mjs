@@ -2760,6 +2760,42 @@ put midiLastError()`);
   assert.equal(seen.closed, 2);
 });
 
+test("SCK-8: the app's sockets answer the engine, and a page has none", async () => {
+  const { h, ui } = await host({});
+  await h.run(`put "[" & the openSockets & "]"
+try
+open socket to "a.org:80"
+catch e
+put e
+end try`);
+  assert.deepEqual(ui.out, ["[]", "A web page has no sockets; the libreXTalk app and xt do"]);
+  const calls = [];
+  const words = (wire) => wire.split(",").map((w) => atob(w.slice(1)));
+  const text = (s) => new TextEncoder().encode(s);
+  h.native = {
+    socket: async (call) => {
+      const [name, , callback, about] = words(call);
+      calls.push([name, callback, about]);
+      return text(name === "read" ? "hello" : name === "accept" ? "8080" : "");
+    },
+    closeSockets: () => calls.push("closed"),
+  };
+  await h.run(`accept connections on port 0 with message "newClient"
+put it
+open socket to "a.org:80" with message "opened"
+read from socket "a.org:80"
+put it
+create button "Net"
+set the script of button "Net" to "on opened pSocket; put pSocket && the short name of me; end opened"`);
+  assert.deepEqual(ui.out.slice(2), ["8080", "hello"]);
+  assert.deepEqual(calls, [["accept", "newClient", "0"], ["open", "opened", "a.org:80"], ["read", "", "a.org:80"]]);
+  h.native.onSocket({ target: 'button "Net"', message: "opened", args: `t${btoa("a.org:80")}` });
+  await h.tick();
+  assert.equal(ui.out.at(-1), "a.org:80 Net");
+  h.stopLoads();
+  assert.equal(calls.at(-1), "closed");
+});
+
 test("MID-6: a message that comes to the page is sent to the callback", async () => {
   const { h, ui } = await host({});
   const { arrive, page } = midiPage();

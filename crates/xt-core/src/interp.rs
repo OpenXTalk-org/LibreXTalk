@@ -1180,10 +1180,11 @@ pub enum SocketRequest {
     },
     /// Listen on a port; each new connection sends the callback with the
     /// new socket's name, or each datagram with its contents too. The
-    /// answer is the port, which the system picks for port 0.
+    /// answer is the port, which the system picks for port 0, or what went
+    /// wrong.
     Accept {
         port: u16,
-        datagram: bool,
+        kind: SocketKind,
     },
     /// The address of this side of a socket, or of its `peer` (SCK-5).
     Address {
@@ -1193,6 +1194,10 @@ pub enum SocketRequest {
     /// The addresses of a computer's name, one a line; an error if none.
     Resolve {
         name: String,
+    },
+    /// The name of the computer with an address; an error if none.
+    NameOf {
+        address: String,
     },
     /// The open sockets, for `the openSockets`.
     List,
@@ -1290,6 +1295,8 @@ struct ClipPlay {
 
 /// What the VM is waiting for, with what it needs to finish the job.
 enum Waiting {
+    /// A socket command or function, done in another program (SCK-8).
+    Socket(sockets::SocketGives),
     Answer {
         labels: Vec<String>,
     },
@@ -1442,6 +1449,7 @@ impl Waiting {
             Waiting::MakeFolder | Waiting::DeletePath | Waiting::RenamePath => {
                 "whether it was done (HostReply::Saved)"
             }
+            Waiting::Socket(_) => "what the socket command gave (HostReply::Read)",
             Waiting::SystemFact { .. } => "what the system says (HostReply::Script)",
             Waiting::OpenFile { .. } => "the file's contents (HostReply::Read)",
             Waiting::CloseFile => "whether it was written (HostReply::Saved)",
@@ -1487,6 +1495,7 @@ impl Waiting {
                 | (Waiting::DeletePath, HostReply::Saved(_))
                 | (Waiting::RenamePath, HostReply::Saved(_))
                 | (Waiting::SystemFact { .. }, HostReply::Script(_))
+                | (Waiting::Socket(_), HostReply::Read(_))
                 | (Waiting::OpenFile { .. }, HostReply::Read(_))
                 | (Waiting::CloseFile, HostReply::Saved(_))
                 | (Waiting::ListFolder, HostReply::Read(_))
@@ -3340,17 +3349,9 @@ impl Interpreter {
                 }
                 // The open sockets, one per line (SCK-1).
                 "opensockets" => {
-                    let owner = self.event_owner();
-                    let call = SocketCall {
-                        request: SocketRequest::List,
-                        owner,
-                        callback: None,
-                    };
-                    let list = match host.socket(call) {
-                        Pending::Ready(Ok(bytes)) => String::from_utf8_lossy(&bytes).into_owned(),
-                        _ => String::new(),
-                    };
-                    self.push(list);
+                    if let Some(flow) = self.open_sockets(host)? {
+                        return Ok(flow);
+                    }
                 }
                 // How long a read waits, in milliseconds (SCK-1).
                 "sockettimeoutinterval" => {
@@ -7871,7 +7872,8 @@ impl Interpreter {
                     return Ok(());
                 }
                 if let Some(word) = address_word(name).filter(|_| wants_value) {
-                    return self.address(word, args.as_slice(), host);
+                    self.call_wait = self.address(word, args.as_slice(), host)?;
+                    return Ok(());
                 }
                 // EVT-24
                 if wants_value && name.eq_ignore_ascii_case("flushevents") {
@@ -10604,6 +10606,7 @@ impl Interpreter {
             (Waiting::MakeFolder, HostReply::Saved(done)) => self.folder_made(done, host),
             (Waiting::DeletePath, HostReply::Saved(done)) => self.path_deleted(done, host),
             (Waiting::RenamePath, HostReply::Saved(done)) => self.path_renamed(done, host),
+            (Waiting::Socket(gives), HostReply::Read(done)) => self.socket_done(gives, done)?,
             (Waiting::SystemFact { list, index }, HostReply::Script(said)) => {
                 self.finish_fact(list, index, said.unwrap_or_default());
             }

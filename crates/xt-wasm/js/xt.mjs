@@ -675,6 +675,17 @@ export class XtEngine {
           return this.replyScript("false");
         }
       }
+      // SCK-8: a socket command, whose answer is bytes. A page has no
+      // sockets, so the list of open ones is empty.
+      case "socket": {
+        try {
+          if (handler) return this.replyData(await handler(req));
+          if (req.list) return this.replyData(new Uint8Array());
+          return this.replyFailed("A web page has no sockets; the libreXTalk app and xt do");
+        } catch (e) {
+          return this.replyFailed(e?.message ?? String(e));
+        }
+      }
       // SYS-3: a fact about the system; empty when the page doesn't know.
       case "systemFact": {
         try {

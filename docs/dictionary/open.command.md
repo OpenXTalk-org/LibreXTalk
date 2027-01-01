@@ -17,9 +17,9 @@ Opens a stack file and goes to its first card.
 
 ```syntax
 open stack <path or name> [of <stack>]
-open socket [to] <host:port> [with message <message>]
+open socket [from <host:port>] [to] <host:port> [with message <message>]
 open datagram socket [from <host:port>] [to] <host:port> [with message <message>]
-open secure socket [to] <host:port> [with message <message>] [without verification | with verification [for host <name>]] [using certificate <file> and key <file>]
+open secure socket [from <host:port>] [to] <host:port> [with message <message>] [without verification | with verification [for host <name>]] [using certificate <file> and key <file>]
 open file <path> [for [text | binary] read | write | append | update]
 open process <command line> [for [text | binary] read | write | update | neither] [with callback <handler>]
 ```
@@ -34,7 +34,7 @@ The file's contents decide how it is read, not its name: libreXTalk's own `.xtst
 
 `open socket to "example.org:80"` connects to a computer on the network (SCK-1); see [`read`](read.command.md). If it can't, `the result` says why, and the object whose script asked gets `socketError` with the socket and the reason (SCK-4). It waits up to 10 seconds for the other computer to answer.
 
-`open secure socket` encrypts everything from the start, as `https` does; see [`secure`](secure.command.md) for its clauses (SCK-3). `open datagram socket` sends each `write` as one datagram (UDP), and reads the ones sent back; `from` chooses this computer's side, as `":8080"` (SCK-6).
+`open secure socket` encrypts everything from the start, as `https` does; see [`secure`](secure.command.md) for its clauses (SCK-3). `open datagram socket` sends each `write` as one datagram (UDP), and reads the ones sent back (SCK-6). `from` chooses this computer's side, for all three: an address it has, a port (`":8080"`), or both.
 
 `open file` opens a file to [`read`](read.command.md) from and [`write`](write.command.md) to (STR-1), until [`close`](close.command.md) `file`. Its name stays as written: later commands name the file the same way. `read` and `update` start with what the file holds (a file to update that doesn't exist starts empty); `write` starts empty, replacing the file when it closes; `append` adds to its end. Without `for`, it is `update`. `text` (the default) reads as text, with Windows line endings read as line breaks, and writes text as UTF-8, or in the encoding named before `text` (`for "UTF-16" text read`, any of [`textEncode`](textEncode.function.md)'s); with none named, a file that starts with a byte order mark is read and written in the encoding the mark names, and reading starts after the mark (UNI-2, as OpenXTalk's dictionary says; OpenXTalk itself was seen to keep the mark as a character); `binary` reads and writes binary data as it is. The engine holds the file's contents while it is open and writes them back when it closes, through the program it runs in, so `open file` works wherever `url "file:..."` does: real files in `xt`, and in a web page the files the person picked and the ones scripts wrote. A file that can't be opened puts the reason in `the result`, as in LiveCode; files need the same permission as `url` (URL-3).
 

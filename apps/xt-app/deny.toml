@@ -30,6 +30,7 @@ allow = [
     "Apache-2.0 WITH LLVM-exception",
     "BSD-3-Clause",
     "CC0-1.0",
+    "ISC",
     "MIT",
     "MIT-0",
     "Unicode-3.0",
@@ -362,6 +363,28 @@ allow = [
     # JPEG data in HyperCard PICT pictures (xt-image, MHC-19): MIT OR Apache-2.0 OR Zlib.
     "zune-core@0.5.5",
     "zune-jpeg@0.5.17",
+    # Sockets (SCK-8); licences as in the main deny.toml.
+    "aws-lc-rs@1.20.0",
+    "aws-lc-sys@0.48.0",
+    "cmake@0.1.58",
+    "dns-lookup@4.0.2",
+    "getrandom@0.4.4",
+    "jobserver@0.1.36",
+    "openssl-probe@0.2.2",
+    "rustls@0.23.49",
+    "rustls-native-certs@0.8.5",
+    "rustls-pki-types@1.16.0",
+    "rustls-platform-verifier@0.7.1",
+    "rustls-webpki@0.103.17",
+    "schannel@0.1.31",
+    "security-framework@3.7.0",
+    "security-framework-sys@2.17.0",
+    "socket2@0.6.7",
+    "subtle@2.6.1",
+    "untrusted@0.9.0",
+    "xt-sockets@26.0.0-beta.4",
+    "xt-tls@26.0.0-beta.4",
+    "zeroize@1.9.2",
 ]
 
 [sources]
