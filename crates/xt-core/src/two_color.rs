@@ -187,7 +187,7 @@ fn recolored(text: &str, fore: &str, back: &str) -> Option<String> {
 /// partly clear keeps its clearness, so smooth line art counts.
 pub fn is_two_color(pixels: &Pixels) -> bool {
     let mut shows = false;
-    let line_art = pixels.rgba.chunks_exact(4).all(|p| match p {
+    let line_art = pixels.rgba.as_chunks::<4>().0.iter().all(|p| match p {
         [_, _, _, 0] => true,
         [0, 0, 0, _] | [255, 255, 255, _] => {
             shows = true;
@@ -207,8 +207,10 @@ pub fn pixels(picture: &Pixels, fore: [u8; 4], back: [u8; 4]) -> Option<Pixels> 
     let mut out = Pixels::new(picture.width, picture.height);
     for (to, from) in out
         .rgba
-        .chunks_exact_mut(4)
-        .zip(picture.rgba.chunks_exact(4))
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(picture.rgba.as_chunks::<4>().0)
     {
         let c = if from[0] == 0 { fore } else { back };
         let solid = (u32::from(from[3]) * u32::from(c[3]) + 127) / 255;

@@ -50,11 +50,12 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
     let mut clips: Vec<PartNode> = Vec::new();
     let mut pictures: Vec<(i16, String, Pixels)> = Vec::new();
 
-    // ICON first, so the black-and-white icons buttons use keep their
-    // numbers when a color or Finder icon has the same one.
+    // MHC-33 (maintainer, 2027-01-01): of two icons with one number, the
+    // color one (cicn) keeps it, so buttons show it. One that can't be read
+    // takes no number, and the next keeps it.
     let order = |r: &&Resource| match &r.kind {
-        b"ICON" => 0,
-        b"cicn" => 1,
+        b"cicn" => 0,
+        b"ICON" => 1,
         b"ICN#" => 2,
         _ => 3,
     };
@@ -641,15 +642,23 @@ pub(crate) mod tests {
                 )
             })
             .collect();
-        assert_eq!(names, [(128, "Star"), (129, "cicn 128")]);
+        assert_eq!(names, [(128, "cicn 128"), (129, "Star")]);
         assert!(card.id > 129);
+        // TWO-3: a color icon keeps its colors.
+        let follows = |i: usize| {
+            card.children[i]
+                .props
+                .iter()
+                .any(|(k, _)| k == "followcolors")
+        };
+        assert_eq!((follows(0), follows(1)), (false, true));
         let notes = stack.notes.join("\n");
         assert!(
             notes.contains("ICON 129 wasn't kept: its data is 5 bytes"),
             "{notes}"
         );
         assert!(
-            notes.contains("given new ones in the Icons substack: cicn 128"),
+            notes.contains("given new ones in the Icons substack: ICON 128"),
             "{notes}"
         );
         assert!(
@@ -680,7 +689,7 @@ pub(crate) mod tests {
         let rsrc = [
             res(b"ICON", -16491, b"Sound", icon_data()),
             res(b"ICON", 128, b"Star", icon_data()),
-            res(b"cicn", -16491, b"", cicn_data()),
+            res(b"ICN#", -16491, b"", [icon_data(), icon_data()].concat()),
         ];
         attach(&mut stack, &rsrc);
         let sound = (stack.children[3].children[0].children.iter())
@@ -691,10 +700,10 @@ pub(crate) mod tests {
         assert_eq!((icon(1), icon(2)), ("0".to_string(), "128".to_string()));
         let notes = stack.notes.join("\n");
         assert!(!notes.contains("doesn't hold"), "{notes}");
-        // TWO-3: black and white icons follow the colors; color ones don't.
+        // TWO-3: black and white icons follow the colors.
         let follows = |i: &PartNode| i.props.iter().any(|(k, _)| k == "followcolors");
         let icons = &stack.children[3].children[0].children;
-        assert_eq!(icons.iter().filter(|i| follows(i)).count(), 2);
+        assert_eq!(icons.iter().filter(|i| follows(i)).count(), 3);
     }
 
     #[test]

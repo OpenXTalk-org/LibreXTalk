@@ -174,6 +174,10 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   MHC-30 (2026-12-31, from Apple's New Features stack): `show groups` and `hide groups` call the stand-ins `xtShowGroups` and `xtHideGroups` (`stdlib/externals.xt`), which do nothing: the gray line under grouped text isn't drawn.
   MHC-31 (2026-12-31, same stack): `the heapSpace` is always 2147483647; stacks only ask whether there is enough.
   MHC-32 (2027-01-01, the maintainer's HyperJam): an icon numbered below 1, as the Mac's system ones were (resource numbers are signed 16-bit), gets a new number, and the stack's buttons that use it are given that number.
+  MHC-33 (maintainer, 2027-01-01: "color cicn should win"): where a `cicn` and an `ICON` or `ICN#` have one number, the color icon keeps it and the other gets a new one, with a note; before, the `ICON` kept it.
+  OXT-Beyond 9.7.1 (observed 2027-01-01): setting an image's id to 0 or -5 is ignored without an error, and 128, 1011, and 70000 are taken; a button's `icon` takes -16491, which no image can have.
+  OXT's Dictionary reserves image ids 1 to 100 (cursors) and 301 to 1000 (its icons), so HyperCard's 1, 2, 3, and 766 need a check there before the icon set has them.
+  Numbers 79 HyperCard stacks use that neither they nor the set have (2027-01-01, `ICON` names from the resource maps): 1 (6 stacks, 221 buttons), 3, 2, 17317, 9876 and 16449 ("Stem 1", "Stem 2"), 766 ("Lge Last Card Arrow"), 20004, 15467 ("grow box"), 5, 9.
   Imported stacks have `dynamicPaths` true (DYN-1), as in OpenXTalk.
   Pictures (2026-12-23, MHC-19): `PICT` resources become images in a "Pictures" substack, a card each; `xt_image::decode_pict` reads QuickDraw pictures (versions 1 and 2, bitmaps, pixel maps, QuickTime JPEG, shapes); text isn't drawn and is noted.
   HyperCard 1.x stacks (2026-12-24, MHC-21) and HyperCard IIGS stacks (2026-12-24, MHC-26: the Mac's blocks little-endian; cards, parts, texts, and scripts; MHC-28: their 640-mode pictures in their color sets), the latter also straight from a ProDOS disk image (`.po`, `.2mg`, MAF-21).

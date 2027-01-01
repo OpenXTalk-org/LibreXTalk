@@ -4,7 +4,7 @@ type: property
 layer: object model, backend
 status: built
 helpers: xtIsLineArt
-rules: TWO-1, TWO-2, TWO-3
+rules: TWO-1, TWO-2, TWO-3, TWO-4
 compat: libreXTalk
 platforms: all
 ---

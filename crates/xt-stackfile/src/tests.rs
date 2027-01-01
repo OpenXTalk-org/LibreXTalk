@@ -3193,6 +3193,7 @@ create image "Dot"
 set the svgXML of image "Dot" to "<svg xmlns='http://www.w3.org/2000/svg' width='20' height='30'><path d='M0 0L9 9'/></svg>"
 set the id of image "Dot" to 231001
 set the cNote of image "Dot" to "mine"
+set the followColors of image "Dot" to true
 save stack "Pics" as "/t/p.oxtstack"
 put the result & "|saved""#,
             &mut disk,
@@ -3213,9 +3214,10 @@ put the result & "|saved""#,
     xt_core::Interpreter::new()
         .run_source(
             r#"open stack "/t/p.oxtstack"
-put the id of image "Dot" && the cNote of image "Dot" && char 1 to 4 of the svgXML of image "Dot" && the width of image "Dot""#,
+put the id of image "Dot" && the cNote of image "Dot" && char 1 to 4 of the svgXML of image "Dot" && the width of image "Dot" && the followColors of image "Dot""#,
             &mut disk,
         )
         .expect("it opens");
-    assert_eq!(disk.out, ["231001 mine <svg 100"]);
+    // TWO-4: and it still follows the colors.
+    assert_eq!(disk.out, ["231001 mine <svg 100 true"]);
 }

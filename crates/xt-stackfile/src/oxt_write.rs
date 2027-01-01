@@ -687,6 +687,10 @@ impl Writer {
             if name == "svgxml" && !custom && !value.bytes().is_empty() {
                 unnamed.set("svgXML", value.clone());
             }
+            // TWO-4: the same for an image that follows the colors.
+            if name == "followcolors" && !custom && value.text() == "true" {
+                unnamed.set("followColors", value.clone());
+            }
         }
         // A file's object with no custom properties at all has no empty
         // unnamed set; the clipboard's objects have one (observed).

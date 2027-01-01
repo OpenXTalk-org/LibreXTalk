@@ -282,6 +282,7 @@ The Tour's Painting card does the same by script: its oval is painted again from
   On a button that isn't opaque and has no backColor set, white is the color of what is under the button.
   TWO-2: only the view changes; the image's data, pixels, `colors`, and saved form stay black and white (`drawSrc` is what DRW-4 draws pixels from).
   TWO-3 (maintainer, 2027-01-01): on by itself for line art from `import paint` and the Image Library's picture files, the HyperCard icon pack, and a HyperCard stack's `ICON` and `ICN#` (not `cicn`); off for images in OXT and LiveCode stacks and those scripts make, so a generated QR code keeps its contrast.
+  TWO-4 (2027-01-01): a stack saved for OXT keeps a true `followColors` as a custom property, as it does the SVG (OXT-36), and it is the setting again here.
   Planned (maintainer, 2027-01-01): graphics and color drawings whose fill or stroke names a paint ("the color of my background paint", as in the xBuilder dialect), so that they follow the look too.
   IMG-23 (maintainer, 2026-12-24; built 2026-12-25): the page shows pictures of 4 KB or more by Blob URLs, not base64 `data:` addresses.
   A host asks for it with `set_pictures_apart`; the view then has `picture:7` in `src` and `icons`, and the page reads picture 7's bytes once, straight from the engine's memory (`interp/apart.rs`, `web/picture-urls.mjs`).

@@ -1706,6 +1706,9 @@ pub type NativeFn = Rc<dyn Fn(&[Value]) -> Result<Value, XtError>>;
 /// with a hash of what it was made from; `None` when none could be made.
 type MadePictures = HashMap<ObjId, (u64, Option<Rc<Bytes>>)>;
 
+/// The same, for a picture drawn in the colors of the first object.
+type PicturesFor = HashMap<(ObjId, ObjId), (u64, Option<Rc<Bytes>>)>;
+
 pub struct Interpreter {
     /// Handlers by lowercase name.
     handlers: HashMap<String, Rc<Handler>>,
@@ -1737,7 +1740,7 @@ pub struct Interpreter {
     /// Black-and-white pictures in an object's colors (TWO-1), by the object
     /// they are drawn for and the image, each with a hash of what it was
     /// made from; `None` for a picture that isn't line art.
-    two_color: std::cell::RefCell<HashMap<(ObjId, ObjId), (u64, Option<Rc<Bytes>>)>>,
+    two_color: std::cell::RefCell<PicturesFor>,
     /// Pictures the backend reads by themselves (IMG-23).
     apart: std::cell::RefCell<apart::Apart>,
     /// BKD-6
