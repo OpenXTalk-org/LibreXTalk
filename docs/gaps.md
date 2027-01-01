@@ -75,6 +75,7 @@ Of 390 names on the engine's list, about 110 have a dictionary entry already and
 - **Foreign calls:** declaring a C function in a script, and callbacks.
 - **LiveCode Builder:** compiled `.lcm` modules never run; widgets are stand-ins or gray boxes. Paused or later.
 - **Toolkit backends:** real AppKit, Win32, and GTK controls.
+- **Globals in a script file:** `global` outside the handlers reaches the handlers below it in an object's script (VAR-4), but not in a plain `.xt` file run with `xt run`.
 - **Engine:** the bytecode cache, script-defined syntax, a `no_std` core, the Wii.
 - **Mobile:** nothing of `mobileControlCreate` and its relations.
 - **MetaCard's IDE:** about 20 of its scripts didn't compile when last tried (2026-12-17).
