@@ -510,7 +510,7 @@ end lookDark
       <p><b>Text:</b> <a href="Styled text">Styled text</a>, <a href="Fonts">Fonts</a>, <a href="Lists and lines">Lists and lines</a>, <a href="Fields">Fields</a></p>
       <p><b>Controls:</b> <a href="Choosing and finding">Choosing and finding</a>, <a href="Buttons">Buttons</a>, <a href="Parts">Parts written in xTalk</a></p>
       <p><b>Windows:</b> <a href="Windows">Windows</a>, <a href="Screen and paper">Screen and paper</a></p>
-      <p><b>Pictures:</b> <a href="Colors">Colors</a>, <a href="Gradients">Gradients</a>, <a href="Effects">Effects</a>, <a href="Pictures">Pictures</a>, <a href="Image tools">Image tools</a>, <a href="Painting">Painting</a>, <a href="Brushes">Brushes</a>, <a href="Paths">Paths</a>, <a href="Editing">Editing</a>, <a href="Motion">Motion</a></p>
+      <p><b>Pictures:</b> <a href="Colors">Colors</a>, <a href="Gradients">Gradients</a>, <a href="Effects">Effects</a>, <a href="Pictures">Pictures</a>, <a href="Cursors">Cursors</a>, <a href="Image tools">Image tools</a>, <a href="Painting">Painting</a>, <a href="Brushes">Brushes</a>, <a href="Paths">Paths</a>, <a href="Editing">Editing</a>, <a href="Motion">Motion</a></p>
       <p><b>Sound and web:</b> <a href="Music">Music</a>, <a href="Speech">Speech</a>, <a href="Web">Web</a></p>
       <p><b>Data:</b> <a href="JSON, XML, databases">JSON, XML, databases</a>, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Tables">Tables</a>, <a href="Data grids">Data grids</a></p>
       <p><b>Scripts:</b> <a href="More">Dialogs and timers</a>, <a href="Try the language">Try the language</a></p>
@@ -1234,6 +1234,172 @@ on openCard
   pass openCard
 end openCard
 </script>
+  </xt-card>
+  <xt-card id="1030" xt-background="1" name="Cursors">
+    <script type="text/x-xtalk">
+-- Any image can be the cursor, by its id. Its hotSpot is the point that
+-- clicks, counted from 1,1 at the picture's top left. A cursor lasts until
+-- the handler ends, unless lock cursor comes first.
+local sName
+
+on openCard
+  useCursor "Target"
+  pass openCard
+end openCard
+
+on closeCard
+  unlock cursor
+  pass closeCard
+end closeCard
+
+command useCursor pName
+  put pName into sName
+  lock cursor
+  set the cursor to the id of image pName
+  set the text of image "Large" to the text of image pName
+  showSpot
+end useCursor
+
+-- A pixel of the picture is 5 wide in the large one.
+command showSpot
+  put the hotSpot of image sName into tSpot
+  put the left of image "Large" + (item 1 of tSpot - 1) * 5 into x
+  put the top of image "Large" + (item 2 of tSpot - 1) * 5 into y
+  set the rect of graphic "Spot" to x - 1, y - 1, x + 6, y + 6
+  put sName & "'s hotSpot: " & tSpot into field "Hot spot"
+end showSpot
+
+on mouseDown
+  switch the short name of the target
+    case "Large"
+    case "Spot"
+      put the clickLoc into tAt
+      put (item 1 of tAt - the left of image "Large") div 5 + 1 into x
+      put (item 2 of tAt - the top of image "Large") div 5 + 1 into y
+      set the hotSpot of image sName to max(1, min(32, x)), max(1, min(32, y))
+      useCursor sName
+      break
+    case "Pad"
+    case "Mark"
+      set the loc of graphic "Mark" to the clickLoc
+      show graphic "Mark"
+      break
+    default
+      pass mouseDown
+  end switch
+end mouseDown
+
+on mouseUp
+  switch the short name of the target
+    case "Target"
+    case "Pencil"
+    case "Wand"
+      useCursor the short name of the target
+      break
+    case "Busy"
+      -- The ball turns a little each time it is set.
+      put the milliseconds into tStart
+      repeat until the milliseconds - tStart > 2000
+        set the cursor to busy
+      end repeat
+      useCursor sName
+      break
+    case "Normal"
+      unlock cursor
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+</script>
+    <xt-field id="1031" name="About cursors" locktext="true" rect="16,10,484,48">
+      <p>Click a picture to use it as the cursor. Its hot spot is the point that clicks: click the large picture to move it, and the box to see where it points.</p>
+    </xt-field>
+    <xt-image id="1032" name="Target" hotspot="16,16" rect="16,56,80,120" tooltip="Use the target">
+      <xt-prop name="text" type="data">
+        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
+        TkSuQmCC
+      </xt-prop>
+    </xt-image>
+    <xt-image id="1033" name="Pencil" hotspot="1,31" rect="88,56,152,120" tooltip="Use the pencil">
+      <xt-prop name="text" type="data">
+        iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAADe0lEQVR4AcSWXUiTURiA333D9YdJ
+        dNmdVMLMKMsyl5UpuMqsu5JBSBKarpwb6o0SiJDkz4atzRplW4wSgjCGFGtuoEzL7GYWRF1UFJG2
+        EPsBNVvve3Ky7dvn3Jxr7Hxn3znvOc9zfhkH//mzIgI+n68AU/5SxhZ3AQRru7u77Waz+Qn+vhpJ
+        Iq4CCNQaDAZVc3MzNDU1gdFoVGLZohJxE0CQtqurS9Xe3g7n07NBuW0ftLW1gclkWlQiLgII1xG8
+        tbWVwc+kZYJi604m0dLS4pfQhluOZQsgnEZeTXBl7iYguB8UIqHCWN5yLEsAOyS4iuCqE3+gvOQD
+        SFKf+vksD5HgLUfMAqHwskIfA0pSn0UlEZMAwnW022nkyqI58MOZAT6EJMqle4D2hNVqpZk4i6EQ
+        tQDB9Xp9Ne32i8U47UepG34KJyEWcSARByOD3/j9BJUgnNa8WqvVAq35Ofm/aQ8KCngJlLC8fgGG
+        l8NQrdaAQqHQiUSiWxS6ZIF5+MKGC5126ixcIgnrRC8YEV5bWwsVFRUEr/HHLkkgVjhBbj4WgX7g
+        E4SDU31EgeXCdb2cIDyiwErDFxVIBFxQIFHwsAKJhPMEEg0PEkB4mcViYec83PVKwULJ9EgEtNtr
+        amronGvxklk450Jt/OWBx/C00WiA4oLtUC5wvfobBebX+wA6H3Kg0WhAqVR2IFwdWB/pNxPA0a/3
+        eDx54+MTkJ+TBcNfCiO1Y/XskrGJgS6ZyspKuuE0rCKKBxPA+CNOp1O8epUE9u7YDLt2y8H1/iAW
+        C38JTtNO8NDrVbgVv8YvcLy/34HwLSBJSmJRsv0nBSXiBScQh9Mv9nq9xR7PGBzIklLZQgonEU84
+        gWgGZHa7PZleDmWnUxaUSOL512OsLAQe1W5nHYR5kECRw+GAlOS1kLxuDS9k6vsv+Di5ARofZLKj
+        plarAdc86t3O63i+gJueni4eHByAyamfUH/lDszM/oY37z7D7fv9UFZ/DfIUl6Cx4y7Y3W+hrq4O
+        qqqqCB71bp/n8TLO7XanzczMsgrn0BgcRuCpC+3Qae4D7485KC0tBbygYHR0dKgcP3jO4wYnKOdy
+        uSgH7Jjl0vQMNlKbzTaFR/NeQ0NDqUwm2yiRSHIw5gYLiuODy8jIALlcDvQnc2Rk5FVPT89lHGiu
+        VCpNQWAJJjOmb7EyI7X7CwAA//+4UBxNAAAABklEQVQDACrx/vGNbjNqAAAAAElFTkSuQmCC
+      </xt-prop>
+    </xt-image>
+    <xt-image id="1034" name="Wand" hotspot="9,9" rect="160,56,224,120" tooltip="Use the wand">
+      <xt-prop name="text" type="data">
+        iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAADp0lEQVR4AbTVeWgUVxwH8O+bmc22
+        tFuzqWm7LWnjlava0BJjWtu6SaUVKpLWbrqetZTS4gUxHjGJ7kRM8FYUvPCvqGg88fhnQVQkILqI
+        Bu/gQVCjRowrUczszs5z3+AMuwk7MbOTZX/zHu/95vf77M7OLIdeXlVezKgpw7+9pJneNgSIbgg8
+        Ies4nqwQRRjmmhUYFg0NxB+RCHXKEZomXcV4s02MzjMECHYyb1yJC+7R6TTFRuYYFTK7lxCw2IO8
+        iEy/Kfw6DSPzPyRhmZZU/Q6X2UaJzksIEHhU5A9PVex2HqmpKRiS+V6Y8vg/USGz6z0Ai/5Evm8K
+        t5MCf40emW7TCn9bMNAu8GTREi+21XiQra0nO6oAjwd8dRkm+iaTgJ0n5wu+cnrL/8vmP/3kXb1+
+        btYAzP5nmD1/hPNvwpMr4hTSFL1ME5K9O7gqDybnCqTd4RAafna7CqrLv0wZ/8tnQprTrjfXJh+l
+        v4OJv2bYqsvzhJIfPv7O8b6wV7lJHleWYZKW09eRA1Hv7wiiL8JFD2/55jgCh8P2iuMhcQr0S/WW
+        p+tpXP0+7LouU1dnpzzdf+phoG791dBx/wM5GAzpSdqk/UkXDhxrQ/3GFrQ8GkZGFC/1Yyj9vP4A
+        GrScvo7qZ96/H5G6fThYu5sWShFaGLj0rHHtlpty26NXer2W253YuOM2jjS54L/hBZ9ZizGllZN8
+        PrpUTzIxUQGx561sRPOyPcpUwtE1TeefhLW9M2c70Pzwe1xsK8aLkBOrVh9Gw87TbNtHKRXZxEz0
+        AGhFFAlbL18LcpIUAbscrfdf4N7zHG1bHbshfOpiHw8JAXWH0GoTSFPgYgcCzR0YPmoC5lV4e5SP
+        QYhmvomEANapK0Q3nDnbLp278FTKzB3bMH2aGwsX/Ma24iIG0efLYQiw5+FoV0iRwmHlZdG4WTOi
+        XWutRhgCRBEKBa2RFbo42pwSQsToaCnCEBBthuV7sKm+EdvZnIXViF4BrGn3sBJhCsBAViFMA6xC
+        JAWwApE0IFmEJQAjRFFRHjZtnouMQRnwn7jCUuMeVpYBWOXuP0ye5zBzVikGZbrUyM4ZjBMnr7NU
+        HWEpgFWORcyvKI0+yShb1mNo1hdxCMsBrJOGmDZ1DJ4Hg2wpLmIR/QJg3TTET+4c3GppZUtx4Rjg
+        gCwr6DcA66Yhxpbk9kQQwlL6F8A6kDd/YAxx9849hEKyGjTcBUHg+h8Qg6gq/jEbWYM/UKNo1BC2
+        VfkaAAD//5TFUO8AAAAGSURBVAMAg5+XKlp6WH0AAAAASUVORK5CYII=
+      </xt-prop>
+    </xt-image>
+    <xt-graphic id="1035" name="Pad" backcolor="#eef2f8" forecolor="#8a94a6" filled="true" rect="16,128,310,212" xt-style="roundRect"></xt-graphic>
+    <xt-graphic id="1036" name="Mark" backcolor="#d3213d" filled="true" linesize="0" rect="160,166,166,172" visible="false" xt-style="oval"></xt-graphic>
+    <xt-graphic id="1037" name="Behind" backcolor="#c9ced8" filled="true" linesize="0" rect="324,52,484,212"></xt-graphic>
+    <xt-image id="1038" name="Large" rect="324,52,484,212" resizequality="normal"></xt-image>
+    <xt-graphic id="1039" name="Spot" forecolor="#1f5fff" linesize="2" rect="398,126,405,133"></xt-graphic>
+    <xt-button id="1040" name="Busy" label="Busy for 2 seconds" rect="16,218,146,244"></xt-button>
+    <xt-button id="1041" name="Normal" label="Normal cursor" rect="152,218,262,244"></xt-button>
+    <xt-field id="1042" name="Hot spot" locktext="true" rect="268,218,484,244"></xt-field>
   </xt-card>
   <xt-card id="260" xt-background="1" name="Image tools">
     <script type="text/x-xtalk">

@@ -343,6 +343,8 @@ An icon goes only into a stack you can edit. Palettes, the ones that come with l
 
 **Tools > Image Library** shows sets of pictures: the ones that come with libreXTalk, those in your open stacks, and libraries of your own. Double-click a picture to place it in the middle of the front stack, drag it to where you want it, or drag it onto a button to make it the button's icon; the button's stack then keeps a copy in a substack named "Resources". The **Library** menu makes a library, adds picture files or the images you selected, removes one, and saves it. A library saved as `.oxtstack` works in OpenXTalk too.
 
+Any image can be the cursor too: `set the cursor to the id of image "Pin"`. Right-click the image with the pointer tool and choose **Set Hot Spot** to click where it points. The cursor lasts until the script ends, unless `lock cursor` comes first. The Tour's Cursors card shows it.
+
 Line art in pure black and white that you import, and the HyperCard icons, are drawn in the object's own colors, so they stay readable in a dark window. Color a button's icon by coloring the button:
 
 ```xtalk

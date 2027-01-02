@@ -290,7 +290,7 @@ send "mouseUp" to button "Next"
 put the short name of this card
 lookDark
 put the stackAppearance of this stack`);
-  assert.deepEqual(ui.out, ["Tour 29", "2", "Windows", "dark"]);
+  assert.deepEqual(ui.out, ["Tour 30", "2", "Windows", "dark"]);
 });
 
 test("the Tour's cards are in groups, and its Welcome card links to them in that order", async () => {
@@ -302,7 +302,7 @@ test("the Tour's cards are in groups, and its Welcome card links to them in that
     "Styled text", "Fonts", "Lists and lines", "Fields",
     "Choosing and finding", "Buttons", "Parts",
     "Windows", "Screen and paper",
-    "Colors", "Gradients", "Effects", "Pictures", "Image tools", "Painting", "Brushes", "Paths", "Editing", "Motion",
+    "Colors", "Gradients", "Effects", "Pictures", "Cursors", "Image tools", "Painting", "Brushes", "Paths", "Editing", "Motion",
     "Music", "Speech", "Web",
     "JSON, XML, databases", "Lists and dictionaries", "Tables", "Data grids",
     "More", "Try the language",
@@ -861,8 +861,8 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     await h.run('put the number of this card of stack "Tour" && the stackAppearance of stack "Tour" && the menubar of stack "Tour"');
     return ui.out.pop().trim();
   };
-  assert.equal(await card("Last Card"), "29 dark");
-  assert.equal(await card("Previous Card"), "28 dark");
+  assert.equal(await card("Last Card"), "30 dark");
+  assert.equal(await card("Previous Card"), "29 dark");
   assert.equal(await card("First Card"), "1 dark");
   assert.equal(await card("Next Card"), "2 dark");
   await menu("View", "First Card");
@@ -1132,7 +1132,7 @@ send "mouseUp" to button "Run" of card 1 of stack "Message Box"`);
   const shown = (ui.out.at(-1) ?? "").split("\n");
   assert.equal(shown[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
   assert.ok(shown.includes("Hello, libreXTalk!"), ui.out.join(" | "));
-  assert.ok(shown.includes("The Tour has 29 cards"), ui.out.join(" | "));
+  assert.ok(shown.includes("The Tour has 30 cards"), ui.out.join(" | "));
   assert.ok(shown.includes("Six times seven is 42.") && shown.includes("Month 12 of 2026"), ui.out.join(" | "));
   assert.ok(shown.includes("An empty item plus 5 is 5"), ui.out.join(" | "));
 });

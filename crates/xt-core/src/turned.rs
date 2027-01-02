@@ -34,7 +34,27 @@ fn needs((w, h): (f64, f64), angle: f64) -> (f64, f64) {
     )
 }
 
-/// The size a PNG or GIF file gives at its start.
+/// The size a JPEG file gives in its frame header, past the other parts.
+fn jpeg_size(bytes: &[u8]) -> Option<(f64, f64)> {
+    let two = |at: usize| Some(u16::from_be_bytes(bytes.get(at..at + 2)?.try_into().ok()?));
+    let mut at = 2;
+    loop {
+        if *bytes.get(at)? != 0xFF {
+            return None;
+        }
+        match *bytes.get(at + 1)? {
+            // Padding before a marker.
+            0xFF => at += 1,
+            // The frame headers; C4, C8, and CC are something else.
+            kind @ 0xC0..=0xCF if !matches!(kind, 0xC4 | 0xC8 | 0xCC) => {
+                return Some((f64::from(two(at + 7)?), f64::from(two(at + 5)?)));
+            }
+            _ => at += 2 + usize::from(two(at + 2)?),
+        }
+    }
+}
+
+/// The size a PNG, GIF, or JPEG file gives at its start.
 pub(crate) fn size_in_file(bytes: &[u8]) -> Option<(f64, f64)> {
     let size = if bytes.starts_with(b"\x89PNG") {
         let four = |at: usize| Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
@@ -42,6 +62,8 @@ pub(crate) fn size_in_file(bytes: &[u8]) -> Option<(f64, f64)> {
     } else if bytes.starts_with(b"GIF8") {
         let two = |at: usize| Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?));
         (f64::from(two(6)?), f64::from(two(8)?))
+    } else if bytes.starts_with(b"\xFF\xD8") {
+        jpeg_size(bytes)?
     } else {
         return None;
     };
@@ -136,6 +158,34 @@ impl World {
             size,
             room: needs(size, angle),
             middle: ((l + r) / 2.0, (t + b) / 2.0),
+        })
+    }
+
+    /// The size of an image's picture, however large it is shown (MSR-3): the
+    /// rect's for a format that doesn't say.
+    pub(crate) fn picture_size(&self, id: ObjId) -> Option<(f64, f64)> {
+        let props = &self.get(id)?.props;
+        let own = match (props.get("svgxml"), props.get("text")) {
+            (Some(svg), _) if !svg.text().trim().is_empty() => {
+                crate::drawing_write::svg_size(svg.text())
+            }
+            (_, Some(text)) => {
+                let bytes = text.bytes();
+                let four =
+                    |at: usize| Some(f32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
+                if crate::drawing::is_drawing(&bytes) {
+                    four(4)
+                        .zip(four(8))
+                        .map(|(w, h)| (f64::from(w), f64::from(h)))
+                } else {
+                    size_in_file(&bytes)
+                }
+            }
+            _ => None,
+        };
+        own.or_else(|| {
+            let [l, t, r, b] = self.image_rect(id)?;
+            Some((r - l, b - t))
         })
     }
 

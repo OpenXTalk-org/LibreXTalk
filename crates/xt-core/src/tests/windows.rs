@@ -4521,3 +4521,33 @@ fn a_cursor_that_is_not_there_is_warned_about_once() {
     assert_eq!(host.warnings.len(), 1, "{:?}", host.warnings);
     assert!(format!("{:?}", host.warnings[0]).contains("no cursor"));
 }
+
+#[test]
+fn an_image_says_its_pictures_own_size() {
+    // MSR-3: however large it is shown, as in OpenXTalk.
+    // The start of a PNG, and of a JPEG with a part before its frame header.
+    let png = "89504E470D0A1A0A0000000D494844520000001400000010";
+    let jpeg = "FFD8FFE000044A46FFC0000B08000700090101110000";
+    let size = "put the formattedWidth of image \"Pin\" && the formattedHeight of image \"Pin\"";
+    let out = run(&format!(
+        "create image \"Pin\"\nset the rect of image \"Pin\" to 0,0,60,40\nput binaryEncode(\"H*\", \"{png}\") into tPng\nset the text of image \"Pin\" to tPng\n{size}\nset the svgXML of image \"Pin\" to \"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 18'><path d='M0 0H24V18z'/></svg>\"\n{size}\nput binaryEncode(\"H*\", \"{jpeg}\") into tJpeg\nset the text of image \"Pin\" to tJpeg\n{size}"
+    ));
+    assert_eq!(out, ["20 16", "24 18", "9 7"]);
+}
+
+#[test]
+fn a_hot_spot_is_picked_on_a_large_picture() {
+    // CUR-8: 12 pixels wide each here; outside, the nearest.
+    let out = run("create image \"Pin\"\nset the rect of image \"Pin\" to 0,0,20,16\nxtEditHotSpot the long id of image \"Pin\"\nput the defaultStack\nput the rect of image \"Shown\" of stack \"Hot Spot\"\nxtHotSpotPick \"117,57\"\nput the hotSpot of image \"Pin\"\nput the text of field \"About\" of stack \"Hot Spot\"\nxtHotSpotPick \"900,0\"\nput the hotSpot of image \"Pin\"\nput xtObjectMenuItems() contains \"Set Hot Spot\"");
+    assert_eq!(
+        out,
+        [
+            "stack \"Untitled\"",
+            "16,16,256,208",
+            "9,4",
+            "Click where it points: 9,4",
+            "20,1",
+            "true"
+        ]
+    );
+}

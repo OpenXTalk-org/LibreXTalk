@@ -2796,6 +2796,52 @@ put ready
   assert.ok(await page.eval(`[...window.seen].every((css) => css.startsWith("url("))`));
 });
 
+test("an image's hot spot is set by clicking on it, large (CUR-8)", { skip }, async () => {
+  const page = await pageWith(`create image "Pin"
+set the rect of image "Pin" to 0,0,20,16
+put empty into tAlpha
+repeat 320
+  put numToByte(255) after tAlpha
+end repeat
+set the alphaData of image "Pin" to tAlpha
+set the loc of this stack to 260,300
+xtEditHotSpot the long id of image "Pin"
+set the topLeft of stack "Hot Spot" to 560,160
+choose pointer tool
+put ready
+`);
+  await waitForMessage(page, "ready");
+  const shown = '.xt-mode-palette [data-name="Shown"]';
+  await page.waitFor(`!!document.querySelector(${JSON.stringify(shown)})`, { what: "the picture, large" });
+  await new Promise((r) => setTimeout(r, 300)); // where the script moved it
+  const at = await page.eval(`(() => { const r = document.querySelector(${JSON.stringify(shown)}).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
+  assert.deepEqual(at.slice(2), [240, 192]);
+  // The ninth pixel across and the fourth down, 12 wide each.
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0] + 8 * 12 + 5, y: at[1] + 3 * 12 + 5 });
+  await page.mouse("mousePressed", at[0] + 8 * 12 + 5, at[1] + 3 * 12 + 5);
+  await page.mouse("mouseReleased", at[0] + 8 * 12 + 5, at[1] + 3 * 12 + 5);
+  // The marker is around that pixel.
+  await page.waitFor(`(() => { const r = document.querySelector('.xt-mode-palette [data-name="Spot"]').getBoundingClientRect(); return Math.round(r.left) === ${at[0] + 96} && Math.round(r.top) === ${at[1] + 36}; })()`, { what: "the hot spot chosen" });
+  await photograph(page, "hot-spot");
+});
+
+test("the Tour's Cursors card: a picture as the cursor, its point moved, and back to the usual (CUR-3)", { skip }, async () => {
+  const page = await tourCard("Cursors");
+  const cursor = `getComputedStyle(document.querySelector(".xt-top .xt-card")).cursor.replace(/url\\([^)]*\\)/, "url")`;
+  await page.waitFor(`${cursor} === "url 15 15, auto"`, { what: "the target as the cursor" });
+  await new Promise((r) => setTimeout(r, 300));
+  await page.click('.xt-top [data-name="Pencil"]');
+  await page.waitFor(`${cursor} === "url 0 30, auto"`, { what: "the pencil's point" });
+  await page.click('.xt-top [data-name="Large"]');
+  await page.waitFor(`/^url 1[56] 1[56], auto$/.test(${cursor})`, { what: "its middle, where the large picture was clicked" });
+  await page.click('.xt-top [data-name="Normal"]');
+  await page.waitFor(`!document.documentElement.classList.contains("xt-cursor")`, { what: "the usual cursor" });
+  await photograph(page, "tour-cursors");
+  // The background's own buttons still work here.
+  await page.click('.xt-top [data-name="Next"]');
+  await page.waitFor(`!document.querySelector('.xt-top [data-name="Large"]')`, { what: "the next card" });
+});
+
 test("a script that fails leaves no busy cursor, and a list's line can be selected", { skip }, async () => {
   // CUR-4 and SEL-23, as HyperCard's New Features stack does both.
   const page = await pageWith(`create field "L"

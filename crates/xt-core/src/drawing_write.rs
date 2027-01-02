@@ -28,6 +28,22 @@ pub struct Compiled {
 const MOST_SHAPES: usize = 50_000;
 const DEEPEST: usize = 64;
 
+/// Its size in pixels: a percentage, or no size, is of its viewBox.
+fn size_of(doc: &Element) -> (f64, f64) {
+    let (vw, vh) = view_box(doc).map_or((100.0, 100.0), |v| (v[2], v[3]));
+    let side = |name: &str, whole: f64| match doc.attr(name) {
+        Some(t) if t.trim() != "auto" => length(t, whole).unwrap_or(whole),
+        _ => whole,
+    };
+    (side("width", vw), side("height", vh))
+}
+
+/// The size SVG text gives itself (MSR-3).
+pub(crate) fn svg_size(svg: &str) -> Option<(f64, f64)> {
+    let (w, h) = size_of(&parse_xml(svg).ok()?);
+    (w > 0.0 && h > 0.0).then_some((w, h))
+}
+
 /// SVG text as a compiled drawing (DRW-9).
 pub fn from_svg(svg: &str) -> Result<Compiled, XtError> {
     let bad = |why: &str| XtError::new(format!("This SVG can't be made into a drawing: {why}"));
@@ -45,14 +61,9 @@ pub fn from_svg(svg: &str) -> Result<Compiled, XtError> {
     };
     index(&doc, &mut out.ids, &mut out.rules);
     let style = out.style_of(&doc, &Style::start(), 1.0);
-    // Its size in pixels: a percentage, or no size, is of its viewBox.
     let view = view_box(&doc);
     let (vw, vh) = view.map_or((100.0, 100.0), |v| (v[2], v[3]));
-    let side = |name: &str, whole: f64| match doc.attr(name) {
-        Some(t) if t.trim() != "auto" => length(t, whole).unwrap_or(whole),
-        _ => whole,
-    };
-    let (width, height) = (side("width", vw), side("height", vh));
+    let (width, height) = size_of(&doc);
     if !(width > 0.0 && height > 0.0) {
         return Err(bad("it has no size"));
     }

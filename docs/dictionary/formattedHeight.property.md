@@ -4,14 +4,14 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: MSR-1, MSR-2
+rules: MSR-1, MSR-2, MSR-3
 compat: LiveCode
 platforms: all
 ---
 
 # formattedHeight
 
-The height a control needs to show all its text. Applies to: buttons, fields, groups, cards. Read-only.
+The height a control needs to show all its text. Applies to: buttons, fields, groups, cards, images. Read-only.
 
 ## Syntax
 
@@ -24,6 +24,8 @@ the formattedHeight of <object>
 A field's is all its lines, as they wrap now. The page or app that draws the text measures it. Under `xt`, where nothing is drawn, it is an estimate.
 
 A card's or group's is that of everything visible in it, as in its `formattedRect`.
+
+An image's is its picture's own height, however large it is shown (MSR-3).
 
 ## Examples
 

@@ -3101,6 +3101,8 @@ function xtObjectMenuItems
     put return & "-,-,control" & return & "Bring to Front,xtBringToFront,control" & return & "Send to Back,xtSendToBack,control" & return & "Edit Group,xtEditGroup,group" after tOwn
     -- GRC-33: the handles of the graphics selected.
     put return & "-,-,control" & return & "Edit Points,xtEditPoints,control" & return & "Edit Fill Gradient,xtEditFillGradient,control" & return & "Edit Line Gradient,xtEditLineGradient,control" & return & "No Editing Handles,xtEditNoHandles,control" after tOwn
+    -- CUR-8: where an image points, when it is a cursor.
+    put return & "-,-,image" & return & "Set Hot Spot,xtEditHotSpot,image" after tOwn
     repeat for each line tItem in tOwn
       put item 1 of tItem & tab & item 2 of tItem & tab after gXtObjectItems
       if the number of items of tItem > 2 then put item 3 of tItem after gXtObjectItems
@@ -3263,6 +3265,103 @@ on xtEditRowTemplate pObjects
   choose pointer tool
   select tTemplate
 end xtEditRowTemplate
+
+-- CUR-8: a picture, large, to click where it points as a cursor.
+on xtEditHotSpot pObjects
+  put line 1 of pObjects into tImage
+  if word 1 of tImage is not "image" then exit xtEditHotSpot
+  put the long id of tImage into tImage
+  lock messages
+  put the defaultStack into tWas
+  if there is not a stack "Hot Spot" then
+    create stack "Hot Spot"
+    set the resizable of this stack to false
+    set the cantModify of this stack to true
+    set the cantSelect of this card to true
+    create graphic "Back"
+    set the style of graphic "Back" to "rectangle"
+    set the filled of graphic "Back" to true
+    set the backColor of graphic "Back" to "#b4b4b4"
+    create image "Shown"
+    set the resizeQuality of image "Shown" to "normal"
+    create graphic "Across"
+    create graphic "Down"
+    repeat for each item tLine in "Across,Down"
+      set the style of graphic tLine to "line"
+      set the foreColor of graphic tLine to "#e0218a"
+    end repeat
+    create graphic "Spot"
+    set the style of graphic "Spot" to "rectangle"
+    set the filled of graphic "Spot" to false
+    set the lineSize of graphic "Spot" to 2
+    set the foreColor of graphic "Spot" to "#e0218a"
+    create field "About"
+    set the lockText of field "About" to true
+    set the showBorder of field "About" to false
+    set the opaque of field "About" to false
+    set the script of this card to "local sDown" & return & "on mouseDown" & return & "put true into sDown" & return & "xtHotSpotPick the clickLoc" & return & "end mouseDown" & return & "on mouseMove x, y" & return & "if sDown is true then xtHotSpotPick x & comma & y" & return & "end mouseMove" & return & "on mouseUp" & return & "put false into sDown" & return & "end mouseUp" & return & "on mouseRelease" & return & "put false into sDown" & return & "end mouseRelease"
+  end if
+  set the defaultStack to "Hot Spot"
+  put max(1, the formattedWidth of tImage) into w
+  put max(1, the formattedHeight of tImage) into h
+  -- Whole steps, so each pixel is a square, unless the picture is large.
+  put 256 / max(w, h) into tScale
+  if tScale > 1 then put trunc(tScale) into tScale
+  set the cImage of this stack to tImage
+  set the cScale of this stack to tScale
+  put 16 + round(w * tScale) into tRight
+  put 16 + round(h * tScale) into tBottom
+  put max(240, tRight + 16) into tWide
+  set the width of this stack to tWide
+  set the height of this stack to tBottom + 48
+  set the rect of graphic "Back" to 16, 16, tRight, tBottom
+  set the filename of image "Shown" to empty
+  set the text of image "Shown" to empty
+  if the svgXML of tImage is not empty then
+    set the svgXML of image "Shown" to the svgXML of tImage
+  else if the text of tImage is not empty then
+    set the text of image "Shown" to the text of tImage
+  else
+    set the filename of image "Shown" to the filename of tImage
+  end if
+  set the rect of image "Shown" to 16, 16, tRight, tBottom
+  set the rect of field "About" to 8, tBottom + 8, tWide - 8, tBottom + 40
+  xtHotSpotShow
+  unlock messages
+  palette stack "Hot Spot"
+  xtKeepOnScreen "Hot Spot"
+  set the defaultStack to tWas
+end xtEditHotSpot
+
+-- The pixel clicked is where it points; outside the picture, the nearest.
+on xtHotSpotPick pPoint
+  put the cImage of stack "Hot Spot" into tImage
+  if there is not a tImage then exit xtHotSpotPick
+  put the cScale of stack "Hot Spot" into tScale
+  put max(1, min(the formattedWidth of tImage, 1 + trunc((item 1 of pPoint - 16) / tScale))) into x
+  put max(1, min(the formattedHeight of tImage, 1 + trunc((item 2 of pPoint - 16) / tScale))) into y
+  if the hotSpot of tImage is x & comma & y then exit xtHotSpotPick
+  set the hotSpot of tImage to x & comma & y
+  xtHotSpotShow
+end xtHotSpotPick
+
+private command xtHotSpotShow
+  put the defaultStack into tWas
+  set the defaultStack to "Hot Spot"
+  put the cImage of this stack into tImage
+  put the cScale of this stack into tScale
+  put the hotSpot of tImage into tSpot
+  put 16 + round((item 1 of tSpot - 1) * tScale) into x
+  put 16 + round((item 2 of tSpot - 1) * tScale) into y
+  put max(6, round(tScale)) into tSize
+  put x + round(tScale / 2) into mx
+  put y + round(tScale / 2) into my
+  set the points of graphic "Across" to 16 & comma & my & return & the right of graphic "Back" & comma & my
+  set the points of graphic "Down" to mx & comma & 16 & return & mx & comma & the bottom of graphic "Back"
+  set the rect of graphic "Spot" to x, y, x + tSize, y + tSize
+  set the text of field "About" to "Click where it points: " & tSpot
+  set the defaultStack to tWas
+end xtHotSpotShow
 
 -- Its rows made again from the template as it is now.
 on xtRefreshRows pObjects

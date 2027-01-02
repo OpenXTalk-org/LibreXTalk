@@ -4787,6 +4787,12 @@ impl World {
                     side => rect_part(&rect, side).unwrap_or_default(),
                 });
             }
+            // MSR-3: its picture's own size, however large it is shown.
+            "formattedwidth" | "formattedheight" if obj.kind == ObjKind::Image => {
+                let (w, h) = self.picture_size(id).unwrap_or_default();
+                let side = if key == "formattedwidth" { w } else { h };
+                return Ok(format_number(side.round()));
+            }
             "substacks" if obj.kind == ObjKind::Stack => {
                 let mut names = Vec::new();
                 for sub in self.substacks(id) {
