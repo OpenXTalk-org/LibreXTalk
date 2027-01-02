@@ -4202,6 +4202,8 @@ create group "G"
 set the lockLoc of group "G" to true
 set the rect of group "G" to 0,0,200,100
 set the script of group "G" to "on scrollbarDrag; put dragged && the vScroll of me; end scrollbarDrag"
+create button "Far" in group "G"
+set the rect of button "Far" to 250,250,300,300
 put the vScrollbar of group "G" && the vScroll of group "G"
 set the vScrollbar of group "G" to true
 set the vScroll of group "G" to 40
@@ -4845,11 +4847,12 @@ on look pAt
 end look
 look "70,70"
 look "70,210"
+-- As far as it goes: 74.
 set the vScroll of group "G" to 100
 look "70,70"
-look "70,110"
+look "70,136"
 look "70,210"
-click at 70,110
+click at 70,136
 create group "Outer"
 create button "Below" in group "Outer"
 set the rect of button "Below" to 60,300,120,320
@@ -4860,10 +4863,68 @@ look "70,310""#);
             "70,70: A",
             "70,210: ",
             "70,70: ",
-            "70,110: B",
+            "70,136: B",
             "70,210: ",
             "clicked",
             "70,310: Below"
+        ]
+    );
+}
+
+/// SCL-8 and SCL-9: a script reads and sets a part's place where it shows,
+/// and a group scrolls no further than its end, both as OXT-Beyond 9.7.1
+/// does (observed 2027-01-02).
+#[test]
+fn scl_8_the_places_of_a_scrolled_groups_parts_are_where_they_show() {
+    let out = run(r#"create stack "S"
+create group "G"
+set the lockLocation of group "G" to true
+set the rect of group "G" to 50,50,250,150
+create button "A" in group "G"
+set the rect of button "A" to 60,60,120,80
+create group "Inner" in group "G"
+create button "B" in group "Inner"
+set the rect of button "B" to 60,300,120,320
+create graphic "L" in group "G"
+set the style of graphic "L" to "polygon"
+set the points of graphic "L" to "70,100" & cr & "90,130"
+set the margins of group "G" to 4
+put the formattedHeight of group "G" into tHigh
+set the vScroll of group "G" to 40
+put the rect of button "A" && the loc of button "B" && the bottom of button "B"
+put line 2 of the points of graphic "L" && the effective top of button "B"
+put the width of button "B" && (the formattedHeight of group "G" is tHigh)
+set the vScroll of group "G" to 10
+put the rect of group "G" && the short name of controlAtLoc(the loc of button "A")
+set the vScroll of group "G" to 40
+set the top of button "B" to 100
+put the top of button "B" && the vScroll of group "G"
+set the points of graphic "L" to "70,60" & cr & "90,90"
+put line 1 of the points of graphic "L"
+set the vScroll of group "G" to 0
+put the top of button "B" && line 1 of the points of graphic "L"
+set the bottom of button "B" to 320
+set the vScroll of group "G" to 9999
+put the vScroll of group "G" && the bottom of button "B"
+set the vScroll of group "G" to -20
+put the vScroll of group "G"
+set the unboundedVScroll of group "G" to true
+set the vScroll of group "G" to 9999
+put the vScroll of group "G""#);
+    assert_eq!(
+        out,
+        [
+            "60,20,120,40 90,270 280",
+            "90,90 260",
+            "60 true",
+            "50,50,250,150 A",
+            "100 40",
+            "70,60",
+            "140 70,100",
+            // The end is the inner group's, with the margins of both.
+            "178 142",
+            "0",
+            "9999"
         ]
     );
 }

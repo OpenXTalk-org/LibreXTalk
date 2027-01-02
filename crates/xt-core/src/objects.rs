@@ -1188,6 +1188,29 @@ fn shift_points(points: &str, dx: f64, dy: f64) -> String {
     lines.join("\n")
 }
 
+/// A property that is a place on the card, moved; none if it isn't one, or
+/// its value is none, which is then the setter's to refuse.
+fn moved_place(key: &str, kind: Option<ObjKind>, value: &str, dx: f64, dy: f64) -> Option<String> {
+    match key.strip_prefix("formatted").unwrap_or(key) {
+        "left" | "right" => Some(format_number(value.trim().parse::<f64>().ok()? + dx)),
+        "top" | "bottom" => Some(format_number(value.trim().parse::<f64>().ok()? + dy)),
+        "rect" => {
+            let [l, t, r, b] = parse_rect(value)?;
+            Some(format_rect([l + dx, t + dy, r + dx, b + dy]))
+        }
+        "loc" | "location" | "topleft" | "topright" | "bottomleft" | "bottomright" => {
+            let (x, y) = parse_point(value)?;
+            Some(format!(
+                "{},{}",
+                format_number(x + dx),
+                format_number(y + dy)
+            ))
+        }
+        "points" if kind == Some(ObjKind::Graphic) => Some(shift_points(value, dx, dy)),
+        _ => None,
+    }
+}
+
 /// The rect around a graphic's points, with room for half the line on
 /// each side (GRC-2); `None` when there are no points.
 fn points_rect(points: &str, line_size: f64) -> Option<[f64; 4]> {
@@ -3323,13 +3346,7 @@ impl World {
 
     /// Bring a group's scroll back to where some of what it holds shows.
     fn scroll_within(&mut self, id: ObjId, across: bool) -> Result<(), XtError> {
-        let far = |rect: String| {
-            rect.split(',')
-                .nth(if across { 2 } else { 3 })
-                .and_then(|n| n.trim().parse::<f64>().ok())
-                .unwrap_or_default()
-        };
-        let most = far(self.get_prop(id, "formattedrect")?) - far(self.get_prop(id, "rect")?);
+        let most = self.most_scroll(id, across)?;
         let (mut x, mut y) = self.field_scroll(id);
         let at = if across { &mut x } else { &mut y };
         *at = at.min(most).max(0.0);
@@ -3338,6 +3355,82 @@ impl World {
         self.touch(id);
         self.script_scrolls.insert(id, (x, y, self.scroll_count));
         Ok(())
+    }
+
+    /// SCL-8: how far the scrolled groups an object is in have moved it from
+    /// where its rect is kept, across and down.
+    pub fn scrolled_by(&self, id: ObjId) -> (f64, f64) {
+        let mut by = (0.0, 0.0);
+        let mut owner = self.get(id).and_then(|o| o.parent);
+        while let Some(obj) = owner.and_then(|o| self.get(o)) {
+            if is_group(obj.kind) {
+                let (x, y) = owner.map(|o| self.field_scroll(o)).unwrap_or_default();
+                by = (by.0 + x, by.1 + y);
+            }
+            owner = obj.parent;
+        }
+        by
+    }
+
+    /// SCL-8: a property as a script reads it. A place is where the object
+    /// shows: a scrolled group's parts move with the scroll, as in OXT. What
+    /// is kept, saved, and drawn from stays as it is with no scroll.
+    pub fn shown_prop_value(&self, id: ObjId, name: &str) -> Result<Value, XtError> {
+        let value = self.get_prop_value(id, name)?;
+        let (mut x, mut y) = self.scrolled_by(id);
+        let key = canonical_prop(&name.to_lowercase());
+        let kind = self.get(id).map(|o| o.kind);
+        // What a group holds moves with its own scroll too.
+        if key.starts_with("formatted") && kind.is_some_and(is_group) {
+            let own = self.field_scroll(id);
+            (x, y) = (x + own.0, y + own.1);
+        }
+        if (x, y) == (0.0, 0.0) {
+            return Ok(value);
+        }
+        Ok(match moved_place(&key, kind, value.text(), -x, -y) {
+            Some(moved) => Value::from(moved),
+            None => value,
+        })
+    }
+
+    /// SCL-8: a property as a script sets it, a place being where the object
+    /// is to show.
+    pub fn set_shown_prop_value(
+        &mut self,
+        id: ObjId,
+        name: &str,
+        value: Value,
+    ) -> Result<(), XtError> {
+        let (x, y) = self.scrolled_by(id);
+        let moved = if (x, y) == (0.0, 0.0) {
+            None
+        } else {
+            let key = canonical_prop(&name.to_lowercase());
+            let kind = self.get(id).map(|o| o.kind);
+            moved_place(&key, kind, value.text(), x, y)
+        };
+        self.set_prop_value(id, name, moved.map(Value::from).unwrap_or(value))
+    }
+
+    /// How far a script can scroll a group, across or down: until the end of
+    /// what it holds shows (SCL-9). The other scrollbar covers some of it.
+    fn most_scroll(&self, id: ObjId, across: bool) -> Result<f64, XtError> {
+        let far = |rect: String| {
+            rect.split(',')
+                .nth(if across { 2 } else { 3 })
+                .and_then(|n| n.trim().parse::<f64>().ok())
+                .unwrap_or_default()
+        };
+        let other = if across { "vscrollbar" } else { "hscrollbar" };
+        let bar = if self.get_prop(id, other)? == "true" {
+            let width = self.get_prop(id, "scrollbarwidth")?;
+            width.trim().parse::<f64>().unwrap_or_default()
+        } else {
+            0.0
+        };
+        let most = far(self.get_prop(id, "formattedrect")?) - far(self.get_prop(id, "rect")?);
+        Ok((most + bar).max(0.0).round())
     }
 
     pub fn person_scrolled(&mut self, field: ObjId, x: f64, y: f64) {
@@ -6435,6 +6528,9 @@ impl World {
             // GRP-9: a group may scroll past what it holds.
             let to = if self.scrolls_freely(id, key == "hscroll") {
                 to
+            } else if is_group(kind) {
+                // SCL-9: no further than its end, as in OXT.
+                to.min(self.most_scroll(id, key == "hscroll")?).max(0.0)
             } else {
                 to.max(0.0)
             };

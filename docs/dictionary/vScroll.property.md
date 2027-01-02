@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: SCL-2, SCL-3
+rules: SCL-2, SCL-3, SCL-8, SCL-9
 compat: LiveCode
 platforms: all
 ---
@@ -24,7 +24,7 @@ set the vScroll of <field> to <pixels>
 
 Setting it sends `scrollbarDrag` to the field, as the person's scrolling does. It isn't saved with the stack.
 
-A group or background with a scrollbar ([`vScrollbar`](vScrollbar.property.md) or `hScrollbar` true) scrolls what is in it the same way, with its own `vScroll` and `hScroll` (SCL-3); give it `lockLocation` true so its rect stays put while its controls reach past it.
+A group or background with a scrollbar ([`vScrollbar`](vScrollbar.property.md) or `hScrollbar` true) scrolls what is in it the same way, with its own `vScroll` and `hScroll` (SCL-3); give it `lockLocation` true so its rect stays put while its controls reach past it. A script scrolls a group no further than the end of what is in it, unless its [`unboundedVScroll`](unboundedVScroll.property.md) is true (SCL-9).
 
 ## Examples
 

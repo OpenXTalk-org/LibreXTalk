@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms: rectangle
-rules: SYN-4
+rules: SYN-4, SCL-8
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -22,7 +22,7 @@ set the rect of <object> to <value>
 
 ## Description
 
-A stack's rect is its card area, in screen coordinates.
+A stack's rect is its card area, in screen coordinates. A control's is on its card, where it shows: in a scrolled group it moves with the scroll, and so do the `loc`, the sides and corners, and a graphic's `points` (SCL-8).
 
 ## Examples
 

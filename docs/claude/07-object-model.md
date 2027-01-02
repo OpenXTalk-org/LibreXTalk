@@ -274,7 +274,9 @@
   SCL-5 (2027-01-01): a group with no scrollbar scrolls by script.
   SCL-6 (maintainer, 2027-01-02: the Inspector's scrollbar scrolled only by the wheel): a see-through group's scrollbar takes presses and drags, though its empty inside lets them through (GRP-3); a press on a group's scrollbar sends it no mouse messages.
   SCL-7 (2027-01-02, observed in OXT-Beyond 9.7.1; found with the maintainer's drum grid, which drew no notes once Duplicate Measure had scrolled it): `controlAtLoc`, `controlAtScreenLoc`, `click at`, and `drag` find what a scrolled group shows at the point, and nothing of it outside its rect.
-  Still different: OXT moves the `rect` and `loc` of a scrolled group's controls with the scroll, and ours stay as they are with no scroll, so `click at the loc of` such a control needs the scroll taken off.
+  SCL-8 (maintainer, 2027-01-02: match OXT for the most part in where grouped controls are; observed in OXT-Beyond 9.7.1): a script reads and sets the place of a control in a scrolled group where it shows: `rect`, `loc`, the sides and corners, a graphic's `points`, and a group's own `formattedRect`, `formattedLeft`, and `formattedTop`; also through groups inside groups.
+  What is kept, saved, and drawn from stays as it is with no scroll (`shown_prop_value`, `set_shown_prop_value`, and `scrolled_by` in `objects.rs`), so scrolling changes no control; Rust code that reads `rect` with `get_prop` gets the kept one.
+  SCL-9 (same day): a script's `vScroll` or `hScroll` of a group stops at the end of what it holds (`formattedHeight` less its height, and the other scrollbar's width), with or without a scrollbar, unless it is unbounded (GRP-9); empty or short ones stay at 0.
   With `lockLocation` true its rect stays put while its controls reach past it.
 - **Grouping and copying (GRP-1, GRP-2, CPY-1 to CPY-3, 2026-12-04):**
   `group`, `ungroup`, `clone`, `copy`, `cut`, `paste`, and `the clipboard`.
