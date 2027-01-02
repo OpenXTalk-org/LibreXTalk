@@ -190,7 +190,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `midiOutputPorts`, `midiOpenOutput`, `midiNoteOn`, `midiPoll`, `midiDecode`, ... | Seth Morrow's midixt 2 (`org.openxtalk.library.midi`), in OXT-Beyond | Live MIDI in and out | built; the callback of `midiOpenInput` is ours | MID-1 to MID-8 |
 | `midiStartRecording`, `midiStopRecording`, `midiEventText`, `midiTakeToMIDIData`, `midiTakeFromMIDIData`, `midiPlayTake`, `midiStopTake`, `midiTakeIsPlaying` | libreXTalk (the maintainer, 2027-01-01) | A take of live MIDI, timed from its start, to and from a file, and played to a port | built | MID-11 to MID-15 |
 | `midiPanic` | libreXTalk (the maintainer, 2027-01-01) | Silences stuck notes | built | MID-16 |
-| `dataGrid`, `dgData`, `dgText`, `dgHilitedLine`, `dgProp`, `AddData`, `RefreshList`, ... | LiveCode 4 (the DataGrid) | A list of records shown by copies of a group | built | DGR-1 to DGR-22 |
+| `dataGrid`, `dgData`, `dgText`, `dgHilitedLine`, `dgProp`, `AddData`, `RefreshList`, ... | LiveCode 4 (the DataGrid) | A list of records shown by copies of a group | built | DGR-1 to DGR-23 |
 | `preOpenControl`, `openControl`, `closeControl` | LiveCode | A group's card opens or closes | built | EVT-29 |
 | `doubleClickInterval`, `doubleClickDelta`, `navigationArrows`, `hideConsoleWindows`, `fileType` | LiveCode | Settings of the mouse, the arrow keys, and files | built; the last two are only kept | EVT-30, KEY-16, SET-8 |
 | `lock screen for visual effect in rect` | LiveCode | An effect in part of a card | built | VFX-16 |

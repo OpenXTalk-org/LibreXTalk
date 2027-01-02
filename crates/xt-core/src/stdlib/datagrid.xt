@@ -39,6 +39,10 @@ part dataGrid plural dataGrids extends group
   -- DGR-22: the control at the left of each row, by the row; and the one a
   -- click on it brought up, with the index of its record.
   local sSelects, sAction, sActionIndex
+  -- DGR-23: when swiping brought it up, the "left" or "right" it is at and
+  -- how far its row is moved for it; and where the press that may become a
+  -- swipe was: its "index", "x", "y", and whether the row is "going".
+  local sActionSide, sShift, sSwipe
 
   -- The row being dragged: its "index", "start" and "line", the "order" the
   -- records would have, and the pointer's "y" and its "offset" in the row.
@@ -260,6 +264,7 @@ part dataGrid plural dataGrids extends group
     subtract the hScroll of tMask from item 3 of tRect
     subtract the vScroll of tMask from item 4 of tRect
     if the rect of tList is not tRect then set the rect of tList to tRect
+    xtHearSwipes tList
   end xtPlace
 
   -- The list as high as its rows turned out to be.
@@ -350,6 +355,7 @@ part dataGrid plural dataGrids extends group
       if the visible of tRow then hide tRow
     end repeat
     if sEditing is true then xtShowHandles
+    else xtPlaceAction false
     unlock screen
   end xtShow
 
@@ -360,6 +366,7 @@ part dataGrid plural dataGrids extends group
     put the right of pList into tEdge
     put tEdge into tRight
     repeat for each line tIndex in the keys of sRows
+      if tIndex is sActionIndex and sShift is not 0 then next repeat
       put max(tRight, the right of sRows[tIndex] - xtInset()) into tRight
     end repeat
     if tRight > tEdge then
@@ -428,6 +435,10 @@ part dataGrid plural dataGrids extends group
     add pTop to item 2 of tRect
     put item 2 of tRect + tHeight into item 4 of tRect
     add xtInset() to item 1 of tRect
+    if pIndex is sActionIndex and sShift is not 0 then
+      add sShift to item 1 of tRect
+      add sShift to item 3 of tRect
+    end if
     if the topLeft of pRow is not item 1 to 2 of tRect then set the topLeft of pRow to item 1 to 2 of tRect
     if the dgLine of pRow is not pLine then set the dgLine of pRow to pLine
     if pFill and xtIsTable() then
@@ -938,14 +949,23 @@ part dataGrid plural dataGrids extends group
   -- A press in a row chooses it: with Shift up to it, with the Command key
   -- (Control elsewhere) it is added or taken out.
   on mouseDown pButton
-    local tRow, tIndex, tAt, tMany
+    local tRow, tIndex, tAt, tMany, tHidden
     put xtRowOf(the long id of the target) into tRow
     -- DGR-22: a click elsewhere only puts the action control away.
     if sAction is not empty then
       put sRows[sActionIndex] into tRow
-      EditModeHideActionControl
-      if tRow is not empty then dispatch "EditModeActionControlHidden" to tRow
+      if sActionSide is "left" then put "RowLeftSwipeControlHidden" into tHidden
+      else if sActionSide is "right" then put "RowRightSwipeControlHidden" into tHidden
+      else put "EditModeActionControlHidden" into tHidden
+      xtDropAction
+      if tRow is not empty then dispatch tHidden to tRow
       exit mouseDown
+    end if
+    put empty into sSwipe
+    if tRow is not empty and pButton is 1 and sEditing is not true and xtSwipes() then
+      put xtIndexOfRow(tRow) into sSwipe["index"]
+      put the clickH into sSwipe["x"]
+      put the clickV into sSwipe["y"]
     end if
     if tRow is empty and pButton is 1 and xtColumnOfHeader(the long id of the target) is not empty then
       SortByColumn xtColumnOfHeader(the long id of the target)
@@ -1017,7 +1037,9 @@ part dataGrid plural dataGrids extends group
     put pOn is true and not xtVaries() into pOn
     if pOn is (sEditing is true) then exit dgEditMode
     put empty into sMoving
+    put empty into sSwipe
     lock screen
+    xtDropAction
     put xtInset() into tInset
     put pOn into sEditing
     if not pOn then xtDropHandles
@@ -1047,6 +1069,8 @@ part dataGrid plural dataGrids extends group
     put empty into sSelects
     put empty into sAction
     put empty into sActionIndex
+    put empty into sActionSide
+    put 0 into sShift
     put empty into sHandles
     put empty into sHandleRows
     put empty into sAsked
@@ -1168,7 +1192,7 @@ part dataGrid plural dataGrids extends group
     local tRow, tAt
     if sActionIndex is empty then exit xtPlaceAction
     if xtLineOf(sActionIndex) is 0 then
-      EditModeHideActionControl true
+      xtDropAction
       exit xtPlaceAction
     end if
     put sRows[sActionIndex] into tRow
@@ -1178,6 +1202,9 @@ part dataGrid plural dataGrids extends group
     end if
     put tRow into sHandleRows[sAction]
     put the right of xtMask() - the scrollbarWidth of xtMask() - the width of sAction into tAt
+    -- Beside its row, which swiping moved.
+    if sActionSide is "left" then put the left of tRow - the width of sAction into tAt
+    else if sActionSide is "right" then add the width of sAction + sShift to tAt
     put comma & the top of tRow + (xtRowHeight() - the height of sAction) div 2 after tAt
     if the topLeft of sAction is not tAt then set the topLeft of sAction to tAt
     if pRaise is true then relayer sAction to front of xtList()
@@ -1187,8 +1214,10 @@ part dataGrid plural dataGrids extends group
   on xtClickHandle pTarget
     local tRow
     put xtRowOf(the long id of the target) into tRow
-    if sEditing is not true or tRow is empty then exit xtClickHandle
-    if the short name of the target is "dgAction" then dispatch "EditModeActionControlClicked" to tRow with pTarget
+    if tRow is empty then exit xtClickHandle
+    if sActionSide is "left" then dispatch "RowLeftSwipeControlClicked" to tRow with pTarget
+    else if sActionSide is "right" then dispatch "RowRightSwipeControlClicked" to tRow with pTarget
+    else if the short name of the target is "dgAction" then dispatch "EditModeActionControlClicked" to tRow with pTarget
     else dispatch "EditModeActionSelectControlClicked" to tRow with pTarget
   end xtClickHandle
 
@@ -1207,7 +1236,7 @@ part dataGrid plural dataGrids extends group
 
   command EditModeShowActionControlForIndex pIndex
     local tControl, tRow
-    EditModeHideActionControl true
+    xtDropAction
     put sRows[pIndex] into tRow
     if sEditing is not true or tRow is empty then exit EditModeShowActionControlForIndex
     put xtHandleFor(tRow, "GetEditModeActionControl", "edit mode action control") into tControl
@@ -1221,14 +1250,157 @@ part dataGrid plural dataGrids extends group
 
   -- Nothing is animated, so there is no animation to leave out.
   command EditModeHideActionControl pAtOnce
-    if sAction is empty then exit EditModeHideActionControl
+    if sActionSide is empty then xtDropAction
+  end EditModeHideActionControl
+
+  private command xtDropAction
+    local tRow
+    if sAction is empty then exit xtDropAction
+    lock screen
+    if sShift is not 0 then put sRows[sActionIndex] into tRow
     lock messages
     if exists(sAction) then delete sAction
     unlock messages
     delete variable sHandleRows[sAction]
     put empty into sAction
     put empty into sActionIndex
-  end EditModeHideActionControl
+    put empty into sActionSide
+    put 0 into sShift
+    if tRow is not empty then set the left of tRow to the left of xtList() + xtInset()
+    unlock screen
+  end xtDropAction
+
+  ---------------------------------------------------------------- swiping --
+
+  -- DGR-23: with "enable swipe", a row of a form dragged sideways brings up
+  -- a control at the side it leaves, which deletes the record unless the
+  -- row's script says otherwise. Names as in LiveCode's dictionary.
+  private function xtSwipes
+    return the dgProps["enable swipe"] of me is true and not xtIsTable()
+  end xtSwipes
+
+  -- Only the list of a grid that swipes hears the pointer move, so others
+  -- cost nothing.
+  private command xtHearSwipes pList
+    local tScript
+    put "on mouseMove pX, pY" & return & "if the mouse is down then dispatch" && quote & "xtSwipeMove" & quote && "to me with pX, pY" & return & "pass mouseMove" & return & "end mouseMove" & return & "on mouseUp" & return & "dispatch" && quote & "xtSwipeEnd" & quote && "to me" & return & "pass mouseUp" & return & "end mouseUp" & return & "on mouseRelease" & return & "dispatch" && quote & "xtSwipeEnd" & quote && "to me" & return & "pass mouseRelease" & return & "end mouseRelease" into tScript
+    if xtSwipes() then
+      if the script of pList is empty then
+        set the script of pList to tScript
+      end if
+    else if the script of pList is tScript then
+      set the script of pList to empty
+      if sActionSide is not empty then xtDropAction
+    end if
+  end xtHearSwipes
+
+  on xtSwipeMove pX, pY
+    local tBy, tSide, tRow, tAlong
+    if sSwipe is empty then exit xtSwipeMove
+    put pX - sSwipe["x"] into tBy
+    put sRows[sSwipe["index"]] into tRow
+    if tRow is empty then
+      put empty into sSwipe
+      exit xtSwipeMove
+    end if
+    if sSwipe["going"] is not true then
+      -- A little way is still a click, and up or down isn't a swipe.
+      put max(abs(tBy), abs(pY - sSwipe["y"])) into tAlong
+      if tAlong < 8 then exit xtSwipeMove
+      if tBy > 0 then put "left" into tSide
+      else put "right" into tSide
+      if abs(tBy) < tAlong or not xtMakeSwipe(sSwipe["index"], tSide) then
+        put empty into sSwipe
+        exit xtSwipeMove
+      end if
+      put true into sSwipe["going"]
+      send "xtSwipeWatch" to me in 100 milliseconds
+    end if
+    if sActionSide is "left" then put max(0, min(the width of sAction, tBy)) into tBy
+    else put min(0, max(- the width of sAction, tBy)) into tBy
+    xtShiftTo tBy
+  end xtSwipeMove
+
+  -- A control in the row may keep the mouseUp to itself.
+  on xtSwipeWatch
+    if sSwipe["going"] is not true then exit xtSwipeWatch
+    if the mouse is down then send "xtSwipeWatch" to me in 100 milliseconds
+    else xtSwipeEnd
+  end xtSwipeWatch
+
+  on xtSwipeEnd
+    local tGoing, tWas, tRow, tSide, tFar
+    put sSwipe["going"] is true into tGoing
+    put empty into sSwipe
+    if not tGoing or sAction is empty then exit xtSwipeEnd
+    put sAction into tWas
+    put sRows[sActionIndex] into tRow
+    put sActionSide into tSide
+    put abs(sShift) * 2 >= the width of sAction into tFar
+    if tFar and tRow is not empty then
+      if tSide is "left" then dispatch "RowSwipedRight" to tRow
+      else dispatch "RowSwipedLeft" to tRow
+    end if
+    -- It goes back unless that showed the control.
+    if sAction is tWas then xtDropAction
+  end xtSwipeEnd
+
+  private function xtMakeSwipe pIndex, pSide
+    local tControl, tRow
+    xtDropAction
+    put sRows[pIndex] into tRow
+    if sEditing is true or tRow is empty then return false
+    if pSide is "left" then put xtHandleFor(tRow, "GetLeftSwipeControl", "left swipe control") into tControl
+    else put xtHandleFor(tRow, "GetRightSwipeControl", "right swipe control") into tControl
+    if tControl is empty then return false
+    lock screen
+    put xtNewHandle(tControl, "dgAction") into sAction
+    put pIndex into sActionIndex
+    put pSide into sActionSide
+    xtShiftTo 0
+    unlock screen
+    return true
+  end xtMakeSwipe
+
+  private command xtShiftTo pBy
+    lock screen
+    put pBy into sShift
+    set the left of sRows[sActionIndex] to the left of xtList() + sShift
+    xtPlaceAction false
+    unlock screen
+  end xtShiftTo
+
+  command RowSwipeShowControlForIndexAndSide pIndex, pSide
+    if pSide is not "left" and pSide is not "right" then throw "The side of a swipe control is left or right, not" && quote & pSide & quote
+    if not xtSwipes() then exit RowSwipeShowControlForIndexAndSide
+    lock screen
+    if xtMakeSwipe(pIndex, pSide) then
+      if pSide is "left" then xtShiftTo the width of sAction
+      else xtShiftTo 0 - the width of sAction
+    end if
+    unlock screen
+  end RowSwipeShowControlForIndexAndSide
+
+  command RowSwipeHideControl pAtOnce
+    if sActionSide is not empty then xtDropAction
+  end RowSwipeHideControl
+
+  -- What they do unless the row's script says otherwise.
+  on RowSwipedRight
+    RowSwipeShowControlForIndexAndSide sActionIndex, "left"
+  end RowSwipedRight
+
+  on RowSwipedLeft
+    RowSwipeShowControlForIndexAndSide sActionIndex, "right"
+  end RowSwipedLeft
+
+  on RowLeftSwipeControlClicked pTarget
+    DeleteIndex xtIndexOfRow(xtRowOf(the long id of the target))
+  end RowLeftSwipeControlClicked
+
+  on RowRightSwipeControlClicked pTarget
+    DeleteIndex xtIndexOfRow(xtRowOf(the long id of the target))
+  end RowRightSwipeControlClicked
 
   private command xtPlaceHandle pRow
     local tAt
@@ -1258,7 +1430,7 @@ part dataGrid plural dataGrids extends group
     relayer tRow to front of xtList()
     relayer sHandles[tRow] to front of xtList()
     if sSelects[tRow] is not empty then relayer sSelects[tRow] to front of xtList()
-    EditModeHideActionControl true
+    xtDropAction
     dispatch "EditModeReorderStarted" to me with sMoving["index"], sMoving["start"]
   end xtGrabRow
 

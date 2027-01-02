@@ -765,6 +765,99 @@ put there is a control "dgActionSelect" of g"#,
     );
 }
 
+/// DGR-23: a row swiped sideways brings up a control, which deletes the
+/// record; the names are of LiveCode's dictionary.
+#[test]
+fn dgr_23_a_row_is_swiped() {
+    let out = grid(
+        r#"dispatch "RefreshList" to g
+put the script of group "dgList" of g is empty
+set the dgProp["enable swipe"] of g to true
+dispatch "RefreshList" to g
+put the script of group "dgList" of g is empty
+put the dgDataControlOfLine[2] of g into r
+put the long id of group "dgList" of g into q
+put the left of r into x
+click at the loc of r
+send "mouseDown 1" to r
+dispatch "xtSwipeMove" to q with item 1 of the loc of r - 4, item 2 of the loc of r
+put there is a button "dgAction" of g
+dispatch "xtSwipeMove" to q with item 1 of the clickLoc - 20, item 2 of the clickLoc
+put the left of r - x
+dispatch "xtSwipeEnd" to q
+put (the left of r is x) && there is a button "dgAction" of g
+click at the loc of r
+send "mouseDown 1" to r
+dispatch "xtSwipeMove" to q with item 1 of the clickLoc - 50, item 2 of the clickLoc
+dispatch "xtSwipeEnd" to q
+put the left of r - x && the dgIndex of button "dgAction" of g
+send "mouseDown 1" to g
+put (the left of r is x) && there is a button "dgAction" of g
+dispatch "RowSwipeShowControlForIndexAndSide" to g with 2, "left"
+put the left of r - x && (the right of button "dgAction" of g is the left of r)
+send "mouseUp 1" to button "dgAction" of g
+put the dgIndexes of g && there is a button "dgAction" of g
+put the left of the dgDataControlOfLine[2] of g is x
+set the dgProp["enable swipe"] of g to false
+dispatch "RefreshList" to g
+put the script of group "dgList" of g is empty"#,
+    );
+    assert_eq!(
+        out,
+        [
+            "true",
+            "false",
+            "false",
+            "-20",
+            "true false",
+            "-72 2",
+            "true false",
+            "72 true",
+            "1,3 false",
+            "true",
+            "true"
+        ]
+    );
+}
+
+#[test]
+fn dgr_23_a_script_chooses_what_a_swipe_does() {
+    let out = grid(
+        r#"set the script of tRow to the script of tRow & return & "on RowSwipedLeft" & return & "put" && quote & "swiped" & quote && "&& the dgIndex of me" & return & "end RowSwipedLeft" & return & "on GetLeftSwipeControl" & return & "return empty" & return & "end GetLeftSwipeControl" & return & "on RowRightSwipeControlHidden" & return & "put" && quote & "hidden" & quote & return & "end RowRightSwipeControlHidden" & return & "on RowRightSwipeControlClicked pTarget" & return & "put the short name of pTarget" & return & "end RowRightSwipeControlClicked"
+set the dgProp["enable swipe"] of g to true
+dispatch "ResetList" to g
+put the long id of group "dgList" of g into q
+put the dgDataControlOfLine[1] of g into r
+put the left of r into x
+click at the loc of r
+send "mouseDown 1" to r
+dispatch "xtSwipeMove" to q with item 1 of the clickLoc + 50, item 2 of the clickLoc
+put the left of r is x
+click at the loc of r
+send "mouseDown 1" to r
+dispatch "xtSwipeMove" to q with item 1 of the clickLoc - 50, item 2 of the clickLoc
+dispatch "xtSwipeEnd" to q
+put (the left of r is x) && there is a button "dgAction" of g
+dispatch "RowSwipeShowControlForIndexAndSide" to g with 1, "right"
+send "mouseUp 1" to button "dgAction" of g
+send "mouseDown 1" to g
+set the dgEditMode of g to true
+dispatch "RowSwipeShowControlForIndexAndSide" to g with 1, "right"
+put there is a button "dgAction" of g"#,
+    );
+    assert_eq!(
+        out,
+        [
+            "true",
+            "swiped 1",
+            "true false",
+            "dgAction",
+            "hidden",
+            "false"
+        ]
+    );
+}
+
 #[test]
 fn dgr_21_a_stack_drags_rows_itself() {
     // From the lists' examples of before edit mode: the script moves the
