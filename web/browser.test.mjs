@@ -7040,6 +7040,72 @@ hide message box`);
   }
 });
 
+test("a scale that runs backwards has its startValue at the top, and is dragged and stepped (SCB-6)", { skip }, async () => {
+  const page = await pageWith(`create scrollbar "Back"
+set the style of scrollbar "Back" to "scale"
+set the rect of scrollbar "Back" to 20, 20, 44, 238
+set the startValue of scrollbar "Back" to 100
+set the endValue of scrollbar "Back" to 0
+set the thumbPosition of scrollbar "Back" to 100
+set the script of scrollbar "Back" to "on scrollbarDrag pValue; put pValue into field 1; end scrollbarDrag"
+create field "Shown"
+set the rect of field 1 to 160, 20, 220, 44
+hide message box`);
+  const shown = `(document.querySelector('[data-name="Shown"]').value ?? document.querySelector('[data-name="Shown"]').textContent)`;
+  const at = await page.eval(`(() => { const r = document.querySelector('[data-name="Back"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 9 }; })()`);
+  const mouse = (type, y, more = {}) => page.send("Input.dispatchMouseEvent", { type, x: at.x, y, button: "left", clickCount: 1, ...more });
+  // The thumb is at the top, and 200 pixels of travel are 100 values.
+  await mouse("mousePressed", at.y);
+  await mouse("mouseMoved", at.y + 60, { buttons: 1 });
+  await mouse("mouseReleased", at.y + 60);
+  await page.waitFor(`${shown} === "70"`, { what: "the value 60 pixels down" });
+  await page.key("ArrowDown");
+  await page.waitFor(`Number(${shown}) < 70`, { what: "a step toward the endValue" });
+  await page.key("End");
+  await page.waitFor(`${shown} === "0"`, { what: "the endValue" });
+  await page.key("Home");
+  await page.waitFor(`${shown} === "100"`, { what: "the startValue" });
+});
+
+test("the Inspector: a click after typing counts, Tab goes to the next value, and another object's values show (IDE-31)", { skip }, async () => {
+  const page = await pageWith(`create button "B"
+set the rect of button "B" to 20,20,120,50
+create button "P"
+set the style of button "P" to "menu"
+set the menuMode of button "P" to "pulldown"
+set the label of button "P" to "Lab"
+set the rect of button "P" to 20,60,120,90
+choose pointer tool
+select button "B"
+xtShowInspector
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const text = (name) => `((e) => e?.value ?? e?.textContent)(document.querySelector('[data-name="${name}"]'))`;
+  const row = (label) => page.eval(`[...document.querySelectorAll('[data-name^="n"]')].find((e) => /^n\\d+$/.test(e.dataset.name) && (e.value ?? e.textContent) === "${label}").dataset.name.slice(1)`);
+  const into = async (label) => {
+    const v = `[data-name="v${await row(label)}"]`;
+    await page.eval(`document.querySelector('${v}').scrollIntoView({ block: "center" })`);
+    await page.click(v);
+  };
+  await page.waitFor(`${text("v1")} === "B"`, { what: "the button's name" });
+  // The checkbox is pressed while the name is still being typed.
+  await into("name");
+  await page.eval(`document.execCommand("selectAll")`);
+  await page.press("B2");
+  await into("showName");
+  await page.waitFor(`document.querySelector('[data-name="B2"]')?.textContent === ""`, { what: "renamed, and its name hidden" });
+  // Another object: the field typed in shows its name, not the last one's.
+  await page.click('[data-name="P"]');
+  await page.waitFor(`${text("v1")} === "P"`, { what: "the other button's name" });
+  // BTN-24: a pulldown's label goes with showName too.
+  await into("showName");
+  await page.waitFor(`document.querySelector('[data-name="P"]')?.textContent === ""`, { what: "the menu button's label hidden" });
+  await into("rect");
+  await page.key("Tab");
+  const next = Number(await row("rect")) + 2;
+  await page.waitFor(`document.activeElement.dataset.name === "v${next}"`, { what: "the next value that is typed" });
+});
+
 test("a slider tells its script as it is dragged, though the card is redrawn", { skip }, async () => {
   // SLD-1, SLD-2
   const page = await pageWith(`create scrollbar "Volume"

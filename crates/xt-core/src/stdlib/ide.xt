@@ -1249,9 +1249,10 @@ on xtInspect
   set the defaultStack to "Inspector"
   if tRows is not empty then delete the last char of tRows
   if tRows is not the cRows of group "Rows" then xtInspectorRows tRows
+  put tObjects is the cObjects of group "Rows" into tSame
   set the cObjects of group "Rows" to tObjects
   repeat with i = 1 to the number of lines of tRows
-    xtInspectorShow i, line i of tValues
+    xtInspectorShow i, line i of tValues, tSame
   end repeat
   if tCount is 0 then set the label of this stack to "Inspector"
   else if tCount is 1 then
@@ -1284,6 +1285,8 @@ on xtInspectorRows pRows
     set the lockText of field ("n" & i) to true
     set the dontWrap of field ("n" & i) to true
     set the rect of field ("n" & i) to 4, y, 124, y + 22
+    -- IDE-31: Tab goes from value to value, not to their names.
+    set the traversalOn of field ("n" & i) to false
     put xtInspectorLabel(tName) into field ("n" & i)
     if the text of field ("n" & i) is not tName then set the toolTip of field ("n" & i) to tName
     put "v" & i into tV
@@ -1351,8 +1354,9 @@ on xtInspectorRows pRows
 end xtInspectorRows
 
 -- Put a value in row i's control, as its kind shows it (IDE-23). A field
--- being typed in is left alone.
-on xtInspectorShow i, pValue
+-- being typed in is left alone, unless other objects are selected now (not
+-- pSame): typing on would give them the last one's value (IDE-31).
+on xtInspectorShow i, pValue, pSame
   put "v" & i into tV
   -- Unchanged, nothing is touched, so nothing is drawn again.
   if pValue is the cValue of control tV and the cShown of control tV is true then exit xtInspectorShow
@@ -1385,7 +1389,12 @@ on xtInspectorShow i, pValue
       end try
       break
     default
-      if the long id of field tV is not the focusedObject then put pValue into field tV
+      if pSame and the long id of field tV is the focusedObject then
+        -- Shown once it is left, if it still isn't this.
+        set the cShown of control tV to (line 1 of field tV is pValue)
+      else
+        put pValue into field tV
+      end if
       -- IDE-25: typing over the first of several lines would lose the
       -- rest, so those are changed only in their window.
       if the disabled of field tV is false then set the lockText of field tV to (pValue ends with " …")

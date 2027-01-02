@@ -218,7 +218,8 @@ function describePartAnew(part, originLeft, originTop) {
       const showName = props.showname === undefined ? true : isTrue(props.showname);
       // BTN-24: showName hides the label too, as in OpenXTalk; an option
       // menu's or a combo box's is the choice it shows, not a name.
-      d.label = showName || style === "menu" ? props.label || (showName ? d.name : "") : "";
+      const choice = style === "menu" && ["option", "combobox"].includes(String(props.menumode ?? "pulldown").toLowerCase());
+      d.label = showName || choice ? props.label || (showName ? d.name : "") : "";
       // BTN-16: where the label sits, once set; leftMargin makes room, as
       // for a picture at the left.
       const align = String(props.textalign ?? "").toLowerCase();
@@ -440,6 +441,9 @@ function describePartAnew(part, originLeft, originTop) {
       // SCB-3: its steps, OpenXTalk's shares of the range unless set, and
       // how much of the range its thumb covers, once a script said.
       const range = Math.abs(d.max - d.min);
+      // SCB-6: its startValue, at the top or left, may be the larger one.
+      d.reversed = d.min > d.max;
+      if (d.reversed) [d.min, d.max] = [d.max, d.min];
       const given = (v) => (v === undefined || v === null || String(v).trim() === "" ? undefined : Number(v));
       d.line = given(props.lineincrement) ?? Math.max(range / 128, Math.min(1, range));
       d.page = given(props.pageincrement) ?? range / 8;
@@ -5582,9 +5586,10 @@ function fieldMessages(el, ref, events, { property = "text", onReturn = null, wi
   return leave;
 }
 
-/** The fields and combo boxes in an element that Tab stops at, in order. */
+/** The fields and combo boxes in an element that Tab stops at, in order: not
+ *  one whose traversalOn is false (FOC-1). */
 function typingStops(within) {
-  return [...within.querySelectorAll(".xt-field, .xt-menumode-combobox")].filter((f) => !f.hidden && !f.disabled);
+  return [...within.querySelectorAll(".xt-field, .xt-menumode-combobox")].filter((f) => !f.hidden && !f.disabled && f.dataset.noKeys === undefined);
 }
 
 /** The group with tabGroupBehavior a control is in (GRP-8), or null. */
@@ -7618,9 +7623,14 @@ function build(doc, d, events) {
         input.disabled = !d.enabled;
         if (d.hideBox) input.style.visibility = "hidden";
         el.append(input, doc.createTextNode(` ${d.label}`));
-        input.addEventListener("click", async (e) => {
-          e.preventDefault();
-          // The engine owns the hilite: change it there, then send the click.
+        // The engine owns the hilite, so the browser changes nothing (and a
+        // click on the label isn't sent again to the box).
+        el.addEventListener("click", (e) => e.preventDefault());
+        // EVT-22: as a push button, from the release: text typed in a field
+        // is taken as the press leaves it, and that redraw replaces the box.
+        clickOnRelease(el, d.ref, async () => {
+          if (!d.enabled) return;
+          // Change it in the engine, then send the click.
           if (d.autoHilite) {
             const on = d.input === "radio" ? true : !d.checked;
             await events.set(d.ref, "hilite", on ? "true" : "false", true);
@@ -7988,6 +7998,12 @@ function buildSlider(el, d, events) {
   el.style.setProperty("--xt-across", `${across}px`);
   el.min = String(d.min);
   el.max = String(sized ? d.max - d.thumbSize : d.max);
+  // SCB-6: a browser's slider can't have its least value above its most, so
+  // one that runs backwards is the same slider turned around.
+  if (d.reversed) {
+    el.dataset.reversed = "";
+    el.style.direction = "rtl";
+  }
   // Fractions, when a script set some, as in a range from 0 to 1.
   el.step = "any";
   el.value = String(d.value);
@@ -8042,10 +8058,12 @@ function buildSlider(el, d, events) {
   });
 }
 
-/** How far along its slider's value is, from 0 to 1. */
+/** How far along its slider's value is from its start, from 0 to 1. */
 function sliderPart(el) {
   const [min, max, value] = [el.min, el.max, el.value].map(Number);
-  return max > min ? (value - min) / (max - min) : 0;
+  if (max <= min) return 0;
+  const part = (value - min) / (max - min);
+  return el.dataset.reversed === undefined ? part : 1 - part;
 }
 
 /** Fill the track up to the thumb. */
@@ -8105,7 +8123,7 @@ function shownNumber(n, format) {
  */
 function stepSlider(el, d, step, message, events) {
   const [min, max, value] = [el.min, el.max, el.value].map(Number);
-  const next = String(Math.min(max, Math.max(min, sliderValue(d, value + step, min, max))));
+  const next = String(Math.min(max, Math.max(min, sliderValue(d, value + (d.reversed ? -step : step), min, max))));
   if (next === el.value) return;
   el.value = next;
   sliderMoved(el, d.ref, events, events.heard?.(d.ref, message) ? message : "scrollbarDrag");
@@ -8142,7 +8160,8 @@ function dragSlider(el, d, thumb, start, events) {
     const now = shown();
     if (!now) return;
     const [place, length] = along(now, e);
-    const part = length > 0 ? Math.min(1, Math.max(0, (place - held) / length)) : 0;
+    const way = length > 0 ? Math.min(1, Math.max(0, (place - held) / length)) : 0;
+    const part = d.reversed ? 1 - way : way;
     const [min, max] = [Number(now.min), Number(now.max)];
     const value = String(sliderValue(d, min + part * (max - min), min, max));
     if (value === now.value) return;
