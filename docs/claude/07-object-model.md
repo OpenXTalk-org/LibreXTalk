@@ -362,7 +362,8 @@
   Cells are compared exactly before one is set, so a change of case, or of `3.00` to `3`, shows.
   DGR-13: a column's edge in the header is dragged, within the column's least and greatest width, unless `dgColumnIsResizable` is false.
   DGR-14: a double-click or `EditCell` opens a field over the cell; Return, Tab (on to the next cell), or leaving it keeps the text, Escape doesn't; `CloseFieldEditor` may return "cancel"; a cell's own `EditValue` may edit in another way.
-  A table with columns is imported live, without its white background, whatever its template; forms whose template isn't in the file are still GRD-1's table field.
+  A table is imported live, without its white background, whatever its template.
+  DGR-24 (maintainer, 2027-01-02): also one saved with no columns, which a script gives it, as 5 of the 7 grids that weren't live in the maintainer's stacks do; a form whose template isn't in the file stays GRD-1's table field, and a note names the stack the template is in.
   DGR-16 (2027-01-01, from LiveCode's lesson on forms with variable line heights): with `fixed row height` false, each row of a form is as high as its `LayoutControl` leaves it; a table's rows stay alike, as in LiveCode.
   A row counts as high as the template until it is first laid out, so opening 5,000 is as fast as before (27 ms); rows that turn out higher while scrolling up don't make the view jump.
   `dgFormattedHeight` lays out every row not seen yet, to be exact (0.9 s for 5,000, once).

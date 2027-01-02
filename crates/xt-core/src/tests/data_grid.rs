@@ -859,6 +859,27 @@ put there is a button "dgAction" of g"#,
 }
 
 #[test]
+fn dgr_24_a_table_saved_without_columns_gets_them_from_a_script() {
+    // As the importer leaves one: no columns, no records.
+    let out = run(r#"create dataGrid "T"
+put the long id of it into g
+set the rect of g to 10,10,210,120
+create group "dgListMask" in g
+create group "dgList" in group "dgListMask" of g
+put "table" into tProps["style"]
+put "Data Grid" into tProps["control type"]
+put "" into tProps["columns"]
+set the customProperties["dgProps"] of g to tProps
+dispatch "RefreshList" to g
+put the dgNumberOfRecords of g && "[" & the dgText of g & "]"
+set the dgProp["columns"] of g to "id" & return & "name"
+set the dgText of g to "1" & tab & "Ann" & return & "2" & tab & "Bo"
+put the dgNumberOfRecords of g && the text of field "name" of the dgDataControlOfLine[2] of g
+put the text of field "name" of group "xtHeader" of g"#);
+    assert_eq!(out, ["0 []", "2 Bo", "name"]);
+}
+
+#[test]
 fn dgr_21_a_stack_drags_rows_itself() {
     // From the lists' examples of before edit mode: the script moves the
     // record, by SetLineOfIndex.

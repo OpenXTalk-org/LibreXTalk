@@ -4,7 +4,7 @@ type: object
 layer: standard library
 status: partial
 synonyms: dataGrids
-rules: DGR-1, DGR-2, DGR-3, DGR-4, DGR-5, DGR-6, DGR-7, DGR-8, DGR-9, DGR-10, DGR-11, DGR-12, DGR-13, DGR-14, DGR-15, DGR-16, DGR-17, DGR-18, DGR-19, DGR-20, DGR-21, DGR-22, DGR-23
+rules: DGR-1, DGR-2, DGR-3, DGR-4, DGR-5, DGR-6, DGR-7, DGR-8, DGR-9, DGR-10, DGR-11, DGR-12, DGR-13, DGR-14, DGR-15, DGR-16, DGR-17, DGR-18, DGR-19, DGR-20, DGR-21, DGR-22, DGR-23, DGR-24
 compat: LiveCode, OpenXTalk (the DataGrid)
 platforms: all
 ---

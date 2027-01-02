@@ -465,8 +465,9 @@ const PART_KIND: &str = "xtpartkind";
 
 /// Data grids that libreXTalk runs itself (DGR-1): forms with their row
 /// template in the file, whose rows may differ in height (DGR-16), and
-/// tables with columns. They become the standard library's `dataGrid`, with everything
-/// they had.
+/// tables. They become the standard library's `dataGrid`, with everything
+/// they had. A form whose template isn't in the file can't be one, and a note
+/// names the stack it was in (DGR-24).
 fn live_grids(stack: &mut PartNode, notes: &mut Vec<String>) {
     fn stacks(stack: &PartNode, names: &mut Vec<String>) {
         let name = stack.props.iter().find(|(k, _)| k == "name");
@@ -495,15 +496,43 @@ fn live_grids(stack: &mut PartNode, notes: &mut Vec<String>) {
         // `... of stack "Data Grid Templates 123"`
         let home = template.rsplit('"').nth(1).unwrap_or_default();
         // A table needs no template: its cells are plain fields otherwise.
+        // One saved with no columns gets them from a script (DGR-24).
         let runs = match text("style").as_str() {
             "form" => stacks.iter().any(|s| s == home),
+            "table" => true,
             _ => !text("columns").is_empty(),
         };
         text("control type") == "data grid"
             && runs
             && holds(group, "dgListMask").is_some_and(|mask| holds(&mask, "dgList").is_some())
     }
-    fn walk(node: &mut PartNode, stacks: &[String], count: &mut usize) {
+    /// The stack a form's row template is in, when it isn't in the file.
+    fn missing_home(group: &PartNode, stacks: &[String]) -> Option<String> {
+        let props = group.props.iter().find(|(k, _)| k == "dgprops")?;
+        let props = props.1.as_array()?;
+        let is = |key: &str, wanted: &str| {
+            let value = props.get(key);
+            value.is_some_and(|v| v.text().eq_ignore_ascii_case(wanted))
+        };
+        let template = props.get("row template")?.text();
+        let home = template.rsplit('"').nth(1)?;
+        let missing = !stacks.contains(&home.to_lowercase());
+        (is("control type", "data grid") && is("style", "form") && missing)
+            .then(|| home.to_string())
+    }
+    fn walk(
+        node: &mut PartNode,
+        stacks: &[String],
+        count: &mut usize,
+        missing: &mut Vec<(String, String)>,
+    ) {
+        if node.kind == "group" {
+            if let Some(home) = missing_home(node, stacks) {
+                let name = node.props.iter().find(|(k, _)| k == "name");
+                let name = name.map(|(_, v)| v.text().to_string());
+                missing.push((name.unwrap_or_default(), home));
+            }
+        }
         if node.kind == "group" && is_live(node, stacks) {
             node.props
                 .push((PART_KIND.to_string(), Value::from("dataGrid")));
@@ -511,16 +540,21 @@ fn live_grids(stack: &mut PartNode, notes: &mut Vec<String>) {
             return;
         }
         for child in &mut node.children {
-            walk(child, stacks, count);
+            walk(child, stacks, count, missing);
         }
     }
     let mut names = Vec::new();
     stacks(stack, &mut names);
-    let mut count = 0;
-    walk(stack, &names, &mut count);
+    let (mut count, mut missing) = (0, Vec::new());
+    walk(stack, &names, &mut count, &mut missing);
     if count > 0 {
         notes.push(format!(
             "{count} data grid(s) are run by libreXTalk's own dataGrid, with their templates and data"
+        ));
+    }
+    for (grid, home) in missing {
+        notes.push(format!(
+            "The rows of the data grid form \"{grid}\" are made from a template in the stack \"{home}\", which isn't in this file, so the form can't be shown as it was"
         ));
     }
 }
@@ -3407,9 +3441,11 @@ mod scrollbar_tests {
         };
         let live = (Some("dataGrid".to_string()), 1);
         assert_eq!(kind_of("Data Grid Templates 1", "form", "true"), live);
-        assert_eq!(kind_of("Elsewhere", "form", "true"), (None, 0));
-        // A table needs columns, not a template.
+        // DGR-24: a note names the stack its template is in.
+        assert_eq!(kind_of("Elsewhere", "form", "true"), (None, 1));
+        // A table needs no template, nor columns: a script may give it some.
         assert_eq!(kind_of("Elsewhere", "table", "true"), live);
+        assert_eq!(kind_of("Elsewhere", "Table", "true"), live);
         assert_eq!(kind_of("Data Grid Templates 1", "", "true"), (None, 0));
         assert_eq!(kind_of("Data Grid Templates 1", "form", "false"), live);
     }

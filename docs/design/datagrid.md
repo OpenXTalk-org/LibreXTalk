@@ -107,7 +107,8 @@ Plan, each step tested with scripts first:
 3. **DGR-12, column templates:** a control of the row template named as the column, filled by its own `FillInData`; the default column otherwise.
 4. **DGR-13, widths by dragging** a header's edge, within the column's limits.
 5. **DGR-14, editing cells:** a double-click, `EditCell`, Tab and Return, and `CloseFieldEditor`.
-6. Import tables live; GRD-1's table field stays for those whose template isn't in the file.
+6. Import tables live, with columns or without (DGR-24, 2027-01-02); GRD-1's table field stays for forms whose template isn't in the file, and a note names the missing stack.
+   Of 91 grids in 87 files of the maintainer's, 84 were live before this; 5 of the others were tables with no columns, and 2 the same form, in an IDE's plugin, without its template.
 
 ## 5. To watch in OXT-Beyond
 
