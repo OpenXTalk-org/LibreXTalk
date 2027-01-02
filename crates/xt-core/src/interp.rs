@@ -1003,6 +1003,11 @@ pub enum Status {
     AtBreakpoint,
 }
 
+/// The cursors a backend draws itself, by name (CUR-2).
+const CURSOR_NAMES: [&str; 8] = [
+    "none", "watch", "arrow", "cross", "hand", "ibeam", "plus", "help",
+];
+
 /// A message to send later (TMR-1).
 /// How much a read takes (STR-2), for hosts reading processes and
 /// standard input. `take_amount` works out where it ends.
@@ -1949,6 +1954,10 @@ pub struct Interpreter {
     /// While a `click at` or `drag` holds keys down: the frame depth of the
     /// script that clicked, and the keys held before (EVT-7).
     held_keys: Option<(usize, Modifiers)>,
+    /// Whether the busy ball was set since `cursors` was last asked for, and
+    /// how far it had turned then (CUR-6).
+    busy_set: bool,
+    busy_shown: i64,
     /// How far `the cursor`'s busy ball has turned, 0 to 7 (CUR-2).
     busy_turn: i64,
     /// `the cursor`, `the lockCursor` (CUR-1), and other settings.
@@ -2188,6 +2197,8 @@ impl Interpreter {
             reverting: None,
             stand_in_states: None,
             lock_screen: 0,
+            busy_set: false,
+            busy_shown: 0,
             busy_turn: 0,
             files: Vec::new(),
             default_folder: None,
@@ -3914,8 +3925,26 @@ impl Interpreter {
                     self.hints.insert(name.clone(), value.text().to_string());
                 } else if name == "cursor" || name == "lockcursor" {
                     // CUR-2: each time, the ball turns a little.
-                    if name == "cursor" && value.text().trim().eq_ignore_ascii_case("busy") {
-                        self.busy_turn = (self.busy_turn + 1) % 8;
+                    if name == "cursor" {
+                        let cursor = value.text().trim().to_lowercase();
+                        if cursor == "busy" {
+                            self.busy_turn = (self.busy_turn + 1) % 8;
+                            self.busy_set = true;
+                        } else if !cursor.is_empty()
+                            && cursor.parse::<i64>().is_err()
+                            && !CURSOR_NAMES.contains(&cursor.as_str())
+                            && self.warned_props.insert(format!("cursor {cursor}"))
+                        {
+                            // CUR-7: silence would look like a cursor that
+                            // can't be set at all.
+                            self.warn(
+                                format!(
+                                    "There is no cursor \"{cursor}\": use {}, busy, or the id of an image",
+                                    CURSOR_NAMES.join(", ")
+                                ),
+                                host,
+                            );
+                        }
                     }
                     // DRG-11: during a drag it stays, though the handler
                     // that set it ends. Empty: the action's cursor again.
@@ -13961,7 +13990,6 @@ impl Interpreter {
         if let Some(pictures) = self.pictures_given() {
             view.set("pictures", Value::from(pictures));
         }
-        // CUR-1
         // WIN-57
         if let Some(hides) = self.hints.get("hidepalettes") {
             view.set("hidePalettes", Value::from(hides.as_str()));
@@ -13970,14 +13998,7 @@ impl Interpreter {
         if let Some(delay) = self.hints.get("tooltipdelay") {
             view.set("toolTipDelay", Value::from(delay.as_str()));
         }
-        for (hint, key) in [("cursor", "cursor"), ("defaultcursor", "defaultCursor")] {
-            if let Some(cursor) = self.hints.get(hint).and_then(|c| self.cursor_view(card, c)) {
-                view.set(key, cursor);
-            }
-        }
-        if let Some(cursor) = self.tool_cursor(card) {
-            view.set("toolCursor", cursor);
-        }
+        self.add_cursors(card, &mut view);
         // The backdrop (BDR-1): a layer behind every window, hiding what is
         // behind the program, as "r,g,b". A pattern isn't drawn yet, so it
         // is black.
@@ -14399,16 +14420,41 @@ impl Interpreter {
         self.shown_as_png(image, data.as_bytes())
     }
 
+    /// The cursors of the view alone (CUR-1, CUR-6): cheap, for a page that
+    /// shows them in the middle of a long script.
+    ///
+    /// A loop sets the ball thousands of times between two looks, maybe by
+    /// whole turns each time, so here it goes on by one from the last look.
+    pub fn cursors(&mut self) -> Value {
+        if std::mem::take(&mut self.busy_set) {
+            self.busy_turn = (self.busy_shown + 1) % 8;
+            self.busy_shown = self.busy_turn;
+        }
+        let mut view = Array::new();
+        if let Some(card) = self.world.current_card {
+            self.add_cursors(card, &mut view);
+        }
+        Value::from(view)
+    }
+
+    fn add_cursors(&self, card: ObjId, view: &mut Array) {
+        for (hint, key) in [("cursor", "cursor"), ("defaultcursor", "defaultCursor")] {
+            if let Some(cursor) = self.hints.get(hint).and_then(|c| self.cursor_view(card, c)) {
+                view.set(key, cursor);
+            }
+        }
+        if let Some(cursor) = self.tool_cursor(card) {
+            view.set("toolCursor", cursor);
+        }
+    }
+
     /// What a cursor (CUR-2) is drawn as: its name in small letters, for the
     /// backend's own, or a picture with its hot spot: an image's of the
     /// card's stack, MetaCard's, or an image's of another stack. `None` for
     /// one there isn't.
     fn cursor_view(&self, card: ObjId, cursor: &str) -> Option<Value> {
         let name = cursor.trim().to_lowercase();
-        let names = [
-            "none", "watch", "arrow", "cross", "hand", "ibeam", "plus", "help",
-        ];
-        if names.contains(&name.as_str()) {
+        if CURSOR_NAMES.contains(&name.as_str()) {
             return Some(Value::from(name));
         }
         // CUR-5: HyperCard's four cursors had numbers too, apart from its

@@ -210,6 +210,8 @@ Apple is the cheapest, at 0.40
 
 A click on a column's name sorts by it, and a double-click on a cell edits it. Thousands of records open as fast as a few, since only the rows in view are made. The Tour's Data grids card shows a table and a form side by side.
 
+To set a grid up without a script, select it with the Pointer tool and open Tools > Inspector. Its settings come after its name and place: its colors, scrollbars, and header, and for a table its columns, one a line. Choose a column in the row **column** to set its width, alignment, and sorting in the rows below. The **…** button beside **records** opens them as text, with the columns' names in the first line.
+
 For a form, with a row you design, choose **Grid Form** in the Tools palette. Right-click it and choose **Edit Row Template**: a window opens with the group each row is a copy of. Add and arrange its parts there, and change the script of its **Row Behavior** button, which puts each record into them. Then right-click the form again and choose **Refresh Rows**.
 
 ## Scrollbars and graphics
@@ -340,6 +342,8 @@ An icon goes only into a stack you can edit. Palettes, the ones that come with l
 ## The Image Library
 
 **Tools > Image Library** shows sets of pictures: the ones that come with libreXTalk, those in your open stacks, and libraries of your own. Double-click a picture to place it in the middle of the front stack, drag it to where you want it, or drag it onto a button to make it the button's icon; the button's stack then keeps a copy in a substack named "Resources". The **Library** menu makes a library, adds picture files or the images you selected, removes one, and saves it. A library saved as `.oxtstack` works in OpenXTalk too.
+
+Any image can be the cursor too: `set the cursor to the id of image "Pin"`. Right-click the image with the pointer tool and choose **Set Hot Spot** to click where it points. The cursor lasts until the script ends, unless `lock cursor` comes first. The Tour's Cursors card shows it.
 
 Line art in pure black and white that you import, and the HyperCard icons, are drawn in the object's own colors, so they stay readable in a dark window. Color a button's icon by coloring the button:
 

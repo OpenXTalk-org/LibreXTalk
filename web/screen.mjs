@@ -319,6 +319,8 @@ export class Screen {
     this.host.onNews = () => this.enqueue(() => this.host.tick());
     this.host.onFlush = (kind) => this.#flush(kind);
     this.host.onSleep = () => this.show({ waiting: true });
+    // CUR-6: a long script that never waits still shows its cursor.
+    this.host.onPause = () => this.#showCursors(this.host.engine.cursors());
     // `popup button` (MNU-30), over the stacks wherever they are drawn.
     this.host.onMenu = (menu) => popupMenu(this.#documents(), menu, this.events);
     this.drawn = "";
@@ -489,6 +491,10 @@ export class Screen {
     doc.defaultView?.addEventListener("focus", () => setTimeout(() => this.#showSystemMenus()));
   }
 
+  #showCursors(cursors) {
+    for (const doc of this.#documents()) showCursor(doc, cursors, this.developing);
+  }
+
   /**
    * Draw the screen if the view changed. `waiting`: a script is in the
    * middle of a wait, so a locked screen (SCR-1) stays as it is.
@@ -498,7 +504,7 @@ export class Screen {
     if (!this.host || this.host.engine.stopped) return;
     try {
       let { cursor, defaultCursor, toolCursor, ...full } = this.host.view();
-      for (const doc of this.#documents()) showCursor(doc, { cursor, defaultCursor, toolCursor }, this.developing);
+      this.#showCursors({ cursor, defaultCursor, toolCursor });
       if (waiting && (full.lockScreen === true || full.lockScreen === "true")) return;
       if (this.#waitsForPictures(waiting)) return;
       this.menuView = full;

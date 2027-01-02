@@ -403,6 +403,7 @@ export class BrowserHost {
         this.onSleep?.();
         return new Promise((r) => after(ms, r));
       },
+      pause: () => this.onPause?.(),
       // In a native app on macOS, the system's alerts (STA-20); if it
       // can't show one, the page's dialog.
       answer: (req) =>

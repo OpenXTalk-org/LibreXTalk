@@ -1062,8 +1062,29 @@ part dataGrid plural dataGrids extends group
   --------------------------------------------------------------- settings --
 
   -- dgProps itself is an ordinary set; by this name a change shows at once.
+  -- DGR-19: one never set says what the grid does without it.
   getProp dgProp[pName]
-    return the dgProps[pName] of me
+    local tValue
+    put the dgProps[pName] of me into tValue
+    if tValue is not empty then return tValue
+    switch pName
+      case "style"
+        return "form"
+      case "show vscrollbar"
+      case "show hscrollbar"
+      case "fixed row height"
+      case "auto hilite"
+        return true
+      case "multiple lines"
+        return false
+      case "alternate row colors"
+      case "show header"
+      case "allow editing"
+        return xtIsTable()
+      case "row height"
+        return xtRowHeight()
+    end switch
+    return empty
   end dgProp
 
   setProp dgProp[pName] pValue

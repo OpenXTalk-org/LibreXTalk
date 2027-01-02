@@ -4,7 +4,7 @@ type: object
 layer: standard library
 status: partial
 synonyms: dataGrids
-rules: DGR-1, DGR-2, DGR-3, DGR-4, DGR-5, DGR-6, DGR-7, DGR-8, DGR-9, DGR-10, DGR-11, DGR-12, DGR-13, DGR-14, DGR-15, DGR-16, DGR-17, DGR-18
+rules: DGR-1, DGR-2, DGR-3, DGR-4, DGR-5, DGR-6, DGR-7, DGR-8, DGR-9, DGR-10, DGR-11, DGR-12, DGR-13, DGR-14, DGR-15, DGR-16, DGR-17, DGR-18, DGR-19
 compat: LiveCode, OpenXTalk (the DataGrid)
 platforms: all
 ---
@@ -43,6 +43,8 @@ Only the rows in view are made, and they are used again on scrolling, so a grid 
 | Editing | `EditCell "Name", 2`, `EditCellOfIndex`, `EditFieldText`, and the messages `EditValue`, `CloseFieldEditor`, `ExitFieldEditor` |
 | Sorting | `dgProp["sort by column"]`, `SortByColumn`, `SortDataByKey` |
 | Settings | `dgProp["row template"]`, `["show vscrollbar"]`, `["show hscrollbar"]`, and the others |
+
+`dgProp` of a setting never set gives what the grid does without it. The [Inspector](xtShowInspector.command.md) has the settings, and those of a table's columns, one at a time (DGR-19).
 
 Commands go to the grid: `dispatch "AddData" to group "G" with tRecord`. In a row's script they can be called by name. Choosing a line by hand sends the grid `selectionChanged`, which its card or stack may handle, with `the target` the grid; a script choosing one scrolls it into view and sends nothing (DGR-7). `dgText` has a line a record, with tabs between its values (DGR-9). What isn't built says so (DGR-5).
 
