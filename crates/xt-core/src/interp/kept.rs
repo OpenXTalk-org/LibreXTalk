@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 use super::Interpreter;
 use crate::ast::ObjKind;
-use crate::objects::ObjId;
+use crate::objects::{ObjId, PassedOn, COLOR_PROPS};
 use crate::theme::Look;
 use crate::value::{Bytes, Value};
 use crate::XtError;
@@ -42,6 +42,10 @@ struct Around {
 /// One control's description, as it was at `stamp`.
 struct Kept {
     stamp: u64,
+    /// How often groups had changed color when it was last right, and what
+    /// its owner passed on to it then (BKD-14).
+    tints: u64,
+    passed: Option<Rc<PassedOn>>,
     view: Value,
     /// Its pictures given apart (IMG-23), which every view has to name.
     pictures: Vec<(u64, Rc<Bytes>)>,
@@ -51,6 +55,10 @@ struct Kept {
 pub(super) struct KeptViews {
     around: Around,
     views: HashMap<ObjId, Kept>,
+    /// What each owner passes on, worked out once for all its parts, and
+    /// the world's `tints` and `wide` it was worked out at.
+    passed: HashMap<ObjId, Rc<PassedOn>>,
+    passed_at: (u64, u64),
 }
 
 /// The kinds with nothing inside them that other objects take their look
@@ -92,6 +100,7 @@ impl Interpreter {
     pub(super) fn kept_view(
         &self,
         id: ObjId,
+        look: &Look,
         make: impl Fn() -> Result<Value, XtError>,
     ) -> Result<Value, XtError> {
         let alone = |o: &crate::objects::Object| stands_alone(o.kind) && o.part.is_none();
@@ -101,8 +110,9 @@ impl Interpreter {
             return make();
         }
         let stamp = self.world.stamp(id);
+        self.color_again(id, stamp, look)?;
         if let Some(kept) = self.kept_views.borrow().views.get(&id) {
-            if kept.stamp == stamp {
+            if kept.stamp == stamp && kept.tints == self.world.tints {
                 self.apart.borrow_mut().give_again(&kept.pictures);
                 #[cfg(debug_assertions)]
                 {
@@ -118,10 +128,72 @@ impl Interpreter {
         let pictures = self.apart.borrow_mut().take_log();
         let kept = Kept {
             stamp,
+            tints: self.world.tints,
+            passed: self.passed_to(id),
             view: view.clone(),
             pictures,
         };
         self.kept_views.borrow_mut().views.insert(id, kept);
         Ok(view)
+    }
+
+    /// What a control takes its colors from, where it has none itself.
+    fn passed_to(&self, id: ObjId) -> Option<Rc<PassedOn>> {
+        let owner = self.world.get(id)?.parent?;
+        let at = (self.world.tints, self.world.wide);
+        let mut kept = self.kept_views.borrow_mut();
+        if kept.passed_at != at {
+            kept.passed_at = at;
+            kept.passed.clear();
+        }
+        let new = || Rc::new(self.world.passes_on(owner));
+        Some(kept.passed.entry(owner).or_insert_with(new).clone())
+    }
+
+    /// BKD-14: a group changed color since a control was described. Nearly
+    /// always that is all there is to it: the control has that color itself,
+    /// and its description stands, or its colors are worked out again and
+    /// the rest stands. A data grid's row that is chosen colors itself, and
+    /// may hold hundreds of controls.
+    fn color_again(&self, id: ObjId, stamp: u64, look: &Look) -> Result<(), XtError> {
+        let (before, mut view) = match self.kept_views.borrow().views.get(&id) {
+            Some(k) if k.stamp == stamp && k.tints != self.world.tints => {
+                (k.passed.clone(), k.view.clone())
+            }
+            _ => return Ok(()),
+        };
+        let passed = self.passed_to(id);
+        let (Some(before), Some(now)) = (&before, &passed) else {
+            return Ok(());
+        };
+        if before != now {
+            let Value::Array(item) = &mut view else {
+                return Ok(());
+            };
+            // Patterns go by what is nearer, and an icon may be drawn in the
+            // control's colors: then it is all described again.
+            let pictures = ["icons", "patterns"];
+            if before.patterned || now.patterned || pictures.iter().any(|k| item.get(k).is_some()) {
+                return Ok(());
+            }
+            let colors = self.colors_of(id, look)?;
+            let old = item.get("colors");
+            let changed = COLOR_PROPS.iter().any(|p| {
+                let old = old.and_then(|o| match o {
+                    Value::Array(o) => o.get(p),
+                    _ => None,
+                });
+                old.map(|v| v.text()) != colors.get(p).map(|v| v.text())
+            });
+            if changed {
+                Rc::make_mut(item).set("colors", Value::from(colors));
+            }
+        }
+        if let Some(kept) = self.kept_views.borrow_mut().views.get_mut(&id) {
+            kept.tints = self.world.tints;
+            kept.passed = passed;
+            kept.view = view;
+        }
+        Ok(())
     }
 }

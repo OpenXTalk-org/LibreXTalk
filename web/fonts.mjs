@@ -64,9 +64,12 @@ export function setPseudoFonts(given) {
     if (String(fonts ?? "").trim()) next[use.toLowerCase()] = String(fonts);
   }
   const changed = JSON.stringify(next) !== JSON.stringify(pseudoFonts);
-  pseudoFonts = next;
+  if (changed) pseudoFonts = next;
   return changed;
 }
+
+/** The pseudoFonts taken last: the same object until they change. */
+export const pseudoFontsNow = () => pseudoFonts;
 
 export function fontStack(textFont) {
   const names = String(textFont ?? "").split(",").map((n) => n.trim().replace(/^["']|["']$/g, "")).filter(Boolean);

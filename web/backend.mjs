@@ -19,7 +19,7 @@
 // Every part is placed by its rect, in card coordinates, and hidden when
 // visible is false. Later parts are in front of earlier ones.
 
-import { fontStack, scaledPx, setPseudoFonts } from "./fonts.mjs";
+import { fontStack, pseudoFontsNow, scaledPx, setPseudoFonts } from "./fonts.mjs";
 import { pagePicture, writePdf } from "./pdf.mjs";
 
 /** A rect property, "left,top,right,bottom", as numbers; zeros if bad. */
@@ -164,7 +164,24 @@ export function scrollbarCss(props) {
   return { overflowY: v ? "scroll" : v === false ? "hidden" : "auto", overflowX: h ? "scroll" : h === false ? "hidden" : "auto" };
 }
 
+/**
+ * BKD-13: descriptions kept while a part is the very same object (BKD-7),
+ * from the same corner. A card's view is described several times for each
+ * redraw, and a step of scrolling changes one group of hundreds of parts.
+ * Nothing may change one once it is made. One made with other pseudoFonts,
+ * which a font may be named by (FNT-5), is made again.
+ */
+const keptParts = new WeakMap();
 function describePart(part, originLeft, originTop) {
+  const kept = keptParts.get(part);
+  const fonts = pseudoFontsNow();
+  if (kept?.fonts === fonts && kept.d.source.originLeft === originLeft && kept.d.source.originTop === originTop) return kept.d;
+  const d = describePartAnew(part, originLeft, originTop);
+  keptParts.set(part, { d, fonts });
+  return d;
+}
+
+function describePartAnew(part, originLeft, originTop) {
   const props = part.props ?? {};
   const r = parseRect(props.rect);
   const d = {
@@ -1091,7 +1108,8 @@ export function render(container, view, events) {
  */
 export function measurePart(container, part) {
   const doc = container.ownerDocument;
-  const d = describePart({ ...part, props: { ...part.props, visible: "true" } }, 0, 0);
+  // Its own, not a kept one (BKD-13), as it is changed here.
+  const d = describePartAnew({ ...part, props: { ...part.props, visible: "true" } }, 0, 0);
   if (d.kind === "field") {
     // A textarea can't say where its lines end, so its text is laid out as a
     // styled field's is.
@@ -3081,12 +3099,19 @@ function groupText(part) {
  * group are from the group's corner, so moving a group changes nothing in it.
  */
 function drawnText(d) {
-  const { source, children, box, visible, scroll, ...rest } = d;
-  return JSON.stringify(rest);
+  const { source, children, box, visible, scroll, style, ...rest } = d;
+  const plain = !d.gradients && !d.textFill;
+  return JSON.stringify([rest, plain ? { ...style, ...Object.fromEntries(RECOLORED.map((k) => [k, undefined])) } : style]);
 }
 
-/** Put a part's element where it is now, shown or not, as it is. */
-function movePart(el, d) {
+/** What can be set again on a drawn element as it is (BKD-14): `build` only
+ *  puts these on it, and makes nothing else from them. */
+const RECOLORED = ["color", "caretColor", "accentColor", "background"];
+
+/** Put a part's element where it is now, shown or not, in its colors now,
+ *  and else as it `was`. */
+function movePart(el, d, was) {
+  for (const k of RECOLORED) if (was.style[k] !== d.style[k]) el.style[k] = d.style[k] ?? "";
   Object.assign(el.style, { left: `${d.box.left}px`, top: `${d.box.top}px`, width: `${d.box.width}px`, height: `${d.box.height}px` });
   el.hidden = !d.visible;
   if (d.source) sources.set(el, d.source);
@@ -3115,6 +3140,7 @@ function drawnBeside(container, last, now, events) {
   const split = (view) => {
     const parts = new Map();
     const groups = new Set();
+    let selection = "";
     const rest = JSON.stringify(view, (name, value) => {
       // Where the person moved the typed field's selection (SEL-2).
       if (name === "selection" && ref) return undefined;
@@ -3126,15 +3152,22 @@ function drawnBeside(container, last, now, events) {
         return { part: value.ref, parts: value.parts };
       }
       if (!ALONE.has(value.kind)) return value;
+      if (value.selection !== undefined) selection = `${value.ref} ${value.selection}`;
       parts.set(value.ref, value.ref === ref ? partText(value, true) : partText(value));
       return { part: value.ref };
     });
-    return { rest, parts, groups };
+    return { rest, parts, groups, selection };
   };
-  const [a, b] = [split(last.view), split(now.view)];
+  // The last one was worked out when it was drawn, except while typing.
+  const [a, b] = [(!ref && last.split) || split(last.view), split(now.view)];
+  if (!ref) now.split = b;
   if (a.rest !== b.rest || a.parts.get(ref) !== b.parts.get(ref)) return false;
   const changed = new Set([...b.parts.keys()].filter((r) => a.parts.get(r) !== b.parts.get(r)));
-  if (!changed.size) return !!ref;
+  // KEY-17: only where the person put the caret, which the field they are in
+  // shows already. One a script made has a selectionSeq of its own (SEL-2),
+  // so the rest differs. Drawing all of it again put a new field in place of
+  // the one being typed in, if the typing began first.
+  if (!changed.size) return !!ref || (a.selection !== b.selection && el?.dataset?.ref === b.selection.split(/ [^ ]*$/)[0] && container.contains(el));
   // Selected, before or now: its handles are drawn with the card.
   const selected = (json) => /"selected":(true|"true")/.test(json ?? "");
   for (const r of changed) if (selected(a.parts.get(r)) || selected(b.parts.get(r))) return false;
@@ -3167,7 +3200,7 @@ function drawnBeside(container, last, now, events) {
       if (was && elements.has(d.ref) && !d.scriptColors && !d.effects && drawnText(was) === drawnText(d)) {
         const sized = was.box.width !== d.box.width || was.box.height !== d.box.height;
         if (d.kind === "group" || (!sized && was.scroll === d.scroll)) {
-          moved.push([elements.get(d.ref), d]);
+          moved.push([elements.get(d.ref), d, was]);
           continue;
         }
       }
@@ -3176,7 +3209,7 @@ function drawnBeside(container, last, now, events) {
       if (!ref && pressing?.ref === d.ref) return false;
       if (!ref) {
         if ((w.editing || w.creating || w.painting) && !d.browse) return false;
-        if (d.editPoints || d.gradients || /"editmode":"[a-z]/i.test(b.parts.get(d.ref) ?? "")) return false;
+        if (d.editPoints || d.gradientEdit || /"editmode":"(?!none")[a-z]/i.test(b.parts.get(d.ref) ?? "")) return false;
       }
       const old = elements.get(d.ref);
       // Its colors are drawn in a layer of their own beside it (IDE-8).
@@ -3186,7 +3219,7 @@ function drawnBeside(container, last, now, events) {
   }
   // Something not on a card, such as a menu in a menubar.
   if (changed.size) return false;
-  for (const [el, d] of moved) movePart(el, d);
+  for (const [el, d, was] of moved) movePart(el, d, was);
   for (const [old, d] of found) {
     const drawn = build(doc, d, events);
     drawn.inert = old.inert;
@@ -5243,9 +5276,9 @@ function cellEditing(doc, el, d, events) {
   const open = (row, column, announce, was = null) => {
     let cell = cellAt(row, column);
     if (!cell) {
-      // A row past the last: draw an empty one to type in.
+      // A row past the last: draw an empty one to type in. The description
+      // is kept (BKD-13), so it isn't added there; no text reads as empty.
       if (row !== rowsShown + 1) return;
-      d.list.push({ text: "", hilited: false });
       const blank = doc.createElement("div");
       blank.className = "xt-list-row";
       blank.dataset.line = String(row);
@@ -7560,7 +7593,8 @@ function build(doc, d, events) {
   if (d.gradients) {
     const { fill, stroke, box } = d.gradients;
     const urls = { fill: fill ? gradientUrl(doc, fill, box) : "", stroke: stroke ? gradientUrl(doc, stroke, box) : "" };
-    if (d.shape) d.shape = { ...d.shape, gradientUrls: urls };
+    // A copy: the description is kept (BKD-13).
+    if (d.shape) d = { ...d, shape: { ...d.shape, gradientUrls: urls } };
     else layGradientsSmoothly(doc, el, d.ref, urls);
   }
   if (d.textFill && (!d.gradients || d.shape)) applyTextFill(doc, el);

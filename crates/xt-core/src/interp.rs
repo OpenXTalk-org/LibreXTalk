@@ -1804,6 +1804,10 @@ pub struct Interpreter {
     apart: std::cell::RefCell<apart::Apart>,
     /// BKD-6
     kept_views: std::cell::RefCell<kept::KeptViews>,
+    /// The controls of cards and groups, to find one among them (OBJ-34).
+    kept_lists: std::cell::RefCell<KeptLists>,
+    /// The images of each stack by name, for icons given by one (BTN-25).
+    image_names: std::cell::RefCell<ImageNames>,
     /// The stroke the page is showing while the mouse is down (PNT-15).
     paint_preview: Option<paint::PaintPreview>,
     /// What the select tool chose (PNT-21).
@@ -2139,6 +2143,8 @@ impl Interpreter {
             two_color: Default::default(),
             apart: Default::default(),
             kept_views: Default::default(),
+            image_names: Default::default(),
+            kept_lists: Default::default(),
             paint_preview: None,
             selected_paint: None,
             timers: Vec::new(),
@@ -9630,6 +9636,53 @@ impl Interpreter {
         })
     }
 
+    /// `numbered`, kept until what is where changes: a script that goes
+    /// through a group's hundreds of controls asks for it for each.
+    fn kept_numbered(
+        &self,
+        parent: ObjId,
+        kind: ObjKind,
+        layer: Option<ObjKind>,
+    ) -> Rc<Vec<ObjId>> {
+        let mut kept = self.kept_lists.borrow_mut();
+        if kept.wide != self.world.wide {
+            kept.wide = self.world.wide;
+            kept.lists.clear();
+        }
+        let new = || KeptList {
+            list: Rc::new(self.numbered(parent, kind, layer)),
+            asked: 0,
+            names: HashMap::new(),
+        };
+        let found = kept.lists.entry((parent, kind, layer)).or_insert_with(new);
+        found.list.clone()
+    }
+
+    /// The first object in `list` with this name. In one that is kept, the
+    /// names are written down at the fourth question, as few lists are asked
+    /// more than once before something changes.
+    fn first_numbered(&self, key: Option<ListKey>, list: &[ObjId], name: &str) -> Option<ObjId> {
+        let plain = || self.world.first_named(list, name);
+        let mut kept = self.kept_lists.borrow_mut();
+        let Some(found) = key.and_then(|k| kept.lists.get_mut(&k)) else {
+            return plain();
+        };
+        found.asked += 1;
+        if found.asked < 4 {
+            return plain();
+        }
+        if found.names.is_empty() {
+            for &id in list {
+                let own = self.world.get(id).and_then(|o| o.props.get("name"));
+                let own = own.map(|n| n.text().to_ascii_lowercase());
+                found.names.entry(own.unwrap_or_default()).or_insert(id);
+            }
+        }
+        let first = found.names.get(&name.to_ascii_lowercase()).copied();
+        debug_assert_eq!(first, plain(), "a stale list of names");
+        first
+    }
+
     /// The objects that numbers and counts mean, in order (OBJ-34).
     fn numbered(&self, parent: ObjId, kind: ObjKind, layer: Option<ObjKind>) -> Vec<ObjId> {
         let in_stack = self.world.get(parent).map(|o| o.kind) == Some(ObjKind::Stack);
@@ -9934,6 +9987,7 @@ impl Interpreter {
                 .ok_or_else(|| XtError::new(format!("There is no {called} id {n}")));
         }
 
+        let mut kept = None;
         let (list, holders) = if kind == ObjKind::Stack {
             // `stack "Resources" of stack "Main"` (SUB-4): only its
             // substacks, as other stacks may have one of the same name.
@@ -9945,7 +9999,7 @@ impl Interpreter {
                 }
                 None => self.world.stacks.clone(),
             };
-            (list, Vec::new())
+            (Rc::new(list), Vec::new())
         } else {
             let parent = self.container_for(kind, container)?;
             layer = self.layer_meant(kind, parent, layer);
@@ -9953,10 +10007,11 @@ impl Interpreter {
                 called = format!("{} {called}", kind_name(l));
             }
             let holders = self.layer_holders(parent, layer);
-            let mut list = self.numbered(parent, kind, layer);
+            let mut list = self.kept_numbered(parent, kind, layer);
             if let Some(p) = part {
-                list.retain(|c| self.world.is_part(*c, p));
+                Rc::make_mut(&mut list).retain(|c| self.world.is_part(*c, p));
             }
+            kept = part.is_none().then_some((parent, kind, layer));
             (list, holders)
         };
         let n = list.len();
@@ -9976,8 +10031,7 @@ impl Interpreter {
                     describe = format!("\"{text}\"");
                     // The first in layer order, as in OpenXTalk (OBJ-34), and
                     // then inside scripted kinds too (OBJ-17).
-                    self.world
-                        .first_named(&list, &text)
+                    self.first_numbered(kept, &list, &text)
                         .or_else(|| {
                             // A card control isn't on the background (OBJ-30).
                             let background = layer != Some(ObjKind::Card);
@@ -14488,22 +14542,38 @@ impl Interpreter {
 
     /// The first image of this name, looked for in the same order (IMG-8).
     fn image_by_name(&self, owner: ObjId, name: &str) -> Option<ObjId> {
-        fn within(world: &World, holder: ObjId, name: &str) -> Option<ObjId> {
-            world.get(holder)?.children.iter().find_map(|&id| {
-                let image = world.get(id)?.kind == ObjKind::Image;
-                let named = || {
-                    let own = world.get_prop(id, "name").unwrap_or_default();
-                    own.eq_ignore_ascii_case(name)
-                };
-                if image && named() {
-                    Some(id)
-                } else {
-                    within(world, id, name)
-                }
-            })
+        // A row of a data grid may set hundreds of icons by name, so the
+        // images are looked for once, until an image or what is where
+        // changes (`wide`), or the order of the stacks.
+        let mut index = self.image_names.borrow_mut();
+        if index.wide != self.world.wide || index.stacks != self.world.stacks {
+            *index = ImageNames {
+                wide: self.world.wide,
+                stacks: self.world.stacks.clone(),
+                found: HashMap::new(),
+            };
         }
-        self.stacks_from(owner)
-            .find_map(|stack| within(&self.world, stack, name))
+        let mut of_stack = |stack: ObjId| -> Option<ObjId> {
+            let names = index.found.entry(stack).or_insert_with(|| {
+                let mut names = HashMap::new();
+                self.name_images(stack, &mut names);
+                names
+            });
+            names.get(&name.to_ascii_lowercase()).copied()
+        };
+        self.stacks_from(owner).find_map(&mut of_stack)
+    }
+
+    /// The images in an object by name, the first of each.
+    fn name_images(&self, holder: ObjId, names: &mut HashMap<String, ObjId>) {
+        let children = self.world.get(holder).map(|o| o.children.as_slice());
+        for &id in children.unwrap_or_default() {
+            if self.world.get(id).is_some_and(|o| o.kind == ObjKind::Image) {
+                let own = self.world.get_prop(id, "name").unwrap_or_default();
+                names.entry(own.to_ascii_lowercase()).or_insert(id);
+            }
+            self.name_images(id, names);
+        }
     }
 
     /// Every stack in memory, in the order OXT's Dictionary gives for icons
@@ -14613,7 +14683,7 @@ impl Interpreter {
     /// An object as the backend draws it; a control that hasn't changed as it
     /// was described before (BKD-6).
     fn view_of(&self, id: ObjId, with_parts: bool, dark: &Look) -> Result<Value, XtError> {
-        self.kept_view(id, || self.new_view_of(id, with_parts, dark))
+        self.kept_view(id, dark, || self.new_view_of(id, with_parts, dark))
     }
 
     fn new_view_of(&self, id: ObjId, with_parts: bool, dark: &Look) -> Result<Value, XtError> {
@@ -14873,15 +14943,7 @@ impl Interpreter {
         // rules (THM-5): inherited or from the theme, as #RRGGBB[AA], and
         // whether the object looks light or dark.
         if crate::objects::has_colors(obj.kind) {
-            let mut colors = Array::new();
-            for prop in crate::objects::COLOR_PROPS {
-                let text = self.color_for(id, prop, dark)?;
-                let hex = crate::color::parse(&text)?
-                    .map(|c| c.to_hex())
-                    .unwrap_or_default();
-                colors.set(prop, Value::from(hex));
-            }
-            item.set("colors", Value::from(colors));
+            item.set("colors", Value::from(self.colors_of(id, dark)?));
             item.set("appearance", Value::from(self.appearance_for(id, dark)));
             // STY-10: a card's link colors, its stack's own or the global
             // ones, as #RRGGBB, and whether links are underlined. The
@@ -15258,6 +15320,19 @@ impl Interpreter {
             Some(c) => c.to_rgb_text(),
             None => theme,
         })
+    }
+
+    /// The colors an object is drawn with, as #RRGGBB[AA] (THM-5).
+    fn colors_of(&self, id: ObjId, look: &Look) -> Result<Array, XtError> {
+        let mut colors = Array::new();
+        for prop in crate::objects::COLOR_PROPS {
+            let text = self.color_for(id, prop, look)?;
+            let hex = crate::color::parse(&text)?
+                .map(|c| c.to_hex())
+                .unwrap_or_default();
+            colors.set(prop, Value::from(hex));
+        }
+        Ok(colors)
     }
 
     /// `effective_color`, given whether the system is dark.
@@ -16860,18 +16935,18 @@ impl Interpreter {
     fn script_local_mut(&mut self, place: ScriptLocal, key: String) -> Option<&mut Value> {
         Some(match place {
             ScriptLocal::Object(id) => {
-                let o = self.world.get_mut(id)?;
+                let o = self.world.get_unseen(id)?;
                 o.script_locals.entry(key).or_default()
             }
             ScriptLocal::Part(id, part) => {
                 let first = self.world.parts.get(&*part)?.locals.get(&key).cloned();
-                let o = self.world.get_mut(id)?;
+                let o = self.world.get_unseen(id)?;
                 let locals = o.part_locals.entry(part.to_string()).or_default();
                 locals.entry(key).or_insert(first.unwrap_or_default())
             }
             ScriptLocal::Behavior(id, b) => {
                 let first = self.world.get(b)?.script_locals.get(&key).cloned();
-                let o = self.world.get_mut(id)?;
+                let o = self.world.get_unseen(id)?;
                 let locals = o.behavior_locals.entry(b).or_default();
                 locals.entry(key).or_insert(first.unwrap_or_default())
             }
@@ -19163,12 +19238,44 @@ const GLOBAL_PROPERTIES: [&str; 7] = [
     "tool",
 ];
 
+/// A list of controls a script found one in by its name or number, kept
+/// until what is where changes, or a name.
+struct KeptList {
+    list: Rc<Vec<ObjId>>,
+    /// How often one was looked for by name.
+    asked: u32,
+    /// The first of each name, in lower case, once that is worth its while.
+    names: HashMap<String, ObjId>,
+}
+
+/// Whose controls, which kind, and which layer of a card (`numbered`).
+type ListKey = (ObjId, ObjKind, Option<ObjKind>);
+
+#[derive(Default)]
+struct KeptLists {
+    wide: u64,
+    lists: HashMap<ListKey, KeptList>,
+}
+
+/// The images of each stack by their names in lower case, as they were when
+/// the world's `wide` and `stacks` were these.
+#[derive(Default)]
+struct ImageNames {
+    wide: u64,
+    stacks: Vec<ObjId>,
+    found: HashMap<ObjId, HashMap<String, ObjId>>,
+}
+
 /// WRN-2: is this (lowercase) name a standard OpenXTalk property that
 /// libreXTalk hasn't built? The list is kept in `unbuilt-properties.txt`.
 pub(crate) fn is_unbuilt_standard(key: &str) -> bool {
-    UNBUILT_PROPERTIES
-        .lines()
-        .any(|line| !line.starts_with('#') && line == key)
+    // Asked each time a script sets a property, so the list is read once.
+    static NAMES: std::sync::OnceLock<HashSet<&str>> = std::sync::OnceLock::new();
+    let read = || {
+        let lines = UNBUILT_PROPERTIES.lines();
+        lines.filter(|l| !l.starts_with('#')).collect()
+    };
+    NAMES.get_or_init(read).contains(key)
 }
 
 /// The list WRN-2 checks: one name a line, `#` lines are comments.
