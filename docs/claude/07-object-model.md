@@ -365,6 +365,8 @@
   Its row template is a group on a card of its own, in a hidden substack of the same file named "Data Grid Templates" and the time, as two open files may each have one; a later form adds a card to it.
   A button there, Row Behavior, is the template's behavior, with our own commented `FillInData` and `LayoutControl`; its colors are see-through, so that they suit light and dark.
   The objects' menu (IDE-12) has Edit Row Template, which opens that card (gray for a grid with no template), and Refresh Rows, which makes the rows anew; items for `dataGrid` are for grids alone.
+  DGR-19 (maintainer, 2027-01-01): the Inspector shows a grid's settings after its name, id, and rect: the `dgProp` ones for its style, its records, and for a table those of one column, chosen in the row "column"; each row's tooltip has the name to use in a script.
+  `dgProp` of a setting never set gives what the grid does without it (a scrollbar shown gives true), rather than empty.
 - **Commands**: `create button "OK" [in card 2]` (reference in `it`), `delete button 1` (cannot delete the last card, the last stack, or a background cards use), `go [to] card 2 | next | previous | first | last | stack "x"` (sends `closeCard` then `openCard`), `send <message> to <object>` (waits for the handler), `pass <message>`, `show`/`hide`, `set the <prop> of <object> to <value>`.
 - **Scripts**: `set the script of <object> to "<handlers>"` compiles at once, handlers only, errors reported at the `set`. Script text can use `;` as newline. Quotes inside a script string need the `quote` constant, which is clumsy (a better syntax is planned).
 - **Message path** (objects only): control, groups, card, the card's background, stack, then engine-level handlers.

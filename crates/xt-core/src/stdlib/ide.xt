@@ -1094,6 +1094,83 @@ on xtInspectorGroup
   xtStick the long id of group "Rows", "scaleRight 0,scaleBottom 0"
 end xtInspectorGroup
 
+-- DGR-19: what a data grid is set up with, in the form of xtPropertyInfo:
+-- the settings of a table or a form, then those of one of its columns, the
+-- one chosen in the row "column".
+private function xtGridInfo pGrid
+  local tText, tList, tColumns, tColumn
+  put the dgProp["style"] of pGrid is "table" into tTable
+  put "style" & tab & "text" & tab & "settable" & tab & "table,form" & return into tList
+  if tTable then
+    put "columns" & tab & "lines" & return after tList
+    put "show header" & tab & "boolean" & return after tList
+    put "header background color" & tab & "color" & return after tList
+    put "row height" & tab & "integer" & return after tList
+    put "allow editing" & tab & "boolean" & return after tList
+    put the dgProp["columns"] of pGrid into tColumns
+    replace return with comma in tColumns
+    put "sort by column" & tab & "text" & tab & "settable" & tab & comma & tColumns & return after tList
+  else
+    put "row template" & tab & "text" & return after tList
+    put "fixed row height" & tab & "boolean" & return after tList
+  end if
+  put "row color" & tab & "color" & return after tList
+  put "alternate row colors" & tab & "boolean" & return after tList
+  put "alternate row color" & tab & "color" & return after tList
+  put "hilite color" & tab & "color" & return after tList
+  put "background color" & tab & "color" & return after tList
+  put "show vscrollbar" & tab & "boolean" & return after tList
+  put "show hscrollbar" & tab & "boolean" & return after tList
+  put "auto hilite" & tab & "boolean" & return after tList
+  put "multiple lines" & tab & "boolean" after tList
+  set the itemDelimiter to tab
+  repeat for each line tLine in tList
+    put "dgProp[" & quote & item 1 of tLine & quote & "]" & tab & item 2 of tLine & tab & "settable" after tText
+    if the number of items of tLine > 3 then put tab & item 4 of tLine after tText
+    put return after tText
+  end repeat
+  -- The records, a line each, the names of the values first.
+  if tTable then put "dgText[true]" & tab & "lines" & tab & "settable" & return after tText
+  put xtGridColumn(pGrid) into tColumn
+  if tTable and tColumn is not empty then
+    put "(column)" & tab & "text" & tab & "settable" & tab & tColumns & return after tText
+    put "Label,text" & return & "Width,integer" & return & "Alignment,text,left,center,right" & return & "Visible,boolean" & return & "IsEditable,boolean" & return & "IsResizable,boolean" & return & "SortType,text,text,numeric,dateTime" & return & "SortDirection,text,ascending,descending" into tList
+    set the itemDelimiter to comma
+    repeat for each line tLine in tList
+      put "dgColumn" & item 1 of tLine & "[" & quote & tColumn & quote & "]" & tab & item 2 of tLine & tab & "settable" after tText
+      if the number of items of tLine > 2 then put tab & item 3 to -1 of tLine after tText
+      put return after tText
+    end repeat
+  end if
+  return line 1 to -1 of tText
+end xtGridInfo
+
+-- The column whose settings are shown: the one chosen, if the grid has it,
+-- or its first. One with a quote in its name can't be written in a script.
+private function xtGridColumn pGrid
+  put the dgProp["columns"] of pGrid into tColumns
+  put the cColumn of stack "Inspector" into tColumn
+  if tColumn is empty or tColumn is not among the lines of tColumns then put line 1 of tColumns into tColumn
+  if quote is in tColumn then return empty
+  return tColumn
+end xtGridColumn
+
+-- What a row is called: a grid's setting by its own name, the rest as they
+-- are written in a script, which the row's tooltip always has.
+private function xtInspectorLabel pName
+  if pName is "dgText[true]" then return "records"
+  if pName is "(column)" then return "column"
+  if pName begins with "dgProp[" then return char 9 to -3 of pName
+  if pName begins with "dgColumn" and "[" is in pName then
+    put offset("[", pName) into tAt
+    put char 9 to tAt - 1 of pName into tLabel
+    if tLabel begins with "Is" then delete char 1 to 2 of tLabel
+    if tLabel begins with "Sort" then put "sort" && char 5 to -1 of tLabel into tLabel
+    return "   " & toLower(tLabel)
+  end if
+  return pName
+end xtInspectorLabel
+
 -- Fill the rows from the selection (IDE-5, IDE-23).
 on xtInspect
   if there is not a stack "Inspector" then exit xtInspect
@@ -1105,6 +1182,8 @@ on xtInspect
     set the itemDelimiter to tab
     repeat for each line tObj in tObjects
       put the xtPropertyInfo of tObj into tInfo
+      -- DGR-19: a grid's settings come after its name, id, and rect.
+      if word 1 of the long id of tObj is "dataGrid" then put return & xtGridInfo(tObj) after line 3 of tInfo
       repeat for each line tLine in tInfo
         put item 1 of tLine into tName
         -- What only the engine and the library themselves use.
@@ -1129,6 +1208,11 @@ on xtInspect
         if tName is "name" then
           -- The name alone, as it is set: Tone, not audioClip "Tone".
           put xtNameOf(tObj) into tOne
+        else if tName is "(column)" then
+          put xtGridColumn(tObj) into tOne
+        else if tName is "dgText[true]" then
+          -- Only how many: there may be thousands, and this runs often.
+          put the dgNumberOfLines of tObj & " …" into tOne
         else
           do "put the " & tName & " of " & tObj & " into tOne"
         end if
@@ -1200,7 +1284,8 @@ on xtInspectorRows pRows
     set the lockText of field ("n" & i) to true
     set the dontWrap of field ("n" & i) to true
     set the rect of field ("n" & i) to 4, y, 124, y + 22
-    put tName into field ("n" & i)
+    put xtInspectorLabel(tName) into field ("n" & i)
+    if the text of field ("n" & i) is not tName then set the toolTip of field ("n" & i) to tName
     put "v" & i into tV
     if item 3 of tLine is "readonly" then
       create field tV in group "Rows"
@@ -1218,6 +1303,8 @@ on xtInspectorRows pRows
       create button tV in group "Rows"
       set the style of button tV to "menu"
       set the menuMode of button tV to "option"
+      -- An empty choice has to be seen to be chosen.
+      if char 1 of tChoices is comma then put "(none)" before tChoices
       replace comma with return in tChoices
       set the text of button tV to tChoices
       set the script of button tV to "on menuPick pItem; xtInspectorSet the long id of me, pItem; end menuPick"
@@ -1278,7 +1365,8 @@ on xtInspectorShow i, pValue
       else set the label of button tV to empty
       break
     case "menu"
-      set the label of button tV to pValue
+      if pValue is empty then set the label of button tV to "(none)"
+      else set the label of button tV to pValue
       break
     case "array"
       set the label of button tV to pValue & " Edit…"
@@ -1287,7 +1375,9 @@ on xtInspectorShow i, pValue
       set the label of button tV to pValue & " Replace…"
       break
     case "color"
-      set the label of button tV to pValue
+      -- With no label a button shows its name.
+      if pValue is empty then set the label of button tV to "(none)"
+      else set the label of button tV to pValue
       try
         set the backColor of button tV to pValue
       catch tError
@@ -1307,7 +1397,14 @@ end xtInspectorShow
 on xtInspectorSet pCtl, pValue
   put the cProp of pCtl into tName
   if tName is empty or pValue is "(mixed)" then exit xtInspectorSet
+  if pValue is "(none)" and the cKind of pCtl is "menu" then put empty into pValue
   if pValue is the cValue of pCtl then exit xtInspectorSet
+  if tName is "(column)" then
+    -- DGR-19: nothing of the grid's; the rows after it show that column.
+    set the cColumn of stack "Inspector" to pValue
+    xtInspect
+    exit xtInspectorSet
+  end if
   put the cObjects of group "Rows" of stack "Inspector" into tObjects
   -- MED-6: linking to a file drops what is embedded, so that is asked.
   if tName is "filename" and pValue is not empty and not xtMayLink(tObjects) then

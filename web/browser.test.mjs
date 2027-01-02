@@ -9843,6 +9843,34 @@ put ready
   await page.waitFor(`!!document.querySelector(".xt-top .xt-selected")`, { what: "the template selected" });
 });
 
+test("the Inspector sets a data grid and its columns up (DGR-19)", { skip }, async () => {
+  const page = await pageWith(`create dataGrid "T"
+put the long id of it into g
+set the rect of g to 20,20,300,160
+set the dgProp["style"] of g to "table"
+set the dgText[true] of g to "Name" & tab & "Price" & return & "Cherry" & tab & "3"
+hide message box
+choose pointer tool
+select group "T"
+xtShowInspector
+set the rect of stack "Inspector" to 420,40,720,470
+put ready
+`);
+  await waitForMessage(page, "ready");
+  const win = `[...document.querySelectorAll(".xt-window")].find((w) => w.querySelector(".xt-title")?.textContent.startsWith("Inspector"))`;
+  // The control beside a row's name.
+  const beside = (name) => `(() => { const all = [...(${win}).querySelectorAll('[data-name^="n"]')]; const n = all.find((e) => /^n\\d+$/.test(e.dataset.name) && (e.value ?? e.textContent).trim() === "${name}"); return n && (${win}).querySelector('[data-name="v' + n.dataset.name.slice(1) + '"]'); })()`;
+  await page.waitFor(`!!${beside("show header")}`, { what: "the grid's rows" });
+  const click = async (name) => {
+    const [x, y] = await page.eval(`(() => { const e = ${beside(name)}; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + 10, r.y + r.height / 2]; })()`);
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1 });
+  };
+  const header = `[...document.querySelectorAll('[data-name="xtHeader"]')].some((e) => e.offsetParent)`;
+  assert.equal(await page.eval(header), true);
+  await click("show header");
+  await page.waitFor(`!(${header})`, { what: "the header gone" });
+});
+
 test("an image turned by its angle is drawn turned, and clear beside its picture", { skip }, async () => {
   // IMG-19: 80 by 40, its left half painted, turned a quarter counter-
   // clockwise: its left end is at the bottom. A press on the clear part

@@ -542,3 +542,62 @@ put the short name of the topStack && the short name of the selectedObject");
         ]
     );
 }
+
+#[test]
+fn the_inspector_sets_a_grid_up() {
+    // DGR-19: a grid's settings are rows of the Inspector, with what the
+    // grid does where nothing was set; a table's have those of the column
+    // chosen in the row "column", which sets nothing in the grid.
+    let out = run("create dataGrid \"T\"
+put the long id of it into g
+set the dgProp[\"style\"] of g to \"table\"
+set the dgText[true] of g to \"Name\" & tab & \"Price\" & return & \"Cherry\" & tab & \"3\" & return & \"Apple\" & tab & \"1\"
+choose pointer tool
+select group \"T\"
+xtShowInspector
+function rowOf pName
+  repeat with i = 1 to 60
+    if the text of field (\"n\" & i) of stack \"Inspector\" is pName then return the long id of control (\"v\" & i) of stack \"Inspector\"
+  end repeat
+end rowOf
+repeat for each item tName in \"style,columns,show header,row height,records,column,   width,   sort type\"
+  put tName & colon && the cValue of rowOf(tName) && the cKind of rowOf(tName)
+end repeat
+put the toolTip of field \"n4\" of stack \"Inspector\"
+xtInspectorSet rowOf(\"column\"), \"Price\"
+xtInspectorSet rowOf(\"   width\"), 60
+xtInspectorSet rowOf(\"   sort type\"), \"numeric\"
+xtInspectorSet rowOf(\"sort by column\"), \"Price\"
+put the label of rowOf(\"sort by column\") && line 1 of the text of rowOf(\"sort by column\") && the label of rowOf(\"row color\")
+xtInspectorSet rowOf(\"sort by column\"), \"(none)\"
+put the dgProp[\"sort by column\"] of g is empty
+xtInspectorSet rowOf(\"show header\"), false
+put the dgColumnWidth[\"Name\"] of g && the dgColumnWidth[\"Price\"] of g && (the dgText of g is (\"Apple\" & tab & \"1\" & return & \"Cherry\" & tab & \"3\")) && the dgProp[\"show header\"] of g
+put \"cColumn\" is among the lines of the customKeys of g
+xtInspectorSet rowOf(\"style\"), \"form\"
+put (rowOf(\"columns\") is empty) && the cValue of rowOf(\"fixed row height\") && the cValue of rowOf(\"alternate row colors\")
+create group \"Plain\"
+select group \"Plain\"
+xtInspect
+put rowOf(\"style\") is empty");
+    assert_eq!(
+        out,
+        [
+            "style: table menu",
+            "columns: Name \u{2026} text",
+            "show header: true check",
+            "row height: 21 text",
+            "records: 2 \u{2026} text",
+            "column: Name menu",
+            "   width: 100 text",
+            "   sort type: text menu",
+            "dgProp[\"style\"]",
+            "Price (none) (none)",
+            "true",
+            "100 60 true false",
+            "false",
+            "true true false",
+            "true"
+        ]
+    );
+}
