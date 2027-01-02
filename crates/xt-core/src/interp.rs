@@ -10765,7 +10765,7 @@ impl Interpreter {
                         video: false,
                     },
                     host,
-                ),
+                )?,
                 (Err(e), _) => self.result = Value::from(e.message),
             },
             (Waiting::CloseFile, HostReply::Saved(done)) => {
@@ -13192,6 +13192,18 @@ impl Interpreter {
     /// 9.7.1, 2026-12-18); for browsing and the pointer tool, not for paint
     /// tools, which paint in those pixels (maintainer, 2026-12-18).
     fn part_at(&self, card: ObjId, at: (i64, i64), see_through: bool) -> Option<ObjId> {
+        self.part_and_place(card, at, see_through).map(|(id, _)| id)
+    }
+
+    /// The part at a point, and that point where the part's own rect is: a
+    /// scrolled group shows its parts away from their rects, and only
+    /// inside its own (SCL-7).
+    fn part_and_place(
+        &self,
+        card: ObjId,
+        at: (i64, i64),
+        see_through: bool,
+    ) -> Option<(ObjId, (i64, i64))> {
         let menubar = self
             .world
             .current_stack
@@ -13208,29 +13220,48 @@ impl Interpreter {
                 .map(|v| v != "false")
                 .unwrap_or(false)
         };
-        let inside = |id| {
+        let inside = |id, at: (i64, i64)| {
             let [l, t, r, b] = rect_numbers(&self.world.get_prop(id, "rect").ok()?)?;
             Some(at.0 >= l && at.0 < r && at.1 >= t && at.1 < b)
         };
+        // The point among a group's parts; none if what it shows there is
+        // cut off.
+        let within = |group, at: (i64, i64)| {
+            let prop = |name| self.world.get_prop(group, name).unwrap_or_default();
+            let scroll = |name| prop(name).trim().parse::<f64>().unwrap_or(0.0).round() as i64;
+            let (across, down) = (scroll("hscroll"), scroll("vscroll"));
+            let scrolls = (across, down) != (0, 0)
+                || prop("vscrollbar") == "true"
+                || prop("hscrollbar") == "true";
+            if scrolls && inside(group, at) == Some(false) {
+                return None;
+            }
+            Some((at.0 + across, at.1 + down))
+        };
         // Bottom to top, as the parts are drawn; the last one hit is on top.
         let mut hit = None;
-        let mut pending: Vec<ObjId> = Vec::new();
+        let mut pending: Vec<(ObjId, (i64, i64))> = Vec::new();
         for child in children(card) {
             match self.world.get(child).map(|o| o.kind) {
-                Some(ObjKind::Background) if shown(child) => pending.extend(children(child)),
+                Some(ObjKind::Background) if shown(child) => {
+                    if let Some(at) = within(child, at) {
+                        pending.extend(children(child).into_iter().map(|c| (c, at)));
+                    }
+                }
                 Some(ObjKind::Background) => {}
-                _ => pending.push(child),
+                _ => pending.push((child, at)),
             }
         }
         // A group's own parts are above it, in order.
         while !pending.is_empty() {
-            let part = pending.remove(0);
+            let (part, at) = pending.remove(0);
             if Some(part) == menubar || !shown(part) {
                 continue;
             }
             if self.world.get(part).map(|o| o.kind) == Some(ObjKind::Group) {
-                let inner = children(part);
-                pending.splice(0..0, inner);
+                if let Some(at) = within(part, at) {
+                    pending.splice(0..0, children(part).into_iter().map(|c| (c, at)));
+                }
                 continue;
             }
             // A HyperCard card or background picture is never hit: clicks
@@ -13238,8 +13269,8 @@ impl Interpreter {
             if self.world.is_layer_picture(part) {
                 continue;
             }
-            if inside(part) == Some(true) && !(see_through && self.clear_at(part, at)) {
-                hit = Some(part);
+            if inside(part, at) == Some(true) && !(see_through && self.clear_at(part, at)) {
+                hit = Some((part, at));
             }
         }
         hit
@@ -13309,7 +13340,8 @@ impl Interpreter {
         if self.tool != "browse tool" {
             return Ok(());
         }
-        let target = self.part_at(card, at, true).unwrap_or(card);
+        // From here on, the point where the part's own rect is.
+        let (target, at) = self.part_and_place(card, at, true).unwrap_or((card, at));
         let kind = self.world.get(target).map(|o| o.kind);
         // EVT-23: the click functions name the place in a field's text, as
         // the page reports it for a person's click.
@@ -16118,6 +16150,19 @@ impl Interpreter {
             } else {
                 "audioClip"
             };
+            // PLY-19: no clip, so a file, as OpenXTalk's dictionary has it.
+            // A plain name is taken for a clip's, so a missing one is told
+            // as that, with no question about files.
+            if what.contains(['/', '\\', '.']) {
+                let path = self.resolve_path(&what, host);
+                let play = ClipPlay {
+                    video: kind == ClipKind::Video,
+                    looping,
+                    tempo,
+                    notes,
+                };
+                return self.read_clip(what, play, vec![format!("binfile:{path}")], host);
+            }
             self.result = Value::from(format!("no such {k} \"{what}\""));
             return Ok(None);
         }
@@ -16138,7 +16183,7 @@ impl Interpreter {
                 looping,
                 video: false,
             };
-            self.start_sound(sound, host);
+            self.start_sound(sound, host)?;
             return Ok(None);
         }
         // A sound file, from the default folder (FLD-1), with a file's
@@ -16153,7 +16198,7 @@ impl Interpreter {
                     looping,
                     video: false,
                 };
-                self.start_sound(sound, host);
+                self.start_sound(sound, host)?;
                 Ok(None)
             }
             Pending::Ready(Err(_)) => {
@@ -16249,16 +16294,25 @@ impl Interpreter {
             looping: clip.looping,
             video: clip.video,
         };
-        self.start_sound(sound, host);
-        Ok(())
+        self.start_sound(sound, host)
     }
 
     /// Hand a sound to the host; an error goes in `the result` (SND-2).
-    fn start_sound(&mut self, sound: Sound, host: &mut dyn Host) {
+    fn start_sound(&mut self, sound: Sound, host: &mut dyn Host) -> Result<(), XtError> {
+        // PLY-19: a MIDI file holds notes, not sound: the library has the
+        // system's synthesizer play them, as it does `play "c d e" with
+        // instrument`.
+        if sound.data.starts_with(b"MThd") {
+            self.movie = None;
+            self.push(Value::from(sound.data));
+            self.push(Value::from(sound.looping.to_string()));
+            return self.call("xtPlayMIDIFile", 2, false, host);
+        }
         self.movie = sound.video.then(|| sound.name.clone());
         if let Err(e) = host.play(&sound) {
             self.result = Value::from(e.message);
         }
+        Ok(())
     }
 
     /// `the defaultFolder` (FLD-1): as a script set it, else the host's

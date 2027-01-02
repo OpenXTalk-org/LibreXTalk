@@ -152,3 +152,4 @@ Observed 2026-12-26.
 - **Database text** a script didn't encode itself is stored as UTF-8 here (DB-3, 2026-12-26); OXT stores the system's own encoding (`é` as `8E` on a Mac), which other programs read wrongly.
 - **`penBack`** (SYN-9, 2027-01-01): OXT takes it and keeps nothing; here it is the `borderColor`. `fillPat` of an object is OXT's `foregroundPattern`; here it is the `backgroundPattern`, which fills, as in SuperCard.
 - **A condition that is neither true nor false** (TOL-13, 2027-01-02): OXT takes any text but `true` as false (`if "maybe" then`). Here only empty counts as false; other text is an error, as it is most likely a slip.
+- **The `rect` of a control in a scrolled group** (SCL-7, 2027-01-02): OXT moves it with the scroll; here it stays as it is with no scroll. `controlAtLoc` finds a control where it shows in both.

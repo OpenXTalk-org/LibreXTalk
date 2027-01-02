@@ -4822,6 +4822,52 @@ put the loc of button "B"
     assert_eq!(run(script), vec!["300,100", "300,400"]);
 }
 
+/// SCL-7: what a scrolled group shows at a point is found there, as
+/// OXT-Beyond 9.7.1 does (observed 2027-01-02), and nothing of it outside
+/// its rect. The maintainer's drum grid draws notes with it.
+#[test]
+fn scl_7_a_point_in_a_scrolled_group_finds_what_is_shown_there() {
+    let out = run(r#"create stack "S"
+create group "G"
+set the lockLocation of group "G" to true
+set the rect of group "G" to 50,50,250,150
+create button "A" in group "G"
+set the rect of button "A" to 60,60,120,80
+create button "B" in group "G"
+set the rect of button "B" to 60,200,120,220
+set the script of button "B" to "on mouseUp; put clicked; end mouseUp"
+set the vScrollbar of group "G" to true
+on look pAt
+  local tFound
+  put controlAtLoc(pAt) into tFound
+  if tFound is not empty then put the short name of tFound into tFound
+  put pAt & ":" && tFound
+end look
+look "70,70"
+look "70,210"
+set the vScroll of group "G" to 100
+look "70,70"
+look "70,110"
+look "70,210"
+click at 70,110
+create group "Outer"
+create button "Below" in group "Outer"
+set the rect of button "Below" to 60,300,120,320
+look "70,310""#);
+    assert_eq!(
+        out,
+        [
+            "70,70: A",
+            "70,210: ",
+            "70,70: ",
+            "70,110: B",
+            "70,210: ",
+            "clicked",
+            "70,310: Below"
+        ]
+    );
+}
+
 /// EVT-24: flushEvents always returns empty, and leaves the messages sent
 /// in a time alone.
 #[test]

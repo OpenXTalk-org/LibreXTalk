@@ -15,6 +15,9 @@ struct Band {
     synth: bool,
 }
 
+/// A MIDI file that chooses patch 74 on channel 1, then ends.
+const TUNE: &[u8] = b"MThd\0\0\0\x06\0\0\0\x01\0\x60MTrk\0\0\0\x07\0\xC0\x49\x60\xFF\x2F\0";
+
 /// The first patch chosen, with its channel from 1.
 fn patch(data: &[u8]) -> String {
     let at = data
@@ -44,6 +47,13 @@ impl Host for Band {
     fn play(&mut self, sound: &Sound) -> Result<(), XtError> {
         self.played.push(sound.name.clone());
         Ok(())
+    }
+    fn read_url(&mut self, url: &str) -> Pending<Result<Vec<u8>, XtError>> {
+        Pending::Ready(match url {
+            "binfile:/tunes/drums.mid" => Ok(TUNE.to_vec()),
+            "binfile:/films/intro.mp4" => Ok(b"\0\0\0\x18ftypmp42".to_vec()),
+            _ => Err(XtError::new("can't open file")),
+        })
     }
     fn call_foreign(&mut self, call: &ForeignCall) -> Pending<Result<Value, XtError>> {
         let text = |n: usize| {
@@ -251,4 +261,45 @@ put the script of stack "Library" contains "on playPMD pNotes""#;
     let band = run(true, script);
     assert_eq!(band.asked, ["xtPlayMIDI patch 74 channel 1 [] false"]);
     assert_eq!(band.said, ["c4q \"2\"", "true"]);
+}
+
+#[test]
+fn ply_19_play_takes_a_clips_file_and_midi_files_go_to_the_synthesizer() {
+    // `play vc theMIDIfile`, as the maintainer's drum grid stack has it.
+    let script = r#"play vc "/tunes/drums.mid"
+put "1" && the result
+play "/tunes/drums.mid" looping
+play audioClip "/films/none.wav"
+put "2" && the result
+play videoClip "/films/intro.mp4"
+put "3" && the result
+play videoClip "Intro"
+put "4" && the result
+create audioClip "Tune"
+set the text of audioClip "Tune" to url "binfile:/tunes/drums.mid"
+set the defaultSoundBank to "/my/Grand.sf2"
+play audioClip "Tune""#;
+    let band = run(true, script);
+    assert_eq!(
+        band.asked,
+        [
+            "xtPlayMIDI patch 74 channel 1 [] false",
+            "xtPlayMIDI patch 74 channel 1 [] true",
+            "xtPlayMIDIWith patch 74 channel 1 [/my/Grand.sf2] false",
+        ]
+    );
+    assert_eq!(band.played, ["/films/intro.mp4"]);
+    assert_eq!(
+        band.said,
+        [
+            "1 ",
+            "2 can't open file",
+            "3 ",
+            "4 no such videoClip \"Intro\""
+        ]
+    );
+    // With nothing to play MIDI, the result says so.
+    let band = run(false, "play vc \"/tunes/drums.mid\"\nput the result");
+    assert_eq!(band.said, ["can't play MIDI here"]);
+    assert!(band.played.is_empty());
 }
