@@ -4,8 +4,8 @@ type: command
 layer: standard library
 category: ide
 status: built
-synonyms: xtRemoveObjectMenuItem, xtObjectMenu, xtObjectMenuItems, xtMenuObjects, xtItemIsFor, xtPickObjectMenu, xtEditScripts, xtEditCardScript, xtEditStackScript, xtObjectCut, xtObjectCopy, xtObjectPaste, xtObjectDuplicate, xtObjectClear, xtBringToFront, xtSendToBack, xtEditGroup, xtStopEditingGroup, xtEditPoints, xtEditFillGradient, xtEditLineGradient, xtEditNoHandles
-rules: IDE-12, EDT-4, GRC-33
+synonyms: xtRemoveObjectMenuItem, xtObjectMenu, xtObjectMenuItems, xtMenuObjects, xtItemIsFor, xtPickObjectMenu, xtEditRowTemplate, xtRefreshRows, xtEditScripts, xtEditCardScript, xtEditStackScript, xtObjectCut, xtObjectCopy, xtObjectPaste, xtObjectDuplicate, xtObjectClear, xtBringToFront, xtSendToBack, xtEditGroup, xtStopEditingGroup, xtEditPoints, xtEditFillGradient, xtEditLineGradient, xtEditNoHandles
+rules: IDE-12, EDT-4, GRC-33, DGR-18
 compat:
 platforms: all
 ---

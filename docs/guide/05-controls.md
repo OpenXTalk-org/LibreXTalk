@@ -210,6 +210,8 @@ Apple is the cheapest, at 0.40
 
 A click on a column's name sorts by it, and a double-click on a cell edits it. Thousands of records open as fast as a few, since only the rows in view are made. The Tour's Data grids card shows a table and a form side by side.
 
+For a form, with a row you design, choose **Grid Form** in the Tools palette. Right-click it and choose **Edit Row Template**: a window opens with the group each row is a copy of. Add and arrange its parts there, and change the script of its **Row Behavior** button, which puts each record into them. Then right-click the form again and choose **Refresh Rows**.
+
 ## Scrollbars and graphics
 
 A scrollbar's [`thumbPosition`](../dictionary/thumbPosition.property.md) is its value, between its `startValue` and [`endValue`](../dictionary/endValue.property.md); dragging it sends `scrollbarDrag`.

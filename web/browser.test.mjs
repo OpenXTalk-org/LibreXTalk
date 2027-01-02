@@ -9818,6 +9818,31 @@ put ready
   await waitForMessage(page, "line 2");
 });
 
+test("the Tools palette's Grid Form makes a form whose row can be redesigned (DGR-18)", { skip }, async () => {
+  // Its row template is in a substack; the objects' menu shows it, and
+  // makes the rows anew from it.
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+open stack "tools.xtstack.html"
+palette stack "Tools"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  await page.click('.xt-button[data-name="gridform"]');
+  const rows = `[...document.querySelectorAll('.xt-card [data-name="dgList"] [data-name="Label"]')].map((e) => e.value ?? e.textContent).join()`;
+  await page.waitFor(`${rows} === "Item 1,Item 2,Item 3"`, { what: "the three rows" });
+  const menu = async (item) => {
+    const at = await page.eval(`(() => { const r = document.querySelector('[data-name="dgList"]').getBoundingClientRect(); return [r.right - 30, r.top + 10]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "right", clickCount: 1 });
+    await page.click({ selector: ".xt-menu-item", text: item });
+  };
+  const gap = `(() => { const y = [...document.querySelectorAll('[data-name="dgList"] [data-name="Background"]')].map((e) => e.getBoundingClientRect().top).sort((a, b) => a - b); return Math.round(y[1] - y[0]); })()`;
+  assert.equal(await page.eval(gap), 32);
+  await menu("Edit Row Template");
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Row Templates"`, { what: "the template's window" });
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-selected")`, { what: "the template selected" });
+});
+
 test("an image turned by its angle is drawn turned, and clear beside its picture", { skip }, async () => {
   // IMG-19: 80 by 40, its left half painted, turned a quarter counter-
   // clockwise: its left end is at the bottom. A press on the clear part

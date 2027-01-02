@@ -2997,6 +2997,8 @@ function xtObjectMenuItems
   if gXtObjectItems is empty then
     -- EDT-4: the way out comes first, where a long menu always shows it.
     put "Stop Editing Group,xtStopEditingGroup,editing" & return & "-,-,editing" & return & "Edit Script,xtEditScripts" & return & "Edit Card Script,xtEditCardScript,control" & return & "Edit Stack Script,xtEditStackScript" & return & "Inspector,xtShowInspector" & return & "Card Inspector,xtInspectCard" & return & "Stack Inspector,xtInspectStack" into tOwn
+    -- DGR-18: a data grid's rows, high enough for a long menu to show them.
+    put return & "-,-,dataGrid" & return & "Edit Row Template,xtEditRowTemplate,dataGrid" & return & "Refresh Rows,xtRefreshRows,dataGrid" after tOwn
     put return & "-,-,control" & return & "Cut,xtObjectCut,control" & return & "Copy,xtObjectCopy,control" after tOwn
     put return & "Paste,xtObjectPaste" & return & "Duplicate,xtObjectDuplicate,control" & return & "Clear,xtObjectClear,control" after tOwn
     put return & "-,-,control" & return & "Bring to Front,xtBringToFront,control" & return & "Send to Back,xtSendToBack,control" & return & "Edit Group,xtEditGroup,group" after tOwn
@@ -3057,6 +3059,8 @@ function xtItemIsFor pKinds, pObjects
   repeat for each line tObject in pObjects
     put word 1 of tObject into tKind
     if tKind is among the items of pKinds then next repeat
+    -- Selected, a grid is a group; its long id says what it is.
+    if tKind is "group" and word 1 of the long id of tObject is among the items of pKinds then next repeat
     if "control" is among the items of pKinds and tKind is not among the items of "card,stack,background,bkgnd" then next repeat
     return false
   end repeat
@@ -3091,6 +3095,8 @@ end xtHasHandles
 -- is selected or none of them has anything for it to put handles on.
 private function xtItemMarks pMessage, pObjects
   local tMode, tUsed, tAll
+  -- A table of plain columns has no template.
+  if pMessage is "xtEditRowTemplate" and not xtHasTemplate(line 1 of pObjects) then return "("
   put xtItemEditMode(pMessage) into tMode
   if tMode is empty then return empty
   -- Gray, not gone, when something else is selected (maintainer, 2027-01-01).
@@ -3140,6 +3146,33 @@ on xtEditNoHandles pObjects
     set the editMode of tObject to "none"
   end repeat
 end xtEditNoHandles
+
+private function xtHasTemplate pGrid
+  put the dgProp["row template"] of pGrid into tTemplate
+  return tTemplate is not empty and exists(tTemplate)
+end xtHasTemplate
+
+-- DGR-18: the card with the row template of a form, in a window to edit it.
+on xtEditRowTemplate pObjects
+  if not xtHasTemplate(line 1 of pObjects) then exit xtEditRowTemplate
+  put the dgProp["row template"] of line 1 of pObjects into tTemplate
+  put the long id of the owner of tTemplate into tCard
+  put the short name of the owner of tCard into tStore
+  -- Over the grid's own window, where the eye is.
+  if tStore is not among the lines of the openStacks then set the loc of stack tStore to the loc of this stack
+  set the visible of stack tStore to true
+  topLevel stack tStore
+  go to tCard
+  choose pointer tool
+  select tTemplate
+end xtEditRowTemplate
+
+-- Its rows made again from the template as it is now.
+on xtRefreshRows pObjects
+  repeat for each line tGrid in pObjects
+    dispatch "ResetList" to tGrid
+  end repeat
+end xtRefreshRows
 
 on xtObjectMenu
   put the defaultStack into tWas

@@ -43,7 +43,7 @@ The maintainer's "My MIDI Data Grid", a step sequencer, in several generations: 
 1. **Measure first.** One row of the sequencer made, filled, and scrolled in the page. Goal: a new measure within 100 ms. If copying 420 controls is too slow, the engine gets a faster copy of a group before anything else is built.
 2. **Forms:** the names in section 2. Done when the Drum Grid opens, shows its measures, scrolls, adds, deletes, and duplicates them, and steps are set by clicking and dragging, with its scripts unchanged.
 3. **Tables:** column templates, the default column, headers, column widths by dragging, sorting, editing cells.
-4. **A new grid** in the Tools palette: a table is built (DGR-17, 2027-01-01). Still to do: a new form, with its row template in a templates substack, and the settings in the Inspector.
+4. **A new grid** in the Tools palette: a table is built (DGR-17, 2027-01-01). A form, with its row template in a templates substack, is built too (DGR-18, 2027-01-01). Still to do: the settings in the Inspector.
 5. **DataGrid 2:** swiping, edit mode, reordering by dragging, and animation.
 
 ### Step 1, measured (2027-01-01, the maintainer's Mac)
