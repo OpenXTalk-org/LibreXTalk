@@ -4,7 +4,7 @@ type: control
 layer: core syntax
 status: built
 synonyms: else
-rules: CTL-7, CTL-13, CTL-19, CTL-20, CTL-21, CTL-22
+rules: CTL-7, CTL-13, CTL-19, CTL-20, CTL-21, CTL-22, TOL-13
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -27,6 +27,8 @@ end if
 ```
 
 ## Description
+
+An empty condition, such as a global no script has set yet, counts as false (TOL-13). Any other text that isn't `true` or `false` is an error.
 
 The one-line form may have its `else` on the next line, as in HyperTalk.
 

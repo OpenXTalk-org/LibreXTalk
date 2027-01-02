@@ -100,6 +100,33 @@ fn numbers_rounded_and_angles_found() {
 }
 
 #[test]
+fn round_takes_places() {
+    // NUM-16: as in `round((60000000/tempoBPM), 0)` of a real stack.
+    let out = run(
+        "put round(3.14159,2) && round(1234,-2) && round(7.5,0) && round(2.5) && round(-2.5)\n\
+         put the round of 3.7 && round(1.005,400)",
+    );
+    assert_eq!(out, ["3.14 1200 8 3 -3", "4 1.005"]);
+    assert!(run_err("put round(1,2,3)").message.contains("argument"));
+}
+
+#[test]
+fn an_empty_condition_counts_as_false() {
+    // TOL-13: a global no script has set yet, as a Stop button reads one.
+    let out = run("global tRunning\n\
+         if tRunning then put \"yes\" else put \"no\"\n\
+         put not tRunning\n\
+         put tRunning or true\n\
+         put true and tRunning\n\
+         repeat while tRunning\n  put \"never\"\nend repeat");
+    assert_eq!(out, ["no", "true", "true", "false"]);
+    // Other text is still an error: a slip, not something not set.
+    assert!(run_err("if \"maybe\" then put 1")
+        .message
+        .contains("true or false"));
+}
+
+#[test]
 fn offsets_of_bytes_codepoints_and_codeunits() {
     // TXT-5: only bytes are counted from the skipped ones on.
     let out = run("put byteOffset(\"b\",\"abcb\",2) && byteOffset(\"B\",\"abcb\") && byteOffset(\"\",\"a\")\n\

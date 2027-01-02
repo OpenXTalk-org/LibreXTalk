@@ -316,6 +316,7 @@ Suggested implementation: one `Mode` value read by the VM and the loader, with e
 - **TOL-10:** `go to card "cd" & tName`, the name joined on without parentheses.
 - **TOL-11 (2026-12-02):** `if tList not empty`, the `is` left out. Also TOL-2 for `set` (`set the scroll fld "Log" to 0`) and TOL-7 for an element (`there is not a sServers[tPort]`).
 - **TOL-12 (2026-12-03):** a `*/` alone on its line outside any handler is ignored; inside one it is an error (maintainer).
+- **TOL-13 (2027-01-02):** empty as the condition of `if`, `while`, or `until`, or beside `and`, `or`, and `not`, counts as false, as a global no script has set (`if tRunning then`, from the maintainer's drum grid stack); the host gets a warning. Other text is still an error. Still to compare with OXT.
 
 Plain gaps fixed at the same time, in every mode:
 - **LEX-10:** a `\` continuation followed by a comment.

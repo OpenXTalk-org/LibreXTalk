@@ -455,7 +455,22 @@ fn two_numbers(name: &str, args: &[String]) -> Result<(f64, f64), XtError> {
 pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, XtError> {
     match canonical_name(name).as_str() {
         "abs" => Ok(ctx.number_format.format(one_number(name, args)?.abs())),
-        "round" => Ok(ctx.number_format.format(one_number(name, args)?.round())),
+        // With places, as in LiveCode; fewer than none rounds to tens,
+        // hundreds, and so on (NUM-16).
+        "round" => {
+            arity(name, args, 1, 2)?;
+            let n = to_number(&args[0])?;
+            let places = args.get(1).map_or(Ok(0.0), |p| to_number(p))?;
+            let scale = 10f64.powi(places.clamp(-300.0, 300.0) as i32);
+            let scaled = n * scale;
+            // Too large to have any decimals: as it is.
+            let rounded = if scaled.is_finite() {
+                scaled.round() / scale
+            } else {
+                n
+            };
+            Ok(ctx.number_format.format(rounded))
+        }
         "trunc" => Ok(ctx.number_format.format(one_number(name, args)?.trunc())),
         "sqrt" => {
             let n = one_number(name, args)?;

@@ -7280,7 +7280,7 @@ impl Interpreter {
             }
             Op::Not => {
                 let v = self.pop()?;
-                let b = to_bool(&v)?;
+                let b = self.condition(&v, host)?;
                 self.push(boolean(!b));
             }
             Op::Bin(op) => {
@@ -7358,7 +7358,7 @@ impl Interpreter {
             Op::Jump(target) => self.frame_mut().pc = target,
             Op::JumpIfFalse(target) => {
                 let v = self.pop()?;
-                if !to_bool(&v)? {
+                if !self.condition(&v, host)? {
                     self.frame_mut().pc = target;
                 }
             }
@@ -10849,6 +10849,20 @@ impl Interpreter {
         } else {
             w
         })
+    }
+
+    /// What `if`, `while`, `and`, `or`, and `not` read. Empty, as a global no
+    /// script has set yet is, counts as false, as in OpenXTalk (TOL-13); a
+    /// development host hears of it, as of empty used as a number (OPR-7).
+    fn condition(&mut self, text: &str, host: &mut dyn Host) -> Result<bool, XtError> {
+        if text.is_empty() {
+            self.warn(
+                "Empty is used as true or false here, so it counts as false".to_string(),
+                host,
+            );
+            return Ok(false);
+        }
+        to_bool(text)
     }
 
     fn formatted_size(&self, id: ObjId, width: bool, measured: Option<String>) -> Value {

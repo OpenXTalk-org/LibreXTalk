@@ -187,6 +187,7 @@ Word operators are recognized only in operator position.
   RND-3: `the randomSeed`: the same seed gives the same random numbers, though not OXT's own; it doesn't touch `randomBytes`.
   DAT-12: `the centuryCutoff` (35), for `convert` and `sort ... dateTime`; `is a date` doesn't need it.
   LST-4: `the propertyNames` has a player's properties and `tool`, `stacksInUse`, `systemAppearance`, `screenMouseLoc`, `loadedExtensions`, and `logMessage` too, which were built but not listed.
+- **NUM-16 (2027-01-02):** `round(number, places)`, as in LiveCode; places below 0 round to tens, hundreds, and so on; a half rounds away from 0.
 - **More functions as OXT-Beyond has them (2026-12-25):** NUM-15: `asin`, `acos`, `atan2`, `statRound`. TXT-5: `byteOffset`, `codepointOffset`, `codeunitOffset`. GEO-7: `within` and `intersect`, by the objects' rects only. BTN-17: `hilite` and `unhilite` a button.
 - **More constants (CST-2, 2026-12-25):** `zero` to `ten`, `infinity`, `scrollbarFactor`, `endOfFile`; all give way to a variable of that name, as in MHC-25.
 - **`choose (<expression>) tool` (TL-2, 2026-12-10, from MetaCard's tools palette):** the tool's name worked out, with or without ` tool`.
