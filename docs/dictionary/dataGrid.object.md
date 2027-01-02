@@ -4,7 +4,7 @@ type: object
 layer: standard library
 status: partial
 synonyms: dataGrids
-rules: DGR-1, DGR-2, DGR-3, DGR-4, DGR-5, DGR-6, DGR-7, DGR-8, DGR-9, DGR-10, DGR-11, DGR-12, DGR-13, DGR-14, DGR-15, DGR-16, DGR-17, DGR-18, DGR-19
+rules: DGR-1, DGR-2, DGR-3, DGR-4, DGR-5, DGR-6, DGR-7, DGR-8, DGR-9, DGR-10, DGR-11, DGR-12, DGR-13, DGR-14, DGR-15, DGR-16, DGR-17, DGR-18, DGR-19, DGR-20, DGR-21
 compat: LiveCode, OpenXTalk (the DataGrid)
 platforms: all
 ---
@@ -41,6 +41,7 @@ Only the rows in view are made, and they are used again on scrolling, so a grid 
 | Scrolling | `dgVScroll`, `dgHScroll`, `dgFormattedHeight`, `dgRectOfLine[n]`, `dgVisibleLines` |
 | Columns of a table | `dgColumnWidth["Name"]`, `dgColumnMinWidth`, `dgColumnMaxWidth`, `dgColumnLabel`, `dgColumnAlignment`, `dgColumnVisible`, `dgColumnIsEditable`, `dgColumnIsResizable`, `dgColumnSortType`, `dgColumnSortDirection` |
 | Editing | `EditCell "Name", 2`, `EditCellOfIndex`, `EditFieldText`, and the messages `EditValue`, `CloseFieldEditor`, `ExitFieldEditor` |
+| Dragging rows | `dgEditMode`, `SetLineOfIndex`, `dgProp["edit mode reorder control"]`, and the messages `EditModeReorderCompleted` and `GetEditModeReorderControl` |
 | Sorting | `dgProp["sort by column"]`, `SortByColumn`, `SortDataByKey` |
 | Settings | `dgProp["row template"]`, `["show vscrollbar"]`, `["show hscrollbar"]`, and the others |
 
@@ -51,6 +52,10 @@ Commands go to the grid: `dispatch "AddData" to group "G" with tRecord`. In a ro
 The Tools palette's Data Grid puts a table on the card (DGR-17), and its Grid Form a form (DGR-18): a right click on the form, with the pointer tool, has Edit Row Template, to design its row, and Refresh Rows, to see the change. A table has the `style` `table` and a line for each column in `dgProp["columns"]`; `dgText[true]` names them from its first line if there are none. A click on a name in the header sorts by it, and another turns the order around. Each cell is a field, or a copy of the row template's control with the column's name, which gets `FillInData` with the value.
 
 A double-click on a cell edits it, unless `dgColumnIsEditable` of its column or `dgProp["allow editing"]` is false. Return or a click elsewhere keeps what was typed, Tab keeps it and goes on to the next cell, and Escape leaves the cell as it was. The cell gets `CloseFieldEditor` with the field, and a handler that returns `"cancel"` keeps the old value. The line after a name in the header can be dragged to make its column wider.
+
+`set the dgEditMode of g to true` puts a handle at the right of each row, to drag it to another line (DGR-20). The other rows make way, and near the top or bottom the grid scrolls. The record keeps its index. Once it is dropped, the grid gets `EditModeReorderCompleted` with the index, the line it was at, and the line it is at now. A table sorted by a column isn't any more. `dgProp["edit mode reorder control"]` names a control to use as the handle, or is empty for none, and a row's script can answer `GetEditModeReorderControl` with one, or with empty. Rows of different heights can't be dragged. LiveCode has this for forms only, with a second control at the left of each row, which isn't built.
+
+Older stacks start the drag themselves: they set `dgTrackDragReorder[index]` to true in `dragStart`, and get `DragReorderDrop` with the index, its line, and the line it was dropped on. They move it with `SetLineOfIndex index, line` and `RefreshList` (DGR-21).
 
 A table takes its colors from the stack, so it is light or dark as [`the stackAppearance`](stackAppearance.property.md) says. `dgProp` sets others: `"row color"`, `"alternate row color"`, `"hilite color"`, and `"header background color"`, on which the names are black or white, whichever can be read.
 

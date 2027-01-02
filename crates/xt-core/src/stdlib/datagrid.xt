@@ -32,6 +32,18 @@ part dataGrid plural dataGrids extends group
   -- (DGR-14).
   local sEdit
 
+  -- Edit mode (DGR-20): whether it is on; the handle of each row, by the
+  -- row's long id, and the row of each handle; which record each handle was
+  -- last asked about; and whether rows were made since, in front of them.
+  local sEditing, sHandles, sHandleRows, sAsked, sBehind
+
+  -- The row being dragged: its "index", "start" and "line", the "order" the
+  -- records would have, and the pointer's "y" and its "offset" in the row.
+  local sMoving
+
+  -- DGR-21: the index dragged by a stack's own drag and drop.
+  local sTracked
+
   ---------------------------------------------------------------- opening --
 
   on preOpenControl
@@ -194,6 +206,7 @@ part dataGrid plural dataGrids extends group
       delete group i of tList
     end repeat
     if there is a group "xtHeader" of me then delete group "xtHeader" of me
+    xtDropHandles
     unlock messages
     put empty into sRows
     put empty into sFree
@@ -328,6 +341,7 @@ part dataGrid plural dataGrids extends group
     repeat for each line tRow in sFree
       if the visible of tRow then hide tRow
     end repeat
+    if sEditing is true then xtShowHandles
     unlock screen
   end xtShow
 
@@ -391,6 +405,7 @@ part dataGrid plural dataGrids extends group
     lock messages
     copy tTemplate to pList
     put it into tRow
+    put true into sBehind
     unlock messages
     return the long id of tRow
   end xtNewRow
@@ -449,7 +464,11 @@ part dataGrid plural dataGrids extends group
     local tList
     put xtList() into tList
     repeat while word 1 of pControl is among the items of "button,field,graphic,image,scrollbar,group,part,player"
-      if the long id of the owner of pControl is tList then return pControl
+      if the long id of the owner of pControl is tList then
+        -- A row's handle is part of it.
+        if sHandleRows[pControl] is not empty then return sHandleRows[pControl]
+        return pControl
+      end if
       put the long id of the owner of pControl into pControl
     end repeat
     return empty
@@ -490,6 +509,7 @@ part dataGrid plural dataGrids extends group
   ---------------------------------------------------------------- records --
 
   private function xtOrder
+    if sMoving is not empty then return sMoving["order"]
     return the dgCache["sequencing"] of me
   end xtOrder
 
@@ -967,6 +987,240 @@ part dataGrid plural dataGrids extends group
     xtChooseByHand xtIndexAt(tLine)
     ScrollLineIntoView tLine
   end rawKeyDown
+
+  ------------------------------------------------- reordering by dragging --
+
+  -- DGR-20: in edit mode each row has a handle at its right, to drag it by.
+  -- Not for rows of different heights, as in LiveCode.
+  getProp dgEditMode
+    return sEditing is true
+  end dgEditMode
+
+  setProp dgEditMode pOn
+    put pOn is true and not xtVaries() into pOn
+    if pOn is (sEditing is true) then exit dgEditMode
+    put empty into sMoving
+    lock screen
+    put pOn into sEditing
+    if pOn then xtShow false
+    else xtDropHandles
+    unlock screen
+  end dgEditMode
+
+  private command xtDropHandles
+    local tList
+    put xtList() into tList
+    lock messages
+    repeat while there is a control "dgReorder" of tList
+      delete control "dgReorder" of tList
+    end repeat
+    unlock messages
+    put empty into sHandles
+    put empty into sHandleRows
+    put empty into sAsked
+    put false into sBehind
+  end xtDropHandles
+
+  -- What a row is dragged by: what its script says, or the setting; empty is
+  -- none. "usual" is our own, for a setting never made or whose control is
+  -- gone.
+  private function xtHandleFor pRow
+    local tControl
+    dispatch "GetEditModeReorderControl" to pRow
+    if it is "handled" then put the result into tControl
+    else if "edit mode reorder control" is among the lines of the customKeys["dgProps"] of me then put the dgProps["edit mode reorder control"] of me into tControl
+    else put "usual" into tControl
+    if tControl is not empty and tControl is not "usual" and not exists(tControl) then return "usual"
+    return tControl
+  end xtHandleFor
+
+  private function xtNewHandle pRow, pControl
+    local tHandle
+    lock messages
+    if pControl is "usual" then
+      create button "dgReorder" in group "dgList" of group "dgListMask" of me
+      put the long id of it into tHandle
+      set the label of tHandle to numToCodepoint(0x2261)
+      set the textSize of tHandle to 15
+      set the margins of tHandle to 0
+      set the width of tHandle to 24
+      set the height of tHandle to min(22, xtRowHeight() - 2)
+      set the traversalOn of tHandle to false
+    else
+      copy pControl to xtList()
+      put the long id of it into tHandle
+      set the name of tHandle to "dgReorder"
+      put the long id of tHandle into tHandle
+    end if
+    set the cursor of tHandle to "hand"
+    set the script of tHandle to "on mouseDown pButton" & return & "if pButton is 1 then dispatch" && quote & "xtGrabRow" & quote && "to me with the clickV" & return & "end mouseDown" & return & "on mouseMove pX, pY" & return & "if the mouse is down then dispatch" && quote & "xtDragRow" & quote && "to me with pY" & return & "end mouseMove" & return & "on mouseUp" & return & "dispatch" && quote & "xtDropRow" & quote && "to me" & return & "end mouseUp" & return & "on mouseRelease" & return & "dispatch" && quote & "xtDropRow" & quote && "to me" & return & "end mouseRelease"
+    unlock messages
+    return tHandle
+  end xtNewHandle
+
+  private command xtShowHandles
+    local tRow, tHandle
+    if sBehind is true and sMoving is empty then xtDropHandles
+    repeat for each line tIndex in the keys of sRows
+      put sRows[tIndex] into tRow
+      if sAsked[tRow] is not tIndex then
+        put tIndex into sAsked[tRow]
+        if xtHandleFor(tRow) is empty then
+          if sHandles[tRow] is not empty then hide sHandles[tRow]
+          next repeat
+        end if
+        if sHandles[tRow] is empty then
+          put xtNewHandle(tRow, xtHandleFor(tRow)) into tHandle
+          put tHandle into sHandles[tRow]
+          put tRow into sHandleRows[tHandle]
+        end if
+        show sHandles[tRow]
+      end if
+      xtPlaceHandle tRow
+    end repeat
+    repeat for each line tRow in sFree
+      if sHandles[tRow] is not empty then
+        hide sHandles[tRow]
+        delete variable sAsked[tRow]
+      end if
+    end repeat
+  end xtShowHandles
+
+  private command xtPlaceHandle pRow
+    local tAt
+    if sHandles[pRow] is empty then exit xtPlaceHandle
+    put the right of xtMask() - the scrollbarWidth of xtMask() - 6 - the width of sHandles[pRow] into tAt
+    put comma & the top of pRow + (xtRowHeight() - the height of sHandles[pRow]) div 2 after tAt
+    if the topLeft of sHandles[pRow] is not tAt then set the topLeft of sHandles[pRow] to tAt
+  end xtPlaceHandle
+
+  on xtGrabRow pY
+    local tRow
+    put xtRowOf(the long id of the target) into tRow
+    if sEditing is not true or tRow is empty then exit xtGrabRow
+    put empty into sMoving
+    put xtIndexOfRow(tRow) into sMoving["index"]
+    put the dgCache["sequencing"] of me into sMoving["order"]
+    put itemOffset(sMoving["index"], sMoving["order"]) into sMoving["start"]
+    put sMoving["start"] into sMoving["line"]
+    put pY into sMoving["y"]
+    put pY + the vScroll of xtMask() - the top of tRow into sMoving["offset"]
+    -- In front of the rows it passes.
+    relayer tRow to front of xtList()
+    relayer sHandles[tRow] to front of xtList()
+  end xtGrabRow
+
+  on xtDragRow pY
+    if sMoving is empty then exit xtDragRow
+    put pY into sMoving["y"]
+    xtMoveRow
+  end xtDragRow
+
+  -- The row goes with the pointer, and those it passes make way. Near the
+  -- top or bottom the grid scrolls, for as long as the pointer is there.
+  private command xtMoveRow
+    local tRow, tMask, tHigh, tScroll, tStep, tTop, tFirst, tLine
+    put sRows[sMoving["index"]] into tRow
+    put xtMask() into tMask
+    put xtRowHeight() into tHigh
+    put the vScroll of tMask into tScroll
+    put 0 into tStep
+    if sMoving["y"] < the top of tMask + 8 then put max(-12, - tScroll) into tStep
+    if sMoving["y"] > the bottom of tMask - 8 then put max(0, min(12, xtMostScroll() - tScroll)) into tStep
+    lock screen
+    if tStep is not 0 then
+      add tStep to tScroll
+      set the vScroll of tMask to tScroll
+      if sMoving["waiting"] is not true then
+        put true into sMoving["waiting"]
+        send "xtDragOn" to me in 40 milliseconds
+      end if
+    end if
+    put the top of xtList() into tFirst
+    put sMoving["y"] + tScroll - sMoving["offset"] into tTop
+    -- Never out of the rows, nor out of sight.
+    put max(tTop, tFirst, tFirst + tScroll - tHigh div 2) into tTop
+    put min(tTop, tFirst + xtAllHigh() - tHigh, tFirst + tScroll + the height of tMask - tHigh div 2 - 1) into tTop
+    put max(1, min(xtCount(), xtLineAt(tTop - tFirst + tHigh div 2))) into tLine
+    if tLine is not sMoving["line"] then
+      put tLine into sMoving["line"]
+      put xtMoved(sMoving["order"], sMoving["index"], tLine) into sMoving["order"]
+    end if
+    xtShow false
+    if the top of tRow is not tTop then set the top of tRow to tTop
+    xtPlaceHandle tRow
+    unlock screen
+  end xtMoveRow
+
+  on xtDragOn
+    if sMoving is empty then exit xtDragOn
+    put false into sMoving["waiting"]
+    if the mouse is down then xtMoveRow
+  end xtDragOn
+
+  -- An order with one of its indexes at another line.
+  private function xtMoved pOrder, pIndex, pLine
+    delete item itemOffset(pIndex, pOrder) of pOrder
+    if pLine > the number of items of pOrder then
+      if pOrder is not empty then put comma after pOrder
+      return pOrder & pIndex
+    end if
+    put pIndex & comma before item pLine of pOrder
+    return pOrder
+  end xtMoved
+
+  on xtDropRow
+    local tMoved
+    if sMoving is empty then exit xtDropRow
+    put sMoving into tMoved
+    put empty into sMoving
+    if tMoved["line"] is tMoved["start"] then
+      lock screen
+      xtShow false
+      unlock screen
+      exit xtDropRow
+    end if
+    SetLineOfIndex tMoved["index"], tMoved["line"]
+    lock screen
+    xtShow true
+    unlock screen
+    dispatch "EditModeReorderCompleted" to me with tMoved["index"], tMoved["start"], tMoved["line"]
+  end xtDropRow
+
+  -- The record keeps its index and has another line. RefreshList shows it.
+  command SetLineOfIndex pIndex, pLine
+    if xtLineOf(pIndex) is 0 or pLine is not an integer then exit SetLineOfIndex
+    put max(1, min(xtCount(), pLine)) into pLine
+    if xtLineOf(pIndex) is pLine then exit SetLineOfIndex
+    xtKeep the dgCache["data"] of me, xtMoved(xtOrder(), pIndex, pLine)
+    -- It isn't in the order of that column any more.
+    if the dgProps["sort by column"] of me is not empty then set the dgProps["sort by column"] of me to empty
+  end SetLineOfIndex
+
+  -- DGR-21: stacks from before edit mode start a drag themselves, name the
+  -- record here, and are told where it was dropped, to move it themselves.
+  setProp dgTrackDragReorder[pIndex] pOn
+    if pOn is true then put pIndex into sTracked
+    else put empty into sTracked
+  end dgTrackDragReorder
+
+  getProp dgTrackDragReorder[pIndex]
+    return pIndex is not empty and sTracked is pIndex
+  end dgTrackDragReorder
+
+  on dragDrop
+    local tIndex, tLine
+    if sTracked is empty then pass dragDrop
+    put sTracked into tIndex
+    put empty into sTracked
+    put xtLineAt(the mouseV - the top of xtMask() + the vScroll of xtMask()) into tLine
+    dispatch "DragReorderDrop" to me with tIndex, xtLineOf(tIndex), max(1, min(xtCount(), tLine))
+  end dragDrop
+
+  on dragEnd
+    put empty into sTracked
+    pass dragEnd
+  end dragEnd
 
   -------------------------------------------------------------- scrolling --
 

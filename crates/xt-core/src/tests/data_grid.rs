@@ -601,3 +601,100 @@ put rowOf(\"style\") is empty");
         ]
     );
 }
+
+/// A table of eight letters, and a handler that says what was moved.
+const LETTERS: &str = r#"create dataGrid "T"
+put the long id of it into g
+set the rect of g to 10,10,210,120
+set the dgProp["style"] of g to "table"
+set the dgText[true] of g to "N" & return & "a" & return & "b" & return & "c" & return & "d" & return & "e" & return & "f" & return & "g" & return & "h"
+"#;
+
+#[test]
+fn dgr_20_a_row_is_dragged_by_its_handle() {
+    let out = run(&format!(
+        r#"{LETTERS}set the script of g to "on EditModeReorderCompleted a,b,c" & return & "put a,b,c" & return & "end EditModeReorderCompleted"
+set the dgHilitedLine of g to 1
+set the dgProp["sort by column"] of g to "N"
+put the dgEditMode of g
+set the dgEditMode of g to true
+put the dgEditMode of g && the number of buttons of g
+put the long id of button 1 of g into h
+put the dgDataControl of h is the dgDataControlOfLine[1] of g
+dispatch "xtGrabRow" to h with the top of h + 5
+dispatch "xtDragRow" to h with the top of h + 5 + 44
+put replaceText(the dgText of g, return, "")
+put replaceText(the dgText of g, return, "") && the dgHilitedLine of g
+dispatch "xtDropRow" to h
+put replaceText(the dgText of g, return, "") && the dgIndexes of g && the dgHilitedLine of g && "[" & the dgProp["sort by column"] of g & "]"
+put "dropped where it was"
+dispatch "xtGrabRow" to h with the top of h + 5
+dispatch "xtDropRow" to h
+set the dgEditMode of g to false
+put the number of buttons of g"#
+    ));
+    assert_eq!(
+        out,
+        [
+            "false",
+            "true 5",
+            "true",
+            "bcadefgh",
+            "bcadefgh 3",
+            "1,1,3",
+            "bcadefgh 2,3,1,4,5,6,7,8 3 []",
+            "dropped where it was",
+            "0"
+        ]
+    );
+}
+
+#[test]
+fn dgr_20_a_script_chooses_the_handles() {
+    // The row's script may leave one out, a setting may replace or remove
+    // them, and rows of different heights have none, as in LiveCode.
+    let out = grid(
+        r#"set the script of tRow to the script of tRow & return & "on GetEditModeReorderControl" & return & "if the dgIndex of me is 2 then return empty" & return & "pass GetEditModeReorderControl" & return & "end GetEditModeReorderControl"
+dispatch "ResetList" to g
+set the height of g to 100
+set the dgEditMode of g to true
+put 0 into n
+repeat with i = 1 to the number of buttons of g
+  if the visible of button i of g then put the dgIndex of button i of g into item i of tShown
+end repeat
+sort items of tShown
+put tShown
+set the dgEditMode of g to false
+create graphic "Grip"
+set the dgProp["edit mode reorder control"] of g to the long id of graphic "Grip"
+set the dgEditMode of g to true
+put the number of buttons of g && there is a graphic "dgReorder" of g
+set the dgEditMode of g to false
+set the dgProp["edit mode reorder control"] of g to empty
+set the dgEditMode of g to true
+put there is a control "dgReorder" of g
+set the dgEditMode of g to false
+set the dgProp["fixed row height"] of g to false
+set the dgEditMode of g to true
+put the dgEditMode of g"#,
+    );
+    assert_eq!(out, ["1,3", "0 true", "false", "false"]);
+}
+
+#[test]
+fn dgr_21_a_stack_drags_rows_itself() {
+    // From the lists' examples of before edit mode: the script moves the
+    // record, by SetLineOfIndex.
+    let out = run(&format!(
+        r#"{LETTERS}set the script of g to "on DragReorderDrop pIndex, pStart, pLine" & return & "put pIndex, pStart" & return & "SetLineOfIndex pIndex, 1" & return & "RefreshList" & return & "end DragReorderDrop"
+set the dgTrackDragReorder[4] of g to true
+put the dgTrackDragReorder[4] of g, the dgTrackDragReorder[3] of g
+send "dragDrop" to the dgDataControlOfLine[2] of g
+put replaceText(the dgText of g, return, "") && the dgIndexes of g
+put the dgTrackDragReorder[4] of g"#
+    ));
+    assert_eq!(
+        out,
+        ["true,false", "4,4", "dabcefgh 4,1,2,3,5,6,7,8", "false"]
+    );
+}

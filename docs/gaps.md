@@ -10,7 +10,7 @@ The sections are in the order suggested for building: first what stacks are like
 ## 1. Under way or already agreed
 
 - **MIDI ports** are built (MID-1 to MID-8); takes too (MID-11 to MID-13); left: trying them on Windows and Linux, and the tracks, titles, and lyrics of a `.mid` file.
-- **Data grids**: forms are built (DGR-1 to DGR-9); tables too (DGR-10 to DGR-15); left: rows of different heights, reordering columns by dragging, stripes below the last row, DataGrid 2's swiping and edit mode, and a new grid in the Tools palette.
+- **Data grids**: forms are built (DGR-1 to DGR-9); tables too (DGR-10 to DGR-15); rows of different heights (DGR-16), new grids in the Tools palette (DGR-17, DGR-18), and rows dragged to another line (DGR-20) too; left: reordering columns by dragging, stripes below the last row, and DataGrid 2's swiping, animation, and edit mode's control at the left of a row.
 - **Debugger:** a Debug button on errors (`traceError`), arrays as a tree, breakpoints kept between sessions.
 - **Internet library:** `libURLSetFTPMode`, `libURLSetSSLVerification`, `libURLMultipartFormData`, and the other settings; `httpProxy`, `ftpProxy`.
 - **Standalone App Settings** (STA-27): choosing what a standalone carries.
