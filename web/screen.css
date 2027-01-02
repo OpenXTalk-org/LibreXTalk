@@ -465,6 +465,8 @@ dialog .actions.stacked.default-last { flex-direction: column-reverse; }
 /* SCB-7: an upright scale fills from the bottom up to its thumb; and not at
    all if its filled is false. */
 .xt-slider.xt-sb-scale.xt-vertical { --xt-to: to top; --xt-fill: calc(var(--xt-thumb) / 2 + (100% - var(--xt-thumb)) * (1 - var(--xt-at))); }
+/* An upright progress bar has no thumb to reach: it grows from the bottom. */
+.xt-slider.xt-sb-progress.xt-vertical { --xt-to: to top; }
 .xt-slider.xt-sb-scale.xt-unfilled { --xt-fill: 0%; }
 .xt-slider:disabled { opacity: .45; }
 .xt-slider::-webkit-slider-runnable-track { height: 4px; border: 0; border-radius: 2px; background: linear-gradient(var(--xt-to), var(--xt-accent, #0a6cff) var(--xt-fill), var(--xt-groove) 0); }

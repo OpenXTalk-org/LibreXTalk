@@ -7067,8 +7067,8 @@ hide message box`);
   await page.waitFor(`${shown} === "100"`, { what: "the startValue" });
 });
 
-test("an upright scale fills from the bottom, in its hiliteColor, or not at all (SCB-7)", { skip }, async () => {
-  const page = await pageWith(`repeat for each item n in "Up,Plain,Flat"
+test("an upright scale and progress bar fill from the bottom, in its hiliteColor, or not at all (SCB-7)", { skip }, async () => {
+  const page = await pageWith(`repeat for each item n in "Up,Plain,Flat,Done"
   create scrollbar n
   set the style of scrollbar n to "scale"
   set the thumbPosition of scrollbar n to 25
@@ -7078,6 +7078,8 @@ end repeat
 set the rect of scrollbar "Up" to 20, 20, 44, 238
 set the rect of scrollbar "Plain" to 60, 20, 84, 238
 set the filled of scrollbar "Plain" to false
+set the style of scrollbar "Done" to "progress"
+set the rect of scrollbar "Done" to 340, 20, 364, 238
 set the rect of scrollbar "Flat" to 100, 20, 318, 44
 hide message box`);
   await page.waitFor(`document.querySelector('[data-name="Flat"]')`, { what: "the scales" });
@@ -7090,7 +7092,7 @@ hide message box`);
     const k = img.width / innerWidth;
     const red = (x, y) => { const [r, gr, b] = g.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data; return r > 200 && gr < 80 && b < 80; };
     const out = {};
-    for (const n of ["Up", "Plain", "Flat"]) {
+    for (const n of ["Up", "Plain", "Flat", "Done"]) {
       const r = document.querySelector('[data-name="' + n + '"]').getBoundingClientRect();
       const [cx, cy] = [r.left + r.width / 2, r.top + r.height / 2];
       out[n] = n === "Flat" ? [red(r.left + 20, cy), red(r.right - 20, cy)] : [red(cx, r.top + 20), red(cx, r.bottom - 20)];
@@ -7098,7 +7100,7 @@ hide message box`);
     return JSON.stringify(out);
   })()`);
   // The first of each pair is at the top or left, the other at the far end.
-  assert.deepEqual(JSON.parse(colors), { Up: [false, true], Plain: [false, false], Flat: [true, false] });
+  assert.deepEqual(JSON.parse(colors), { Up: [false, true], Plain: [false, false], Flat: [true, false], Done: [false, true] });
   const ring = `getComputedStyle(document.querySelector('[data-name="Up"]')).getPropertyValue("--xt-ring")`;
   assert.match(await page.eval(ring), /^#00ff00$/i);
 });
