@@ -613,7 +613,7 @@ set the dgText[true] of g to "N" & return & "a" & return & "b" & return & "c" & 
 #[test]
 fn dgr_20_a_row_is_dragged_by_its_handle() {
     let out = run(&format!(
-        r#"{LETTERS}set the script of g to "on EditModeReorderCompleted a,b,c" & return & "put a,b,c" & return & "end EditModeReorderCompleted"
+        r#"{LETTERS}set the script of g to "on EditModeReorderCompleted a,b,c" & return & "put a,b,c" & return & "end EditModeReorderCompleted" & return & "on EditModeReorderStarted a,b" & return & "put" && quote & "started" & quote && "&& a,b" & return & "end EditModeReorderStarted"
 set the dgHilitedLine of g to 1
 set the dgProp["sort by column"] of g to "N"
 put the dgEditMode of g
@@ -639,11 +639,13 @@ put the number of buttons of g"#
             "false",
             "true 5",
             "true",
+            "started 1,1",
             "bcadefgh",
             "bcadefgh 3",
             "1,1,3",
             "bcadefgh 2,3,1,4,5,6,7,8 3 []",
             "dropped where it was",
+            "started 1,3",
             "0"
         ]
     );
@@ -660,7 +662,7 @@ set the height of g to 100
 set the dgEditMode of g to true
 put 0 into n
 repeat with i = 1 to the number of buttons of g
-  if the visible of button i of g then put the dgIndex of button i of g into item i of tShown
+  if the short name of button i of g is "dgReorder" and the visible of button i of g then put the dgIndex of button i of g & comma after tShown
 end repeat
 sort items of tShown
 put tShown
@@ -668,7 +670,7 @@ set the dgEditMode of g to false
 create graphic "Grip"
 set the dgProp["edit mode reorder control"] of g to the long id of graphic "Grip"
 set the dgEditMode of g to true
-put the number of buttons of g && there is a graphic "dgReorder" of g
+put there is a button "dgReorder" of g && there is a graphic "dgReorder" of g
 set the dgEditMode of g to false
 set the dgProp["edit mode reorder control"] of g to empty
 set the dgEditMode of g to true
@@ -678,7 +680,89 @@ set the dgProp["fixed row height"] of g to false
 set the dgEditMode of g to true
 put the dgEditMode of g"#,
     );
-    assert_eq!(out, ["1,3", "0 true", "false", "false"]);
+    assert_eq!(out, [",1,3", "false true", "false", "false"]);
+}
+
+/// DGR-22: the control at the left of a row brings up the action control,
+/// which deletes the record; the names are of LiveCode's dictionary.
+#[test]
+fn dgr_22_a_rows_action_control_deletes_it() {
+    let out = grid(
+        r#"dispatch "RefreshList" to g
+put the left of the dgDataControlOfLine[1] of g into tLeft
+set the dgEditMode of g to true
+put (the left of the dgDataControlOfLine[1] of g > tLeft) && there is a button "dgAction" of g
+put the long id of button "dgActionSelect" of g into h
+put the dgIndex of h into i
+put the dgNumberOfRecords of g into n
+send "mouseUp 1" to h
+put there is a button "dgAction" of g && (the dgIndex of button "dgAction" of g is i)
+send "mouseUp 1" to h
+put there is a button "dgAction" of g
+send "mouseUp 1" to h
+send "mouseUp 1" to button "dgAction" of g
+put n - the dgNumberOfRecords of g && there is a button "dgAction" of g && (i is among the items of the dgIndexes of g)
+set the dgEditMode of g to false
+put (the left of the dgDataControlOfLine[1] of g is tLeft) && the number of buttons of g"#,
+    );
+    assert_eq!(
+        out,
+        [
+            "true false",
+            "true true",
+            "false",
+            "1 false false",
+            "true 0"
+        ]
+    );
+}
+
+#[test]
+fn dgr_22_a_script_chooses_the_action_controls() {
+    let out = grid(
+        r#"set the script of tRow to the script of tRow & return & "on GetEditModeActionSelectControl" & return & "if the dgIndex of me is 2 then return empty" & return & "pass GetEditModeActionSelectControl" & return & "end GetEditModeActionSelectControl" & return & "on EditModeActionControlClicked pTarget" & return & "put the short name of pTarget && the dgIndex of me" & return & "end EditModeActionControlClicked" & return & "on EditModeActionControlHidden" & return & "put" && quote & "hidden" & quote && "&& the dgIndex of me" & return & "end EditModeActionControlHidden"
+dispatch "ResetList" to g
+set the height of g to 100
+set the dgEditMode of g to true
+repeat with i = 1 to the number of buttons of g
+  if the short name of button i of g is "dgActionSelect" and the visible of button i of g then put the dgIndex of button i of g & comma after tShown
+end repeat
+put the number of items of tShown && (2 is among the items of tShown)
+dispatch "EditModeShowActionControlForIndex" to g with 3
+send "mouseUp 1" to button "dgAction" of g
+put there is a button "dgAction" of g
+send "mouseDown 1" to g
+put there is a button "dgAction" of g
+set the dgEditMode of g to false
+create graphic "Bin"
+set the dgProp["edit mode action control"] of g to the long id of graphic "Bin"
+set the dgEditMode of g to true
+dispatch "EditModeShowActionControlForIndex" to g with 1
+put there is a graphic "dgAction" of g
+dispatch "EditModeHideActionControl" to g with true
+put there is a graphic "dgAction" of g
+set the dgProp["edit mode action control"] of g to empty
+dispatch "EditModeShowActionControlForIndex" to g with 1
+put there is a control "dgAction" of g
+set the dgEditMode of g to false
+set the dgProp["edit mode action select control"] of g to empty
+set the dgEditMode of g to true
+put there is a control "dgActionSelect" of g"#,
+    );
+    assert_eq!(
+        out,
+        [
+            "2 false",
+            "dgAction 3",
+            "true",
+            "hidden 3",
+            "false",
+            "true",
+            "false",
+            "false",
+            "false"
+        ]
+    );
 }
 
 #[test]

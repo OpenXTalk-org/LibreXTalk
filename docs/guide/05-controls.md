@@ -210,7 +210,7 @@ Apple is the cheapest, at 0.40
 
 A click on a column's name sorts by it, and a double-click on a cell edits it. Thousands of records open as fast as a few, since only the rows in view are made. The Tour's Data grids card shows a table and a form side by side.
 
-To let people put the rows in their own order, give each a handle to drag it by with `set the dgEditMode of dataGrid "Prices" to true`, and take the handles away with `false`. A script can move a row too:
+To let people put the rows in their own order, give each a handle to drag it by with `set the dgEditMode of dataGrid "Prices" to true`, and take the handles away with `false`. A form's rows then also get a red control at their left, which brings up a Delete button. A script can move a row too:
 
 ```xtalk
 create dataGrid "Steps"

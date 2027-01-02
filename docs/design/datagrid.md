@@ -44,7 +44,7 @@ The maintainer's "My MIDI Data Grid", a step sequencer, in several generations: 
 2. **Forms:** the names in section 2. Done when the Drum Grid opens, shows its measures, scrolls, adds, deletes, and duplicates them, and steps are set by clicking and dragging, with its scripts unchanged.
 3. **Tables:** column templates, the default column, headers, column widths by dragging, sorting, editing cells.
 4. **A new grid** in the Tools palette: a table is built (DGR-17, 2027-01-01). A form, with its row template in a templates substack, is built too (DGR-18, 2027-01-01). Its settings are in the Inspector (DGR-19, 2027-01-01).
-5. **DataGrid 2:** reordering by dragging is built (DGR-20, 2027-01-01); swiping, edit mode's action control, and animation are not.
+5. **DataGrid 2:** reordering by dragging is built (DGR-20, 2027-01-01); so is edit mode's action control (DGR-22, 2027-01-02); swiping and animation are not.
 
 ### Step 1, measured (2027-01-01, the maintainer's Mac)
 
@@ -115,4 +115,5 @@ Plan, each step tested with scripts first:
 - What `selectionChanged` carries, and what reaches a row before the grid's own handling of a click.
 - `dgText` and `dgNumberOfRecords` of a form after a line is deleted (a comment in the sample calls `dgNumberOfLines` inaccurate then).
 - What `dgFocus` does to the keys.
-- The three parameters of `EditModeReorderCompleted`: taken here to be the index, the old line, and the new one, as those of the older `DragReorderDrop`; and whether `dgData` then keeps its numbers, as a forum post says (ours are numbered by line).
+- Whether `dgData` keeps its numbers after a row is dragged, as a forum post says (ours are numbered by line). The three parameters of `EditModeReorderCompleted` are as taken here, by LiveCode's dictionary.
+- In edit mode: how much room the rows make at their left, what rect `LayoutControl` gets, and whether the click that puts the action control away also chooses a row.

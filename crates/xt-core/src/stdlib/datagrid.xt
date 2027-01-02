@@ -36,6 +36,9 @@ part dataGrid plural dataGrids extends group
   -- row's long id, and the row of each handle; which record each handle was
   -- last asked about; and whether rows were made since, in front of them.
   local sEditing, sHandles, sHandleRows, sAsked, sBehind
+  -- DGR-22: the control at the left of each row, by the row; and the one a
+  -- click on it brought up, with the index of its record.
+  local sSelects, sAction, sActionIndex
 
   -- The row being dragged: its "index", "start" and "line", the "order" the
   -- records would have, and the pointer's "y" and its "offset" in the row.
@@ -357,7 +360,7 @@ part dataGrid plural dataGrids extends group
     put the right of pList into tEdge
     put tEdge into tRight
     repeat for each line tIndex in the keys of sRows
-      put max(tRight, the right of sRows[tIndex]) into tRight
+      put max(tRight, the right of sRows[tIndex] - xtInset()) into tRight
     end repeat
     if tRight > tEdge then
       set the rect of pList to the left of pList, the top of pList, tRight, the bottom of pList
@@ -424,6 +427,7 @@ part dataGrid plural dataGrids extends group
     put the rect of xtList() into tRect
     add pTop to item 2 of tRect
     put item 2 of tRect + tHeight into item 4 of tRect
+    add xtInset() to item 1 of tRect
     if the topLeft of pRow is not item 1 to 2 of tRect then set the topLeft of pRow to item 1 to 2 of tRect
     if the dgLine of pRow is not pLine then set the dgLine of pRow to pLine
     if pFill and xtIsTable() then
@@ -936,6 +940,13 @@ part dataGrid plural dataGrids extends group
   on mouseDown pButton
     local tRow, tIndex, tAt, tMany
     put xtRowOf(the long id of the target) into tRow
+    -- DGR-22: a click elsewhere only puts the action control away.
+    if sAction is not empty then
+      put sRows[sActionIndex] into tRow
+      EditModeHideActionControl
+      if tRow is not empty then dispatch "EditModeActionControlHidden" to tRow
+      exit mouseDown
+    end if
     if tRow is empty and pButton is 1 and xtColumnOfHeader(the long id of the target) is not empty then
       SortByColumn xtColumnOfHeader(the long id of the target)
       exit mouseDown
@@ -1002,97 +1013,230 @@ part dataGrid plural dataGrids extends group
   end dgEditMode
 
   setProp dgEditMode pOn
+    local tInset
     put pOn is true and not xtVaries() into pOn
     if pOn is (sEditing is true) then exit dgEditMode
     put empty into sMoving
     lock screen
+    put xtInset() into tInset
     put pOn into sEditing
-    if pOn then xtShow false
-    else xtDropHandles
+    if not pOn then xtDropHandles
+    -- The rows make room for the controls at their left, or take it back.
+    xtShow xtInset() is not tInset
     unlock screen
   end dgEditMode
+
+  -- Room at the left of the rows for the controls there (DGR-22). A table
+  -- has none, as its cells have to stay under their names.
+  private function xtInset
+    if sEditing is not true or xtIsTable() then return 0
+    if "edit mode action select control" is among the lines of the customKeys["dgProps"] of me and the dgProps["edit mode action select control"] of me is empty then return 0
+    return 28
+  end xtInset
 
   private command xtDropHandles
     local tList
     put xtList() into tList
     lock messages
-    repeat while there is a control "dgReorder" of tList
-      delete control "dgReorder" of tList
+    repeat for each item tName in "dgReorder,dgActionSelect,dgAction"
+      repeat while there is a control tName of tList
+        delete control tName of tList
+      end repeat
     end repeat
     unlock messages
+    put empty into sSelects
+    put empty into sAction
+    put empty into sActionIndex
     put empty into sHandles
     put empty into sHandleRows
     put empty into sAsked
     put false into sBehind
   end xtDropHandles
 
-  -- What a row is dragged by: what its script says, or the setting; empty is
-  -- none. "usual" is our own, for a setting never made or whose control is
-  -- gone.
-  private function xtHandleFor pRow
+  -- A row's control for edit mode: what its script says, or the setting;
+  -- empty is none. "usual" is our own, for a setting never made or whose
+  -- control is gone.
+  private function xtHandleFor pRow, pMessage, pSetting
     local tControl
-    dispatch "GetEditModeReorderControl" to pRow
+    dispatch pMessage to pRow
     if it is "handled" then put the result into tControl
-    else if "edit mode reorder control" is among the lines of the customKeys["dgProps"] of me then put the dgProps["edit mode reorder control"] of me into tControl
+    else if pSetting is among the lines of the customKeys["dgProps"] of me then put the dgProps[pSetting] of me into tControl
     else put "usual" into tControl
     if tControl is not empty and tControl is not "usual" and not exists(tControl) then return "usual"
     return tControl
   end xtHandleFor
 
-  private function xtNewHandle pRow, pControl
+  -- One of them, or a copy of the one chosen, with the name of what it is.
+  private function xtNewHandle pControl, pName
     local tHandle
     lock messages
     if pControl is "usual" then
-      create button "dgReorder" in group "dgList" of group "dgListMask" of me
+      create button pName in group "dgList" of group "dgListMask" of me
       put the long id of it into tHandle
-      set the label of tHandle to numToCodepoint(0x2261)
-      set the textSize of tHandle to 15
       set the margins of tHandle to 0
+      set the traversalOn of tHandle to false
       set the width of tHandle to 24
       set the height of tHandle to min(22, xtRowHeight() - 2)
-      set the traversalOn of tHandle to false
+      switch pName
+        case "dgReorder"
+          set the label of tHandle to numToCodepoint(0x2261)
+          set the textSize of tHandle to 15
+          break
+        case "dgActionSelect"
+          -- A red disc with a white line across it.
+          set the height of tHandle to min(20, xtRowHeight() - 2)
+          set the width of tHandle to the height of tHandle
+          set the style of tHandle to "oval"
+          set the showBorder of tHandle to false
+          set the backgroundColor of tHandle to "#D0342C"
+          set the textColor of tHandle to "white"
+          set the textStyle of tHandle to "bold"
+          set the label of tHandle to numToCodepoint(0x2212)
+          break
+        case "dgAction"
+          set the width of tHandle to 72
+          set the height of tHandle to xtRowHeight()
+          set the style of tHandle to "rectangle"
+          set the showBorder of tHandle to false
+          set the backgroundColor of tHandle to "#D0342C"
+          set the textColor of tHandle to "white"
+          set the label of tHandle to "Delete"
+      end switch
     else
       copy pControl to xtList()
       put the long id of it into tHandle
-      set the name of tHandle to "dgReorder"
+      set the name of tHandle to pName
       put the long id of tHandle into tHandle
     end if
     set the cursor of tHandle to "hand"
-    set the script of tHandle to "on mouseDown pButton" & return & "if pButton is 1 then dispatch" && quote & "xtGrabRow" & quote && "to me with the clickV" & return & "end mouseDown" & return & "on mouseMove pX, pY" & return & "if the mouse is down then dispatch" && quote & "xtDragRow" & quote && "to me with pY" & return & "end mouseMove" & return & "on mouseUp" & return & "dispatch" && quote & "xtDropRow" & quote && "to me" & return & "end mouseUp" & return & "on mouseRelease" & return & "dispatch" && quote & "xtDropRow" & quote && "to me" & return & "end mouseRelease"
+    if pName is "dgReorder" then
+      set the script of tHandle to "on mouseDown pButton" & return & "if pButton is 1 then dispatch" && quote & "xtGrabRow" & quote && "to me with the clickV" & return & "end mouseDown" & return & "on mouseMove pX, pY" & return & "if the mouse is down then dispatch" && quote & "xtDragRow" & quote && "to me with pY" & return & "end mouseMove" & return & "on mouseUp" & return & "dispatch" && quote & "xtDropRow" & quote && "to me" & return & "end mouseUp" & return & "on mouseRelease" & return & "dispatch" && quote & "xtDropRow" & quote && "to me" & return & "end mouseRelease"
+    else
+      -- The press isn't one on the row. What was clicked may be a part of it.
+      set the script of tHandle to "on mouseDown" & return & "end mouseDown" & return & "on mouseUp pButton" & return & "if pButton is 1 then dispatch" && quote & "xtClickHandle" & quote && "to me with the long id of the target" & return & "end mouseUp"
+    end if
     unlock messages
     return tHandle
   end xtNewHandle
 
+  -- The control of this kind a row shows, made if it has none yet.
+  private function xtHandleShown pRow, pHandle, pName
+    local tHandle, tControl
+    if pName is "dgReorder" then put xtHandleFor(pRow, "GetEditModeReorderControl", "edit mode reorder control") into tControl
+    else if xtInset() is 0 then put empty into tControl
+    else put xtHandleFor(pRow, "GetEditModeActionSelectControl", "edit mode action select control") into tControl
+    put pHandle into tHandle
+    if tControl is empty then
+      if tHandle is not empty then hide tHandle
+      return tHandle
+    end if
+    if tHandle is empty then
+      put xtNewHandle(tControl, pName) into tHandle
+      put pRow into sHandleRows[tHandle]
+    end if
+    show tHandle
+    return tHandle
+  end xtHandleShown
+
   private command xtShowHandles
-    local tRow, tHandle
-    if sBehind is true and sMoving is empty then xtDropHandles
+    local tRow, tIndex, tRaise
+    if sBehind is true and sMoving is empty then
+      put sActionIndex into tIndex
+      xtDropHandles
+      if tIndex is not empty then EditModeShowActionControlForIndex tIndex
+    end if
     repeat for each line tIndex in the keys of sRows
       put sRows[tIndex] into tRow
       if sAsked[tRow] is not tIndex then
         put tIndex into sAsked[tRow]
-        if xtHandleFor(tRow) is empty then
-          if sHandles[tRow] is not empty then hide sHandles[tRow]
-          next repeat
-        end if
-        if sHandles[tRow] is empty then
-          put xtNewHandle(tRow, xtHandleFor(tRow)) into tHandle
-          put tHandle into sHandles[tRow]
-          put tRow into sHandleRows[tHandle]
-        end if
-        show sHandles[tRow]
+        if sHandles[tRow] is empty then put true into tRaise
+        put xtHandleShown(tRow, sHandles[tRow], "dgReorder") into sHandles[tRow]
+        put xtHandleShown(tRow, sSelects[tRow], "dgActionSelect") into sSelects[tRow]
       end if
       xtPlaceHandle tRow
     end repeat
     repeat for each line tRow in sFree
-      if sHandles[tRow] is not empty then
-        hide sHandles[tRow]
-        delete variable sAsked[tRow]
-      end if
+      if sHandles[tRow] is not empty then hide sHandles[tRow]
+      if sSelects[tRow] is not empty then hide sSelects[tRow]
+      delete variable sAsked[tRow]
     end repeat
+    xtPlaceAction tRaise
   end xtShowHandles
+
+  -- The action control stays with its record, which another row may show now.
+  private command xtPlaceAction pRaise
+    local tRow, tAt
+    if sActionIndex is empty then exit xtPlaceAction
+    if xtLineOf(sActionIndex) is 0 then
+      EditModeHideActionControl true
+      exit xtPlaceAction
+    end if
+    put sRows[sActionIndex] into tRow
+    if tRow is empty then
+      hide sAction
+      exit xtPlaceAction
+    end if
+    put tRow into sHandleRows[sAction]
+    put the right of xtMask() - the scrollbarWidth of xtMask() - the width of sAction into tAt
+    put comma & the top of tRow + (xtRowHeight() - the height of sAction) div 2 after tAt
+    if the topLeft of sAction is not tAt then set the topLeft of sAction to tAt
+    if pRaise is true then relayer sAction to front of xtList()
+    show sAction
+  end xtPlaceAction
+
+  on xtClickHandle pTarget
+    local tRow
+    put xtRowOf(the long id of the target) into tRow
+    if sEditing is not true or tRow is empty then exit xtClickHandle
+    if the short name of the target is "dgAction" then dispatch "EditModeActionControlClicked" to tRow with pTarget
+    else dispatch "EditModeActionSelectControlClicked" to tRow with pTarget
+  end xtClickHandle
+
+  -- What a click does unless the row's script says otherwise. A second one
+  -- at the left puts the action control away again.
+  on EditModeActionSelectControlClicked pTarget
+    local tIndex
+    put xtIndexOfRow(xtRowOf(the long id of the target)) into tIndex
+    if tIndex is sActionIndex then EditModeHideActionControl
+    else EditModeShowActionControlForIndex tIndex
+  end EditModeActionSelectControlClicked
+
+  on EditModeActionControlClicked pTarget
+    DeleteIndex xtIndexOfRow(xtRowOf(the long id of the target))
+  end EditModeActionControlClicked
+
+  command EditModeShowActionControlForIndex pIndex
+    local tControl, tRow
+    EditModeHideActionControl true
+    put sRows[pIndex] into tRow
+    if sEditing is not true or tRow is empty then exit EditModeShowActionControlForIndex
+    put xtHandleFor(tRow, "GetEditModeActionControl", "edit mode action control") into tControl
+    if tControl is empty then exit EditModeShowActionControlForIndex
+    lock screen
+    put xtNewHandle(tControl, "dgAction") into sAction
+    put pIndex into sActionIndex
+    xtPlaceAction
+    unlock screen
+  end EditModeShowActionControlForIndex
+
+  -- Nothing is animated, so there is no animation to leave out.
+  command EditModeHideActionControl pAtOnce
+    if sAction is empty then exit EditModeHideActionControl
+    lock messages
+    if exists(sAction) then delete sAction
+    unlock messages
+    delete variable sHandleRows[sAction]
+    put empty into sAction
+    put empty into sActionIndex
+  end EditModeHideActionControl
 
   private command xtPlaceHandle pRow
     local tAt
+    if sSelects[pRow] is not empty then
+      put the left of xtMask() + (xtInset() - the width of sSelects[pRow]) div 2 into tAt
+      put comma & the top of pRow + (xtRowHeight() - the height of sSelects[pRow]) div 2 after tAt
+      if the topLeft of sSelects[pRow] is not tAt then set the topLeft of sSelects[pRow] to tAt
+    end if
     if sHandles[pRow] is empty then exit xtPlaceHandle
     put the right of xtMask() - the scrollbarWidth of xtMask() - 6 - the width of sHandles[pRow] into tAt
     put comma & the top of pRow + (xtRowHeight() - the height of sHandles[pRow]) div 2 after tAt
@@ -1113,6 +1257,9 @@ part dataGrid plural dataGrids extends group
     -- In front of the rows it passes.
     relayer tRow to front of xtList()
     relayer sHandles[tRow] to front of xtList()
+    if sSelects[tRow] is not empty then relayer sSelects[tRow] to front of xtList()
+    EditModeHideActionControl true
+    dispatch "EditModeReorderStarted" to me with sMoving["index"], sMoving["start"]
   end xtGrabRow
 
   on xtDragRow pY

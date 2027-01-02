@@ -333,6 +333,57 @@ put ready
   await waitForMessage(page, "2,1,30");
 });
 
+test("the control at the left of a data grid's row brings up Delete, and a click elsewhere puts it away (DGR-22)", { skip }, async () => {
+  const page = await pageWith(`hide message box
+create stack "Templates"
+go stack "Templates"
+create group "Row"
+set the lockLoc of group "Row" to true
+set the rect of group "Row" to 0,0,240,32
+create graphic "Background" in group "Row"
+set the rect of graphic "Background" to 0,0,240,32
+create field "Label" in group "Row"
+set the rect of field "Label" to 6,5,140,27
+set the lockText of field "Label" to true
+set the script of group "Row" to "on FillInData pRecord" & return & "put pRecord[1] into field 1 of me" & return & "end FillInData" & return & "on LayoutControl pRect" & return & "set the rect of graphic 1 of me to pRect" & return & "end LayoutControl"
+put the long id of group "Row" into tRow
+create stack "Main"
+go stack "Main"
+close stack "Templates"
+create dataGrid "G"
+put the long id of it into g
+set the rect of g to 20,20,300,220
+set the dgProp["style"] of g to "form"
+set the dgProp["row template"] of g to tRow
+repeat with i = 1 to 4
+  put "Item" && i into tData[i][1]
+end repeat
+set the dgData of g to tData
+set the dgEditMode of g to true
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const at = (name, n = 0) => `(() => { const e = [...document.querySelectorAll('.xt-card [data-name="${name}"]')].filter((e) => e.offsetParent && getComputedStyle(e).visibility !== "hidden").map((e) => e.getBoundingClientRect()).sort((a, b) => a.top - b.top)[${n}]; return e ? [e.left + e.width / 2, e.top + e.height / 2] : null; })()`;
+  const rows = `[...document.querySelectorAll('.xt-card [data-name="dgList"] [data-name="Label"]')].filter((e) => e.offsetParent && getComputedStyle(e).visibility !== "hidden").map((e) => e.value ?? e.textContent).sort().join()`;
+  await page.waitFor(`${rows} === "Item 1,Item 2,Item 3,Item 4"`, { what: "the rows" });
+  await photograph(page, "grid-edit-mode");
+  const press = async (name, n) => {
+    await page.waitFor(at(name, n), { what: name });
+    const [x, y] = await page.eval(at(name, n));
+    await page.mouse("mousePressed", x, y);
+    await page.mouse("mouseReleased", x, y);
+  };
+  await press("dgActionSelect", 1);
+  await page.waitFor(at("dgAction"), { what: "Delete" });
+  await photograph(page, "grid-action");
+  const [x, y] = await page.eval(at("dgActionSelect", 0));
+  await page.mouse("mousePressed", x + 90, y);
+  await page.mouse("mouseReleased", x + 90, y);
+  await page.waitFor(`!${at("dgAction")}`, { what: "Delete to go" });
+  await press("dgActionSelect", 1);
+  await press("dgAction");
+  await page.waitFor(`${rows} === "Item 1,Item 3,Item 4"`, { what: "the record to go" });
+});
+
 test("a cell of a data grid's table is edited by a double-click, and a column's edge dragged (DGR-13, DGR-14)", { skip }, async () => {
   const page = await pageWith(`create dataGrid "T"
 put the long id of it into g
