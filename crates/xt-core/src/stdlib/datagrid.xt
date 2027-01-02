@@ -248,9 +248,14 @@ part dataGrid plural dataGrids extends group
     subtract the scrollbarWidth of tMask from tWide
     set the lockLoc of tList to true
     put empty into sTops
-    -- The list starts where the scrolling group does.
+    -- The list starts where the scrolling group does, less what it has
+    -- scrolled (SCL-8).
     put item 2 of tRect + max(1, xtAllHigh()) into item 4 of tRect
     put tWide into item 3 of tRect
+    subtract the hScroll of tMask from item 1 of tRect
+    subtract the vScroll of tMask from item 2 of tRect
+    subtract the hScroll of tMask from item 3 of tRect
+    subtract the vScroll of tMask from item 4 of tRect
     if the rect of tList is not tRect then set the rect of tList to tRect
   end xtPlace
 
@@ -1104,7 +1109,7 @@ part dataGrid plural dataGrids extends group
     put itemOffset(sMoving["index"], sMoving["order"]) into sMoving["start"]
     put sMoving["start"] into sMoving["line"]
     put pY into sMoving["y"]
-    put pY + the vScroll of xtMask() - the top of tRow into sMoving["offset"]
+    put pY - the top of tRow into sMoving["offset"]
     -- In front of the rows it passes.
     relayer tRow to front of xtList()
     relayer sHandles[tRow] to front of xtList()
@@ -1137,7 +1142,7 @@ part dataGrid plural dataGrids extends group
       end if
     end if
     put the top of xtList() into tFirst
-    put sMoving["y"] + tScroll - sMoving["offset"] into tTop
+    put sMoving["y"] - sMoving["offset"] into tTop
     -- Never out of the rows, nor out of sight.
     put max(tTop, tFirst, tFirst + tScroll - tHigh div 2) into tTop
     put min(tTop, tFirst + xtAllHigh() - tHigh, tFirst + tScroll + the height of tMask - tHigh div 2 - 1) into tTop
@@ -1264,7 +1269,7 @@ part dataGrid plural dataGrids extends group
     local tRect
     if xtIndexAt(pLine) is empty then return empty
     put the rect of xtList() into tRect
-    add xtTopOf(pLine) - the vScroll of xtMask() to item 2 of tRect
+    add xtTopOf(pLine) to item 2 of tRect
     put item 2 of tRect + xtTopOf(pLine + 1) - xtTopOf(pLine) into item 4 of tRect
     return tRect
   end dgRectOfLine

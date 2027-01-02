@@ -5966,7 +5966,15 @@ impl Interpreter {
                         }
                     }
                 } else if name.eq_ignore_ascii_case("properties") {
-                    let array = self.world.properties(id)?;
+                    let mut array = self.world.properties(id)?;
+                    // SCL-8: where it shows, as each reads.
+                    if self.world.scrolled_by(id) != (0.0, 0.0) {
+                        for key in ["rect", "points"] {
+                            if array.get(key).is_some() {
+                                array.set(key, self.world.shown_prop_value(id, key)?);
+                            }
+                        }
+                    }
                     self.push(array);
                 } else if crate::objects::canonical_prop(&name.to_lowercase()) == "customproperties"
                 {
@@ -6110,7 +6118,7 @@ impl Interpreter {
                     self.push_prop_frame(handler, owner, call)?;
                 } else {
                     self.only_lines_have(id, &name)?;
-                    let mut value = self.world.get_prop_value(id, &name)?;
+                    let mut value = self.world.shown_prop_value(id, &name)?;
                     if name == "style" && value.text() == "menu" && self.has_popup_style(id) {
                         value = Value::from("popup".to_string());
                     }
@@ -6176,7 +6184,7 @@ impl Interpreter {
                         if key.eq_ignore_ascii_case("script") {
                             self.set_script_value(id, item)?;
                         } else {
-                            self.world.set_prop_value(id, key, item.clone())?;
+                            self.world.set_shown_prop_value(id, key, item.clone())?;
                         }
                     }
                 } else if name == "script" {
@@ -6315,7 +6323,7 @@ impl Interpreter {
                 } else if let Some(image) = self.icon_by_name(id, &name, value.text()) {
                     self.world.set_prop_value(id, &name, Value::from(image))?;
                 } else {
-                    self.world.set_prop_value(id, &name, value)?;
+                    self.world.set_shown_prop_value(id, &name, value)?;
                 }
             }
             Op::Print(what) => {
@@ -7105,7 +7113,8 @@ impl Interpreter {
                 self.screen_lock(true);
                 let kind = self.world.get(id).map(|o| o.kind);
                 if !matches!(kind, Some(ObjKind::Stack | ObjKind::Card)) {
-                    self.effect_rect = self.world.get_prop(id, "rect").ok();
+                    let rect = self.world.shown_prop_value(id, "rect").ok();
+                    self.effect_rect = rect.map(|r| r.text().to_string());
                 }
             }
             Op::Lock(what, on) => {
@@ -9592,13 +9601,14 @@ impl Interpreter {
             }
             match (call.kind, call.obj) {
                 (PropHandler::Get, Some(obj)) => {
-                    let value = self.world.get_prop_value(obj, &call.prop)?;
+                    let value = self.world.shown_prop_value(obj, &call.prop)?;
                     if let Some(caller) = self.frames.last_mut() {
                         caller.stack.push(value);
                     }
                 }
                 (PropHandler::Set, Some(obj)) => {
-                    self.world.set_prop_value(obj, &call.prop, call.value)?;
+                    self.world
+                        .set_shown_prop_value(obj, &call.prop, call.value)?;
                 }
                 // A property with no object has nothing to fall back on.
                 (PropHandler::Get, None) => {
@@ -13491,8 +13501,9 @@ impl Interpreter {
             (left + along as f64 * size / 2.0, top + down)
         });
         let [l, t, _, _] = rect_numbers(&prop("rect")).unwrap_or_default();
-        let x = l as f64 + x - number("hscroll").unwrap_or(0.0);
-        let y = t as f64 + y - number("vscroll").unwrap_or(0.0);
+        let (across, down) = self.world.scrolled_by(field);
+        let x = l as f64 + x - number("hscroll").unwrap_or(0.0) - across;
+        let y = t as f64 + y - number("vscroll").unwrap_or(0.0) - down;
         format!("{:.0},{:.0}", x, y)
     }
 
@@ -13955,7 +13966,7 @@ impl Interpreter {
         if name.eq_ignore_ascii_case("script") {
             return self.set_script_value(id, &value);
         }
-        self.world.set_prop_value(id, name, value)
+        self.world.set_shown_prop_value(id, name, value)
     }
 
     /// What a backend should show (BKD-3): the current stack and card, and
@@ -15403,7 +15414,7 @@ impl Interpreter {
         prop: &str,
         host: &mut dyn Host,
     ) -> Result<String, XtError> {
-        let rect = self.world.get_prop(id, "rect")?;
+        let rect = self.world.shown_prop_value(id, "rect")?.text().to_string();
         let is_stack = self.world.get(id).map(|o| o.kind) == Some(ObjKind::Stack);
         let frame = is_stack
             .then(|| self.world.ref_string(id))
