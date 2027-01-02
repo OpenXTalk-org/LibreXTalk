@@ -1604,6 +1604,13 @@ impl Engine {
         }
     }
 
+    /// The cursors alone, for the middle of a long script (CUR-6).
+    fn cursors(&mut self) -> String {
+        let json =
+            xt_core::json::to_json(&self.interp.cursors(), xt_core::json::Layout::Page, None);
+        self.answer("view", Some(("view", Json::Raw(json))))
+    }
+
     /// What the page should show now (BKD-3), as `view` in the answer.
     pub fn view(&mut self) -> String {
         self.view_with(say_parts_once)
@@ -2089,6 +2096,7 @@ pub extern "C" fn xt_view() -> i32 {
     call(|engine, text| match text {
         "first" => engine.view_changes(true),
         "changes" => engine.view_changes(false),
+        "cursors" => engine.cursors(),
         _ => engine.view(),
     })
 }

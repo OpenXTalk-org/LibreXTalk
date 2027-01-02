@@ -4506,3 +4506,18 @@ fn a_failed_script_leaves_no_busy_cursor() {
         assert_eq!(host.out.last().map(String::as_str), Some("false"));
     }
 }
+
+#[test]
+fn a_cursor_that_is_not_there_is_warned_about_once() {
+    // CUR-7: a number may be an image of a stack not open yet.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "repeat 3\n  set cursor to fancy\nend repeat\nset cursor to busy\nset cursor to 4000\nset cursor to IBEAM",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.warnings.len(), 1, "{:?}", host.warnings);
+    assert!(format!("{:?}", host.warnings[0]).contains("no cursor"));
+}

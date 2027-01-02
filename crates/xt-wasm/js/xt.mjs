@@ -114,6 +114,11 @@ export class XtEngine {
     return this.#call("xt_reply_failed", String(message));
   }
 
+  /** The cursors of `view()` alone (CUR-6). */
+  cursors() {
+    return this.#call("xt_view", "cursors").view;
+  }
+
   /** What the page should show now: the stack, the card, and its parts. */
   view() {
     // BKD-7: a control that is as it was comes as `{ same: ref }`, and is
@@ -555,6 +560,8 @@ export class XtEngine {
         // INT-1: a long script lets the browser handle keys now and then,
         // but not one that no key can stop (INT-3).
         if (answer.keys && performance.now() - turn > TURN_MS) {
+          // CUR-6: its cursor is shown then.
+          handlers.pause?.();
           await nextTurn();
           turn = performance.now();
         }

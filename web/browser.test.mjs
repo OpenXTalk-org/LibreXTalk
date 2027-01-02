@@ -2781,6 +2781,21 @@ put ready
   assert.equal(await page.eval(`document.querySelector(".xt-top .xt-card").dataset.kept`), "yes");
 });
 
+test("a long script that never waits shows its cursor, and the busy ball turns (CUR-6)", { skip }, async () => {
+  const page = await pageWith(`create button "Long"
+set the rect of button "Long" to 20,20,120,50
+set the script of button "Long" to "on mouseUp" & return & "put the milliseconds into t" & return & "repeat until the milliseconds - t > 1500" & return & "set cursor to busy" & return & "end repeat" & return & "end mouseUp"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  // Each cursor shown, noted as it is set on the page.
+  await page.eval(`void (() => { const root = document.documentElement; window.seen = new Set(); new MutationObserver(() => { const now = root.style.getPropertyValue("--xt-cursor"); if (root.classList.contains("xt-cursor")) window.seen.add(now); }).observe(root, { attributes: true }); })()`);
+  await page.click('.xt-top [data-name="Long"]');
+  await page.waitFor(`window.seen.size > 3 && !document.documentElement.classList.contains("xt-cursor")`, { what: "several pictures of the ball, and then none" });
+  assert.ok(await page.eval(`[...window.seen].every((css) => css.startsWith("url("))`));
+});
+
 test("a script that fails leaves no busy cursor, and a list's line can be selected", { skip }, async () => {
   // CUR-4 and SEL-23, as HyperCard's New Features stack does both.
   const page = await pageWith(`create field "L"
