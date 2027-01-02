@@ -272,6 +272,7 @@
 - **Scrolling groups (SCL-3, maintainer, 2026-12-22):** a group or background whose `vScrollbar` or `hScrollbar` is true scrolls what is in it on the page; its `vScroll` and `hScroll` are kept as a field's are (the person's scrolling told to the engine, a script's sent to the page, `scrollbarDrag` when a script changes one).
   SCL-4 (maintainer, 2027-01-01: a group's scrollbars are hidden by its properties): a group's `scrollbarWidth`, and with 0 it scrolls, by the wheel too, with no bar to see.
   SCL-5 (2027-01-01): a group with no scrollbar scrolls by script.
+  SCL-6 (maintainer, 2027-01-02: the Inspector's scrollbar scrolled only by the wheel): a see-through group's scrollbar takes presses and drags, though its empty inside lets them through (GRP-3); a press on a group's scrollbar sends it no mouse messages.
   With `lockLocation` true its rect stays put while its controls reach past it.
 - **Grouping and copying (GRP-1, GRP-2, CPY-1 to CPY-3, 2026-12-04):**
   `group`, `ungroup`, `clone`, `copy`, `cut`, `paste`, and `the clipboard`.
@@ -439,6 +440,7 @@ EVT-29 (2027-01-01): groups get `preOpenControl`, `openControl`, and `closeContr
 EVT-30 (2027-01-01): `the doubleClickInterval` (500) and `the doubleClickDelta` (4), for the page's own double-click too.
 BTN-23 (2026-12-31, observed in OXT-Beyond 9.7.1 on macOS 15): an option menu whose `opaque` is false is still drawn with its body and arrows.
 BTN-24 (maintainer, 2026-12-31): the page shows no label on a button whose `showName` is false, though its `label` is set; an option menu and a combo box still show the choice.
+  Since 2027-01-02 a pulldown, popup, or cascade menu button's label goes too; OXT hides an option menu's choice as well (observed 2027-01-02), which ours keeps.
 ENB-1 (2026-12-31): `enable <object>` and `disable <object>` set its `enabled`; only menus took them before, so the maintainer's Unicode Glyph Browser stopped at `disable group "Pager"`. Before anything but an object, a handler of that name is called.
 BTN-19 (2026-12-26): a button's `visited` is false until its first click, then true, and the page shows its visitedIcon (after the disabled and hilited ones); it isn't saved.
 SYN-8, GRC-32 (2026-12-26, observed in OXT-Beyond 9.7.1): `title` is another name for the label of a stack, group, button, or graphic only, so another kind can keep a custom property called that; `roundWidth` and `roundHeight` are a graphic's roundRadius; `relativePoints` are its points from their own top left, which stays when they are set.

@@ -218,7 +218,8 @@ function describePartAnew(part, originLeft, originTop) {
       const showName = props.showname === undefined ? true : isTrue(props.showname);
       // BTN-24: showName hides the label too, as in OpenXTalk; an option
       // menu's or a combo box's is the choice it shows, not a name.
-      d.label = showName || style === "menu" ? props.label || (showName ? d.name : "") : "";
+      const choice = style === "menu" && ["option", "combobox"].includes(String(props.menumode ?? "pulldown").toLowerCase());
+      d.label = showName || choice ? props.label || (showName ? d.name : "") : "";
       // BTN-16: where the label sits, once set; leftMargin makes room, as
       // for a picture at the left.
       const align = String(props.textalign ?? "").toLowerCase();
@@ -440,6 +441,9 @@ function describePartAnew(part, originLeft, originTop) {
       // SCB-3: its steps, OpenXTalk's shares of the range unless set, and
       // how much of the range its thumb covers, once a script said.
       const range = Math.abs(d.max - d.min);
+      // SCB-6: its startValue, at the top or left, may be the larger one.
+      d.reversed = d.min > d.max;
+      if (d.reversed) [d.min, d.max] = [d.max, d.min];
       const given = (v) => (v === undefined || v === null || String(v).trim() === "" ? undefined : Number(v));
       d.line = given(props.lineincrement) ?? Math.max(range / 128, Math.min(1, range));
       d.page = given(props.pageincrement) ?? range / 8;
@@ -452,6 +456,8 @@ function describePartAnew(part, originLeft, originTop) {
       d.scrollStyle = ["scale", "progress"].includes(String(props.style ?? "").toLowerCase()) ? String(props.style).toLowerCase() : "scrollbar";
       // SCB-5: only a scale shows its value.
       d.showValue = d.scrollStyle === "scale" && isTrue(props.showvalue);
+      // SCB-7: a scale's fill is its filled, which is its opaque (GRC-16).
+      d.unfilled = d.scrollStyle === "scale" && props.opaque !== undefined && !isTrue(props.opaque);
       break;
     }
     case "image": {
@@ -824,7 +830,9 @@ function applyColors(d, part) {
       break;
     case "scrollbar":
       // The system's accent color, as its own sliders have, unless the
-      // slider sets a hiliteColor: the theme's is for selected text.
+      // slider sets a hiliteColor (SCB-7): the theme's is for selected
+      // text. The system's comes as the focusColor, the ring's own color.
+      d.ring = c.focuscolor;
       d.accent = props.hilitecolor ? c.hilitecolor : c.focuscolor || c.hilitecolor;
       break;
     case "group":
@@ -4933,6 +4941,8 @@ function mouseMessages(el, ref, events) {
   el.addEventListener("pointerdown", (e) => {
     const button = mouseButton(e);
     if (!button || e.target.closest("[data-ref]") !== el) return;
+    // SCL-6: a press on a group's scrollbar only scrolls it.
+    if (el.classList.contains("xt-scrolls") && onOwnBar(el, e)) return;
     // A field being typed in hears only the right button (EVT-16), but for
     // the main one's mouseDown.
     const typedIn = (el.matches("textarea, input") && !el.readOnly) || el.isContentEditable;
@@ -5582,9 +5592,10 @@ function fieldMessages(el, ref, events, { property = "text", onReturn = null, wi
   return leave;
 }
 
-/** The fields and combo boxes in an element that Tab stops at, in order. */
+/** The fields and combo boxes in an element that Tab stops at, in order: not
+ *  one whose traversalOn is false (FOC-1). */
 function typingStops(within) {
-  return [...within.querySelectorAll(".xt-field, .xt-menumode-combobox")].filter((f) => !f.hidden && !f.disabled);
+  return [...within.querySelectorAll(".xt-field, .xt-menumode-combobox")].filter((f) => !f.hidden && !f.disabled && f.dataset.noKeys === undefined);
 }
 
 /** The group with tabGroupBehavior a control is in (GRP-8), or null. */
@@ -7618,9 +7629,14 @@ function build(doc, d, events) {
         input.disabled = !d.enabled;
         if (d.hideBox) input.style.visibility = "hidden";
         el.append(input, doc.createTextNode(` ${d.label}`));
-        input.addEventListener("click", async (e) => {
-          e.preventDefault();
-          // The engine owns the hilite: change it there, then send the click.
+        // The engine owns the hilite, so the browser changes nothing (and a
+        // click on the label isn't sent again to the box).
+        el.addEventListener("click", (e) => e.preventDefault());
+        // EVT-22: as a push button, from the release: text typed in a field
+        // is taken as the press leaves it, and that redraw replaces the box.
+        clickOnRelease(el, d.ref, async () => {
+          if (!d.enabled) return;
+          // Change it in the engine, then send the click.
           if (d.autoHilite) {
             const on = d.input === "radio" ? true : !d.checked;
             await events.set(d.ref, "hilite", on ? "true" : "false", true);
@@ -7807,9 +7823,10 @@ function build(doc, d, events) {
         el.xtFree = d.free;
         el.xtScroll = d.scroll;
         el.addEventListener("scroll", () => fieldScrolled(el, d.ref, events));
+        if (d.clear) watchBars(doc);
       }
       el.addEventListener("click", (e) => {
-        if (e.target === el) events.send(d.ref, "mouseUp");
+        if (e.target === el && !onOwnBar(el, e)) events.send(d.ref, "mouseUp");
       });
       break;
     default:
@@ -7985,9 +8002,16 @@ function buildSlider(el, d, events) {
     d.scrollStyle === "progress" ? 0 : d.scrollStyle === "scrollbar" ? Math.min(along, Math.max(24, Math.round(along * share))) : Math.min(THUMB, across);
   el.type = "range";
   el.classList.add("xt-slider", `xt-sb-${d.scrollStyle}`);
+  if (d.unfilled) el.classList.add("xt-unfilled");
   el.style.setProperty("--xt-across", `${across}px`);
   el.min = String(d.min);
   el.max = String(sized ? d.max - d.thumbSize : d.max);
+  // SCB-6: a browser's slider can't have its least value above its most, so
+  // one that runs backwards is the same slider turned around.
+  if (d.reversed) {
+    el.dataset.reversed = "";
+    el.style.direction = "rtl";
+  }
   // Fractions, when a script set some, as in a range from 0 to 1.
   el.step = "any";
   el.value = String(d.value);
@@ -7998,6 +8022,7 @@ function buildSlider(el, d, events) {
   }
   el.style.setProperty("--xt-thumb", `${thumb}px`);
   if (d.accent) el.style.setProperty("--xt-accent", d.accent);
+  if (d.ring) el.style.setProperty("--xt-ring", d.ring);
   if (d.showValue) showsValue(el, d);
   fillSlider(el);
   // A progress bar shows a value; only a script moves it (SCB-1).
@@ -8042,10 +8067,12 @@ function buildSlider(el, d, events) {
   });
 }
 
-/** How far along its slider's value is, from 0 to 1. */
+/** How far along its slider's value is from its start, from 0 to 1. */
 function sliderPart(el) {
   const [min, max, value] = [el.min, el.max, el.value].map(Number);
-  return max > min ? (value - min) / (max - min) : 0;
+  if (max <= min) return 0;
+  const part = (value - min) / (max - min);
+  return el.dataset.reversed === undefined ? part : 1 - part;
 }
 
 /** Fill the track up to the thumb. */
@@ -8105,7 +8132,7 @@ function shownNumber(n, format) {
  */
 function stepSlider(el, d, step, message, events) {
   const [min, max, value] = [el.min, el.max, el.value].map(Number);
-  const next = String(Math.min(max, Math.max(min, sliderValue(d, value + step, min, max))));
+  const next = String(Math.min(max, Math.max(min, sliderValue(d, value + (d.reversed ? -step : step), min, max))));
   if (next === el.value) return;
   el.value = next;
   sliderMoved(el, d.ref, events, events.heard?.(d.ref, message) ? message : "scrollbarDrag");
@@ -8142,7 +8169,8 @@ function dragSlider(el, d, thumb, start, events) {
     const now = shown();
     if (!now) return;
     const [place, length] = along(now, e);
-    const part = length > 0 ? Math.min(1, Math.max(0, (place - held) / length)) : 0;
+    const way = length > 0 ? Math.min(1, Math.max(0, (place - held) / length)) : 0;
+    const part = d.reversed ? 1 - way : way;
     const [min, max] = [Number(now.min), Number(now.max)];
     const value = String(sliderValue(d, min + part * (max - min), min, max));
     if (value === now.value) return;
@@ -8768,6 +8796,48 @@ function scrollbarExtras(el, d) {
     el.classList.add("xt-sbw");
     el.style.setProperty("--xt-sbw", `${d.scrollbarWidth}px`);
   }
+}
+
+/** Is the pointer over the scrollbar at the element's right or bottom? */
+function onOwnBar(el, e) {
+  const r = el.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return false;
+  // Measured as drawn: the card may be scaled (WIN-32).
+  const zoom = zoomOf(el);
+  const [x, y] = [(e.clientX - r.left) / zoom - el.clientLeft, (e.clientY - r.top) / zoom - el.clientTop];
+  return (x >= el.clientWidth && el.offsetWidth > el.clientWidth + 2 * el.clientLeft) || (y >= el.clientHeight && el.offsetHeight > el.clientHeight + 2 * el.clientTop);
+}
+
+/** Where the pointer was last, in each document with see-through groups that
+ *  have scrollbars. */
+const barsWatched = new WeakMap();
+
+/**
+ * SCL-6: a see-through group lets clicks through where it is empty (GRP-3),
+ * but not at its scrollbar, and the style that lets them through is for the
+ * whole element. So it has that style only while the pointer is elsewhere
+ * in the group: a press with no move before it, as in a window behind, must
+ * find the bar.
+ */
+function watchBars(doc) {
+  let at = barsWatched.get(doc);
+  const place = () => {
+    for (const el of doc.querySelectorAll(".xt-group-clear.xt-scrolls")) el.classList.toggle("xt-off-bar", at.seen !== null && !onOwnBar(el, at.seen));
+  };
+  if (!at) {
+    at = { seen: null };
+    barsWatched.set(doc, at);
+    const look = (e) => {
+      // A drag of the bar may leave it, and goes on.
+      if (e.buttons) return;
+      at.seen = { clientX: e.clientX, clientY: e.clientY };
+      place();
+    };
+    doc.addEventListener("pointermove", look, true);
+    doc.addEventListener("pointerover", look, true);
+  }
+  // The group just drawn, once it is on the card.
+  if (at.seen) queueMicrotask(place);
 }
 
 /** A field's lines, text direction, scrollbars, and autoTab (FLP-1 to FLP-4). */
