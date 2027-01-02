@@ -4,7 +4,7 @@ type: object
 layer: standard library
 status: partial
 synonyms: dataGrids
-rules: DGR-1, DGR-2, DGR-3, DGR-4, DGR-5, DGR-6, DGR-7, DGR-8, DGR-9, DGR-10, DGR-11, DGR-12, DGR-13, DGR-14, DGR-15, DGR-16, DGR-17, DGR-18, DGR-19, DGR-20, DGR-21
+rules: DGR-1, DGR-2, DGR-3, DGR-4, DGR-5, DGR-6, DGR-7, DGR-8, DGR-9, DGR-10, DGR-11, DGR-12, DGR-13, DGR-14, DGR-15, DGR-16, DGR-17, DGR-18, DGR-19, DGR-20, DGR-21, DGR-22, DGR-23
 compat: LiveCode, OpenXTalk (the DataGrid)
 platforms: all
 ---
@@ -41,7 +41,9 @@ Only the rows in view are made, and they are used again on scrolling, so a grid 
 | Scrolling | `dgVScroll`, `dgHScroll`, `dgFormattedHeight`, `dgRectOfLine[n]`, `dgVisibleLines` |
 | Columns of a table | `dgColumnWidth["Name"]`, `dgColumnMinWidth`, `dgColumnMaxWidth`, `dgColumnLabel`, `dgColumnAlignment`, `dgColumnVisible`, `dgColumnIsEditable`, `dgColumnIsResizable`, `dgColumnSortType`, `dgColumnSortDirection` |
 | Editing | `EditCell "Name", 2`, `EditCellOfIndex`, `EditFieldText`, and the messages `EditValue`, `CloseFieldEditor`, `ExitFieldEditor` |
-| Dragging rows | `dgEditMode`, `SetLineOfIndex`, `dgProp["edit mode reorder control"]`, and the messages `EditModeReorderCompleted` and `GetEditModeReorderControl` |
+| Dragging rows | `dgEditMode`, `SetLineOfIndex`, `dgProp["edit mode reorder control"]`, and the messages `EditModeReorderStarted`, `EditModeReorderCompleted`, and `GetEditModeReorderControl` |
+| Deleting rows by hand | `dgEditMode`, `EditModeShowActionControlForIndex`, `EditModeHideActionControl`, `dgProp["edit mode action select control"]` and `["edit mode action control"]`, and the messages in the text below |
+| Swiping rows | `dgProp["enable swipe"]`, `["left swipe control"]`, `["right swipe control"]`, `RowSwipeShowControlForIndexAndSide`, `RowSwipeHideControl`, and the messages in the text below |
 | Sorting | `dgProp["sort by column"]`, `SortByColumn`, `SortDataByKey` |
 | Settings | `dgProp["row template"]`, `["show vscrollbar"]`, `["show hscrollbar"]`, and the others |
 
@@ -53,7 +55,11 @@ The Tools palette's Data Grid puts a table on the card (DGR-17), and its Grid Fo
 
 A double-click on a cell edits it, unless `dgColumnIsEditable` of its column or `dgProp["allow editing"]` is false. Return or a click elsewhere keeps what was typed, Tab keeps it and goes on to the next cell, and Escape leaves the cell as it was. The cell gets `CloseFieldEditor` with the field, and a handler that returns `"cancel"` keeps the old value. The line after a name in the header can be dragged to make its column wider.
 
-`set the dgEditMode of g to true` puts a handle at the right of each row, to drag it to another line (DGR-20). The other rows make way, and near the top or bottom the grid scrolls. The record keeps its index. Once it is dropped, the grid gets `EditModeReorderCompleted` with the index, the line it was at, and the line it is at now. A table sorted by a column isn't any more. `dgProp["edit mode reorder control"]` names a control to use as the handle, or is empty for none, and a row's script can answer `GetEditModeReorderControl` with one, or with empty. Rows of different heights can't be dragged. LiveCode has this for forms only, with a second control at the left of each row, which isn't built.
+`set the dgEditMode of g to true` puts a handle at the right of each row, to drag it to another line (DGR-20). The other rows make way, and near the top or bottom the grid scrolls. The record keeps its index. As the drag starts, the grid gets `EditModeReorderStarted` with the index and its line. Once it is dropped, the grid gets `EditModeReorderCompleted` with the index, the line it was at, and the line it is at now. A table sorted by a column isn't any more. `dgProp["edit mode reorder control"]` names a control to use as the handle, or is empty for none, and a row's script can answer `GetEditModeReorderControl` with one, or with empty. Rows of different heights can't be dragged. LiveCode has this for forms only.
+
+In a form, edit mode also puts a red control at the left of each row (DGR-22). A click on it brings up a Delete button at the right, which deletes the record; a click elsewhere puts that away. `dgProp["edit mode action select control"]` and `dgProp["edit mode action control"]` name other controls for the two, or are empty for none, and a row's script can answer `GetEditModeActionSelectControl` and `GetEditModeActionControl` instead. The row's script gets `EditModeActionSelectControlClicked` and `EditModeActionControlClicked` with what was clicked, and does something else by handling them, and `EditModeActionControlHidden` when a click put the button away. A script shows it with `EditModeShowActionControlForIndex` and the index, and hides it with `EditModeHideActionControl`.
+
+With `dgProp["enable swipe"]` true and the list refreshed, a form's row can be swiped sideways (DGR-23): it uncovers a Delete button at the side it leaves, which deletes the record, and a click elsewhere puts the row back. A short swipe springs back. `dgProp["left swipe control"]` and `dgProp["right swipe control"]` name other controls, or are empty for no swiping that way, and a row's script can answer `GetLeftSwipeControl` and `GetRightSwipeControl` instead. The row's script gets `RowSwipedRight` or `RowSwipedLeft`, then `RowLeftSwipeControlClicked` or `RowRightSwipeControlClicked` with what was clicked, and does something else by handling them; and `RowLeftSwipeControlHidden` or `RowRightSwipeControlHidden` when a click put it away. The left control is the one a swipe to the right uncovers. A script shows one with `RowSwipeShowControlForIndexAndSide`, the index, and `"left"` or `"right"`, and hides it with `RowSwipeHideControl`. Tables don't swipe, nor does a form in edit mode.
 
 Older stacks start the drag themselves: they set `dgTrackDragReorder[index]` to true in `dragStart`, and get `DragReorderDrop` with the index, its line, and the line it was dropped on. They move it with `SetLineOfIndex index, line` and `RefreshList` (DGR-21).
 
