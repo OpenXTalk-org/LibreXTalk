@@ -360,6 +360,11 @@
   DGR-16 (2027-01-01, from LiveCode's lesson on forms with variable line heights): with `fixed row height` false, each row of a form is as high as its `LayoutControl` leaves it; a table's rows stay alike, as in LiveCode.
   A row counts as high as the template until it is first laid out, so opening 5,000 is as fast as before (27 ms); rows that turn out higher while scrolling up don't make the view jump.
   `dgFormattedHeight` lays out every row not seen yet, to be exact (0.9 s for 5,000, once).
+  DGR-17 (maintainer, 2027-01-01): the Tools palette's Data Grid, with the OpenXTalk set's Datagrid icon, puts a grid of 315 by 140 in the middle of the card in front, with the `table` style and three columns and lines to replace, and selects it; the press makes it, as a widget's does (TL-4).
+  DGR-18 (maintainer, 2027-01-01): Grid Form beside it makes a form with three records to replace, each with one key, `Label`.
+  Its row template is a group on a card of its own, in a hidden substack of the same file named "Data Grid Templates" and the time, as two open files may each have one; a later form adds a card to it.
+  A button there, Row Behavior, is the template's behavior, with our own commented `FillInData` and `LayoutControl`; its colors are see-through, so that they suit light and dark.
+  The objects' menu (IDE-12) has Edit Row Template, which opens that card (gray for a grid with no template), and Refresh Rows, which makes the rows anew; items for `dataGrid` are for grids alone.
 - **Commands**: `create button "OK" [in card 2]` (reference in `it`), `delete button 1` (cannot delete the last card, the last stack, or a background cards use), `go [to] card 2 | next | previous | first | last | stack "x"` (sends `closeCard` then `openCard`), `send <message> to <object>` (waits for the handler), `pass <message>`, `show`/`hide`, `set the <prop> of <object> to <value>`.
 - **Scripts**: `set the script of <object> to "<handlers>"` compiles at once, handlers only, errors reported at the `set`. Script text can use `;` as newline. Quotes inside a script string need the `quote` constant, which is clumsy (a better syntax is planned).
 - **Message path** (objects only): control, groups, card, the card's background, stack, then engine-level handlers.

@@ -496,3 +496,49 @@ put abs(item 2 of the dgRectOfLine[tLine + 1] of g - tPlace - 30) <= 1"#
     ));
     assert_eq!(out, ["true"]);
 }
+
+#[test]
+fn the_objects_menu_edits_a_forms_row_template() {
+    // DGR-18: the items are for data grids alone; a table of plain columns
+    // has no template to edit, so that one is gray.
+    let out = run("create group \"Plain\"
+create dataGrid \"Table\"
+set the dgProp[\"style\"] of it to \"table\"
+create dataGrid \"Form\"
+put the long id of it into g
+put the short name of this stack into tWas
+create invisible stack \"Rows\"
+set the defaultStack to \"Rows\"
+create group \"Row\"
+put the long id of it into tRow
+set the lockLoc of tRow to true
+set the rect of tRow to 0,0,100,20
+set the defaultStack to tWas
+put \"a\" into tData[1][\"k\"]
+put \"b\" into tData[2][\"k\"]
+set the dgProp[\"row template\"] of g to tRow
+set the dgData of g to tData
+choose pointer tool
+repeat for each item tName in \"Plain,Table,Form\"
+  select group tName
+  xtObjectMenu
+  put the text of button \"Items\" of stack \"Object Menu\" into tItems
+  filter lines of tItems with \"*Row*\"
+  put tName & colon && (replaceText(tItems, return, comma))
+end repeat
+set the height of tRow to 30
+xtPickObjectMenu \"Refresh Rows\"
+put the dgFormattedHeight of g
+xtPickObjectMenu \"Edit Row Template\"
+put the short name of the topStack && the short name of the selectedObject");
+    assert_eq!(
+        out,
+        [
+            "Plain: ",
+            "Table: (Edit Row Template,Refresh Rows",
+            "Form: Edit Row Template,Refresh Rows",
+            "60",
+            "Rows Row"
+        ]
+    );
+}

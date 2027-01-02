@@ -192,7 +192,7 @@ For another icon, set its `iconPath` to any SVG path.
 
 ## Lists of records: data grids
 
-A [`dataGrid`](../dictionary/dataGrid.object.md) shows a list of records: as a table with columns, or as a form with a row you design. Stacks from OpenXTalk and LiveCode open with theirs working. To make a table, give it its text, with a tab between columns; `true` says the first line names them:
+A [`dataGrid`](../dictionary/dataGrid.object.md) shows a list of records: as a table with columns, or as a form with a row you design. Stacks from OpenXTalk and LiveCode open with theirs working. The Tools palette's **Data Grid** puts a table on the card, with three columns to replace with yours. To fill a table from a script, give it its text, with a tab between columns; `true` says the first line names them:
 
 ```xtalk
 create dataGrid "Prices"
@@ -209,6 +209,8 @@ Apple is the cheapest, at 0.40
 ```
 
 A click on a column's name sorts by it, and a double-click on a cell edits it. Thousands of records open as fast as a few, since only the rows in view are made. The Tour's Data grids card shows a table and a form side by side.
+
+For a form, with a row you design, choose **Grid Form** in the Tools palette. Right-click it and choose **Edit Row Template**: a window opens with the group each row is a copy of. Add and arrange its parts there, and change the script of its **Row Behavior** button, which puts each record into them. Then right-click the form again and choose **Refresh Rows**.
 
 ## Scrollbars and graphics
 

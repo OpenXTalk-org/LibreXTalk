@@ -4,7 +4,7 @@ type: object
 layer: standard library
 status: partial
 synonyms: dataGrids
-rules: DGR-1, DGR-2, DGR-3, DGR-4, DGR-5, DGR-6, DGR-7, DGR-8, DGR-9, DGR-10, DGR-11, DGR-12, DGR-13, DGR-14, DGR-15, DGR-16
+rules: DGR-1, DGR-2, DGR-3, DGR-4, DGR-5, DGR-6, DGR-7, DGR-8, DGR-9, DGR-10, DGR-11, DGR-12, DGR-13, DGR-14, DGR-15, DGR-16, DGR-17, DGR-18
 compat: LiveCode, OpenXTalk (the DataGrid)
 platforms: all
 ---
@@ -46,7 +46,7 @@ Only the rows in view are made, and they are used again on scrolling, so a grid 
 
 Commands go to the grid: `dispatch "AddData" to group "G" with tRecord`. In a row's script they can be called by name. Choosing a line by hand sends the grid `selectionChanged`, which its card or stack may handle, with `the target` the grid; a script choosing one scrolls it into view and sends nothing (DGR-7). `dgText` has a line a record, with tabs between its values (DGR-9). What isn't built says so (DGR-5).
 
-A table has the `style` `table` and a line for each column in `dgProp["columns"]`; `dgText[true]` names them from its first line if there are none. A click on a name in the header sorts by it, and another turns the order around. Each cell is a field, or a copy of the row template's control with the column's name, which gets `FillInData` with the value.
+The Tools palette's Data Grid puts a table on the card (DGR-17), and its Grid Form a form (DGR-18): a right click on the form, with the pointer tool, has Edit Row Template, to design its row, and Refresh Rows, to see the change. A table has the `style` `table` and a line for each column in `dgProp["columns"]`; `dgText[true]` names them from its first line if there are none. A click on a name in the header sorts by it, and another turns the order around. Each cell is a field, or a copy of the row template's control with the column's name, which gets `FillInData` with the value.
 
 A double-click on a cell edits it, unless `dgColumnIsEditable` of its column or `dgProp["allow editing"]` is false. Return or a click elsewhere keeps what was typed, Tab keeps it and goes on to the next cell, and Escape leaves the cell as it was. The cell gets `CloseFieldEditor` with the field, and a handler that returns `"cancel"` keeps the old value. The line after a name in the header can be dragged to make its column wider.
 
