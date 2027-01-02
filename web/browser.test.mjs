@@ -7067,6 +7067,42 @@ hide message box`);
   await page.waitFor(`${shown} === "100"`, { what: "the startValue" });
 });
 
+test("an upright scale fills from the bottom, in its hiliteColor, or not at all (SCB-7)", { skip }, async () => {
+  const page = await pageWith(`repeat for each item n in "Up,Plain,Flat"
+  create scrollbar n
+  set the style of scrollbar n to "scale"
+  set the thumbPosition of scrollbar n to 25
+  set the hiliteColor of scrollbar n to "#ff0000"
+  set the focusColor of scrollbar n to "#00ff00"
+end repeat
+set the rect of scrollbar "Up" to 20, 20, 44, 238
+set the rect of scrollbar "Plain" to 60, 20, 84, 238
+set the filled of scrollbar "Plain" to false
+set the rect of scrollbar "Flat" to 100, 20, 318, 44
+hide message box`);
+  await page.waitFor(`document.querySelector('[data-name="Flat"]')`, { what: "the scales" });
+  // The colors on each track, beside the thumb, as they are drawn.
+  const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+  const colors = await page.eval(`(async () => {
+    const img = new Image(); img.src = "data:image/png;base64,${data}"; await img.decode();
+    const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height });
+    const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+    const k = img.width / innerWidth;
+    const red = (x, y) => { const [r, gr, b] = g.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data; return r > 200 && gr < 80 && b < 80; };
+    const out = {};
+    for (const n of ["Up", "Plain", "Flat"]) {
+      const r = document.querySelector('[data-name="' + n + '"]').getBoundingClientRect();
+      const [cx, cy] = [r.left + r.width / 2, r.top + r.height / 2];
+      out[n] = n === "Flat" ? [red(r.left + 20, cy), red(r.right - 20, cy)] : [red(cx, r.top + 20), red(cx, r.bottom - 20)];
+    }
+    return JSON.stringify(out);
+  })()`);
+  // The first of each pair is at the top or left, the other at the far end.
+  assert.deepEqual(JSON.parse(colors), { Up: [false, true], Plain: [false, false], Flat: [true, false] });
+  const ring = `getComputedStyle(document.querySelector('[data-name="Up"]')).getPropertyValue("--xt-ring")`;
+  assert.match(await page.eval(ring), /^#00ff00$/i);
+});
+
 test("the Inspector: a click after typing counts, Tab goes to the next value, and another object's values show (IDE-31)", { skip }, async () => {
   const page = await pageWith(`create button "B"
 set the rect of button "B" to 20,20,120,50

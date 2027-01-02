@@ -456,6 +456,8 @@ function describePartAnew(part, originLeft, originTop) {
       d.scrollStyle = ["scale", "progress"].includes(String(props.style ?? "").toLowerCase()) ? String(props.style).toLowerCase() : "scrollbar";
       // SCB-5: only a scale shows its value.
       d.showValue = d.scrollStyle === "scale" && isTrue(props.showvalue);
+      // SCB-7: a scale's fill is its filled, which is its opaque (GRC-16).
+      d.unfilled = d.scrollStyle === "scale" && props.opaque !== undefined && !isTrue(props.opaque);
       break;
     }
     case "image": {
@@ -828,7 +830,9 @@ function applyColors(d, part) {
       break;
     case "scrollbar":
       // The system's accent color, as its own sliders have, unless the
-      // slider sets a hiliteColor: the theme's is for selected text.
+      // slider sets a hiliteColor (SCB-7): the theme's is for selected
+      // text. The system's comes as the focusColor, the ring's own color.
+      d.ring = c.focuscolor;
       d.accent = props.hilitecolor ? c.hilitecolor : c.focuscolor || c.hilitecolor;
       break;
     case "group":
@@ -7998,6 +8002,7 @@ function buildSlider(el, d, events) {
     d.scrollStyle === "progress" ? 0 : d.scrollStyle === "scrollbar" ? Math.min(along, Math.max(24, Math.round(along * share))) : Math.min(THUMB, across);
   el.type = "range";
   el.classList.add("xt-slider", `xt-sb-${d.scrollStyle}`);
+  if (d.unfilled) el.classList.add("xt-unfilled");
   el.style.setProperty("--xt-across", `${across}px`);
   el.min = String(d.min);
   el.max = String(sized ? d.max - d.thumbSize : d.max);
@@ -8017,6 +8022,7 @@ function buildSlider(el, d, events) {
   }
   el.style.setProperty("--xt-thumb", `${thumb}px`);
   if (d.accent) el.style.setProperty("--xt-accent", d.accent);
+  if (d.ring) el.style.setProperty("--xt-ring", d.ring);
   if (d.showValue) showsValue(el, d);
   fillSlider(el);
   // A progress bar shows a value; only a script moves it (SCB-1).
