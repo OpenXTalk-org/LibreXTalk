@@ -1752,7 +1752,8 @@ put "set up"`);
   writeFileSync(file, readFileSync(file, "utf8").replace("<head>", `<head><script>
     window.xtNativeApp = { key: "k", menus: "", windows: true };
     window.ipc = { postMessage(text) {
-      const req = JSON.parse(text);
+      let req;
+      try { req = JSON.parse(text); } catch { return; }
       if (req.op === "window") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: {
         x: 0, y: 0, frame: "0,0,0,0", screens: [{ rect: "0,0,1600,1000", working: "0,25,1600,960", scale: 2 }],
       } }));
