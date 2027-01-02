@@ -1003,6 +1003,41 @@ pub enum Status {
     AtBreakpoint,
 }
 
+/// The extensions a file dialog's types allow, or none for every file
+/// (DLG-4, DLG-11). One text may have several types, a line each.
+/// `"JSON Files|json,txt|JSON"`, LiveCode's: the middle field has them.
+/// `"Text Files,*.txt"`, the older filters: they are the patterns, and a
+/// line with no pattern says what the next one is.
+/// Anything else is an extension, or a classic Mac type the host knows.
+/// The dialogs have no menu of types, so one that allows every file
+/// decides for the rest: else those files couldn't be chosen at all.
+fn file_extensions(types: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for text in types {
+        let patterns = !text.contains('|') && text.contains('*');
+        for line in text.lines().filter(|l| !l.trim().is_empty()) {
+            let (list, described) = match line.split_once('|') {
+                Some((_, rest)) => (rest.split('|').next().unwrap_or(""), true),
+                None => (line, patterns),
+            };
+            if !described {
+                out.push(line.to_string());
+                continue;
+            }
+            for one in list.split([',', ';']).map(str::trim) {
+                if patterns && !one.contains('*') {
+                    continue;
+                }
+                match one.trim_start_matches("*.").trim_start_matches('.') {
+                    "" | "*" => return Vec::new(),
+                    extension => out.push(extension.to_string()),
+                }
+            }
+        }
+    }
+    out
+}
+
 /// The cursors a backend draws itself, by name (CUR-2).
 const CURSOR_NAMES: [&str; 8] = [
     "none", "watch", "arrow", "cross", "hand", "ibeam", "plus", "help",
@@ -5427,19 +5462,7 @@ impl Interpreter {
                     filters.push(self.pop()?);
                 }
                 filters.reverse();
-                // LiveCode's form, "JSON Files|json,txt|JSON": the middle
-                // field holds the extensions (DLG-4).
-                let filters: Vec<String> = filters
-                    .into_iter()
-                    .flat_map(|t| match t.split('|').nth(1) {
-                        Some(exts) => exts
-                            .split(',')
-                            .map(|e| e.trim().trim_start_matches('.').to_string())
-                            .filter(|e| !e.is_empty() && e != "*")
-                            .collect::<Vec<_>>(),
-                        None => vec![t],
-                    })
-                    .collect();
+                let filters = file_extensions(&filters);
                 let default = if has_default {
                     self.pop()?
                 } else {

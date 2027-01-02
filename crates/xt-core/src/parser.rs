@@ -7236,6 +7236,7 @@ impl Parser {
                 }
             }
         }
+        self.skip_titled()?;
         self.skip_as_sheet();
         Ok(StmtKind::Dialog {
             form,

@@ -1218,6 +1218,30 @@ fn answer_file_takes_livecode_type_descriptions() {
 }
 
 #[test]
+fn file_dialogs_take_filters_and_every_file() {
+    // DLG-11: what the host is asked for.
+    for (types, asked) in [
+        ("with filter \"Text Files,*.txt\"", "txt"),
+        ("with filter \"Pictures,*.png;*.gif\"", "png/gif"),
+        ("with filter (\"Text Files\" & return & \"*.txt\")", "txt"),
+        ("with filter \"All Files,*.*\"", ""),
+        (
+            "with type (\"Text|txt|TEXT\" & return & \"Notes|md|\")",
+            "txt/md",
+        ),
+        ("with type \"Text|txt|TEXT\" or type \"All|*|*\"", ""),
+        ("of type \"TEXT\" or \"csv\"", "TEXT/csv"),
+        ("with type \"Text|txt|\" titled \"Notes\" as sheet", "txt"),
+    ] {
+        let mut host = Capture::default();
+        Interpreter::new()
+            .run_source(&format!("answer file \"Pick\" {types}"), &mut host)
+            .unwrap();
+        assert_eq!(host.dialogs, vec![format!("AnswerFile|Pick||{asked}")]);
+    }
+}
+
+#[test]
 fn answer_files_and_answer_directory() {
     // DLG-9: `answer files` picks several, one path a line; every path
     // picked may then be used (URL-3). `answer directory` is `answer folder`.
