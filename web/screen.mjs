@@ -397,11 +397,15 @@ export class Screen {
   }
 
   /** When what the person is doing now happened. A system window's page
-   *  counts from its own start, so times are from 1970. */
+   *  counts from its own start, so times are from 1970. The browser keeps
+   *  `event` in the window whose code listens, this one, also for an event
+   *  in another, so the event says itself whose start it counts from. */
   #eventTime() {
     for (const doc of this.#documents()) {
-      const win = doc.defaultView;
-      if (win?.event) return win.performance.timeOrigin + win.event.timeStamp;
+      const event = doc.defaultView?.event;
+      if (!event) continue;
+      const at = event.view ?? event.target?.ownerDocument?.defaultView ?? event.target?.defaultView ?? doc.defaultView;
+      return at.performance.timeOrigin + event.timeStamp;
     }
     return performance.timeOrigin + performance.now();
   }

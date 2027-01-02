@@ -4,7 +4,7 @@ type: command
 layer: engine, host
 status: built
 synonyms:
-helpers: xtPlayMusic
+helpers: xtPlayMusic, xtPlayMIDIFile
 rules: SND-2, SND-3, SND-4, SND-5, SND-6, SND-7, SND-8, SND-9, SND-10, PLY-15, SBK-2, SBK-14, PLY-19
 compat: HyperCard, LiveCode
 platforms: all

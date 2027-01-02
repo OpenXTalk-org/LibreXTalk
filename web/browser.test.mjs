@@ -1735,6 +1735,42 @@ put "set up"`);
   assert.ok(!said.includes("key z"), JSON.stringify(said));
 });
 
+test("flushEvents keeps what is clicked after it in a window opened later", { skip }, async () => {
+  // EVT-24: each window's clock starts when it opens, so with the main
+  // page's a click in this one would be as old as the page is.
+  const url = autorunPage(`wait 1 second
+create stack "Player"
+create button "Stop" in card 1 of stack "Player"
+set the rect of button "Stop" of card 1 of stack "Player" to 20,20,120,50
+set the script of button "Stop" of card 1 of stack "Player" to "on mouseUp; get flushEvents(all); put stopped; end mouseUp"
+create button "Play" in card 1 of stack "Player"
+set the rect of button "Play" of card 1 of stack "Player" to 20,90,120,120
+set the script of button "Play" of card 1 of stack "Player" to "on mouseDown; put played; end mouseDown"
+go stack "Player"
+put "set up"`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(file, readFileSync(file, "utf8").replace("<head>", `<head><script>
+    window.xtNativeApp = { key: "k", menus: "", windows: true };
+    window.ipc = { postMessage(text) {
+      const req = JSON.parse(text);
+      if (req.op === "window") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: {
+        x: 0, y: 0, frame: "0,0,0,0", screens: [{ rect: "0,0,1600,1000", working: "0,25,1600,960", scale: 2 }],
+      } }));
+    } };
+  </script>`));
+  const page = await browser.open(url);
+  await waitForMessage(page, "set up");
+  const { targetInfos } = await browser.send("Target.getTargets");
+  const { targetId } = targetInfos.find((t) => t.type === "page" && t.title === "Player");
+  const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
+  const win = new page.constructor(browser, sessionId);
+  await win.send("Runtime.enable");
+  await win.click('[data-name="Stop"]');
+  await waitForMessage(page, "stopped");
+  await win.click('[data-name="Play"]');
+  await waitForMessage(page, "played");
+});
+
 test("a windowShape cuts the window out, and a system window is in front", { skip }, async () => {
   // WIN-54, WIN-55.
   const page = await pageWith(`
