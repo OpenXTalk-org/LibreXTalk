@@ -272,6 +272,7 @@
 - **Scrolling groups (SCL-3, maintainer, 2026-12-22):** a group or background whose `vScrollbar` or `hScrollbar` is true scrolls what is in it on the page; its `vScroll` and `hScroll` are kept as a field's are (the person's scrolling told to the engine, a script's sent to the page, `scrollbarDrag` when a script changes one).
   SCL-4 (maintainer, 2027-01-01: a group's scrollbars are hidden by its properties): a group's `scrollbarWidth`, and with 0 it scrolls, by the wheel too, with no bar to see.
   SCL-5 (2027-01-01): a group with no scrollbar scrolls by script.
+  SCL-6 (maintainer, 2027-01-02: the Inspector's scrollbar scrolled only by the wheel): a see-through group's scrollbar takes presses and drags, though its empty inside lets them through (GRP-3); a press on a group's scrollbar sends it no mouse messages.
   With `lockLocation` true its rect stays put while its controls reach past it.
 - **Grouping and copying (GRP-1, GRP-2, CPY-1 to CPY-3, 2026-12-04):**
   `group`, `ungroup`, `clone`, `copy`, `cut`, `paste`, and `the clipboard`.

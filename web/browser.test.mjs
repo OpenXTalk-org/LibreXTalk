@@ -8492,6 +8492,41 @@ send report to this card in 200 milliseconds
   assert.equal(Math.round(await page.eval(down)), 60);
 });
 
+test("a see-through group's scrollbar is pressed and dragged, and its empty inside lets clicks through (SCL-6)", { skip }, async () => {
+  const page = await pageWith(`create button "Under"
+set the rect of button "Under" to 20,20,220,220
+set the script of button "Under" to "on mouseUp; put the short name of me into field 1; end mouseUp"
+create group "G"
+set the lockLoc of group "G" to true
+set the rect of group "G" to 20,20,220,220
+set the vScrollbar of group "G" to true
+set the scrollbarWidth of group "G" to 16
+create button "In" in group "G"
+set the rect of button "In" to 30,500,90,530
+create field "Said"
+set the rect of field "Said" to 240,20,340,50
+set the script of this card to "on mouseDown; put the target into field 1; end mouseDown"
+hide message box
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const group = `document.querySelector('[data-name="G"]')`;
+  const r = await page.eval(`(() => { const g = ${group}, r = g.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bar: g.offsetWidth - g.clientWidth }; })()`);
+  assert.equal(r.bar, 16);
+  const mouse = (type, x, y, buttons = 0) => page.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
+  // A press with no move before it, as in a window that is behind.
+  const x = r.right - 8;
+  await mouse("mousePressed", x, r.top + 15, 1);
+  for (let i = 1; i <= 5; i++) await mouse("mouseMoved", x, r.top + 15 + i * 10, 1);
+  await mouse("mouseReleased", x, r.top + 65);
+  await page.waitFor(`${group}.scrollTop > 40`, { what: "the group scrolled by its thumb" });
+  const said = `(document.querySelector('[data-name="Said"]').value ?? document.querySelector('[data-name="Said"]').textContent)`;
+  assert.equal(await page.eval(said), "", "no mouse messages from its bar");
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + 100, y: r.top + 60 });
+  await mouse("mousePressed", r.left + 100, r.top + 60, 1);
+  await mouse("mouseReleased", r.left + 100, r.top + 60);
+  await page.waitFor(`${said} === "Under"`, { what: "the button beneath clicked" });
+});
+
 test("a selection begun in a field stops at its edge, and the screen isn't page text", { skip }, async () => {
   // SEL-13.
   const page = await pageWith(`

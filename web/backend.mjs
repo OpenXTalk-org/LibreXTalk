@@ -4937,6 +4937,8 @@ function mouseMessages(el, ref, events) {
   el.addEventListener("pointerdown", (e) => {
     const button = mouseButton(e);
     if (!button || e.target.closest("[data-ref]") !== el) return;
+    // SCL-6: a press on a group's scrollbar only scrolls it.
+    if (el.classList.contains("xt-scrolls") && onOwnBar(el, e)) return;
     // A field being typed in hears only the right button (EVT-16), but for
     // the main one's mouseDown.
     const typedIn = (el.matches("textarea, input") && !el.readOnly) || el.isContentEditable;
@@ -7817,9 +7819,10 @@ function build(doc, d, events) {
         el.xtFree = d.free;
         el.xtScroll = d.scroll;
         el.addEventListener("scroll", () => fieldScrolled(el, d.ref, events));
+        if (d.clear) watchBars(doc);
       }
       el.addEventListener("click", (e) => {
-        if (e.target === el) events.send(d.ref, "mouseUp");
+        if (e.target === el && !onOwnBar(el, e)) events.send(d.ref, "mouseUp");
       });
       break;
     default:
@@ -8787,6 +8790,48 @@ function scrollbarExtras(el, d) {
     el.classList.add("xt-sbw");
     el.style.setProperty("--xt-sbw", `${d.scrollbarWidth}px`);
   }
+}
+
+/** Is the pointer over the scrollbar at the element's right or bottom? */
+function onOwnBar(el, e) {
+  const r = el.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return false;
+  // Measured as drawn: the card may be scaled (WIN-32).
+  const zoom = zoomOf(el);
+  const [x, y] = [(e.clientX - r.left) / zoom - el.clientLeft, (e.clientY - r.top) / zoom - el.clientTop];
+  return (x >= el.clientWidth && el.offsetWidth > el.clientWidth + 2 * el.clientLeft) || (y >= el.clientHeight && el.offsetHeight > el.clientHeight + 2 * el.clientTop);
+}
+
+/** Where the pointer was last, in each document with see-through groups that
+ *  have scrollbars. */
+const barsWatched = new WeakMap();
+
+/**
+ * SCL-6: a see-through group lets clicks through where it is empty (GRP-3),
+ * but not at its scrollbar, and the style that lets them through is for the
+ * whole element. So it has that style only while the pointer is elsewhere
+ * in the group: a press with no move before it, as in a window behind, must
+ * find the bar.
+ */
+function watchBars(doc) {
+  let at = barsWatched.get(doc);
+  const place = () => {
+    for (const el of doc.querySelectorAll(".xt-group-clear.xt-scrolls")) el.classList.toggle("xt-off-bar", at.seen !== null && !onOwnBar(el, at.seen));
+  };
+  if (!at) {
+    at = { seen: null };
+    barsWatched.set(doc, at);
+    const look = (e) => {
+      // A drag of the bar may leave it, and goes on.
+      if (e.buttons) return;
+      at.seen = { clientX: e.clientX, clientY: e.clientY };
+      place();
+    };
+    doc.addEventListener("pointermove", look, true);
+    doc.addEventListener("pointerover", look, true);
+  }
+  // The group just drawn, once it is on the card.
+  if (at.seen) queueMicrotask(place);
 }
 
 /** A field's lines, text direction, scrollbars, and autoTab (FLP-1 to FLP-4). */
