@@ -252,14 +252,7 @@ end makeSMF
 on xtPlayMusic pNotes, pTempo, pInstrument, pBank, pChannel, pLooping
   local tData, tSeconds, tVoice
   put playSentenceToMIDIData(pNotes, pTempo, pInstrument, pChannel) into tData
-  play stop
-  if pBank is empty then put the defaultSoundBank into pBank
-  -- SBK-13: `internal` is the player's own sounds, as no bank is.
-  if pBank is empty or pBank is "internal" or pBank is hostInfo("defaultSoundBank") then
-    put xtPlayMIDI(tData, empty, pLooping) into tSeconds
-  else
-    put xtPlayMIDIWith(tData, pBank, pLooping) into tSeconds
-  end if
+  put xtPlayMIDIData(tData, pBank, pLooping) into tSeconds
   if tSeconds is not empty then exit xtPlayMusic
   put "harpsichord" into tVoice
   if pInstrument contains "flute" then put "flute" into tVoice
@@ -271,6 +264,24 @@ on xtPlayMusic pNotes, pTempo, pInstrument, pBank, pChannel, pLooping
     play tVoice tempo pTempo pNotes
   end if
 end xtPlayMusic
+
+-- PLY-19: a MIDI file that `play` was given, or that a clip holds or links
+-- to: the engine sends its bytes here.
+on xtPlayMIDIFile pData, pLooping
+  if xtPlayMIDIData(pData, empty, pLooping) is empty then return "can't play MIDI here"
+end xtPlayMIDIFile
+
+-- Play MIDI data with a sound bank, or the default one: how many seconds it
+-- lasts, or empty when nothing here can play it.
+private function xtPlayMIDIData pData, pBank, pLooping
+  play stop
+  if pBank is empty then put the defaultSoundBank into pBank
+  -- SBK-13: `internal` is the player's own sounds, as no bank is.
+  if pBank is empty or pBank is "internal" or pBank is hostInfo("defaultSoundBank") then
+    return xtPlayMIDI(pData, empty, pLooping)
+  end if
+  return xtPlayMIDIWith(pData, pBank, pLooping)
+end xtPlayMIDIData
 
 -- PLY-16: the General Music library's playPMD, over play. What it is given
 -- is told apart by its looks, in any order: `tempo 90`, an instrument's

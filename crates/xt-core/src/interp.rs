@@ -10765,7 +10765,7 @@ impl Interpreter {
                         video: false,
                     },
                     host,
-                ),
+                )?,
                 (Err(e), _) => self.result = Value::from(e.message),
             },
             (Waiting::CloseFile, HostReply::Saved(done)) => {
@@ -16118,6 +16118,19 @@ impl Interpreter {
             } else {
                 "audioClip"
             };
+            // PLY-19: no clip, so a file, as OpenXTalk's dictionary has it.
+            // A plain name is taken for a clip's, so a missing one is told
+            // as that, with no question about files.
+            if what.contains(['/', '\\', '.']) {
+                let path = self.resolve_path(&what, host);
+                let play = ClipPlay {
+                    video: kind == ClipKind::Video,
+                    looping,
+                    tempo,
+                    notes,
+                };
+                return self.read_clip(what, play, vec![format!("binfile:{path}")], host);
+            }
             self.result = Value::from(format!("no such {k} \"{what}\""));
             return Ok(None);
         }
@@ -16138,7 +16151,7 @@ impl Interpreter {
                 looping,
                 video: false,
             };
-            self.start_sound(sound, host);
+            self.start_sound(sound, host)?;
             return Ok(None);
         }
         // A sound file, from the default folder (FLD-1), with a file's
@@ -16153,7 +16166,7 @@ impl Interpreter {
                     looping,
                     video: false,
                 };
-                self.start_sound(sound, host);
+                self.start_sound(sound, host)?;
                 Ok(None)
             }
             Pending::Ready(Err(_)) => {
@@ -16249,16 +16262,25 @@ impl Interpreter {
             looping: clip.looping,
             video: clip.video,
         };
-        self.start_sound(sound, host);
-        Ok(())
+        self.start_sound(sound, host)
     }
 
     /// Hand a sound to the host; an error goes in `the result` (SND-2).
-    fn start_sound(&mut self, sound: Sound, host: &mut dyn Host) {
+    fn start_sound(&mut self, sound: Sound, host: &mut dyn Host) -> Result<(), XtError> {
+        // PLY-19: a MIDI file holds notes, not sound: the library has the
+        // system's synthesizer play them, as it does `play "c d e" with
+        // instrument`.
+        if sound.data.starts_with(b"MThd") {
+            self.movie = None;
+            self.push(Value::from(sound.data));
+            self.push(Value::from(sound.looping.to_string()));
+            return self.call("xtPlayMIDIFile", 2, false, host);
+        }
         self.movie = sound.video.then(|| sound.name.clone());
         if let Err(e) = host.play(&sound) {
             self.result = Value::from(e.message);
         }
+        Ok(())
     }
 
     /// `the defaultFolder` (FLD-1): as a script set it, else the host's

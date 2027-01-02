@@ -5,7 +5,7 @@ layer: engine, host
 status: built
 synonyms:
 helpers: xtPlayMusic
-rules: SND-2, SND-3, SND-4, SND-5, SND-6, SND-7, SND-8, SND-9, SND-10, PLY-15, SBK-2, SBK-14
+rules: SND-2, SND-3, SND-4, SND-5, SND-6, SND-7, SND-8, SND-9, SND-10, PLY-15, SBK-2, SBK-14, PLY-19
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -19,8 +19,8 @@ Plays a sound, an audioClip, or notes in one of the built-in voices.
 ```syntax
 play <sound> [looping] [tempo <beats per minute>] [<notes>]
 play <notes> [with instrument <name or number>] [from soundBank <path>] [on channel <1 to 16>] [tempo <beats per minute>] [looping]
-play audioClip <name> [looping]
-play videoClip <name> [looping]
+play audioClip {<name> | <path>} [looping]
+play videoClip {<name> | <path>} [looping]
 play stop
 stop playing [audioClip|videoClip|ac|vc <name>]
 ```
@@ -34,6 +34,8 @@ The script goes on while the sound plays; [`the sound`](sound.function.md) is it
 1. **An audioClip** of that name in the current stack. Its `text` is its sound file (WAV, AIFF, MP3, ...): `set the text of audioClip "ding" to url "binfile:ding.wav"`. `play audioClip` looks only for a clip; `play videoClip` plays a videoClip's sound (its picture isn't shown yet).
 2. **A voice**, when notes follow or the name is one of the built-in voices: `harpsichord` (also `piano`), `flute`, `boing`, or `synthboing`. Any other name with notes plays the harpsichord, the default sound. A voice alone plays one middle C. `boing` is a recording (libreXTalk's own, not Apple's), pitch-shifted to each note: middle C plays it as recorded, an octave up twice as fast; a note shorter than the recording cuts it off, and a longer one is silent after it. The other voices are libreXTalk's own synthesis; `synthboing` is a synthesized boing.
 3. **A sound file**, its path starting in the [`defaultFolder`](defaultFolder.property.md), with a file's permission (URL-3). In a web page, any file the page knows.
+
+A MIDI file (`.mid`) is played by the synthesizer described under **Instruments** below, with [`the defaultSoundBank`](defaultSoundBank.property.md) (PLY-19). `play audioClip` and `play videoClip` take a file's path too, when no clip has that name.
 
 A sound that can't be found or played puts the reason in `the result` (`can't find sound "x"`, `no such audioClip "x"`), as in LiveCode. A note that can't be read is skipped, as HyperCard skipped it, and the host gets a warning (WRN-1); only a tempo that isn't above 0 is an error.
 
