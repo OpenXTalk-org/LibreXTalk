@@ -210,6 +210,22 @@ Apple is the cheapest, at 0.40
 
 A click on a column's name sorts by it, and a double-click on a cell edits it. Thousands of records open as fast as a few, since only the rows in view are made. The Tour's Data grids card shows a table and a form side by side.
 
+To let people put the rows in their own order, give each a handle to drag it by with `set the dgEditMode of dataGrid "Prices" to true`, and take the handles away with `false`. A script can move a row too:
+
+```xtalk
+create dataGrid "Steps"
+set the dgProp["style"] of dataGrid "Steps" to "table"
+set the dgText[true] of dataGrid "Steps" to "Step" & return & "Bake" & return & "Mix"
+dispatch "SetLineOfIndex" to dataGrid "Steps" with 2, 1
+dispatch "RefreshList" to dataGrid "Steps"
+put the dgText of dataGrid "Steps"
+```
+
+```output
+Mix
+Bake
+```
+
 To set a grid up without a script, select it with the Pointer tool and open Tools > Inspector. Its settings come after its name and place: its colors, scrollbars, and header, and for a table its columns, one a line. Choose a column in the row **column** to set its width, alignment, and sorting in the rows below. The **…** button beside **records** opens them as text, with the columns' names in the first line.
 
 For a form, with a row you design, choose **Grid Form** in the Tools palette. Right-click it and choose **Edit Row Template**: a window opens with the group each row is a copy of. Add and arrange its parts there, and change the script of its **Row Behavior** button, which puts each record into them. Then right-click the form again and choose **Refresh Rows**.

@@ -510,7 +510,16 @@ set the dgHilitedLine of dataGrid "Table" to 3
 send "selectionChanged" to dataGrid "Table"
 put field "Told"
 send "mouseUp" to button "Start again"
-put the dgNumberOfRecords of dataGrid "Table" && field "Name" of the dgDataControlOfLine[1] of dataGrid "Form"`);
+put the dgNumberOfRecords of dataGrid "Table" && field "Name" of the dgDataControlOfLine[1] of dataGrid "Form"
+send "mouseUp" to button "Drag rows"
+repeat with i = 1 to the number of buttons of dataGrid "Form"
+  if the dgLine of button i of dataGrid "Form" is 1 then put the long id of button i of dataGrid "Form" into tHandle
+end repeat
+dispatch "xtGrabRow" to tHandle with the top of tHandle
+dispatch "xtDragRow" to tHandle with the top of tHandle + 36
+dispatch "xtDropRow" to tHandle
+get the dgDataOfLine[2] of dataGrid "Table"
+put it["Fruit"] && field "Told"`);
   assert.deepEqual(ui.out, [
     "5 5",
     "Cherry - 3.00 each",
@@ -520,6 +529,7 @@ put the dgNumberOfRecords of dataGrid "Table" && field "Name" of the dgDataContr
     "Fruit 2501",
     "Line 3: Fruit 3, 1.11",
     "5 Apple",
+    "Apple Line 1 is now line 2.",
   ]);
 });
 

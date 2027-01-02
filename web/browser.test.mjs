@@ -297,6 +297,42 @@ put "ready"`);
   assert.ok(Math.min(...light.match(/\d+/g).slice(0, 3).map(Number)) > 200, light);
 });
 
+test("a data grid's rows are dragged by their handles, and it scrolls at its edge (DGR-20)", { skip }, async () => {
+  const page = await pageWith(`create dataGrid "T"
+set the rect of dataGrid "T" to 20,20,260,140
+set the dgProp["style"] of dataGrid "T" to "table"
+repeat with i = 1 to 30
+  put return & "Row" && i after tText
+end repeat
+set the dgText[true] of dataGrid "T" to "Name" & tText
+set the script of dataGrid "T" to "on EditModeReorderCompleted a,b,c" & return & "put a,b,c" & return & "end EditModeReorderCompleted"
+set the dgEditMode of dataGrid "T" to true
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const move = (x, y) => page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "left", buttons: 1 });
+  // The handles in view, from the top: a little under the header is the first.
+  const handles = `[...document.querySelectorAll('.xt-top [data-name="dgReorder"]')].filter((e) => e.offsetParent && getComputedStyle(e).visibility !== "hidden").map((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }).sort((a, b) => a[1] - b[1])`;
+  await page.waitFor(`(${handles}).length >= 4`, { what: "the handles" });
+  await photograph(page, "grid-handles");
+  const [x, y] = (await page.eval(handles))[0];
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await page.mouse("mousePressed", x, y);
+  for (let i = 1; i <= 6; i++) await move(x, y + i * 7);
+  await new Promise((r) => setTimeout(r, 200));
+  await photograph(page, "grid-dragging");
+  await page.mouse("mouseReleased", x, y + 42);
+  await waitForMessage(page, "1,1,3");
+  // Held under the bottom, it goes on to the last line.
+  await page.mouse("mousePressed", x, y);
+  await move(x, y + 60);
+  await move(x, y + 130);
+  await new Promise((r) => setTimeout(r, 4000));
+  await page.mouse("mouseReleased", x, y + 130);
+  await waitForMessage(page, "2,1,30");
+});
+
 test("a cell of a data grid's table is edited by a double-click, and a column's edge dragged (DGR-13, DGR-14)", { skip }, async () => {
   const page = await pageWith(`create dataGrid "T"
 put the long id of it into g

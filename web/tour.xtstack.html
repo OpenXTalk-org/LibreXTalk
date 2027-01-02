@@ -2402,8 +2402,25 @@ on CloseFieldEditor pField
   send "sameRecords" to this card in 2 ticks
 end CloseFieldEditor
 
+-- Sent when a row was dragged by its handle: its record, where it was, and
+-- where it is. The other grid then shows the same order.
+on EditModeReorderCompleted pIndex, pStart, pLine
+  put "Line" && pStart && "is now line" && pLine & "." into field "Told"
+  if the short name of the target is "Form" then set the dgData of dataGrid "Table" to the dgData of dataGrid "Form"
+  else sameRecords
+end EditModeReorderCompleted
+
+on dragRows pOn
+  set the dgEditMode of dataGrid "Table" to pOn
+  set the dgEditMode of dataGrid "Form" to pOn
+end dragRows
+
 on mouseUp
   switch the short name of the target
+    case "Drag rows"
+      dragRows not the dgEditMode of dataGrid "Table"
+      put "set the dgEditMode of dataGrid" && quote & "Table" & quote && "to" && the dgEditMode of dataGrid "Table" into field "Told"
+      break
     case "Sort by price"
       set the dgProp["sort by column"] of dataGrid "Table" to "Price"
       sameRecords
@@ -2429,6 +2446,7 @@ on mouseUp
       break
     case "Start again"
       set the dgProp["sort by column"] of dataGrid "Table" to empty
+      dragRows false
       set the dgVScroll of dataGrid "Table" to 0
       set the dgVScroll of dataGrid "Form" to 0
       startGrids
@@ -2440,7 +2458,7 @@ on mouseUp
 end mouseUp
 </script>
     <xt-field id="1011" name="About grids" locktext="true" leftmargin="4" rightmargin="4" rect="16,8,484,50">
-      <p>A table, and a form made from a row you design. Click a name in the header to sort by it, double-click a cell to edit it, or drag a column's edge.</p>
+      <p>A table, and a form made from a row you design. Click a name in the header to sort by it, double-click a cell to edit it, or drag a column's edge. Drag rows puts a handle on each row.</p>
     </xt-field>
     <xt-group id="1012" xt-part="dataGrid" name="Table" rect="16,56,256,196"></xt-group>
     <xt-group id="1013" xt-part="dataGrid" name="Form" rect="266,56,484,196"></xt-group>
@@ -2461,10 +2479,11 @@ end LayoutControl
       <xt-field id="1016" name="Name" locktext="true" opaque="false" showborder="false" traversalon="false" textsize="14" textstyle="bold" margins="2" rect="276,60,450,80"></xt-field>
       <xt-field id="1017" name="Price" locktext="true" opaque="false" showborder="false" traversalon="false" textsize="11" margins="2" rect="276,77,450,95"></xt-field>
     </xt-group>
-    <xt-button id="1018" name="Sort by price" rect="16,202,128,226"></xt-button>
-    <xt-button id="1019" name="Add a row" rect="134,202,246,226"></xt-button>
-    <xt-button id="1020" name="5,000 rows" rect="252,202,364,226"></xt-button>
-    <xt-button id="1021" name="Start again" rect="370,202,484,226"></xt-button>
+    <xt-button id="1018" name="Sort by price" rect="16,202,112,226"></xt-button>
+    <xt-button id="1019" name="Add a row" rect="116,202,204,226"></xt-button>
+    <xt-button id="1020" name="5,000 rows" rect="208,202,296,226"></xt-button>
+    <xt-button id="1021" name="Start again" rect="392,202,484,226"></xt-button>
+    <xt-button id="1043" name="Drag rows" rect="300,202,388,226"></xt-button>
     <xt-field id="1022" name="Told" locktext="true" rect="16,230,484,254"></xt-field>
   </xt-card>
   <xt-card id="26" xt-background="1" name="More">
